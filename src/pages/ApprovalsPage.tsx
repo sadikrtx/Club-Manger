@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { BottomSheet } from '../components/BottomSheet';
 import { useAuth } from '../context/AuthContext';
+import { useMembers } from '../context/MembersContext';
 import { db, handleFirestoreError } from '../lib/firebase';
 import { getSaveErrorMessage, isValidEmail, normalizeEmail } from '../lib/errors';
 import { ROLE_META, ROLE_ORDER, isClubRole } from '../lib/roles';
@@ -38,11 +39,23 @@ interface ApprovalsPageProps {
 
 type TabKey = 'pending' | 'approved' | 'invites' | 'rejected';
 
+const ROLE_GUIDE: Array<{ role: ClubRole; perms: string }> = [
+  { role: ClubRole.PRESIDENT, perms: 'সব নিয়ন্ত্রণ, অনুমোদন, ভূমিকা পরিবর্তন, বড় খরচ অনুমোদন (৳500+) ও সভাপতি হস্তান্তর।' },
+  { role: ClubRole.GENERAL_SECRETARY, perms: 'সদস্য, নোটিশ, সভা, অনুষ্ঠান, সামাজিক কাজ, টুর্নামেন্ট ও ছোট খরচ ব্যবস্থাপনা।' },
+  { role: ClubRole.CASHIER, perms: 'চাঁদা ও আয়-ব্যয় হিসাব এন্ট্রি, রসিদ, বকেয়া তালিকা ও আর্থিক রিপোর্ট।' },
+  { role: ClubRole.SPORTS_SECRETARY, perms: 'খেলা, টুর্নামেন্ট, দল, ফিক্সচার, পয়েন্ট টেবিল ও ক্রীড়া সরঞ্জাম পরিচালনা।' },
+  { role: ClubRole.SOCIAL_WELFARE_SECRETARY, perms: 'রক্তদাতা তালিকা, সাহায্য কেস, সামাজিক কার্যক্রম ও সংশ্লিষ্ট হিসাব।' },
+  { role: ClubRole.MEMBER, perms: 'ক্লাবের তথ্য, নিজের চাঁদা, চ্যাট, নোটিশ, ভোট ও QR কার্ড দেখা।' },
+];
+
 export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
   const { firebaseUser, profile, allUsers, preApprovedList, bootstrapState } = useAuth();
+  const { members } = useMembers();
   const [activeTab, setActiveTab] = useState<TabKey>('pending');
   const [roleSelections, setRoleSelections] = useState<Record<string, ClubRole>>({});
   const [busyUid, setBusyUid] = useState<string | null>(null);
+  const [transferTarget, setTransferTarget] = useState<UserProfile | null>(null);
+  const [transferBusy, setTransferBusy] = useState(false);
 
   // Pre-add invite bottom sheet state
   const [inviteOpen, setInviteOpen] = useState(false);
@@ -84,31 +97,17 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
 
   const handleApprove = async (target: UserProfile) => {
     const chosenRole = getSelectedRole(target.uid, ClubRole.MEMBER);
+    if (chosenRole === ClubRole.PRESIDENT) {
+      onToast('error', 'ক্লাবে একজন সভাপতি আছেন। পদবি হস্তান্তর করতে ভূমিকা ট্যাবে যান।');
+      return;
+    }
     setBusyUid(target.uid);
     try {
-      const wasPresident =
-        target.status === AccountStatus.APPROVED && target.role === ClubRole.PRESIDENT;
-      const willBePresident = chosenRole === ClubRole.PRESIDENT;
-
-      if (!wasPresident && willBePresident) {
-        const batch = writeBatch(db);
-        batch.update(doc(db, 'users', target.uid), {
-          status: AccountStatus.APPROVED,
-          role: chosenRole,
-          updatedAt: serverTimestamp(),
-        });
-        batch.update(doc(db, 'system', 'bootstrap'), {
-          presidentCount: increment(1),
-          updatedAt: serverTimestamp(),
-        });
-        await batch.commit();
-      } else {
-        await updateDoc(doc(db, 'users', target.uid), {
-          status: AccountStatus.APPROVED,
-          role: chosenRole,
-          updatedAt: serverTimestamp(),
-        });
-      }
+      await updateDoc(doc(db, 'users', target.uid), {
+        status: AccountStatus.APPROVED,
+        role: chosenRole,
+        updatedAt: serverTimestamp(),
+      });
       onToast('success', `${target.name}-কে ${ROLE_META[chosenRole].label} হিসেবে অনুমোদন করা হয়েছে।`);
     } catch (err) {
       onToast('error', getSaveErrorMessage(err));
@@ -185,6 +184,11 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
       return;
     }
 
+    if (currentRole !== ClubRole.PRESIDENT && nextRole === ClubRole.PRESIDENT) {
+      setTransferTarget(target);
+      return;
+    }
+
     setBusyUid(target.uid);
     try {
       const batch = writeBatch(db);
@@ -194,12 +198,7 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
         updatedAt: serverTimestamp(),
       });
 
-      if (currentRole !== ClubRole.PRESIDENT && nextRole === ClubRole.PRESIDENT) {
-        batch.update(doc(db, 'system', 'bootstrap'), {
-          presidentCount: increment(1),
-          updatedAt: serverTimestamp(),
-        });
-      } else if (currentRole === ClubRole.PRESIDENT && nextRole !== ClubRole.PRESIDENT) {
+      if (currentRole === ClubRole.PRESIDENT && nextRole !== ClubRole.PRESIDENT) {
         batch.update(doc(db, 'system', 'bootstrap'), {
           presidentCount: increment(-1),
           updatedAt: serverTimestamp(),
@@ -217,6 +216,62 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
       }
     } finally {
       setBusyUid(null);
+    }
+  };
+
+  const handleConfirmTransfer = async () => {
+    if (!transferTarget || !firebaseUser) return;
+    setTransferBusy(true);
+    try {
+      const batch = writeBatch(db);
+      // Demote current president (self) to member
+      batch.update(doc(db, 'users', firebaseUser.uid), {
+        role: ClubRole.MEMBER,
+        updatedAt: serverTimestamp(),
+      });
+      // Promote selected target to president
+      batch.update(doc(db, 'users', transferTarget.uid), {
+        role: ClubRole.PRESIDENT,
+        status: AccountStatus.APPROVED,
+        updatedAt: serverTimestamp(),
+      });
+      batch.update(doc(db, 'system', 'bootstrap'), {
+        presidentCount: 1,
+        updatedAt: serverTimestamp(),
+      });
+
+      // Keep member directory records in sync by email if present
+      const myEmail = normalizeEmail(profile.email || firebaseUser.email || '');
+      const targetEmail = normalizeEmail(transferTarget.email || '');
+      const oldMember = myEmail
+        ? members.find((m) => normalizeEmail(m.email) === myEmail)
+        : members.find((m) => m.role === ClubRole.PRESIDENT);
+      const newMember = targetEmail
+        ? members.find((m) => normalizeEmail(m.email) === targetEmail)
+        : undefined;
+
+      if (oldMember) {
+        batch.update(doc(db, 'members', oldMember.id), {
+          role: ClubRole.MEMBER,
+          updatedAt: serverTimestamp(),
+          updatedBy: firebaseUser.uid,
+        });
+      }
+      if (newMember) {
+        batch.update(doc(db, 'members', newMember.id), {
+          role: ClubRole.PRESIDENT,
+          updatedAt: serverTimestamp(),
+          updatedBy: firebaseUser.uid,
+        });
+      }
+
+      await batch.commit();
+      setTransferTarget(null);
+      onToast('success', `সভাপতির দায়িত্ব ${transferTarget.name}-এর কাছে হস্তান্তর হয়েছে।`);
+    } catch (err) {
+      onToast('error', getSaveErrorMessage(err));
+    } finally {
+      setTransferBusy(false);
     }
   };
 
@@ -327,19 +382,19 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
         </div>
 
         {/* Segmented tab bar */}
-        <div className="mt-4 grid grid-cols-2 gap-1.5 rounded-2xl bg-[#065F46]/8 p-1 sm:grid-cols-4">
+        <div className="mt-4 flex gap-1.5 overflow-x-auto no-scrollbar rounded-2xl bg-[#065F46]/8 p-1 sm:grid sm:grid-cols-4">
           {tabs.map((tab) => (
             <button
               key={tab.key}
               type="button"
               onClick={() => setActiveTab(tab.key)}
-              className={`tap-scale flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-2 text-sm font-semibold transition-colors ${
+              className={`tap-scale flex min-h-[48px] shrink-0 items-center justify-center gap-1.5 rounded-xl px-3 text-sm font-semibold transition-colors ${
                 activeTab === tab.key
                   ? 'bg-white text-[#065F46] shadow-sm'
                   : 'text-[#47635A] hover:text-[#10231C]'
               }`}
             >
-              <span className="truncate">{tab.label}</span>
+              <span className="whitespace-nowrap">{tab.label}</span>
               <span className="tabular-nums text-xs opacity-75">({tab.count})</span>
             </button>
           ))}
@@ -396,7 +451,7 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
                       disabled={busy}
                       className="min-h-[48px] w-full rounded-2xl border border-[#065F46]/15 bg-white px-4 text-base text-[#10231C] focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
                     >
-                      {ROLE_ORDER.map((r) => (
+                      {ROLE_ORDER.filter((r) => r !== ClubRole.PRESIDENT).map((r) => (
                         <option key={r} value={r}>
                           {ROLE_META[r].label}
                         </option>
@@ -523,6 +578,32 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
               );
             })
           )}
+          {/* Per-role permissions guide */}
+          <div className="glass-surface rounded-[22px] p-4 space-y-2.5">
+            <h2 className="text-sm font-bold text-[#10231C]">ভূমিকা ও অনুমতি নির্দেশিকা</h2>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {ROLE_GUIDE.map((item) => {
+                const rMeta = ROLE_META[item.role];
+                const Icon = rMeta.icon;
+                return (
+                  <div
+                    key={item.role}
+                    className="flex items-start gap-2.5 rounded-2xl border border-[#065F46]/10 bg-white/80 p-3"
+                  >
+                    <span
+                      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${rMeta.circleBg} ${rMeta.circleText}`}
+                    >
+                      <Icon className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-[#10231C]">{rMeta.label}</p>
+                      <p className="mt-0.5 text-[11px] leading-relaxed text-[#47635A]">{item.perms}</p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
         </section>
       )}
 
@@ -627,7 +708,7 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
                         disabled={busy}
                         className="min-h-[48px] w-full rounded-2xl border border-[#065F46]/15 bg-white px-4 text-base text-[#10231C] focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
                       >
-                        {ROLE_ORDER.map((r) => (
+                        {ROLE_ORDER.filter((r) => r !== ClubRole.PRESIDENT).map((r) => (
                           <option key={r} value={r}>
                             {ROLE_META[r].label}
                           </option>
@@ -728,7 +809,7 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
               onChange={(e) => setInviteRole(e.target.value as ClubRole)}
               className="min-h-[50px] w-full rounded-2xl border border-[#065F46]/15 bg-white px-4 text-base text-[#10231C] focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
             >
-              {ROLE_ORDER.map((r) => (
+              {ROLE_ORDER.filter((r) => r !== ClubRole.PRESIDENT).map((r) => (
                 <option key={r} value={r}>
                   {ROLE_META[r].label}
                 </option>
@@ -736,6 +817,48 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
             </select>
           </div>
         </form>
+      </BottomSheet>
+
+      {/* Presidency Transfer Confirmation Sheet */}
+      <BottomSheet
+        open={Boolean(transferTarget)}
+        onClose={() => {
+          if (!transferBusy) setTransferTarget(null);
+        }}
+        title="সভাপতির দায়িত্ব হস্তান্তর"
+        subtitle="ক্লাবে সবসময় একজনই সভাপতি থাকবেন।"
+        footer={
+          <div className="grid grid-cols-2 gap-3">
+            <button
+              type="button"
+              disabled={transferBusy}
+              onClick={() => setTransferTarget(null)}
+              className="tap-scale min-h-[48px] rounded-2xl border border-[#10231C]/15 bg-white px-4 text-sm font-semibold text-[#47635A] disabled:opacity-60"
+            >
+              বাতিল
+            </button>
+            <button
+              type="button"
+              disabled={transferBusy}
+              onClick={() => void handleConfirmTransfer()}
+              className="tap-scale min-h-[48px] rounded-2xl bg-amber-600 px-4 text-sm font-bold text-white hover:bg-amber-700 disabled:opacity-60"
+            >
+              {transferBusy ? 'হস্তান্তর হচ্ছে…' : 'হস্তান্তর নিশ্চিত করুন'}
+            </button>
+          </div>
+        }
+      >
+        {transferTarget && (
+          <div className="space-y-3 text-sm leading-relaxed text-[#10231C]">
+            <p>
+              আপনি কি নিশ্চিতভাবে সভাপতির দায়িত্ব{' '}
+              <strong>{transferTarget.name}</strong> ({transferTarget.email})-এর কাছে হস্তান্তর করতে চান?
+            </p>
+            <p className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-xs font-medium text-amber-900">
+              হস্তান্তর সম্পন্ন হলে আপনার ভূমিকা <strong>সদস্য</strong> হয়ে যাবে এবং অনুমোদন পাতা থেকে আপনি আর পরিবর্তন করতে পারবেন না।
+            </p>
+          </div>
+        )}
       </BottomSheet>
     </div>
   );

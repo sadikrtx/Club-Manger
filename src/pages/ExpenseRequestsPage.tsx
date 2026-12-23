@@ -113,8 +113,8 @@ export function ExpenseRequestsPage({ onToast }: ExpenseRequestsPageProps) {
             <p className="mt-1 text-sm text-[#47635A]">
               {canManageFinance
                 ? approvalThreshold === 0
-                  ? 'অনুমোদন লাগবে: প্রতিটি খরচের জন্য'
-                  : `অনুমোদন লাগবে: ${formatMoney(approvalThreshold)}-এর বেশি খরচে`
+                  ? 'প্রতিটি খরচের জন্য সভাপতির অনুমোদন লাগবে'
+                  : `${formatMoney(approvalThreshold)}-এর বেশি খরচে সভাপতির অনুমোদন লাগবে`
                 : 'আপনার পাঠানো খরচের আবেদন ও অবস্থা'}
             </p>
           </div>
@@ -152,7 +152,7 @@ export function ExpenseRequestsPage({ onToast }: ExpenseRequestsPageProps) {
       </section>
 
       {/* Filter Chips */}
-      <div className="flex flex-wrap gap-2">
+      <div className="flex gap-2 overflow-x-auto no-scrollbar pb-0.5">
         {FILTERS.map((f) => {
           const active = filter === f.key;
           return (
@@ -160,7 +160,7 @@ export function ExpenseRequestsPage({ onToast }: ExpenseRequestsPageProps) {
               key={f.key}
               type="button"
               onClick={() => setFilter(f.key)}
-              className={`tap-scale min-h-[42px] rounded-full border px-3.5 text-sm font-semibold ${
+              className={`tap-scale min-h-[48px] shrink-0 whitespace-nowrap rounded-full border px-4 text-sm font-semibold ${
                 active
                   ? 'border-[#065F46] bg-[#065F46] text-white'
                   : 'border-white bg-white/85 text-[#47635A]'

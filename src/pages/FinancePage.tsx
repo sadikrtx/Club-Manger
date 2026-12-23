@@ -236,8 +236,8 @@ export function FinancePage({ onToast }: FinancePageProps) {
             <div className="flex items-center justify-between gap-2 border-t border-[#10231C]/8 pt-2.5 text-xs">
               <span className="font-semibold text-[#47635A]">
                 {approvalThreshold === 0
-                  ? 'অনুমোদন লাগবে: প্রতিটি খরচে'
-                  : `অনুমোদন লাগবে: ${formatMoney(approvalThreshold)}-এর বেশি`}
+                  ? 'প্রতিটি খরচে সভাপতির অনুমোদন লাগবে'
+                  : `${formatMoney(approvalThreshold)}-এর বেশি খরচে সভাপতির অনুমোদন লাগবে`}
               </span>
               {isPresident && (
                 <button
@@ -257,15 +257,15 @@ export function FinancePage({ onToast }: FinancePageProps) {
       {/* Funds Section */}
       <section className="space-y-3">
         <div className="flex items-center justify-between px-1">
-          <h2 className="text-lg font-bold text-[#10231C]">Fund সমূহ</h2>
+          <h2 className="text-lg font-bold text-[#10231C]">তহবিল সমূহ</h2>
           {canManageFinance && (
             <button
               type="button"
               onClick={() => setFundFormOpen(true)}
-              className="tap-scale inline-flex min-h-[40px] items-center gap-1 rounded-xl bg-white/85 px-3 text-xs font-bold text-[#065F46] shadow-sm hover:bg-white"
+              className="tap-scale inline-flex min-h-[48px] items-center gap-1 rounded-xl bg-white/85 px-3 text-xs font-bold text-[#065F46] shadow-sm hover:bg-white"
             >
               <Plus className="h-4 w-4" />
-              <span>নতুন Fund</span>
+              <span>নতুন তহবিল</span>
             </button>
           )}
         </div>

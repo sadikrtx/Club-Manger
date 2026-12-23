@@ -518,7 +518,7 @@ export function EntryFormSheet({
   const title = editingEntry
     ? 'লেনদেন সম্পাদনা'
     : type === MoneyEntryType.TRANSFER
-      ? 'Fund Transfer'
+      ? 'তহবিল স্থানান্তর'
       : type === MoneyEntryType.CHANDA
         ? 'চাঁদা আদায়'
         : type === MoneyEntryType.DONATION

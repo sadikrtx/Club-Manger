@@ -227,7 +227,28 @@ export function SmsProvider({ children }: { children: ReactNode }) {
       const headers = await getAuthHeader();
       const res = await fetch('/api/sms/status', { headers });
       if (!res.ok) {
-        setServerStatus(null);
+        setServerStatus({
+          serverAvailable: false,
+          isTestEnv: isTestBuild,
+          envKeyConfigured: false,
+          vaultKeyConfigured: false,
+          serverKeyPresent: false,
+          keyMask: '',
+          keyIsSandbox: false,
+        });
+        return;
+      }
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        setServerStatus({
+          serverAvailable: false,
+          isTestEnv: isTestBuild,
+          envKeyConfigured: false,
+          vaultKeyConfigured: false,
+          serverKeyPresent: false,
+          keyMask: '',
+          keyIsSandbox: false,
+        });
         return;
       }
       const data = (await res.json()) as SmsServerStatus;

@@ -12,6 +12,8 @@ import {
 } from 'lucide-react';
 import { MemberAvatar } from '../components/MemberAvatar';
 import { MemberFormSheet } from '../components/MemberFormSheet';
+import { SkeletonCards } from '../components/SkeletonCards';
+import { useAuth } from '../context/AuthContext';
 import {
   type MemberFilter,
   useMembers,
@@ -41,6 +43,7 @@ const FILTER_OPTIONS: Array<{ key: MemberFilter; label: string }> = [
 ];
 
 export function MembersPage({ onToast }: MembersPageProps) {
+  const { profile } = useAuth();
   const {
     members,
     photoMap,
@@ -49,12 +52,35 @@ export function MembersPage({ onToast }: MembersPageProps) {
     searchQuery,
     filter,
     viewMode,
+    presidentMemberMissing,
+    repairPresidentMember,
     setSearchQuery,
     setFilter,
     setViewMode,
   } = useMembers();
 
   const [addOpen, setAddOpen] = useState(false);
+  const [repairMobile, setRepairMobile] = useState(profile?.phone || '');
+  const [repairMonth, setRepairMonth] = useState(() => new Date().toISOString().slice(0, 7));
+  const [repairBusy, setRepairBusy] = useState(false);
+  const [repairErr, setRepairErr] = useState<string | null>(null);
+
+  const handlePresidentRepair = async () => {
+    setRepairErr(null);
+    if (!normalizeMobile(repairMobile)) {
+      setRepairErr('সঠিক মোবাইল নম্বর লিখুন (যেমন: 01712345678)।');
+      return;
+    }
+    setRepairBusy(true);
+    try {
+      await repairPresidentMember(repairMobile.trim(), repairMonth || undefined);
+      onToast('success', 'সভাপতির সদস্য রেকর্ড সফলভাবে যুক্ত হয়েছে।');
+    } catch (err) {
+      setRepairErr(err instanceof Error ? err.message : 'যুক্ত করা যায়নি।');
+    } finally {
+      setRepairBusy(false);
+    }
+  };
 
   const activeMembers = useMemo(
     () => members.filter((m) => m.status === MemberStatus.ACTIVE),
@@ -176,6 +202,54 @@ export function MembersPage({ onToast }: MembersPageProps) {
         </div>
       </section>
 
+      {/* One-time repair prompt if president account has no member record yet */}
+      {presidentMemberMissing && (
+        <section className="rounded-[22px] border border-amber-300 bg-amber-50 p-4 space-y-3">
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+            <div>
+              <h2 className="text-sm font-bold text-amber-950">
+                সভাপতির সদস্য রেকর্ড যুক্ত করুন
+              </h2>
+              <p className="mt-0.5 text-xs leading-relaxed text-amber-900">
+                মোট সদস্য, কমিটি ও চাঁদার হিসাবে আপনার নাম দেখানোর জন্য মোবাইল নম্বর ও চাঁদা শুরুর মাস দিয়ে একবার নিশ্চিত করুন।
+              </p>
+            </div>
+          </div>
+          {repairErr && (
+            <p className="rounded-xl bg-rose-100 px-3 py-2 text-xs font-semibold text-rose-800">
+              {repairErr}
+            </p>
+          )}
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <input
+              type="tel"
+              inputMode="tel"
+              value={repairMobile}
+              onChange={(e) => setRepairMobile(e.target.value)}
+              placeholder="01XXXXXXXXX"
+              aria-label="সভাপতির মোবাইল নম্বর"
+              className="min-h-[48px] w-full rounded-2xl border border-amber-300 bg-white px-4 text-base text-[#10231C]"
+            />
+            <input
+              type="month"
+              value={repairMonth}
+              onChange={(e) => setRepairMonth(e.target.value)}
+              aria-label="চাঁদা শুরুর মাস"
+              className="min-h-[48px] w-full rounded-2xl border border-amber-300 bg-white px-4 text-base text-[#10231C]"
+            />
+          </div>
+          <button
+            type="button"
+            disabled={repairBusy}
+            onClick={() => void handlePresidentRepair()}
+            className="tap-scale min-h-[48px] w-full rounded-2xl bg-[#059669] px-4 text-sm font-bold text-white hover:bg-[#065F46] disabled:opacity-60"
+          >
+            {repairBusy ? 'যুক্ত হচ্ছে…' : 'আমার সদস্য রেকর্ড যুক্ত করুন'}
+          </button>
+        </section>
+      )}
+
       {viewMode === 'list' ? (
         <>
           {/* Search + Filter Chips */}
@@ -205,7 +279,7 @@ export function MembersPage({ onToast }: MembersPageProps) {
               )}
             </div>
 
-            <div className="flex flex-wrap gap-2">
+            <div className="flex gap-2 overflow-x-auto no-scrollbar pb-0.5">
               {FILTER_OPTIONS.map((opt) => {
                 const active = filter === opt.key;
                 return (
@@ -213,7 +287,7 @@ export function MembersPage({ onToast }: MembersPageProps) {
                     key={opt.key}
                     type="button"
                     onClick={() => setFilter(opt.key)}
-                    className={`tap-scale min-h-[44px] rounded-full px-4 text-sm font-semibold transition-colors ${
+                    className={`tap-scale min-h-[48px] shrink-0 rounded-full px-4 text-sm font-semibold whitespace-nowrap transition-colors ${
                       active
                         ? 'bg-blue-700 text-white shadow-sm'
                         : 'border border-white bg-white/85 text-[#47635A] hover:text-[#10231C]'
@@ -229,12 +303,7 @@ export function MembersPage({ onToast }: MembersPageProps) {
           {/* Member Cards List (semi-solid cards for low-end phone performance) */}
           <section className="space-y-3">
             {loading ? (
-              <div className="list-card rounded-[22px] p-8 text-center">
-                <div className="mx-auto h-8 w-8 rounded-full border-3 border-blue-200 border-t-blue-600 animate-spin" />
-                <p className="mt-3 text-sm font-medium text-[#47635A]">
-                  সদস্য তালিকা লোড হচ্ছে…
-                </p>
-              </div>
+              <SkeletonCards count={4} />
             ) : filteredMembers.length === 0 ? (
               <div className="list-card rounded-[22px] p-8 text-center">
                 <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-blue-100 text-blue-700">
@@ -243,26 +312,42 @@ export function MembersPage({ onToast }: MembersPageProps) {
                 <p className="mt-3 text-lg font-bold text-[#10231C]">
                   {members.length === 0
                     ? 'এখনো কোনো সদস্য যুক্ত করা হয়নি'
-                    : filter === 'inactive' && !searchQuery
-                      ? 'কোনো নিষ্ক্রিয় সদস্য নেই'
-                      : 'কোনো সদস্য খুঁজে পাওয়া যায়নি'}
+                    : searchQuery.trim()
+                      ? 'খোঁজার সাথে মিলে এমন কিছু পাওয়া যায়নি'
+                      : filter === 'inactive'
+                        ? 'কোনো নিষ্ক্রিয় সদস্য নেই'
+                        : 'এই ফিল্টারে কোনো সদস্য নেই'}
                 </p>
                 <p className="mt-1 text-sm text-[#47635A]">
                   {members.length === 0
                     ? canManage
                       ? 'নিচের বাটনে ট্যাপ করে প্রথম সদস্য যুক্ত করুন।'
                       : 'সভাপতি বা সাধারণ সম্পাদক সদস্য যুক্ত করলে এখানে দেখা যাবে।'
-                    : 'অন্য নাম, মোবাইল নম্বর বা ফিল্টার দিয়ে চেষ্টা করুন।'}
+                    : searchQuery.trim()
+                      ? 'অন্য নাম, মোবাইল নম্বর বা সদস্য নম্বর দিয়ে আবার খুঁজুন।'
+                      : 'সবাই দেখতে উপরের ফিল্টার পরিবর্তন করুন।'}
                 </p>
-                {members.length === 0 && canManage && (
+                {searchQuery.trim() ? (
                   <button
                     type="button"
-                    onClick={() => setAddOpen(true)}
-                    className="tap-scale mt-5 inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#059669] px-5 text-sm font-bold text-white shadow-sm hover:bg-[#065F46]"
+                    onClick={() => setSearchQuery('')}
+                    className="tap-scale mt-4 inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl border border-blue-200 bg-white px-5 text-sm font-bold text-blue-700 hover:bg-blue-50"
                   >
-                    <UserPlus className="h-5 w-5" />
-                    <span>সদস্য যুক্ত করুন</span>
+                    <X className="h-4 w-4" />
+                    <span>সার্চ মুছুন</span>
                   </button>
+                ) : (
+                  members.length === 0 &&
+                  canManage && (
+                    <button
+                      type="button"
+                      onClick={() => setAddOpen(true)}
+                      className="tap-scale mt-5 inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#059669] px-5 text-sm font-bold text-white shadow-sm hover:bg-[#065F46]"
+                    >
+                      <UserPlus className="h-5 w-5" />
+                      <span>সদস্য যুক্ত করুন</span>
+                    </button>
+                  )
                 )}
               </div>
             ) : (

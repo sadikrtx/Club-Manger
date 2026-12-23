@@ -732,7 +732,7 @@ export function PhotoViewerModal({
     setBusy(true);
     try {
       await movePhotoToTrash(nativePhoto);
-      onToast('success', 'ছবিটি ৩০ দিনের ট্র্যাশে সরানো হয়েছে।');
+      onToast('success', 'ছবিটি ৩০ দিনের জন্য মুছে ফেলা তালিকায় সরানো হয়েছে।');
       setConfirmTrash(false);
       if (photos.length <= 1) {
         onClose();
@@ -740,7 +740,7 @@ export function PhotoViewerModal({
         setIndex(Math.max(0, index - 1));
       }
     } catch (err) {
-      onToast('error', err instanceof Error ? err.message : 'ট্র্যাশে সরানো যায়নি।');
+      onToast('error', err instanceof Error ? err.message : 'মুছে ফেলা তালিকায় সরানো যায়নি।');
     } finally {
       setBusy(false);
     }
@@ -864,7 +864,7 @@ export function PhotoViewerModal({
         {confirmTrash ? (
           <div className="flex items-center justify-between gap-2 rounded-xl bg-rose-950/90 border border-rose-500/40 px-3 py-2">
             <p className="text-xs font-semibold text-rose-100">
-              ৩০ দিনের ট্র্যাশে সরাবেন?
+              ৩০ দিনের জন্য মুছে ফেলা তালিকায় সরাবেন?
             </p>
             <div className="flex items-center gap-2 shrink-0">
               <button
@@ -920,7 +920,7 @@ export function PhotoViewerModal({
                 className="tap-scale inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-rose-500/25 px-3 text-xs font-bold text-rose-200 hover:bg-rose-500/35 ml-auto"
               >
                 <Trash2 className="h-4 w-4" />
-                <span>ট্র্যাশ</span>
+                <span>মুছে ফেলা</span>
               </button>
             )}
           </div>

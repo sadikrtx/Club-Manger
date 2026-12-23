@@ -1,5 +1,5 @@
-import { useCallback, useState } from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { useCallback, useEffect, useState } from 'react';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AppLoading } from './components/AppLoading';
 import { AppShell } from './components/AppShell';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -70,9 +70,96 @@ import { BirthdaysPage } from './pages/BirthdaysPage';
 import { CardVerifyScannerPage } from './pages/CardVerifyScannerPage';
 import { MemberApplicationsPage } from './pages/MemberApplicationsPage';
 import { MemberCardPage } from './pages/MemberCardPage';
+import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
+import { LandingPage } from './pages/LandingPage';
+import { NotFoundPage } from './pages/NotFoundPage';
 import { PublicApplicationPage } from './pages/PublicApplicationPage';
+import { PublicVerifyIndexPage } from './pages/PublicVerifyIndexPage';
 import { PublicVerifyPage } from './pages/PublicVerifyPage';
 import { AccountStatus, ClubRole } from './types/club';
+
+const KNOWN_PROTECTED_PREFIXES = [
+  '/home',
+  '/admin',
+  '/app',
+  '/dashboard',
+  '/members',
+  '/card',
+  '/cards',
+  '/applications',
+  '/birthdays',
+  '/finance',
+  '/notices',
+  '/meetings',
+  '/events',
+  '/sports',
+  '/social',
+  '/chat',
+  '/club',
+  '/approvals',
+  '/profile',
+  '/elections',
+  '/polls',
+  '/gallery',
+  '/sms',
+  '/more',
+];
+
+function isSafeInternalPath(path: string | null): path is string {
+  return Boolean(
+    path &&
+      path.startsWith('/') &&
+      !path.startsWith('//') &&
+      path !== '/login' &&
+      path !== '/signup' &&
+      path !== '/forgot-password',
+  );
+}
+
+function getRedirectTarget(search: string): string | null {
+  const params = new URLSearchParams(search);
+  const qNext = params.get('next');
+  if (isSafeInternalPath(qNext)) return qNext;
+  try {
+    const stored = sessionStorage.getItem('bgsc_next_path');
+    if (isSafeInternalPath(stored)) return stored;
+  } catch {
+    // ignore storage errors
+  }
+  return null;
+}
+
+function AuthGateFallback() {
+  const location = useLocation();
+  const path = location.pathname;
+  const isProtected = KNOWN_PROTECTED_PREFIXES.some(
+    (prefix) => path === prefix || path.startsWith(`${prefix}/`),
+  );
+
+  if (isProtected) {
+    const encoded = encodeURIComponent(`${location.pathname}${location.search}`);
+    return <Navigate to={`/login?next=${encoded}&reason=auth`} replace />;
+  }
+  return <NotFoundPage />;
+}
+
+function ApprovedEntryRedirect() {
+  const location = useLocation();
+  const target = getRedirectTarget(location.search);
+
+  useEffect(() => {
+    try {
+      sessionStorage.removeItem('bgsc_next_path');
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  if (target && target !== '/' && target !== '/admin' && target !== '/app' && target !== '/dashboard') {
+    return <Navigate to={target} replace />;
+  }
+  return <Navigate to="/home" replace />;
+}
 
 function AppRoutes() {
   const { firebaseUser, profile, authReady, needsFirstSetup } = useAuth();
@@ -86,16 +173,19 @@ function AppRoutes() {
     return <AppLoading />;
   }
 
-  // Signed-out users: login, signup, public QR verify & public application
+  // Signed-out users: landing, login, signup, forgot-password, public QR verify & public application
   if (!firebaseUser) {
     return (
       <>
         <Routes>
+          <Route path="/" element={<LandingPage />} />
+          <Route path="/verify" element={<PublicVerifyIndexPage />} />
           <Route path="/verify/:token" element={<PublicVerifyPage />} />
           <Route path="/apply" element={<PublicApplicationPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/signup" element={<SignupPage />} />
-          <Route path="*" element={<Navigate to="/login" replace />} />
+          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="*" element={<AuthGateFallback />} />
         </Routes>
         <Toast toast={toast} onDismiss={() => setToast(null)} />
       </>
@@ -123,6 +213,7 @@ function AppRoutes() {
     return (
       <>
         <Routes>
+          <Route path="/verify" element={<PublicVerifyIndexPage />} />
           <Route path="/verify/:token" element={<PublicVerifyPage />} />
           <Route path="/apply" element={<PublicApplicationPage />} />
           <Route path="/pending" element={<PendingApprovalPage />} />
@@ -152,6 +243,13 @@ function AppRoutes() {
                           <SmsProvider>
             <AppShell>
             <Routes>
+              <Route path="/" element={<ApprovedEntryRedirect />} />
+              <Route path="/login" element={<ApprovedEntryRedirect />} />
+              <Route path="/signup" element={<ApprovedEntryRedirect />} />
+              <Route path="/admin" element={<Navigate to="/home" replace />} />
+              <Route path="/app" element={<Navigate to="/home" replace />} />
+              <Route path="/dashboard" element={<Navigate to="/home" replace />} />
+              <Route path="/verify" element={<PublicVerifyIndexPage />} />
               <Route path="/verify/:token" element={<PublicVerifyPage />} />
               <Route path="/apply" element={<PublicApplicationPage />} />
               <Route path="/home" element={<HomePage />} />
@@ -374,7 +472,7 @@ function AppRoutes() {
                 element={<SmsPage tab="settings" onToast={showToast} />}
               />
               <Route path="/more" element={<MorePage />} />
-              <Route path="*" element={<Navigate to="/home" replace />} />
+              <Route path="*" element={<NotFoundPage />} />
             </Routes>
             <Toast toast={toast} onDismiss={() => setToast(null)} />
           </AppShell>

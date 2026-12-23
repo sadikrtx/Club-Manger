@@ -220,14 +220,14 @@ export function SportsPage({ tab, onToast }: SportsPageProps) {
       )}
 
       {/* Filter Chips (URL-backed) */}
-      <div className="flex flex-wrap gap-2">
+      <div className="flex gap-2 overflow-x-auto no-scrollbar pb-0.5">
         {TAB_ITEMS.map((item) => {
           const active = tab === item.key;
           return (
             <Link
               key={item.key}
               to={item.to}
-              className={`tap-scale inline-flex min-h-[44px] items-center rounded-full px-4 text-sm font-bold transition-colors ${
+              className={`tap-scale inline-flex min-h-[48px] shrink-0 items-center rounded-full px-4 text-sm font-bold whitespace-nowrap transition-colors ${
                 active
                   ? 'bg-orange-600 text-white shadow-sm shadow-orange-600/20'
                   : 'border border-white bg-white/85 text-[#47635A] hover:text-[#10231C]'

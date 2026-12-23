@@ -16,6 +16,7 @@ import {
   ShieldCheck,
   Trophy,
   UserPlus,
+  Users,
   Vote,
   Wallet,
   X,
@@ -40,8 +41,10 @@ import {
 } from '../lib/finance';
 import { ROLE_META } from '../lib/roles';
 import {
+  COMMITTEE_ROLES,
   type ClubProfile,
   ClubRole,
+  MemberStatus,
   OFFICIAL_CLUB_NAME_BN,
   OFFICIAL_CLUB_NAME_EN,
   type UserProfile,
@@ -73,12 +76,20 @@ function SharedHeaderCard({
   const nameEn = clubProfile?.nameEn || OFFICIAL_CLUB_NAME_EN;
   const nameBn = clubProfile?.nameBn || OFFICIAL_CLUB_NAME_BN;
 
+  const todayLabel = new Intl.DateTimeFormat('bn-BD', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  }).format(new Date());
+
   return (
     <section className="glass-surface overflow-hidden rounded-[24px]">
       <div className="bg-gradient-to-br from-[#065F46] to-[#059669] p-5 text-white sm:p-6">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-sm font-medium text-emerald-100">স্বাগতম,</p>
+            <p className="text-xs font-medium text-emerald-100">{todayLabel}</p>
+            <p className="mt-1 text-sm font-medium text-emerald-50">স্বাগতম,</p>
             <h1 className="mt-0.5 break-words text-2xl font-bold leading-snug sm:text-3xl">
               {profile.name}
             </h1>
@@ -93,8 +104,8 @@ function SharedHeaderCard({
 
       <div className="flex items-center justify-between gap-3 px-5 py-4">
         <div className="min-w-0">
-          <p className="text-base font-bold text-[#10231C] break-words">{nameEn}</p>
-          <p className="mt-0.5 text-sm text-[#47635A] break-words">{nameBn}</p>
+          <p className="text-base font-bold text-[#10231C] break-words">{nameBn}</p>
+          <p className="mt-0.5 text-xs text-[#47635A] break-words">{nameEn}</p>
         </div>
         <Link
           to="/club"
@@ -887,6 +898,15 @@ export function PresidentDashboard({
   clubLogoUrl,
   pendingCount,
 }: PresidentDashboardProps) {
+  const { members } = useMembers();
+  const { totals, totalDueAmount, expenseRequests } = useFinance();
+  const activeMembers = members.filter((m) => m.status === MemberStatus.ACTIVE);
+  const committeeCount = activeMembers.filter((m) =>
+    COMMITTEE_ROLES.includes(m.role),
+  ).length;
+  const pendingExpenseCount = expenseRequests.filter((r) => r.status === 'pending').length;
+  const totalApprovals = pendingCount + pendingExpenseCount;
+
   return (
     <div className="space-y-5">
       <SharedHeaderCard
@@ -896,66 +916,122 @@ export function PresidentDashboard({
         clubLogoUrl={clubLogoUrl}
       />
 
-      <MyCardShortcutCard />
-
-      <OpenVotingShortcutCard />
-
-      <PendingApplicationsShortcutCard />
-
-      <MoneyDashboardCard profile={profile} isFinanceManager />
-
-      <LatestNoticeAndMeetingCards />
-
-      <UpcomingEventDashboardCard />
-
-      <SportsDashboardCard />
-
-      <SocialShortcutCard />
-
-      <ExpenseApprovalDashboardCard mode="president" />
-
-      {/* Pending approval count card — live Firestore count */}
-      <Link
-        to="/approvals"
-        className="glass-surface tap-scale flex min-h-[76px] items-center justify-between gap-4 rounded-[22px] p-4 hover:bg-white/85"
-      >
-        <div className="flex items-center gap-3.5 min-w-0">
-          <div
-            className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full ${
-              pendingCount > 0
-                ? 'bg-amber-100 text-amber-700'
-                : 'bg-emerald-100 text-emerald-700'
-            }`}
-          >
-            {pendingCount > 0 ? (
-              <Clock className="h-6 w-6" />
-            ) : (
-              <ShieldCheck className="h-6 w-6" />
-            )}
+      {/* 4 Tappable Summary Cards */}
+      <section className="grid grid-cols-2 gap-3" aria-label="সারাংশ">
+        <Link
+          to="/members"
+          className="list-card tap-scale rounded-[22px] p-4 hover:bg-white"
+        >
+          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-100 text-blue-700">
+            <Users className="h-5 w-5" />
           </div>
-          <div className="min-w-0">
-            <h2 className="text-base font-bold text-[#10231C]">অপেক্ষমাণ অনুমোদন</h2>
-            <p className="text-sm text-[#47635A]">
-              {pendingCount > 0
-                ? 'নতুন প্রবেশ অনুরোধ যাচাই করতে এখানে ট্যাপ করুন।'
-                : 'এই মুহূর্তে কোনো অপেক্ষমাণ অনুরোধ নেই।'}
-            </p>
+          <p className="mt-2.5 text-2xl font-bold tabular-nums text-[#10231C]">
+            {activeMembers.length}
+          </p>
+          <p className="text-xs font-semibold text-[#47635A]">মোট সদস্য</p>
+        </Link>
+
+        <Link
+          to="/members"
+          className="list-card tap-scale rounded-[22px] p-4 hover:bg-white"
+        >
+          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+            <ShieldCheck className="h-5 w-5" />
           </div>
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
+          <p className="mt-2.5 text-2xl font-bold tabular-nums text-[#10231C]">
+            {committeeCount}
+          </p>
+          <p className="text-xs font-semibold text-[#47635A]">কমিটি সদস্য</p>
+        </Link>
+
+        <Link
+          to="/finance"
+          className="list-card tap-scale rounded-[22px] p-4 hover:bg-white"
+        >
+          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+            <Wallet className="h-5 w-5" />
+          </div>
+          <p className="mt-2.5 text-xl font-bold tabular-nums text-[#065F46] break-all">
+            {formatMoney(totals.totalBalance)}
+          </p>
+          <p className="text-xs font-semibold text-[#47635A]">মোট ব্যালান্স</p>
+        </Link>
+
+        <Link
+          to="/finance/dues"
+          className="list-card tap-scale rounded-[22px] p-4 hover:bg-white"
+        >
+          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-amber-100 text-amber-700">
+            <Clock className="h-5 w-5" />
+          </div>
+          <p className="mt-2.5 text-xl font-bold tabular-nums text-amber-700 break-all">
+            {formatMoney(totalDueAmount)}
+          </p>
+          <p className="text-xs font-semibold text-[#47635A]">মোট বকেয়া</p>
+        </Link>
+      </section>
+
+      {/* Consolidated Approval Queue Card */}
+      <section className="glass-surface rounded-[22px] p-4 space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div
+              className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${
+                totalApprovals > 0
+                  ? 'bg-amber-100 text-amber-700'
+                  : 'bg-emerald-100 text-emerald-700'
+              }`}
+            >
+              {totalApprovals > 0 ? (
+                <Clock className="h-5 w-5" />
+              ) : (
+                <ShieldCheck className="h-5 w-5" />
+              )}
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-base font-bold text-[#10231C]">অনুমোদন তালিকা</h2>
+              <p className="text-xs text-[#47635A]">
+                {totalApprovals > 0
+                  ? `মোট ${totalApprovals}টি বিষয় যাচাইয়ের অপেক্ষায় আছে।`
+                  : 'এই মুহূর্তে কোনো অপেক্ষমাণ অনুমোদন নেই।'}
+              </p>
+            </div>
+          </div>
           <span
-            className={`text-2xl font-bold tabular-nums ${
-              pendingCount > 0 ? 'text-amber-700' : 'text-[#065F46]'
+            className={`shrink-0 text-2xl font-bold tabular-nums ${
+              totalApprovals > 0 ? 'text-amber-700' : 'text-[#065F46]'
             }`}
           >
-            {pendingCount}
+            {totalApprovals}
           </span>
-          <ArrowRight className="h-5 w-5 text-[#47635A]" />
         </div>
-      </Link>
 
+        <div className="grid grid-cols-2 gap-2.5">
+          <Link
+            to="/approvals"
+            className="tap-scale flex min-h-[48px] items-center justify-between rounded-2xl border border-[#065F46]/12 bg-white px-3.5 text-sm font-semibold text-[#10231C] hover:bg-emerald-50"
+          >
+            <span>সদস্য প্রবেশ</span>
+            <span className="tabular-nums font-bold text-amber-700">{pendingCount}</span>
+          </Link>
+          <Link
+            to="/finance/approvals"
+            className="tap-scale flex min-h-[48px] items-center justify-between rounded-2xl border border-[#065F46]/12 bg-white px-3.5 text-sm font-semibold text-[#10231C] hover:bg-emerald-50"
+          >
+            <span>খরচ অনুমোদন</span>
+            <span className="tabular-nums font-bold text-amber-700">{pendingExpenseCount}</span>
+          </Link>
+        </div>
+      </section>
+
+      <MyCardShortcutCard />
+      <OpenVotingShortcutCard />
+      <PendingApplicationsShortcutCard />
+      <LatestNoticeAndMeetingCards />
+      <UpcomingEventDashboardCard />
+      <SportsDashboardCard />
+      <SocialShortcutCard />
       <RecentGalleryStrip />
-
       <DutySection role={ClubRole.PRESIDENT} />
     </div>
   );

@@ -1324,7 +1324,7 @@ service cloud.firestore {
 
     function isValidMemberApplication(data) {
       return data.keys().hasOnly([
-          'id', 'name', 'mobile', 'mobileNormalized', 'bloodGroup',
+          'id', 'name', 'mobile', 'mobileNormalized', 'email', 'bloodGroup',
           'address', 'profession', 'reason', 'hasPhoto', 'photoDataUrl',
           'status', 'reviewedBy', 'reviewedByName', 'reviewedAt', 'rejectReason',
           'createdMemberId', 'createdMemberNumber', 'assignedRole', 'chandaStartMonth',
@@ -1335,6 +1335,7 @@ service cloud.firestore {
         && data.mobile is string && data.mobile.size() >= 6 && data.mobile.size() <= 30
         && data.mobileNormalized is string && data.mobileNormalized.size() >= 6 && data.mobileNormalized.size() <= 30
         && data.mobileNormalized.matches('^[0-9]+$')
+        && (!('email' in data) || strMax(data.email, 128))
         && data.bloodGroup is string && isValidMemberBloodGroup(data.bloodGroup)
         && data.address is string && data.address.size() >= 1 && data.address.size() <= 300
         && data.profession is string && data.profession.size() <= 120

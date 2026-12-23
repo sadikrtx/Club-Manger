@@ -4,6 +4,9 @@ import {
   Camera,
   CheckCircle2,
   Droplet,
+  IdCard,
+  KeyRound,
+  LogOut,
   Mail,
   MapPin,
   Pencil,
@@ -13,8 +16,9 @@ import {
 } from 'lucide-react';
 import { BottomSheet } from '../components/BottomSheet';
 import { useAuth } from '../context/AuthContext';
+import { useMembers } from '../context/MembersContext';
 import { db, handleFirestoreError } from '../lib/firebase';
-import { getSaveErrorMessage } from '../lib/errors';
+import { getSaveErrorMessage, normalizeEmail } from '../lib/errors';
 import { compressImageToDataUrl } from '../lib/image';
 import { ROLE_META, isClubRole } from '../lib/roles';
 import {
@@ -30,7 +34,8 @@ interface UserProfilePageProps {
 }
 
 export function UserProfilePage({ onToast }: UserProfilePageProps) {
-  const { firebaseUser, profile, avatarUrl } = useAuth();
+  const { firebaseUser, profile, avatarUrl, changePassword, logout } = useAuth();
+  const { members } = useMembers();
   const [editOpen, setEditOpen] = useState(false);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
@@ -44,6 +49,14 @@ export function UserProfilePage({ onToast }: UserProfilePageProps) {
   const [formError, setFormError] = useState<string | null>(null);
   const [imgBroken, setImgBroken] = useState(false);
 
+  const [pwOpen, setPwOpen] = useState(false);
+  const [curPw, setCurPw] = useState('');
+  const [newPw, setNewPw] = useState('');
+  const [confirmPw, setConfirmPw] = useState('');
+  const [pwBusy, setPwBusy] = useState(false);
+  const [pwErr, setPwErr] = useState<string | null>(null);
+  const [logoutBusy, setLogoutBusy] = useState(false);
+
   const fileInputRef = useRef<HTMLInputElement>(null);
   const quickPhotoInputRef = useRef<HTMLInputElement>(null);
 
@@ -52,7 +65,57 @@ export function UserProfilePage({ onToast }: UserProfilePageProps) {
   const role = isClubRole(profile.role) ? profile.role : ClubRole.MEMBER;
   const roleMeta = ROLE_META[role];
   const RoleIcon = roleMeta.icon;
+  const isPresident = role === ClubRole.PRESIDENT;
   const hasSavedPhoto = Boolean(profile.hasPhoto && avatarUrl && !imgBroken);
+  const myEmail = normalizeEmail(profile.email || firebaseUser.email || '');
+  const linkedMember = myEmail
+    ? members.find((m) => normalizeEmail(m.email) === myEmail)
+    : undefined;
+  const hasPasswordProvider = firebaseUser.providerData.some((p) => p.providerId === 'password');
+
+  const handlePasswordChange = async (e: FormEvent) => {
+    e.preventDefault();
+    setPwErr(null);
+    if (!hasPasswordProvider) {
+      setPwErr('এই অ্যাকাউন্টটি Google দিয়ে খোলা হয়েছে, তাই এখান থেকে পাসওয়ার্ড পরিবর্তন করা যাবে না।');
+      return;
+    }
+    if (!curPw) {
+      setPwErr('বর্তমান পাসওয়ার্ড লিখুন।');
+      return;
+    }
+    if (newPw.length < 6) {
+      setPwErr('নতুন পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।');
+      return;
+    }
+    if (newPw !== confirmPw) {
+      setPwErr('নতুন পাসওয়ার্ড ও নিশ্চিতকরণ পাসওয়ার্ড মিলছে না।');
+      return;
+    }
+    setPwBusy(true);
+    try {
+      await changePassword(curPw, newPw);
+      setPwOpen(false);
+      setCurPw('');
+      setNewPw('');
+      setConfirmPw('');
+      onToast('success', 'পাসওয়ার্ড সফলভাবে পরিবর্তন করা হয়েছে।');
+    } catch (err) {
+      setPwErr(err instanceof Error ? err.message : 'পাসওয়ার্ড পরিবর্তন করা যায়নি।');
+    } finally {
+      setPwBusy(false);
+    }
+  };
+
+  const handleLogoutClick = async () => {
+    setLogoutBusy(true);
+    try {
+      await logout();
+    } catch (err) {
+      onToast('error', getSaveErrorMessage(err));
+      setLogoutBusy(false);
+    }
+  };
 
   const openEditor = () => {
     setName(profile.name || '');
@@ -226,9 +289,11 @@ export function UserProfilePage({ onToast }: UserProfilePageProps) {
             <RoleIcon className="h-4 w-4 shrink-0" />
             <span>{roleMeta.label}</span>
           </div>
-          <p className="mt-1 text-xs text-[#47635A]">
-            ভূমিকা শুধু সভাপতি পরিবর্তন করতে পারবেন
-          </p>
+          {!isPresident && (
+            <p className="mt-1 text-xs text-[#47635A]">
+              ভূমিকা শুধু সভাপতি পরিবর্তন করতে পারবেন
+            </p>
+          )}
 
           <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
             <input
@@ -343,6 +408,48 @@ export function UserProfilePage({ onToast }: UserProfilePageProps) {
             </div>
           </div>
         </article>
+
+        <article className="list-card rounded-[22px] p-4 sm:col-span-2">
+          <div className="flex items-start gap-3.5">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+              <IdCard className="h-5 w-5" />
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-xs font-semibold text-[#47635A]">সদস্য নম্বর</h2>
+              <p className="mt-0.5 text-base font-bold tabular-nums text-[#10231C]">
+                {linkedMember ? linkedMember.memberNumber : 'এখনো যুক্ত হয়নি'}
+              </p>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      {/* Account Actions */}
+      <section className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <button
+          type="button"
+          onClick={() => {
+            setPwErr(null);
+            setCurPw('');
+            setNewPw('');
+            setConfirmPw('');
+            setPwOpen(true);
+          }}
+          className="list-card tap-scale flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl px-4 text-sm font-bold text-[#065F46] hover:bg-emerald-50"
+        >
+          <KeyRound className="h-4 w-4 shrink-0" />
+          <span>পাসওয়ার্ড পরিবর্তন</span>
+        </button>
+
+        <button
+          type="button"
+          disabled={logoutBusy}
+          onClick={() => void handleLogoutClick()}
+          className="tap-scale flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 text-sm font-bold text-rose-700 hover:bg-rose-100 disabled:opacity-60"
+        >
+          <LogOut className="h-4 w-4 shrink-0" />
+          <span>{logoutBusy ? 'লগআউট হচ্ছে…' : 'লগআউট'}</span>
+        </button>
       </section>
 
       {/* Edit Own Profile Bottom Sheet */}
@@ -517,6 +624,89 @@ export function UserProfilePage({ onToast }: UserProfilePageProps) {
               value={profile.email}
               readOnly
               className="min-h-[50px] w-full rounded-2xl border border-[#10231C]/10 bg-[#10231C]/5 px-4 text-base text-[#47635A]"
+            />
+          </div>
+        </form>
+      </BottomSheet>
+
+      {/* Change Password Bottom Sheet */}
+      <BottomSheet
+        open={pwOpen}
+        onClose={() => {
+          if (!pwBusy) setPwOpen(false);
+        }}
+        title="পাসওয়ার্ড পরিবর্তন"
+        subtitle="নিরাপত্তার জন্য বর্তমান পাসওয়ার্ড দিয়ে নতুন পাসওয়ার্ড সেট করুন।"
+        footer={
+          <div className="grid grid-cols-2 gap-3">
+            <button
+              type="button"
+              disabled={pwBusy}
+              onClick={() => setPwOpen(false)}
+              className="tap-scale min-h-[48px] rounded-2xl border border-[#10231C]/15 bg-white px-4 text-sm font-semibold text-[#47635A] disabled:opacity-60"
+            >
+              বাতিল
+            </button>
+            <button
+              type="submit"
+              form="password-change-form"
+              disabled={pwBusy || !hasPasswordProvider}
+              className="tap-scale min-h-[48px] rounded-2xl bg-[#059669] px-4 text-sm font-bold text-white hover:bg-[#065F46] disabled:opacity-50"
+            >
+              {pwBusy ? 'পরিবর্তন হচ্ছে…' : 'সংরক্ষণ করুন'}
+            </button>
+          </div>
+        }
+      >
+        <form id="password-change-form" onSubmit={handlePasswordChange} className="space-y-4" noValidate>
+          {!hasPasswordProvider && (
+            <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3.5 text-sm text-amber-900">
+              এই অ্যাকাউন্টটি Google দিয়ে লগইন করা হয়েছে। পাসওয়ার্ড পরিবর্তন করতে আপনার Google অ্যাকাউন্ট সেটিংস ব্যবহার করুন।
+            </div>
+          )}
+          {pwErr && (
+            <div className="rounded-2xl border border-rose-200 bg-rose-50 p-3.5 text-sm text-rose-800">
+              {pwErr}
+            </div>
+          )}
+          <div>
+            <label htmlFor="cur-pw" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
+              বর্তমান পাসওয়ার্ড
+            </label>
+            <input
+              id="cur-pw"
+              type="password"
+              disabled={!hasPasswordProvider}
+              value={curPw}
+              onChange={(e) => setCurPw(e.target.value)}
+              className="min-h-[50px] w-full rounded-2xl border border-[#065F46]/15 bg-white px-4 text-base text-[#10231C] disabled:bg-slate-100"
+            />
+          </div>
+          <div>
+            <label htmlFor="new-pw" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
+              নতুন পাসওয়ার্ড
+            </label>
+            <input
+              id="new-pw"
+              type="password"
+              disabled={!hasPasswordProvider}
+              value={newPw}
+              onChange={(e) => setNewPw(e.target.value)}
+              placeholder="কমপক্ষে ৬ অক্ষর"
+              className="min-h-[50px] w-full rounded-2xl border border-[#065F46]/15 bg-white px-4 text-base text-[#10231C] disabled:bg-slate-100"
+            />
+          </div>
+          <div>
+            <label htmlFor="confirm-pw" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
+              নতুন পাসওয়ার্ড নিশ্চিত করুন
+            </label>
+            <input
+              id="confirm-pw"
+              type="password"
+              disabled={!hasPasswordProvider}
+              value={confirmPw}
+              onChange={(e) => setConfirmPw(e.target.value)}
+              className="min-h-[50px] w-full rounded-2xl border border-[#065F46]/15 bg-white px-4 text-base text-[#10231C] disabled:bg-slate-100"
             />
           </div>
         </form>

@@ -15,12 +15,14 @@ import { BottomSheet } from '../components/BottomSheet';
 import { BrandMark } from '../components/BrandMark';
 import { DEFAULT_CLUB_PROFILE, useAuth } from '../context/AuthContext';
 import { useCardApplication } from '../context/CardApplicationContext';
+import { useMembers } from '../context/MembersContext';
 import { db, handleFirestoreError } from '../lib/firebase';
 import { getSaveErrorMessage } from '../lib/errors';
 import { compressImageToDataUrl } from '../lib/image';
 import {
   ClubRole,
   FIELD_LIMITS,
+  MemberStatus,
   OFFICIAL_CLUB_NAME_BN,
   OFFICIAL_CLUB_NAME_EN,
   OperationType,
@@ -33,6 +35,8 @@ interface ClubProfilePageProps {
 export function ClubProfilePage({ onToast }: ClubProfilePageProps) {
   const { firebaseUser, profile, clubProfile, clubLogoUrl } = useAuth();
   const { syncPublicClubInfo } = useCardApplication();
+  const { members } = useMembers();
+  const activeMemberCount = members.filter((m) => m.status === MemberStatus.ACTIVE).length;
   const isPresident = profile?.role === ClubRole.PRESIDENT;
 
   const saved = clubProfile || DEFAULT_CLUB_PROFILE;
@@ -253,11 +257,21 @@ export function ClubProfilePage({ onToast }: ClubProfilePageProps) {
           <div className="flex flex-col items-center">
             <BrandMark logoUrl={clubLogoUrl} size="xl" />
             <h1 className="mt-4 text-2xl font-bold leading-snug break-words">
-              {saved.nameEn || OFFICIAL_CLUB_NAME_EN}
-            </h1>
-            <p className="mt-1 text-base font-medium text-emerald-100 break-words">
               {saved.nameBn || OFFICIAL_CLUB_NAME_BN}
+            </h1>
+            <p className="mt-1 text-sm font-medium text-emerald-100 break-words">
+              {saved.nameEn || OFFICIAL_CLUB_NAME_EN}
             </p>
+            <div className="mt-3 flex flex-wrap items-center justify-center gap-2 text-xs font-semibold text-white/95">
+              <span className="rounded-full bg-white/18 px-3 py-1 tabular-nums">
+                মোট সদস্য: {activeMemberCount} জন
+              </span>
+              {saved.foundedDate && (
+                <span className="rounded-full bg-white/18 px-3 py-1">
+                  প্রতিষ্ঠা: {saved.foundedDate}
+                </span>
+              )}
+            </div>
 
             {isPresident && (
               <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">

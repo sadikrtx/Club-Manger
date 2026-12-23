@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'r
 import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
+  ArrowLeft,
   Camera,
   CheckCircle2,
   Send,
@@ -14,6 +15,7 @@ import {
   serverTimestamp,
   writeBatch,
 } from 'firebase/firestore';
+import { BrandMark } from '../components/BrandMark';
 import { db } from '../lib/firebase';
 import { compressImageToDataUrl } from '../lib/image';
 import { normalizeMobile, toEnglishDigits } from '../lib/members';
@@ -30,14 +32,19 @@ import {
   type PublicClubInfo,
 } from '../types/cardApplication';
 
-const inputCls =
-  'w-full min-h-[48px] rounded-2xl border border-[#10231C]/12 bg-white px-4 py-2.5 text-[15px] text-[#10231C] placeholder:text-[#5B7068]/70 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20';
+interface ApplyFieldErrors {
+  name?: string;
+  mobile?: string;
+  email?: string;
+  bloodGroup?: string;
+  address?: string;
+}
 
 const labelCls = 'mb-1.5 block text-[13px] font-semibold text-[#10231C]';
 
 /**
  * PUBLIC new member application page (/apply) — NO login required.
- * Enforces 1 pending application per phone number atomically via applicationPhoneLocks.
+ * Glassy emerald theme, no pre-selected blood group, optional email, sticky mobile submit bar.
  */
 export function PublicApplicationPage() {
   const fileRef = useRef<HTMLInputElement | null>(null);
@@ -45,12 +52,14 @@ export function PublicApplicationPage() {
 
   const [name, setName] = useState('');
   const [mobile, setMobile] = useState('');
-  const [bloodGroup, setBloodGroup] = useState<MemberBloodGroup>('O+');
+  const [email, setEmail] = useState('');
+  const [bloodGroup, setBloodGroup] = useState<MemberBloodGroup | ''>('');
   const [address, setAddress] = useState('');
   const [profession, setProfession] = useState('');
   const [reason, setReason] = useState('');
   const [photoDataUrl, setPhotoDataUrl] = useState<string | null>(null);
 
+  const [fieldErrors, setFieldErrors] = useState<ApplyFieldErrors>({});
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
@@ -64,6 +73,13 @@ export function PublicApplicationPage() {
         // Fallback to official defaults if not initialized yet
       });
   }, []);
+
+  const inputCls = (err?: string) =>
+    `w-full min-h-[50px] rounded-2xl border bg-white/95 px-4 py-2.5 text-[15px] text-[#10231C] placeholder:text-[#47635A]/60 focus:outline-none focus:ring-2 ${
+      err
+        ? 'border-rose-500 focus:border-rose-500 focus:ring-rose-200'
+        : 'border-[#065F46]/15 focus:border-[#059669] focus:ring-[#059669]/20'
+    }`;
 
   const handlePhotoChange = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -89,18 +105,29 @@ export function PublicApplicationPage() {
     const cleanName = name.trim();
     const cleanMobile = toEnglishDigits(mobile).trim();
     const mobileNormalized = normalizeMobile(cleanMobile);
+    const cleanEmail = email.trim().toLowerCase();
     const cleanAddress = address.trim();
 
-    if (!cleanName) {
-      setError('আপনার পূর্ণ নাম লিখুন।');
-      return;
+    const errs: ApplyFieldErrors = {};
+    if (!cleanName) errs.name = 'আপনার পূর্ণ নাম লিখুন।';
+    if (!mobileNormalized || mobileNormalized.length < 10) {
+      errs.mobile = 'সঠিক মোবাইল নম্বর লিখুন (যেমন: 01XXXXXXXXX)।';
     }
-    if (mobileNormalized.length < 6) {
-      setError('সঠিক মোবাইল নম্বর লিখুন।');
-      return;
+    if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      errs.email = 'সঠিক ইমেইল ঠিকানা লিখুন অথবা ফাঁকা রাখুন।';
     }
-    if (!cleanAddress) {
-      setError('ঠিকানা বা এলাকার নাম লিখুন।');
+    if (!bloodGroup) {
+      errs.bloodGroup = 'রক্তের গ্রুপ বেছে নিন অথবা "জানা নেই" নির্বাচন করুন।';
+    }
+    if (!cleanAddress) errs.address = 'ঠিকানা বা এলাকার নাম লিখুন।';
+
+    setFieldErrors(errs);
+    const firstErrKey = Object.keys(errs)[0];
+    if (firstErrKey) {
+      document.getElementById(`apply-${firstErrKey}`)?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'center',
+      });
       return;
     }
 
@@ -116,7 +143,7 @@ export function PublicApplicationPage() {
         applicationId: appRef.id,
         createdAt: serverTimestamp(),
       });
-      batch.set(appRef, {
+      const payload: Record<string, unknown> = {
         id: appRef.id,
         name: cleanName.slice(0, 100),
         mobile: cleanMobile.slice(0, 30),
@@ -137,7 +164,11 @@ export function PublicApplicationPage() {
         chandaStartMonth: '',
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
-      });
+      };
+      if (cleanEmail) {
+        payload.email = cleanEmail.slice(0, 128);
+      }
+      batch.set(appRef, payload);
 
       await batch.commit();
       setSubmitted(true);
@@ -145,7 +176,7 @@ export function PublicApplicationPage() {
       const code = (err as { code?: string })?.code || '';
       if (code === 'permission-denied') {
         setError(
-          'এই মোবাইল নম্বর দিয়ে ইতিমধ্যেই একটি আবেদন অপেক্ষমাণ আছে। কমিটি যাচাই করে জানাবে।',
+          'এই মোবাইল নম্বর দিয়ে ইতিমধ্যেই একটি আবেদন অপেক্ষমাণ আছে অথবা তথ্য যাচাইয়ে সমস্যা হয়েছে।',
         );
       } else {
         setError('আবেদন পাঠানো যায়নি। ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।');
@@ -157,30 +188,46 @@ export function PublicApplicationPage() {
 
   const clubNameEn = clubInfo?.nameEn || OFFICIAL_CLUB_NAME_EN;
   const clubNameBn = clubInfo?.nameBn || OFFICIAL_CLUB_NAME_BN;
-  const hasLogo = Boolean(clubInfo?.hasLogo && clubInfo?.logoDataUrl);
+  const logoUrl = clubInfo?.hasLogo ? clubInfo.logoDataUrl : null;
   const introText = clubInfo?.applicationIntro?.trim() || DEFAULT_APPLICATION_INTRO;
 
   return (
-    <div className="relative z-10 min-h-dvh px-4 py-6">
-      <div className="mx-auto w-full max-w-[440px] space-y-4">
-        {/* Club Branding Header */}
-        <header className="overflow-hidden rounded-[26px] bg-gradient-to-br from-[#0f2964] via-[#0b4f7a] to-[#057a55] p-5 text-center text-white shadow-lg">
-          {hasLogo && clubInfo?.logoDataUrl && (
-            <img
-              src={clubInfo.logoDataUrl}
-              alt={clubNameEn}
-              className="mx-auto mb-3 h-16 w-16 rounded-full bg-white object-cover ring-4 ring-white/80"
-            />
-          )}
-          <p className="text-base font-bold leading-snug text-white">{clubNameEn}</p>
-          <p className="mt-0.5 text-sm font-semibold text-emerald-100">{clubNameBn}</p>
-          <h1 className="mt-3 text-xl font-bold text-white">নতুন সদস্য আবেদন</h1>
-          <p className="mt-1.5 text-xs leading-relaxed text-blue-100">{introText}</p>
+    <div className="relative z-10 min-h-dvh px-4 pb-28 pt-4 sm:py-8">
+      <div className="mx-auto w-full max-w-[460px] space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <Link
+            to="/login"
+            className="tap-scale inline-flex min-h-[48px] items-center gap-1.5 rounded-2xl border border-white bg-white/85 px-3.5 text-sm font-semibold text-[#065F46] shadow-xs"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            <span>লগইন পেজ</span>
+          </Link>
+          <Link
+            to="/"
+            className="tap-scale inline-flex min-h-[48px] items-center rounded-2xl px-3 text-sm font-semibold text-[#47635A] hover:text-[#065F46]"
+          >
+            প্রথম পাতা
+          </Link>
+        </div>
+
+        {/* Glassy Emerald Club Branding Header */}
+        <header className="glass-surface overflow-hidden rounded-[26px]">
+          <div className="bg-gradient-to-br from-[#065F46] via-[#059669] to-[#0D9488] p-5 text-center text-white">
+            <div className="mx-auto flex justify-center">
+              <BrandMark logoUrl={logoUrl} size="md" />
+            </div>
+            <p className="mt-3 text-balance text-lg font-bold leading-snug text-white">
+              {clubNameBn}
+            </p>
+            <p className="mt-0.5 text-xs font-medium text-emerald-100">{clubNameEn}</p>
+            <h1 className="mt-3 text-xl font-bold text-white">নতুন সদস্য আবেদন</h1>
+            <p className="mt-1.5 text-xs leading-relaxed text-emerald-50">{introText}</p>
+          </div>
         </header>
 
         {submitted ? (
-          <section className="rounded-[26px] border border-emerald-200 bg-white/95 p-6 text-center shadow-lg">
-            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
+          <section className="glass-surface rounded-[26px] p-6 text-center">
+            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-[#059669]">
               <CheckCircle2 className="h-9 w-9" />
             </div>
             <h2 className="mt-4 text-xl font-bold text-[#10231C]">
@@ -192,20 +239,28 @@ export function PublicApplicationPage() {
             <div className="mt-5 flex flex-col gap-2.5">
               <Link
                 to="/login"
-                className="flex min-h-[48px] w-full items-center justify-center rounded-2xl bg-blue-700 px-4 text-sm font-bold text-white"
+                className="tap-scale flex min-h-[50px] w-full items-center justify-center rounded-2xl bg-[#059669] px-4 text-sm font-bold text-white hover:bg-[#065F46]"
               >
                 লগইন পেজে যান
+              </Link>
+              <Link
+                to="/"
+                className="tap-scale flex min-h-[48px] w-full items-center justify-center rounded-2xl border border-[#10231C]/12 bg-white px-4 text-sm font-semibold text-[#47635A]"
+              >
+                প্রথম পাতায় ফিরুন
               </Link>
             </div>
           </section>
         ) : (
           <form
+            id="public-apply-form"
             onSubmit={handleSubmit}
-            className="space-y-4 rounded-[26px] border border-white bg-white/95 p-5 shadow-lg"
+            className="glass-surface space-y-4 rounded-[26px] p-5"
+            noValidate
           >
             {/* Optional Photo */}
             <div className="flex items-center gap-4">
-              <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-full border-2 border-blue-200 bg-blue-50">
+              <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-full border-2 border-emerald-200 bg-emerald-50">
                 {photoDataUrl ? (
                   <img
                     src={photoDataUrl}
@@ -213,7 +268,7 @@ export function PublicApplicationPage() {
                     className="h-full w-full object-cover"
                   />
                 ) : (
-                  <div className="flex h-full w-full items-center justify-center text-blue-400">
+                  <div className="flex h-full w-full items-center justify-center text-emerald-500">
                     <Camera className="h-7 w-7" />
                   </div>
                 )}
@@ -231,7 +286,7 @@ export function PublicApplicationPage() {
                   <button
                     type="button"
                     onClick={() => fileRef.current?.click()}
-                    className="min-h-[42px] rounded-xl bg-blue-50 px-3.5 text-xs font-bold text-blue-800 border border-blue-200"
+                    className="tap-scale min-h-[48px] rounded-xl border border-emerald-200 bg-emerald-50 px-4 text-xs font-bold text-[#065F46]"
                   >
                     {photoDataUrl ? 'ছবি বদলান' : 'ছবি দিন'}
                   </button>
@@ -239,7 +294,7 @@ export function PublicApplicationPage() {
                     <button
                       type="button"
                       onClick={() => setPhotoDataUrl(null)}
-                      className="inline-flex min-h-[42px] items-center gap-1 rounded-xl bg-rose-50 px-3 text-xs font-bold text-rose-700"
+                      className="tap-scale inline-flex min-h-[48px] items-center gap-1 rounded-xl bg-rose-50 px-3.5 text-xs font-bold text-rose-700"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                       <span>বাদ</span>
@@ -250,111 +305,202 @@ export function PublicApplicationPage() {
             </div>
 
             <div>
-              <label className={labelCls}>পূর্ণ নাম *</label>
+              <label htmlFor="apply-name" className={labelCls}>
+                পূর্ণ নাম <span className="text-rose-600">*</span>
+              </label>
               <input
+                id="apply-name"
                 type="text"
+                autoComplete="name"
                 value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="যেমন: মো. রাহিম আহমেদ"
-                className={inputCls}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  if (fieldErrors.name) setFieldErrors((p) => ({ ...p, name: undefined }));
+                  if (error) setError(null);
+                }}
+                placeholder="আপনার পূর্ণ নাম লিখুন"
+                className={inputCls(fieldErrors.name)}
                 maxLength={100}
               />
+              {fieldErrors.name && (
+                <p className="mt-1 text-xs font-medium text-rose-700">{fieldErrors.name}</p>
+              )}
             </div>
 
             <div>
-              <label className={labelCls}>মোবাইল নম্বর *</label>
+              <label htmlFor="apply-mobile" className={labelCls}>
+                মোবাইল নম্বর <span className="text-rose-600">*</span>
+              </label>
               <input
+                id="apply-mobile"
                 type="tel"
                 inputMode="tel"
+                autoComplete="tel"
                 value={mobile}
-                onChange={(e) => setMobile(e.target.value)}
-                placeholder="যেমন: 017XXXXXXXX"
-                className={inputCls}
+                onChange={(e) => {
+                  setMobile(e.target.value);
+                  if (fieldErrors.mobile) setFieldErrors((p) => ({ ...p, mobile: undefined }));
+                  if (error) setError(null);
+                }}
+                placeholder="01XXXXXXXXX"
+                className={`${inputCls(fieldErrors.mobile)} tabular-nums`}
                 maxLength={30}
               />
+              {fieldErrors.mobile && (
+                <p className="mt-1 text-xs font-medium text-rose-700">{fieldErrors.mobile}</p>
+              )}
             </div>
 
             <div>
-              <label className={labelCls}>রক্তের গ্রুপ *</label>
-              <div className="grid grid-cols-3 gap-2">
-                {MEMBER_BLOOD_GROUPS.map((bg) => (
-                  <button
-                    key={bg.value}
-                    type="button"
-                    onClick={() => setBloodGroup(bg.value)}
-                    className={`min-h-[46px] rounded-2xl border text-sm font-bold transition ${
-                      bloodGroup === bg.value
-                        ? 'border-rose-600 bg-rose-600 text-white shadow-sm'
-                        : 'border-[#10231C]/12 bg-white text-[#10231C]'
-                    }`}
-                  >
-                    {bg.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div>
-              <label className={labelCls}>ঠিকানা / এলাকা *</label>
+              <label htmlFor="apply-email" className={labelCls}>
+                ইমেইল (ঐচ্ছিক)
+              </label>
               <input
+                id="apply-email"
+                type="email"
+                inputMode="email"
+                autoComplete="email"
+                value={email}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  if (fieldErrors.email) setFieldErrors((p) => ({ ...p, email: undefined }));
+                  if (error) setError(null);
+                }}
+                placeholder="আপনার ইমেইল ঠিকানা"
+                className={inputCls(fieldErrors.email)}
+                maxLength={128}
+              />
+              {fieldErrors.email && (
+                <p className="mt-1 text-xs font-medium text-rose-700">{fieldErrors.email}</p>
+              )}
+            </div>
+
+            <div id="apply-bloodGroup">
+              <label className={labelCls}>
+                রক্তের গ্রুপ <span className="text-rose-600">*</span>
+              </label>
+              <div className="grid grid-cols-3 gap-2">
+                {MEMBER_BLOOD_GROUPS.map((bg) => {
+                  const active = bloodGroup === bg.value;
+                  const isUnknown = bg.value === 'unknown';
+                  return (
+                    <button
+                      key={bg.value}
+                      type="button"
+                      onClick={() => {
+                        setBloodGroup(bg.value);
+                        if (fieldErrors.bloodGroup) {
+                          setFieldErrors((p) => ({ ...p, bloodGroup: undefined }));
+                        }
+                      }}
+                      className={`tap-scale min-h-[48px] rounded-2xl border px-2 text-sm font-bold transition ${
+                        active
+                          ? isUnknown
+                            ? 'border-slate-600 bg-slate-600 text-white shadow-sm'
+                            : 'border-[#059669] bg-[#059669] text-white shadow-sm'
+                          : fieldErrors.bloodGroup
+                            ? 'border-rose-300 bg-white text-[#10231C]'
+                            : 'border-[#10231C]/12 bg-white text-[#10231C]'
+                      }`}
+                    >
+                      {bg.label}
+                    </button>
+                  );
+                })}
+              </div>
+              {fieldErrors.bloodGroup && (
+                <p className="mt-1 text-xs font-medium text-rose-700">{fieldErrors.bloodGroup}</p>
+              )}
+            </div>
+
+            <div>
+              <label htmlFor="apply-address" className={labelCls}>
+                ঠিকানা / এলাকা <span className="text-rose-600">*</span>
+              </label>
+              <input
+                id="apply-address"
                 type="text"
                 value={address}
-                onChange={(e) => setAddress(e.target.value)}
-                placeholder="যেমন: বানবাড়িয়া পূর্বপাড়া"
-                className={inputCls}
+                onChange={(e) => {
+                  setAddress(e.target.value);
+                  if (fieldErrors.address) setFieldErrors((p) => ({ ...p, address: undefined }));
+                  if (error) setError(null);
+                }}
+                placeholder="পাড়া / গ্রামের নাম লিখুন"
+                className={inputCls(fieldErrors.address)}
                 maxLength={300}
               />
+              {fieldErrors.address && (
+                <p className="mt-1 text-xs font-medium text-rose-700">{fieldErrors.address}</p>
+              )}
             </div>
 
             <div>
-              <label className={labelCls}>পেশা / শ্রেণি (ঐচ্ছিক)</label>
+              <label htmlFor="apply-profession" className={labelCls}>
+                পেশা / শ্রেণি (ঐচ্ছিক)
+              </label>
               <input
+                id="apply-profession"
                 type="text"
                 value={profession}
                 onChange={(e) => setProfession(e.target.value)}
-                placeholder="যেমন: একাদশ শ্রেণি / শিক্ষার্থী"
-                className={inputCls}
+                placeholder="শিক্ষার্থী / পেশা"
+                className={inputCls()}
                 maxLength={CARD_APP_LIMITS.PROFESSION_MAX}
               />
             </div>
 
             <div>
-              <label className={labelCls}>কেন সদস্য হতে চান (ঐচ্ছিক)</label>
+              <label htmlFor="apply-reason" className={labelCls}>
+                কেন সদস্য হতে চান (ঐচ্ছিক)
+              </label>
               <textarea
+                id="apply-reason"
                 rows={3}
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
-                placeholder="যেমন: এলাকার সামাজিক ও খেলাধুলার কাজে যুক্ত হতে চাই"
-                className={`${inputCls} min-h-[88px]`}
+                placeholder="সংক্ষেপে লিখুন"
+                className={`${inputCls()} min-h-[88px]`}
                 maxLength={CARD_APP_LIMITS.REASON_MAX}
               />
             </div>
 
             {error && (
-              <div className="flex items-start gap-2 rounded-2xl border border-rose-300 bg-rose-50 px-3.5 py-2.5 text-sm font-medium text-rose-800">
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-2xl border border-rose-300 bg-rose-50 px-3.5 py-2.5 text-sm font-medium text-rose-800"
+              >
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>{error}</span>
               </div>
             )}
 
-            <button
-              type="submit"
-              disabled={submitting}
-              className="tap-scale flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-blue-700 px-5 text-[15px] font-bold text-white shadow-sm disabled:opacity-60"
-            >
-              <Send className="h-4 w-4" />
-              <span>{submitting ? 'পাঠানো হচ্ছে…' : 'আবেদন জমা দিন'}</span>
-            </button>
-
-            <p className="text-center text-xs text-[#5B7068]">
+            <p className="text-center text-xs text-[#47635A]">
               ইতিমধ্যে অ্যাকাউন্ট আছে?{' '}
-              <Link to="/login" className="font-bold text-blue-700">
+              <Link to="/login" className="inline-flex min-h-[40px] items-center font-bold text-[#065F46] underline">
                 লগইন করুন
               </Link>
             </p>
           </form>
         )}
       </div>
+
+      {/* Sticky mobile bottom submit bar */}
+      {!submitted && (
+        <div className="glass-nav fixed inset-x-0 bottom-0 z-40 border-t border-white/80 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:static sm:mt-4 sm:border-0 sm:bg-transparent sm:p-0 sm:shadow-none sm:backdrop-filter-none">
+          <div className="mx-auto w-full max-w-[460px]">
+            <button
+              type="submit"
+              form="public-apply-form"
+              disabled={submitting}
+              className="tap-scale flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-[#059669] px-5 text-[15px] font-bold text-white shadow-md shadow-[#059669]/25 hover:bg-[#065F46] disabled:opacity-60"
+            >
+              <Send className="h-4 w-4" />
+              <span>{submitting ? 'পাঠানো হচ্ছে…' : 'আবেদন জমা দিন'}</span>
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

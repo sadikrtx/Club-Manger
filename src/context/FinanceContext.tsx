@@ -714,7 +714,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
 
       const category =
         input.type === MoneyEntryType.TRANSFER
-          ? 'Fund Transfer'
+          ? 'তহবিল স্থানান্তর'
           : input.type === MoneyEntryType.OPENING
             ? 'শুরুর ব্যালেন্স'
             : input.type === MoneyEntryType.CHANDA
@@ -821,7 +821,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
 
       const category =
         entry.type === MoneyEntryType.TRANSFER
-          ? 'Fund Transfer'
+          ? 'তহবিল স্থানান্তর'
           : entry.type === MoneyEntryType.OPENING
             ? 'শুরুর ব্যালেন্স'
             : entry.type === MoneyEntryType.CHANDA

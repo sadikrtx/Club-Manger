@@ -112,7 +112,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     : location.pathname.startsWith('/members/')
       ? 'সদস্য প্রোফাইল'
     : location.pathname.startsWith('/finance/funds/')
-      ? 'ফান্ডের হিসাব'
+      ? 'তহবিলের হিসাব'
       : location.pathname === '/notices/decisions'
         ? 'বাকি সিদ্ধান্ত'
         : location.pathname.startsWith('/notices/')
@@ -174,8 +174,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="flex items-center gap-3 pb-5 border-b border-[#10231C]/8">
           <BrandMark logoUrl={clubLogoUrl} size="sm" />
           <div className="min-w-0">
-            <p className="truncate text-sm font-bold text-[#065F46]">{clubNameEn}</p>
-            <p className="truncate text-xs text-[#47635A]">{clubNameBn}</p>
+            <p className="line-clamp-2 text-sm font-bold leading-snug text-[#065F46]">{clubNameBn}</p>
+            <p className="truncate text-[11px] text-[#47635A]">{clubNameEn}</p>
           </div>
         </div>
 

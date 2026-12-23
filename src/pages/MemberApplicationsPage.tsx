@@ -221,7 +221,7 @@ export function MemberApplicationsPage() {
       </section>
 
       {/* Filter chips */}
-      <div className="flex flex-wrap gap-1.5 rounded-2xl border border-[#10231C]/8 bg-white/95 p-2 shadow-sm">
+      <div className="flex gap-1.5 overflow-x-auto no-scrollbar rounded-2xl border border-[#10231C]/8 bg-white/95 p-2 shadow-sm">
         {[
           { key: ApplicationStatus.PENDING, label: `অপেক্ষমাণ (${pendingApplicationsCount})` },
           { key: ApplicationStatus.APPROVED, label: 'অনুমোদিত' },
@@ -232,7 +232,7 @@ export function MemberApplicationsPage() {
             key={item.key}
             type="button"
             onClick={() => setFilter(item.key as 'all' | ApplicationStatus)}
-            className={`min-h-[42px] rounded-xl px-3.5 text-xs font-bold transition ${
+            className={`min-h-[48px] shrink-0 whitespace-nowrap rounded-xl px-3.5 text-xs font-bold transition ${
               filter === item.key
                 ? 'bg-blue-700 text-white'
                 : 'bg-blue-50/70 text-blue-900'
@@ -383,6 +383,12 @@ export function MemberApplicationsPage() {
                 <span className="text-[#5B7068]">ঠিকানা: </span>
                 <strong>{selected.address}</strong>
               </p>
+              {selected.email && (
+                <p>
+                  <span className="text-[#5B7068]">ইমেইল: </span>
+                  <strong className="break-all">{selected.email}</strong>
+                </p>
+              )}
               {selected.profession && (
                 <p>
                   <span className="text-[#5B7068]">পেশা / শ্রেণি: </span>
@@ -438,7 +444,7 @@ export function MemberApplicationsPage() {
                     onChange={(e) => setAssignedRole(e.target.value as ClubRole)}
                     className="min-h-[46px] w-full rounded-xl border border-[#10231C]/15 bg-white px-3 text-sm"
                   >
-                    {ROLE_OPTIONS.map((r) => (
+                    {ROLE_OPTIONS.filter((r) => r !== ClubRole.PRESIDENT).map((r) => (
                       <option key={r} value={r}>
                         {ROLE_META[r].label}
                       </option>

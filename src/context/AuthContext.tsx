@@ -9,11 +9,15 @@ import {
   type ReactNode,
 } from 'react';
 import {
+  EmailAuthProvider,
   createUserWithEmailAndPassword,
   onAuthStateChanged,
+  reauthenticateWithCredential,
+  sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
+  updatePassword,
   updateProfile,
   type User,
 } from 'firebase/auth';
@@ -25,12 +29,15 @@ import {
   limit,
   onSnapshot,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   writeBatch,
 } from 'firebase/firestore';
 import { auth, db, googleProvider, handleFirestoreError } from '../lib/firebase';
 import { normalizeEmail } from '../lib/errors';
+import { formatMemberNumber, getTodayIso, normalizeMobile } from '../lib/members';
+import { getCurrentMonth } from '../lib/finance';
 import {
   AccountStatus,
   type BootstrapState,
@@ -71,7 +78,9 @@ interface AuthContextValue {
   loginWithEmail: (email: string, password: string) => Promise<void>;
   loginWithGoogle: () => Promise<void>;
   signupWithEmail: (input: SignupInput) => Promise<void>;
-  completeFirstSetup: (name: string, phone: string) => Promise<void>;
+  completeFirstSetup: (name: string, phone: string, chandaStartMonth?: string) => Promise<void>;
+  resetPassword: (email: string) => Promise<void>;
+  changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
   logout: () => Promise<void>;
   refreshUserBootstrap: () => Promise<void>;
 }
@@ -429,7 +438,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const completeFirstSetup = useCallback(
-    async (name: string, phone: string) => {
+    async (name: string, phone: string, chandaStartMonth?: string) => {
       const user = auth.currentUser;
       if (!user) {
         throw new Error('লগইন করা নেই।');
@@ -438,6 +447,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const cleanName = name.trim();
       const cleanPhone = phone.trim();
       const email = normalizeEmail(user.email || '');
+      const cleanMobileNorm = normalizeMobile(cleanPhone);
+      const startMonth =
+        chandaStartMonth && /^\d{4}-\d{2}$/.test(chandaStartMonth)
+          ? chandaStartMonth
+          : getCurrentMonth();
 
       // Re-check bootstrap existence before writing
       const bootSnap = await getDoc(doc(db, 'system', 'bootstrap'));
@@ -470,6 +484,48 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           updatedAt: serverTimestamp(),
         });
         await batch.commit();
+
+        // Create president's member record immediately after user doc exists
+        // (separate transaction so Firestore rules isManager() sees the newly committed president doc)
+        if (cleanMobileNorm.length >= 6) {
+          const counterRef = doc(db, 'system', 'memberCounter');
+          const memberRef = doc(collection(db, 'members'));
+          await runTransaction(db, async (tx) => {
+            const counterSnap = await tx.get(counterRef);
+            const nextSeq = counterSnap.exists()
+              ? Number((counterSnap.data() as { lastSeq?: number }).lastSeq || 0) + 1
+              : 1;
+            if (counterSnap.exists()) {
+              tx.update(counterRef, { lastSeq: nextSeq, updatedAt: serverTimestamp() });
+            } else {
+              tx.set(counterRef, { lastSeq: nextSeq, updatedAt: serverTimestamp() });
+            }
+            tx.set(memberRef, {
+              id: memberRef.id,
+              memberNumber: formatMemberNumber(nextSeq),
+              seqNumber: nextSeq,
+              name: cleanName.slice(0, 100),
+              mobile: cleanPhone.slice(0, 30),
+              mobileNormalized: cleanMobileNorm.slice(0, 30),
+              email: email.slice(0, 128),
+              bloodGroup: 'unknown',
+              address: '',
+              dateOfBirth: '',
+              joinedDate: getTodayIso(),
+              chandaStartMonth: startMonth,
+              role: ClubRole.PRESIDENT,
+              status: 'active',
+              hasPhoto: false,
+              createdBy: user.uid,
+              updatedBy: user.uid,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+          }).catch((memberErr) => {
+            console.warn('President member auto-create deferred to repair:', memberErr);
+          });
+        }
+
         setNeedsFirstSetup(false);
       } catch (error) {
         // Handle race where someone else completed first setup milliseconds earlier
@@ -485,6 +541,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
     [ensurePostBootstrapUserDoc],
   );
+
+  const resetPassword = useCallback(async (email: string) => {
+    const cleanEmail = normalizeEmail(email);
+    await sendPasswordResetEmail(auth, cleanEmail);
+  }, []);
+
+  const changePassword = useCallback(async (currentPassword: string, newPassword: string) => {
+    const user = auth.currentUser;
+    if (!user || !user.email) {
+      throw new Error('লগইন করা নেই।');
+    }
+    const credential = EmailAuthProvider.credential(user.email, currentPassword);
+    await reauthenticateWithCredential(user, credential);
+    await updatePassword(user, newPassword);
+  }, []);
 
   const logout = useCallback(async () => {
     await signOut(auth);
@@ -519,6 +590,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       loginWithGoogle,
       signupWithEmail,
       completeFirstSetup,
+      resetPassword,
+      changePassword,
       logout,
       refreshUserBootstrap,
     }),
@@ -539,6 +612,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       loginWithGoogle,
       signupWithEmail,
       completeFirstSetup,
+      resetPassword,
+      changePassword,
       logout,
       refreshUserBootstrap,
     ],

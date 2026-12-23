@@ -453,7 +453,7 @@ export function CardApplicationProvider({ children }: { children: ReactNode }) {
             name: freshApp.name.slice(0, 100),
             mobile: freshApp.mobile.slice(0, 30),
             mobileNormalized: cleanMobileNorm.slice(0, 30),
-            email: '',
+            email: (freshApp.email || '').trim().toLowerCase().slice(0, 128),
             bloodGroup: freshApp.bloodGroup,
             address: freshApp.address.slice(0, 300),
             dateOfBirth: '',

@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Search, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus, Search, X } from 'lucide-react';
 import { EntryDetailSheet } from '../components/EntryDetailSheet';
 import { EntryFormSheet } from '../components/EntryFormSheet';
 import { EntryRowCard } from '../components/EntryRowCard';
+import { SkeletonCards } from '../components/SkeletonCards';
 import { FinanceSegments } from './FinancePage';
 import { type EntryFilterType, useFinance } from '../context/FinanceContext';
 import { formatMonthLabel, shiftMonth } from '../lib/finance';
@@ -18,13 +19,14 @@ const FILTER_CHIPS: Array<{ key: EntryFilterType; label: string }> = [
   { key: 'expense', label: 'ব্যয়' },
   { key: 'donation', label: 'অনুদান' },
   { key: 'chanda', label: 'চাঁদা' },
-  { key: 'transfer', label: 'Transfer' },
+  { key: 'transfer', label: 'স্থানান্তর' },
 ];
 
 export function AllEntriesPage({ onToast }: AllEntriesPageProps) {
   const {
     entries,
     loading,
+    canManageFinance,
     selectedMonth,
     entryFilter,
     entrySearch,
@@ -121,7 +123,7 @@ export function AllEntriesPage({ onToast }: AllEntriesPageProps) {
       </div>
 
       {/* Filter Chips */}
-      <div className="flex flex-wrap gap-2">
+      <div className="flex gap-2 overflow-x-auto no-scrollbar pb-0.5">
         {FILTER_CHIPS.map((chip) => {
           const active = entryFilter === chip.key;
           return (
@@ -129,7 +131,7 @@ export function AllEntriesPage({ onToast }: AllEntriesPageProps) {
               key={chip.key}
               type="button"
               onClick={() => setEntryFilter(chip.key)}
-              className={`tap-scale min-h-[42px] rounded-full px-4 text-sm font-semibold ${
+              className={`tap-scale min-h-[48px] shrink-0 whitespace-nowrap rounded-full px-4 text-sm font-semibold ${
                 active
                   ? 'bg-[#065F46] text-white shadow-sm'
                   : 'border border-white bg-white/85 text-[#47635A]'
@@ -144,9 +146,7 @@ export function AllEntriesPage({ onToast }: AllEntriesPageProps) {
       {/* List */}
       <section className="space-y-2.5">
         {loading ? (
-          <div className="list-card rounded-[22px] p-8 text-center">
-            <div className="mx-auto h-8 w-8 rounded-full border-3 border-emerald-200 border-t-[#059669] animate-spin" />
-          </div>
+          <SkeletonCards count={4} />
         ) : filtered.length === 0 ? (
           <div className="list-card rounded-[22px] p-8 text-center">
             <p className="text-base font-bold text-[#10231C]">কোনো লেনদেন পাওয়া যায়নি</p>
@@ -176,6 +176,21 @@ export function AllEntriesPage({ onToast }: AllEntriesPageProps) {
         }}
         onToast={onToast}
       />
+
+      {canManageFinance && (
+        <button
+          type="button"
+          onClick={() => {
+            setEditingEntry(null);
+            setEditingReceipt(null);
+            setFormOpen(true);
+          }}
+          aria-label="নতুন লেনদেন যোগ করুন"
+          className="tap-scale fixed bottom-[82px] right-4 z-30 flex h-14 w-14 items-center justify-center rounded-full border border-white bg-[#059669] text-white shadow-xl shadow-[#059669]/35 hover:bg-[#065F46] md:bottom-8 md:right-8"
+        >
+          <Plus className="h-7 w-7" />
+        </button>
+      )}
 
       <EntryFormSheet
         open={formOpen}

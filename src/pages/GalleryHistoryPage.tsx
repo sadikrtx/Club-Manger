@@ -240,7 +240,7 @@ export function GalleryHistoryPage({
         onToast('success', 'ছবিটি অনুমোদন করা হয়েছে।');
       } else if (action === 'trash') {
         await movePhotoToTrash(photo);
-        onToast('success', 'ছবিটি ৩০ দিনের ট্র্যাশে সরানো হয়েছে।');
+        onToast('success', 'ছবিটি ৩০ দিনের জন্য মুছে ফেলা তালিকায় সরানো হয়েছে।');
       } else if (action === 'restore') {
         await restorePhotoFromTrash(photo);
         onToast('success', 'ছবিটি পুনরায় গ্যালারিতে ফিরিয়ে আনা হয়েছে।');
@@ -348,7 +348,7 @@ export function GalleryHistoryPage({
                 key={t.key}
                 type="button"
                 onClick={() => switchTab(t.key)}
-                className={`tap-scale inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full px-3.5 text-xs font-bold transition-colors ${
+                className={`tap-scale inline-flex min-h-[48px] shrink-0 items-center gap-1.5 rounded-full px-4 text-xs font-bold whitespace-nowrap transition-colors ${
                   active
                     ? 'bg-white text-amber-800 shadow-sm'
                     : 'bg-white/18 text-white hover:bg-white/28'
@@ -379,13 +379,13 @@ export function GalleryHistoryPage({
                 {[
                   { key: 'albums' as const, label: `অ্যালবাম (${albums.length})` },
                   { key: 'pending' as const, label: `সদস্যদের ছবি (${pendingPhotos.length})` },
-                  { key: 'trash' as const, label: `ট্র্যাশ (${trashPhotos.length})` },
+                  { key: 'trash' as const, label: `মুছে ফেলা (${trashPhotos.length})` },
                 ].map((s) => (
                   <button
                     key={s.key}
                     type="button"
                     onClick={() => setGallerySub(s.key)}
-                    className={`tap-scale min-h-[40px] rounded-full border px-3 text-xs font-bold ${
+                    className={`tap-scale min-h-[44px] shrink-0 rounded-full border px-3.5 text-xs font-bold whitespace-nowrap ${
                       gallerySub === s.key
                         ? 'border-amber-600 bg-amber-600 text-white'
                         : 'border-[#10231C]/12 bg-white text-[#47635A]'
@@ -554,7 +554,7 @@ export function GalleryHistoryPage({
               </div>
               {trashPhotos.length === 0 ? (
                 <div className="list-card rounded-[22px] p-6 text-center text-sm text-[#47635A]">
-                  ট্র্যাশ খালি আছে।
+                  মুছে ফেলা তালিকা খালি আছে।
                 </div>
               ) : (
                 trashPhotos.map((p) => {

@@ -23,6 +23,23 @@
     background: linear-gradient(160deg, #ECFDF5 0%, #F0FDFA 52%, #EFF6FF 100%);
     color: #10231C;
   }
+
+  /* Hide native browser clear icon on search inputs so custom Bangla clear button is never duplicated */
+  input[type="search"]::-webkit-search-decoration,
+  input[type="search"]::-webkit-search-cancel-button,
+  input[type="search"]::-webkit-search-results-button,
+  input[type="search"]::-webkit-search-results-decoration {
+    display: none;
+    -webkit-appearance: none;
+  }
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
 /* Faint fixed ambient background glows (no animation) */

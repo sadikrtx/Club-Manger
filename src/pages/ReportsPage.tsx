@@ -310,7 +310,7 @@ export function ReportsPage({ onToast }: ReportsPageProps) {
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Landmark className="h-5 w-5 text-[#065F46]" />
-            <h2 className="text-base font-bold text-[#10231C]">Fund অনুযায়ী হিসাব</h2>
+            <h2 className="text-base font-bold text-[#10231C]">তহবিল অনুযায়ী হিসাব</h2>
           </div>
           <span className="text-xs font-bold tabular-nums text-[#065F46]">
             সমাপনী মোট: {formatMoney(report.totalClosingBalance)}
@@ -329,45 +329,34 @@ export function ReportsPage({ onToast }: ReportsPageProps) {
                   {formatMoney(row.closingBalance)}
                 </p>
               </div>
-              <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs text-[#47635A]">
-                <div className="flex justify-between gap-1">
-                  <span>শুরু</span>
-                  <span className="font-semibold tabular-nums text-[#10231C]">
+              <div className="grid grid-cols-2 gap-2 text-xs text-[#47635A]">
+                <div className="rounded-xl bg-slate-50 px-2.5 py-2">
+                  <span className="block text-[11px]">শুরু</span>
+                  <span className="font-bold tabular-nums text-[#10231C]">
                     {formatMoney(row.openingBalance)}
                   </span>
                 </div>
-                {row.periodOpeningEntries > 0 ? (
-                  <div className="flex justify-between gap-1">
-                    <span>শুরুর এন্ট্রি</span>
-                    <span className="font-semibold tabular-nums text-emerald-700">
-                      +{formatMoney(row.periodOpeningEntries)}
-                    </span>
-                  </div>
-                ) : (
-                  <div className="flex justify-between gap-1">
-                    <span>আয়</span>
-                    <span className="font-semibold tabular-nums text-emerald-700">
-                      +{formatMoney(row.income)}
-                    </span>
-                  </div>
-                )}
-                {row.periodOpeningEntries > 0 && (
-                  <div className="flex justify-between gap-1">
-                    <span>আয়</span>
-                    <span className="font-semibold tabular-nums text-emerald-700">
-                      +{formatMoney(row.income)}
-                    </span>
-                  </div>
-                )}
-                <div className="flex justify-between gap-1">
-                  <span>ব্যয়</span>
-                  <span className="font-semibold tabular-nums text-rose-700">
+                <div className="rounded-xl bg-emerald-50/70 px-2.5 py-2">
+                  <span className="block text-[11px]">আয়</span>
+                  <span className="font-bold tabular-nums text-emerald-700">
+                    +{formatMoney(row.income + row.periodOpeningEntries)}
+                  </span>
+                </div>
+                <div className="rounded-xl bg-rose-50/70 px-2.5 py-2">
+                  <span className="block text-[11px]">ব্যয়</span>
+                  <span className="font-bold tabular-nums text-rose-700">
                     -{formatMoney(row.expense)}
                   </span>
                 </div>
+                <div className="rounded-xl bg-emerald-50 px-2.5 py-2">
+                  <span className="block text-[11px]">শেষ</span>
+                  <span className="font-bold tabular-nums text-[#065F46]">
+                    {formatMoney(row.closingBalance)}
+                  </span>
+                </div>
                 {(row.transferIn > 0 || row.transferOut > 0) && (
-                  <div className="col-span-2 flex justify-between gap-2 border-t border-[#10231C]/6 pt-1">
-                    <span>Fund Transfer</span>
+                  <div className="col-span-2 flex justify-between gap-2 border-t border-[#10231C]/6 pt-1.5">
+                    <span>তহবিল স্থানান্তর</span>
                     <span className="font-semibold tabular-nums text-blue-700">
                       +{formatMoney(row.transferIn)} / -{formatMoney(row.transferOut)}
                     </span>

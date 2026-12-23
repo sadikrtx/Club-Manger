@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
-import { ImagePlus, Pin, Trash2 } from 'lucide-react';
+import { Eye, ImagePlus, Pin, Trash2 } from 'lucide-react';
 import { BottomSheet } from './BottomSheet';
 import { useNoticeMeeting } from '../context/NoticeMeetingContext';
 import { getSaveErrorMessage } from '../lib/errors';
@@ -49,10 +49,12 @@ export function NoticeFormSheet({
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [showPreview, setShowPreview] = useState(false);
 
   useEffect(() => {
     if (!open) return;
     setError('');
+    setShowPreview(false);
     setSubmitting(false);
     setPhotoBusy(false);
     setPhotoChanged(false);
@@ -193,6 +195,45 @@ export function NoticeFormSheet({
       }
     >
       <div className="space-y-4">
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={() => setShowPreview((v) => !v)}
+            className="tap-scale inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3.5 text-xs font-bold text-amber-800"
+          >
+            <Eye className="h-3.5 w-3.5" />
+            <span>{showPreview ? 'ফর্মে ফিরুন' : 'প্রিভিউ দেখুন'}</span>
+          </button>
+        </div>
+
+        {showPreview && (
+          <div className="rounded-2xl border border-amber-200 bg-white p-4 space-y-2 shadow-sm">
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold ${NOTICE_CATEGORY_META[category].chipActiveBg} ${NOTICE_CATEGORY_META[category].chipActiveText}`}
+              >
+                {NOTICE_CATEGORY_META[category].label}
+              </span>
+              <span className="text-[11px] font-semibold text-[#47635A]">
+                {AUDIENCE_LABEL[audience]}
+              </span>
+            </div>
+            <h3 className="text-base font-bold text-[#10231C]">
+              {title.trim() || 'নোটিশের শিরোনাম'}
+            </h3>
+            <p className="whitespace-pre-wrap text-sm leading-relaxed text-[#47635A]">
+              {body.trim() || 'এখানে নোটিশের মূল বিবরণ দেখাবে।'}
+            </p>
+            {photoPreview && !photoRemoved && (
+              <img
+                src={photoPreview}
+                alt="প্রিভিউ ছবি"
+                className="max-h-44 w-full rounded-xl object-cover"
+              />
+            )}
+          </div>
+        )}
+
         {error && (
           <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800">
             {error}

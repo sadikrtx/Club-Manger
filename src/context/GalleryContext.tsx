@@ -803,7 +803,7 @@ export function GalleryProvider({ children }: { children: ReactNode }) {
   const permanentlyDeleteTrashPhoto = useCallback(
     async (photo: GalleryPhotoRecord) => {
       if (!isCommittee || photo.status !== GalleryPhotoStatus.TRASH) {
-        throw new Error('শুধু ট্র্যাশ থেকে স্থায়ীভাবে মোছা যাবে।');
+        throw new Error('শুধু মুছে ফেলা তালিকা থেকে স্থায়ীভাবে মোছা যাবে।');
       }
       await deleteDoc(doc(db, 'galleryPhotoFulls', photo.id)).catch(() => {});
       await deleteDoc(doc(db, 'galleryPhotos', photo.id));

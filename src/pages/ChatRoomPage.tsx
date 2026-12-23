@@ -717,8 +717,8 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
               <button
                 type="button"
                 onClick={() => setShowModLogs(true)}
-                aria-label="মডারেশন রেকর্ড"
-                title="মডারেশন রেকর্ড"
+                aria-label="মুছে ফেলা বার্তার তালিকা"
+                title="মুছে ফেলা বার্তার তালিকা"
                 className="tap-scale relative flex h-10 w-10 items-center justify-center rounded-full border border-white bg-white/80 text-[#47635A]"
               >
                 <ShieldAlert className="h-4.5 w-4.5" />
@@ -1187,7 +1187,7 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
                   <span>
                     {actionMessage.senderUid === uid
                       ? 'বার্তা মুছে ফেলুন'
-                      : 'মডারেশন: বার্তা মুছে ফেলুন'}
+                      : 'বার্তা মুছে ফেলুন'}
                   </span>
                 </button>
               )}
@@ -1209,7 +1209,7 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
             <h2 className="text-base font-bold text-[#10231C]">বার্তাটি মুছে ফেলবেন?</h2>
             <p className="mt-1.5 text-sm text-[#47635A]">
               {confirmDeleteTarget.isModeration
-                ? `সবার জন্য "${DELETED_MESSAGE_TEXT}" দেখাবে এবং মডারেশন রেকর্ডে তা সংরক্ষিত থাকবে।`
+                ? `সবার জন্য "${DELETED_MESSAGE_TEXT}" দেখাবে এবং মুছে ফেলা বার্তার তালিকায় তা সংরক্ষিত থাকবে।`
                 : `সবার জন্য "${DELETED_MESSAGE_TEXT}" দেখাবে। এটি ফিরিয়ে আনা যাবে না।`}
             </p>
             <div className="mt-4 grid grid-cols-2 gap-2.5">
@@ -1248,7 +1248,7 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
             <div className="flex items-center justify-between gap-2 border-b border-[#10231C]/8 pb-3">
               <div className="flex items-center gap-2">
                 <ShieldAlert className="h-5 w-5 text-sky-700" />
-                <h2 className="text-base font-bold text-[#10231C]">মডারেশন রেকর্ড</h2>
+                <h2 className="text-base font-bold text-[#10231C]">মুছে ফেলা বার্তার তালিকা</h2>
               </div>
               <button
                 type="button"

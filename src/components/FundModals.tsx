@@ -33,7 +33,7 @@ export function QuickAddActionSheet({
     { type: MoneyEntryType.EXPENSE, label: 'ব্যয় যোগ করুন', sub: 'খরচ ও ভাউচার সংরক্ষণ করুন', icon: ArrowUpRight, cls: 'bg-rose-100 text-rose-700' },
     { type: MoneyEntryType.DONATION, label: 'অনুদান', sub: 'দাতার অনুদান যোগ করুন', icon: HeartHandshake, cls: 'bg-teal-100 text-teal-700' },
     { type: MoneyEntryType.CHANDA, label: 'চাঁদা আদায়', sub: 'সদস্যের মাসিক চাঁদা গ্রহণ', icon: Wallet, cls: 'bg-sky-100 text-sky-700' },
-    { type: MoneyEntryType.TRANSFER, label: 'Fund Transfer', sub: 'এক Fund থেকে অন্য Fund-এ স্থানান্তর', icon: ArrowLeftRight, cls: 'bg-blue-100 text-blue-700' },
+    { type: MoneyEntryType.TRANSFER, label: 'তহবিল স্থানান্তর', sub: 'এক তহবিল থেকে অন্য তহবিলে স্থানান্তর', icon: ArrowLeftRight, cls: 'bg-blue-100 text-blue-700' },
   ];
 
   return (
@@ -94,7 +94,7 @@ export function FundFormSheet({
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!name.trim()) {
-      setError('Fund-এর নাম লিখুন।');
+      setError('তহবিলের নাম লিখুন।');
       return;
     }
     setSaving(true);
@@ -102,10 +102,10 @@ export function FundFormSheet({
     try {
       if (editingFund) {
         await renameFund(editingFund, name, color);
-        onToast('success', 'Fund হালনাগাদ করা হয়েছে।');
+        onToast('success', 'তহবিল হালনাগাদ করা হয়েছে।');
       } else {
         await addFund(name, color);
-        onToast('success', 'নতুন Fund যোগ করা হয়েছে।');
+        onToast('success', 'নতুন তহবিল যোগ করা হয়েছে।');
       }
       onClose();
     } catch (err) {
@@ -119,7 +119,7 @@ export function FundFormSheet({
     <BottomSheet
       open={open}
       onClose={() => !saving && onClose()}
-      title={editingFund ? 'Fund সম্পাদনা' : 'নতুন Fund যোগ করুন'}
+      title={editingFund ? 'তহবিল সম্পাদনা' : 'নতুন তহবিল যোগ করুন'}
       footer={
         <div className="grid grid-cols-2 gap-3">
           <button

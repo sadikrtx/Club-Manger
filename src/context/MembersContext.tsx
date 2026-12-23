@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -20,7 +21,9 @@ import {
 } from 'firebase/firestore';
 import { db, handleFirestoreError } from '../lib/firebase';
 import { syncExistingMemberCardVerify } from '../lib/cardSync';
-import { formatMemberNumber, normalizeMobile } from '../lib/members';
+import { normalizeEmail } from '../lib/errors';
+import { getCurrentMonth } from '../lib/finance';
+import { formatMemberNumber, getTodayIso, normalizeMobile } from '../lib/members';
 import { useAuth } from './AuthContext';
 import {
   AccountStatus,
@@ -84,6 +87,8 @@ interface MembersContextValue {
   updateMember: (member: MemberRecord, input: MemberFormInput) => Promise<void>;
   setMemberStatus: (member: MemberRecord, nextStatus: MemberStatus) => Promise<void>;
   findDuplicateByMobile: (mobile: string, excludeMemberId?: string) => MemberRecord | undefined;
+  presidentMemberMissing: boolean;
+  repairPresidentMember: (mobile: string, chandaStartMonth?: string) => Promise<void>;
 }
 
 const MembersContext = createContext<MembersContextValue | null>(null);
@@ -104,6 +109,8 @@ export function MembersProvider({ children }: { children: ReactNode }) {
   const [photoMap, setPhotoMap] = useState<Record<string, string>>({});
   const [noteMap, setNoteMap] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
+  const [membersLoadedOnce, setMembersLoadedOnce] = useState(false);
+  const repairAttemptedRef = useRef<string | null>(null);
 
   const [searchQuery, setSearchQueryState] = useState(() => loadUiState().search);
   const [filter, setFilterState] = useState<MemberFilter>(() => loadUiState().filter);
@@ -151,6 +158,7 @@ export function MembersProvider({ children }: { children: ReactNode }) {
           .map((d) => d.data() as MemberRecord)
           .sort((a, b) => a.seqNumber - b.seqNumber);
         setMembers(list);
+        setMembersLoadedOnce(true);
         setLoading(false);
       },
       (error) => {
@@ -161,6 +169,96 @@ export function MembersProvider({ children }: { children: ReactNode }) {
 
     return unsub;
   }, [isApproved]);
+
+  const isPresidentUser = isApproved && profile?.role === ClubRole.PRESIDENT;
+
+  // Check if the logged-in president has a corresponding member record
+  const presidentHasMemberRecord = useMemo(() => {
+    if (!isPresidentUser || !profile) return true;
+    const myEmail = normalizeEmail(profile.email || '');
+    return members.some(
+      (m) =>
+        m.role === ClubRole.PRESIDENT ||
+        (myEmail && m.email && normalizeEmail(m.email) === myEmail),
+    );
+  }, [isPresidentUser, members, profile]);
+
+  const presidentMemberMissing =
+    isPresidentUser && membersLoadedOnce && !loading && !presidentHasMemberRecord;
+
+  const repairPresidentMember = useCallback(
+    async (mobile: string, chandaStartMonth?: string) => {
+      if (!firebaseUser || !profile || !isPresidentUser) return;
+      const cleanMobile = mobile.trim();
+      const cleanMobileNorm = normalizeMobile(cleanMobile);
+      if (cleanMobileNorm.length < 6) {
+        throw new Error('সঠিক মোবাইল নম্বর লিখুন।');
+      }
+      const cleanEmail = normalizeEmail(profile.email || '');
+      // Guard against duplicate if already created
+      const alreadyExists = members.some(
+        (m) =>
+          m.role === ClubRole.PRESIDENT ||
+          (cleanEmail && m.email && normalizeEmail(m.email) === cleanEmail) ||
+          m.mobileNormalized === cleanMobileNorm,
+      );
+      if (alreadyExists) return;
+
+      const startMonth =
+        chandaStartMonth && /^\d{4}-\d{2}$/.test(chandaStartMonth)
+          ? chandaStartMonth
+          : getCurrentMonth();
+
+      const counterRef = doc(db, 'system', 'memberCounter');
+      const memberRef = doc(collection(db, 'members'));
+
+      await runTransaction(db, async (tx) => {
+        const counterSnap = await tx.get(counterRef);
+        const nextSeq = counterSnap.exists()
+          ? Number((counterSnap.data() as { lastSeq?: number }).lastSeq || 0) + 1
+          : 1;
+        if (counterSnap.exists()) {
+          tx.update(counterRef, { lastSeq: nextSeq, updatedAt: serverTimestamp() });
+        } else {
+          tx.set(counterRef, { lastSeq: nextSeq, updatedAt: serverTimestamp() });
+        }
+        tx.set(memberRef, {
+          id: memberRef.id,
+          memberNumber: formatMemberNumber(nextSeq),
+          seqNumber: nextSeq,
+          name: (profile.name || 'সভাপতি').trim().slice(0, 100),
+          mobile: cleanMobile.slice(0, 30),
+          mobileNormalized: cleanMobileNorm.slice(0, 30),
+          email: cleanEmail.slice(0, 128),
+          bloodGroup: profile.bloodGroup || 'unknown',
+          address: (profile.address || '').slice(0, 300),
+          dateOfBirth: '',
+          joinedDate: getTodayIso(),
+          chandaStartMonth: startMonth,
+          role: ClubRole.PRESIDENT,
+          status: MemberStatus.ACTIVE,
+          hasPhoto: false,
+          createdBy: firebaseUser.uid,
+          updatedBy: firebaseUser.uid,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      });
+    },
+    [firebaseUser, isPresidentUser, members, profile],
+  );
+
+  // One-time silent auto-repair if existing president already has a valid mobile number in profile
+  useEffect(() => {
+    if (!presidentMemberMissing || !firebaseUser || !profile) return;
+    if (repairAttemptedRef.current === firebaseUser.uid) return;
+    const phoneNorm = normalizeMobile(profile.phone || '');
+    if (phoneNorm.length < 6) return;
+    repairAttemptedRef.current = firebaseUser.uid;
+    void repairPresidentMember(profile.phone || '', getCurrentMonth()).catch((err) => {
+      console.warn('President member auto-repair failed:', err);
+    });
+  }, [firebaseUser, presidentMemberMissing, profile, repairPresidentMember]);
 
   // Subscribe to member photos (approved users only)
   useEffect(() => {
@@ -469,6 +567,8 @@ export function MembersProvider({ children }: { children: ReactNode }) {
       updateMember,
       setMemberStatus,
       findDuplicateByMobile,
+      presidentMemberMissing,
+      repairPresidentMember,
     }),
     [
       members,
@@ -486,6 +586,8 @@ export function MembersProvider({ children }: { children: ReactNode }) {
       updateMember,
       setMemberStatus,
       findDuplicateByMobile,
+      presidentMemberMissing,
+      repairPresidentMember,
     ],
   );
 

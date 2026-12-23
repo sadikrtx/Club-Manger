@@ -654,6 +654,7 @@ export function SmsPage({
   };
 
   const pendingDrafts = drafts.filter((d) => d.status === SmsDraftStatus.PENDING);
+  const serverUnavailable = Boolean(serverStatus && !serverStatus.serverAvailable);
 
   return (
     <div className="space-y-4">
@@ -666,7 +667,7 @@ export function SmsPage({
               SendX BD গেটওয়ে • বাংলা ও ইংরেজি SMS
             </p>
           </div>
-          {canSendDirect && settings?.enabled && serverStatus?.serverKeyPresent && (
+          {canSendDirect && settings?.enabled && serverStatus?.serverKeyPresent && !serverUnavailable && (
             <button
               type="button"
               onClick={() => void checkBalance()}
@@ -746,13 +747,18 @@ export function SmsPage({
         </div>
       )}
 
-      {/* Honest warning when server endpoint unavailable */}
-      {serverStatus && !serverStatus.serverAvailable && (
-        <div className="flex items-start gap-2.5 rounded-2xl border border-rose-200 bg-rose-50 p-3.5 text-xs font-semibold text-rose-900">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
-          <p>
-            সার্ভার SMS এন্ডপয়েন্ট পাওয়া যাচ্ছে না। API Key নিরাপদ রাখতে ফ্রন্টএন্ড থেকে সরাসরি SMS পাঠানো হয় না।
-          </p>
+      {/* Honest notice when SMS service is not active yet */}
+      {serverUnavailable && (
+        <div className="rounded-[22px] border border-amber-200 bg-amber-50 p-4 text-amber-950">
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+            <div>
+              <p className="text-sm font-bold">SMS সেবা এখনো চালু হয়নি</p>
+              <p className="mt-1 text-xs leading-relaxed text-amber-900">
+                এই মুহূর্তে SMS পাঠানোর সার্ভার সংযোগ চালু নেই। সেবা চালু হলে এখান থেকেই সরাসরি সদস্যদের SMS পাঠানো যাবে এবং ব্যালেন্স দেখা যাবে।
+              </p>
+            </div>
+          </div>
         </div>
       )}
 
@@ -1130,19 +1136,21 @@ export function SmsPage({
 
                 <button
                   type="button"
-                  disabled={draftBusy}
+                  disabled={draftBusy || serverUnavailable}
                   onClick={() =>
                     canSendDirect ? handleOpenPreview() : void handleSendDraftRequest()
                   }
-                  className="tap-scale flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-sky-600 px-5 text-base font-bold text-white shadow-md shadow-sky-600/20 hover:bg-sky-700 disabled:opacity-60"
+                  className="tap-scale flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-sky-600 px-5 text-base font-bold text-white shadow-md shadow-sky-600/20 hover:bg-sky-700 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <Send className="h-5 w-5" />
                   <span>
-                    {canSendDirect
-                      ? 'প্রিভিউ ও পাঠান'
-                      : draftBusy
-                        ? 'খসড়া পাঠানো হচ্ছে…'
-                        : 'খসড়া অনুমোদনে পাঠান'}
+                    {serverUnavailable
+                      ? 'SMS সেবা এখনো চালু হয়নি'
+                      : canSendDirect
+                        ? 'প্রিভিউ ও পাঠান'
+                        : draftBusy
+                          ? 'খসড়া পাঠানো হচ্ছে…'
+                          : 'খসড়া অনুমোদনে পাঠান'}
                   </span>
                 </button>
               </section>
@@ -1363,17 +1371,17 @@ export function SmsPage({
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
-                  disabled={keyBusy || !apiKeyInput.trim()}
+                  disabled={keyBusy || serverUnavailable || !apiKeyInput.trim()}
                   onClick={() => void handleSaveApiKey()}
-                  className="tap-scale min-h-[48px] rounded-2xl bg-sky-600 text-sm font-bold text-white disabled:opacity-50"
+                  className="tap-scale min-h-[48px] rounded-2xl bg-sky-600 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {keyBusy ? 'সংরক্ষণ হচ্ছে…' : 'Key সংরক্ষণ করুন'}
                 </button>
                 <button
                   type="button"
-                  disabled={balanceLoading || !serverStatus?.serverKeyPresent}
+                  disabled={balanceLoading || serverUnavailable || !serverStatus?.serverKeyPresent}
                   onClick={() => void handleTestConnection()}
-                  className="tap-scale inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl border border-sky-300 bg-sky-50 text-sm font-bold text-sky-800 disabled:opacity-50"
+                  className="tap-scale inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl border border-sky-300 bg-sky-50 text-sm font-bold text-sky-800 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <ShieldCheck className="h-4 w-4" />
                   <span>{balanceLoading ? 'পরীক্ষা হচ্ছে…' : 'সংযোগ পরীক্ষা'}</span>

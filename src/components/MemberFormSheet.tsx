@@ -33,7 +33,13 @@ export function MemberFormSheet({
   initialNote = '',
   onSaved,
 }: MemberFormSheetProps) {
-  const { createMember, updateMember, findDuplicateByMobile } = useMembers();
+  const { members, createMember, updateMember, findDuplicateByMobile } = useMembers();
+  const existingPresident = members.find(
+    (m) =>
+      m.status === 'active' &&
+      m.role === ClubRole.PRESIDENT &&
+      m.id !== editingMember?.id,
+  );
 
   const [name, setName] = useState('');
   const [mobile, setMobile] = useState('');
@@ -50,6 +56,7 @@ export function MemberFormSheet({
   const [photoBusy, setPhotoBusy] = useState(false);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [duplicateMatch, setDuplicateMatch] = useState<MemberRecord | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -84,6 +91,7 @@ export function MemberFormSheet({
     setPhotoBusy(false);
     setSaving(false);
     setFormError(null);
+    setFieldErrors({});
     setDuplicateMatch(null);
   }, [open, editingMember, initialPhotoUrl, initialNote]);
 
@@ -155,24 +163,46 @@ export function MemberFormSheet({
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setFormError(null);
+    const nextErrors: Record<string, string> = {};
 
     if (!name.trim()) {
-      setFormError('অনুগ্রহ করে সদস্যের পুরো নাম লিখুন।');
-      return;
+      nextErrors.name = 'অনুগ্রহ করে সদস্যের পুরো নাম লিখুন।';
     }
     const cleanMobileNorm = normalizeMobile(mobile);
     if (!mobile.trim() || !cleanMobileNorm) {
-      setFormError('অনুগ্রহ করে সঠিক মোবাইল নম্বর লিখুন।');
-      return;
+      nextErrors.mobile = 'অনুগ্রহ করে সঠিক মোবাইল নম্বর লিখুন।';
     }
     if (email.trim() && !isValidEmail(email)) {
-      setFormError('সঠিক একটি ইমেইল ঠিকানা লিখুন অথবা ঘরটি খালি রাখুন।');
-      return;
+      nextErrors.email = 'সঠিক একটি ইমেইল ঠিকানা লিখুন অথবা ঘরটি খালি রাখুন।';
     }
     if (!joinedDate) {
-      setFormError('অনুগ্রহ করে যোগদানের তারিখ নির্বাচন করুন।');
+      nextErrors.joinedDate = 'অনুগ্রহ করে যোগদানের তারিখ নির্বাচন করুন।';
+    }
+    if (role === ClubRole.PRESIDENT && existingPresident) {
+      nextErrors.role = 'সভাপতি ইতিমধ্যেই নির্ধারিত আছেন। পদবি হস্তান্তর অনুমোদন পাতা থেকে করুন।';
+    }
+
+    if (Object.keys(nextErrors).length > 0) {
+      setFieldErrors(nextErrors);
+      const firstErr = Object.values(nextErrors)[0];
+      setFormError(firstErr);
+      const firstKey = Object.keys(nextErrors)[0];
+      const targetId =
+        firstKey === 'name'
+          ? 'member-name'
+          : firstKey === 'mobile'
+            ? 'member-mobile'
+            : firstKey === 'email'
+              ? 'member-email'
+              : firstKey === 'joinedDate'
+                ? 'member-joined'
+                : undefined;
+      if (targetId) {
+        document.getElementById(targetId)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
       return;
     }
+    setFieldErrors({});
 
     const dup = findDuplicateByMobile(mobile, editingMember?.id);
     if (dup && (!duplicateMatch || duplicateMatch.id !== dup.id)) {
@@ -294,7 +324,7 @@ export function MemberFormSheet({
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
                 disabled={photoBusy || saving}
-                className="tap-scale inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-blue-100 px-3.5 text-xs font-semibold text-blue-800 hover:bg-blue-200"
+                className="tap-scale inline-flex min-h-[48px] items-center gap-1.5 rounded-xl bg-blue-100 px-3.5 text-xs font-semibold text-blue-800 hover:bg-blue-200"
               >
                 <Camera className="h-4 w-4" />
                 <span>
@@ -314,7 +344,7 @@ export function MemberFormSheet({
                     setPhotoChanged(false);
                   }}
                   disabled={photoBusy || saving}
-                  className="tap-scale inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-rose-50 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                  className="tap-scale inline-flex min-h-[48px] items-center gap-1.5 rounded-xl bg-rose-50 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-100"
                 >
                   <Trash2 className="h-4 w-4" />
                   <span>মুছুন</span>
@@ -334,10 +364,20 @@ export function MemberFormSheet({
             type="text"
             maxLength={MEMBER_FIELD_LIMITS.NAME_MAX}
             value={name}
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e) => {
+              setName(e.target.value);
+              if (fieldErrors.name) setFieldErrors((p) => ({ ...p, name: '' }));
+            }}
             placeholder="যেমন: মো. রাহিম উদ্দিন"
-            className="min-h-[50px] w-full rounded-2xl border border-[#065F46]/15 bg-white px-4 text-base text-[#10231C] placeholder:text-[#47635A]/60 focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
+            className={`min-h-[50px] w-full rounded-2xl border bg-white px-4 text-base text-[#10231C] placeholder:text-[#47635A]/60 focus:outline-none focus:ring-2 ${
+              fieldErrors.name
+                ? 'border-rose-500 focus:border-rose-500 focus:ring-rose-500/20'
+                : 'border-[#065F46]/15 focus:border-[#059669] focus:ring-[#059669]/20'
+            }`}
           />
+          {fieldErrors.name && (
+            <p className="mt-1 text-xs font-medium text-rose-700">{fieldErrors.name}</p>
+          )}
         </div>
 
         {/* Mobile */}
@@ -354,10 +394,18 @@ export function MemberFormSheet({
             onChange={(e) => {
               setMobile(e.target.value);
               if (duplicateMatch) setDuplicateMatch(null);
+              if (fieldErrors.mobile) setFieldErrors((p) => ({ ...p, mobile: '' }));
             }}
-            placeholder="যেমন: 01712-345678"
-            className="min-h-[50px] w-full rounded-2xl border border-[#065F46]/15 bg-white px-4 text-base text-[#10231C] placeholder:text-[#47635A]/60 focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
+            placeholder="যেমন: 01712345678"
+            className={`min-h-[50px] w-full rounded-2xl border bg-white px-4 text-base text-[#10231C] placeholder:text-[#47635A]/60 focus:outline-none focus:ring-2 ${
+              fieldErrors.mobile
+                ? 'border-rose-500 focus:border-rose-500 focus:ring-rose-500/20'
+                : 'border-[#065F46]/15 focus:border-[#059669] focus:ring-[#059669]/20'
+            }`}
           />
+          {fieldErrors.mobile && (
+            <p className="mt-1 text-xs font-medium text-rose-700">{fieldErrors.mobile}</p>
+          )}
         </div>
 
         {/* Email */}
@@ -371,10 +419,20 @@ export function MemberFormSheet({
             inputMode="email"
             maxLength={MEMBER_FIELD_LIMITS.EMAIL_MAX}
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              if (fieldErrors.email) setFieldErrors((p) => ({ ...p, email: '' }));
+            }}
             placeholder="যেমন: rahim@gmail.com"
-            className="min-h-[50px] w-full rounded-2xl border border-[#065F46]/15 bg-white px-4 text-base text-[#10231C] placeholder:text-[#47635A]/60 focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
+            className={`min-h-[50px] w-full rounded-2xl border bg-white px-4 text-base text-[#10231C] placeholder:text-[#47635A]/60 focus:outline-none focus:ring-2 ${
+              fieldErrors.email
+                ? 'border-rose-500 focus:border-rose-500 focus:ring-rose-500/20'
+                : 'border-[#065F46]/15 focus:border-[#059669] focus:ring-[#059669]/20'
+            }`}
           />
+          {fieldErrors.email && (
+            <p className="mt-1 text-xs font-medium text-rose-700">{fieldErrors.email}</p>
+          )}
         </div>
 
         {/* Blood Group Tappable Chips */}
@@ -383,6 +441,7 @@ export function MemberFormSheet({
           <div className="flex flex-wrap gap-2">
             {MEMBER_BLOOD_GROUPS.map((bg) => {
               const active = bloodGroup === bg.value;
+              const isUnknown = bg.value === 'unknown';
               return (
                 <button
                   key={bg.value}
@@ -390,8 +449,12 @@ export function MemberFormSheet({
                   onClick={() => setBloodGroup(bg.value)}
                   className={`tap-scale min-h-[48px] rounded-2xl border px-3.5 text-sm font-semibold transition-colors ${
                     active
-                      ? 'border-rose-500 bg-rose-600 text-white shadow-sm'
-                      : 'border-[#10231C]/12 bg-white text-[#10231C] hover:bg-rose-50'
+                      ? isUnknown
+                        ? 'border-slate-500 bg-slate-600 text-white shadow-sm'
+                        : 'border-rose-500 bg-rose-600 text-white shadow-sm'
+                      : isUnknown
+                        ? 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                        : 'border-[#10231C]/12 bg-white text-[#10231C] hover:bg-rose-50'
                   }`}
                 >
                   {bg.label}
@@ -408,21 +471,33 @@ export function MemberFormSheet({
             {ROLE_ORDER.map((r) => {
               const meta = ROLE_META[r];
               const active = role === r;
+              const isPresidentBlocked = r === ClubRole.PRESIDENT && Boolean(existingPresident);
               const Icon = meta.icon;
               return (
                 <button
                   key={r}
                   type="button"
-                  onClick={() => setRole(r)}
+                  disabled={isPresidentBlocked}
+                  onClick={() => {
+                    if (isPresidentBlocked) return;
+                    setRole(r);
+                    if (fieldErrors.role) setFieldErrors((p) => ({ ...p, role: '' }));
+                  }}
                   className={`tap-scale flex min-h-[48px] items-center gap-2 rounded-2xl border px-3 py-2 text-left text-sm font-semibold transition-colors ${
-                    active
-                      ? 'border-[#059669] bg-[#059669] text-white shadow-sm'
-                      : 'border-[#10231C]/12 bg-white text-[#10231C] hover:bg-emerald-50/60'
+                    isPresidentBlocked
+                      ? 'cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 opacity-75'
+                      : active
+                        ? 'border-[#059669] bg-[#059669] text-white shadow-sm'
+                        : 'border-[#10231C]/12 bg-white text-[#10231C] hover:bg-emerald-50/60'
                   }`}
                 >
                   <span
                     className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${
-                      active ? 'bg-white/20 text-white' : `${meta.circleBg} ${meta.circleText}`
+                      isPresidentBlocked
+                        ? 'bg-slate-200 text-slate-500'
+                        : active
+                          ? 'bg-white/20 text-white'
+                          : `${meta.circleBg} ${meta.circleText}`
                     }`}
                   >
                     <Icon className="h-4 w-4" />
@@ -432,6 +507,14 @@ export function MemberFormSheet({
               );
             })}
           </div>
+          {existingPresident && (
+            <p className="mt-2 rounded-xl border border-amber-200 bg-amber-50/80 px-3 py-2 text-xs font-medium text-amber-900">
+              সভাপতি ইতিমধ্যেই নির্ধারিত আছেন ({existingPresident.name})। পদবি হস্তান্তর অনুমোদন পাতা থেকে করুন।
+            </p>
+          )}
+          {fieldErrors.role && (
+            <p className="mt-1 text-xs font-medium text-rose-700">{fieldErrors.role}</p>
+          )}
         </div>
 
         {/* Address */}

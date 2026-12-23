@@ -114,8 +114,8 @@ export const ENTRY_TYPE_META: Record<
     badgeText: 'text-sky-800',
   },
   [MoneyEntryType.TRANSFER]: {
-    label: 'Fund Transfer',
-    shortLabel: 'Transfer',
+    label: 'তহবিল স্থানান্তর',
+    shortLabel: 'স্থানান্তর',
     badgeBg: 'bg-blue-100',
     badgeText: 'text-blue-800',
   },

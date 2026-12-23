@@ -59,6 +59,7 @@ export interface MemberApplicationRecord {
   name: string;
   mobile: string;
   mobileNormalized: string;
+  email?: string;
   bloodGroup: MemberBloodGroup;
   address: string;
   profession: string;
@@ -81,6 +82,7 @@ export interface MemberApplicationRecord {
 export interface MemberApplicationSubmitInput {
   name: string;
   mobile: string;
+  email?: string;
   bloodGroup: MemberBloodGroup;
   address: string;
   profession: string;
