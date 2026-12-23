@@ -23,9 +23,9 @@ jobs:
           echo "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/sa.json"
           export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
           npx -y firebase-tools deploy --only hosting --project clubmanager-bd --non-interactive
-      - name: Deploy firestore rules to clubmanager-bd
+      - name: Deploy firestore to clubmanager-bd
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_CLUBMANAGER_BD }}
         run: |
           export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
-          npx -y firebase-tools deploy --only firestore:rules --project clubmanager-bd --non-interactive --force
+          npx -y firebase-tools@13 deploy --only firestore --project clubmanager-bd --non-interactive --force
