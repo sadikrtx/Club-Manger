@@ -11,12 +11,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - run: bun install
       - run: bun run build
-      - name: Deploy hosting + rules to clubmanager-bd
+      - name: Deploy hosting to clubmanager-bd
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_CLUBMANAGER_BD }}
         run: |
           echo "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/sa.json"
           export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
-          npx -y firebase-tools deploy --only hosting,firestore:rules --project clubmanager-bd --non-interactive
+          npx -y firebase-tools deploy --only hosting --project clubmanager-bd --non-interactive
+      - name: Deploy firestore rules to clubmanager-bd
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_CLUBMANAGER_BD }}
+        run: |
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          npx -y firebase-tools deploy --only firestore:rules --project clubmanager-bd --non-interactive --force
