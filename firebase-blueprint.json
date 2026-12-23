@@ -1,0 +1,1431 @@
+{
+  "entities": {
+    "BootstrapState": {
+      "title": "BootstrapState",
+      "description": "Tracks permanent one-time club initialization and active president count to enforce last-president protection.",
+      "type": "object",
+      "properties": {
+        "initialized": {
+          "type": "boolean",
+          "description": "Always true once the first president completes setup."
+        },
+        "presidentCount": {
+          "type": "number",
+          "description": "Count of active approved presidents (must remain >= 1)."
+        },
+        "initializedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["initialized", "presidentCount", "initializedAt", "updatedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Registered club account with authorization status, single assigned role, and personal profile info (PII restricted to owner and president).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 128
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "bloodGroup": {
+          "type": "string",
+          "enum": ["", "A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"]
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "role": {
+          "type": "string",
+          "enum": [
+            "",
+            "president",
+            "general_secretary",
+            "cashier",
+            "sports_secretary",
+            "social_welfare_secretary",
+            "member"
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected"]
+        },
+        "hasPhoto": {
+          "type": "boolean"
+        },
+        "photoUpdatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "name",
+        "email",
+        "phone",
+        "bloodGroup",
+        "address",
+        "role",
+        "status",
+        "hasPhoto",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserAvatar": {
+      "title": "UserAvatar",
+      "description": "Compressed profile image data URL isolated from the main user document for lightweight reads.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "dataUrl": {
+          "type": "string",
+          "maxLength": 220000
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "dataUrl", "updatedAt"]
+    },
+    "PreApprovedInvite": {
+      "title": "PreApprovedInvite",
+      "description": "Email pre-approved by the president to receive a specific role automatically on first verified sign-in.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 128
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "role": {
+          "type": "string",
+          "enum": [
+            "president",
+            "general_secretary",
+            "cashier",
+            "sports_secretary",
+            "social_welfare_secretary",
+            "member"
+          ]
+        },
+        "addedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["email", "displayName", "role", "addedBy", "createdAt", "updatedAt"]
+    },
+    "ClubProfile": {
+      "title": "ClubProfile",
+      "description": "Core club identity details readable only by approved users and editable only by the president.",
+      "type": "object",
+      "properties": {
+        "nameEn": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "nameBn": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "foundedDate": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "about": {
+          "type": "string",
+          "maxLength": 1200
+        },
+        "hasLogo": {
+          "type": "boolean"
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "nameEn",
+        "nameBn",
+        "address",
+        "foundedDate",
+        "about",
+        "hasLogo",
+        "updatedBy",
+        "updatedAt"
+      ]
+    },
+    "ClubAsset": {
+      "title": "ClubAsset",
+      "description": "Compressed club logo image isolated from the main club profile document.",
+      "type": "object",
+      "properties": {
+        "dataUrl": {
+          "type": "string",
+          "maxLength": 260000
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["dataUrl", "updatedBy", "updatedAt"]
+    },
+    "MemberCounter": {
+      "title": "MemberCounter",
+      "description": "Monotonic sequence counter for automatic non-reusable BGSC member numbers.",
+      "type": "object",
+      "properties": {
+        "lastSeq": {
+          "type": "number",
+          "description": "Last assigned member sequence integer (>= 1)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["lastSeq", "updatedAt"]
+    },
+    "Member": {
+      "title": "Member",
+      "description": "Club member record (readable by all approved users, writable only by president and general secretary, no hard delete). Notes are isolated in memberNotes.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "memberNumber": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^BGSC-[0-9]{3,}$"
+        },
+        "seqNumber": {
+          "type": "number"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "mobile": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "mobileNormalized": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30,
+          "pattern": "^[0-9]+$"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "bloodGroup": {
+          "type": "string",
+          "enum": ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-", "unknown"]
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "dateOfBirth": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^$|^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "joinedDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 20,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "role": {
+          "type": "string",
+          "enum": [
+            "president",
+            "general_secretary",
+            "cashier",
+            "sports_secretary",
+            "social_welfare_secretary",
+            "member"
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "inactive"]
+        },
+        "hasPhoto": {
+          "type": "boolean"
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "memberNumber",
+        "seqNumber",
+        "name",
+        "mobile",
+        "mobileNormalized",
+        "email",
+        "bloodGroup",
+        "address",
+        "dateOfBirth",
+        "joinedDate",
+        "role",
+        "status",
+        "hasPhoto",
+        "createdBy",
+        "updatedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MemberNote": {
+      "title": "MemberNote",
+      "description": "Committee-only private note for a member (accessible strictly by president and general secretary).",
+      "type": "object",
+      "properties": {
+        "memberId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["memberId", "note", "updatedBy", "updatedAt"]
+    },
+    "MemberPhoto": {
+      "title": "MemberPhoto",
+      "description": "Isolated compressed member photo data URL keyed by member ID.",
+      "type": "object",
+      "properties": {
+        "memberId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "dataUrl": {
+          "type": "string",
+          "maxLength": 220000
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["memberId", "dataUrl", "updatedBy", "updatedAt"]
+    },
+    "Fund": {
+      "title": "Fund",
+      "description": "Club fund metadata (balances are always calculated from entries, never stored).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "color": { "type": "string", "enum": ["emerald", "blue", "amber", "orange", "rose", "sky", "teal"] },
+        "isDefault": { "type": "boolean" },
+        "hasOpeningBalance": { "type": "boolean" },
+        "sortOrder": { "type": "number" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "color", "isDefault", "hasOpeningBalance", "sortOrder", "createdBy", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "MoneyCategory": {
+      "title": "MoneyCategory",
+      "description": "Custom income or expense category created by president or cashier.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "kind": { "type": "string", "enum": ["income", "expense"] },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "kind", "createdBy", "createdAt"]
+    },
+    "ChandaSettings": {
+      "title": "ChandaSettings",
+      "description": "Monthly subscription amount and target fund configuration.",
+      "type": "object",
+      "properties": {
+        "amount": { "type": "number" },
+        "fundId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "effectiveFromMonth": { "type": "string", "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}$" },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["amount", "fundId", "effectiveFromMonth", "updatedBy", "updatedAt"]
+    },
+    "MoneyEntry": {
+      "title": "MoneyEntry",
+      "description": "Financial ledger entry (no hard deletes; president voids with reason).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["income", "expense", "donation", "chanda", "transfer", "opening"] },
+        "amount": { "type": "number" },
+        "date": { "type": "string", "maxLength": 20, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "fundId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "toFundId": { "type": "string", "maxLength": 128 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "personName": { "type": "string", "maxLength": 120 },
+        "memberId": { "type": "string", "maxLength": 128 },
+        "chandaMonth": { "type": "string", "maxLength": 10, "pattern": "^$|^[0-9]{4}-[0-9]{2}$" },
+        "paymentMethod": { "type": "string", "enum": ["Cash", "bKash", "Nagad", "Bank"] },
+        "note": { "type": "string", "maxLength": 500 },
+        "hasReceipt": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["active", "voided"] },
+        "voidReason": { "type": "string", "maxLength": 300 },
+        "voidedBy": { "type": "string", "maxLength": 128 },
+        "voidedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdByName": { "type": "string", "maxLength": 100 },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "requestId": { "type": "string", "maxLength": 128 },
+        "isPresidentDirectExpense": { "type": "boolean" },
+        "eventId": { "type": "string", "maxLength": 128 },
+        "eventName": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "type", "amount", "date", "fundId", "toFundId", "category",
+        "personName", "memberId", "chandaMonth", "paymentMethod", "note",
+        "hasReceipt", "status", "voidReason", "voidedBy",
+        "createdBy", "createdByName", "updatedBy", "createdAt", "updatedAt"
+      ]
+    },
+    "MoneyEntryAudit": {
+      "title": "MoneyEntryAudit",
+      "description": "Immutable audit line for entry edits and voids.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "entryId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "action": { "type": "string", "enum": ["edit", "void"] },
+        "actorUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorName": { "type": "string", "maxLength": 100 },
+        "previousAmount": { "type": "number" },
+        "newAmount": { "type": "number" },
+        "summary": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "entryId", "action", "actorUid", "actorName", "previousAmount", "newAmount", "summary", "createdAt"]
+    },
+    "MoneyReceipt": {
+      "title": "MoneyReceipt",
+      "description": "Compressed receipt photo isolated from ledger entries.",
+      "type": "object",
+      "properties": {
+        "entryId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dataUrl": { "type": "string", "maxLength": 240000 },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["entryId", "dataUrl", "updatedBy", "updatedAt"]
+    },
+    "ChandaWaiver": {
+      "title": "ChandaWaiver",
+      "description": "President-voided monthly subscription due record with reason.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "month": { "type": "string", "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}$" },
+        "amount": { "type": "number" },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "voidedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "voidedByName": { "type": "string", "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "memberId", "month", "amount", "reason", "voidedBy", "voidedByName", "createdAt"]
+    },
+    "ApprovalSettings": {
+      "title": "ApprovalSettings",
+      "description": "President-configured expense approval threshold (default 500; 0 means every expense needs approval).",
+      "type": "object",
+      "properties": {
+        "threshold": { "type": "number" },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["threshold", "updatedBy", "updatedAt"]
+    },
+    "ExpenseRequest": {
+      "title": "ExpenseRequest",
+      "description": "Committee-only expense request flowing from pending to approved/rejected (by president) to paid (by cashier or president fallback).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "amount": { "type": "number" },
+        "category": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "fundId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "personName": { "type": "string", "maxLength": 120 },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "date": { "type": "string", "maxLength": 20, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "hasProof": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected", "paid"] },
+        "requestedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "requestedByName": { "type": "string", "maxLength": 100 },
+        "requestedByRole": {
+          "type": "string",
+          "enum": ["cashier", "general_secretary", "sports_secretary", "social_welfare_secretary"]
+        },
+        "requestedAt": { "type": "string", "format": "date-time" },
+        "approvedBy": { "type": "string", "maxLength": 128 },
+        "approvedByName": { "type": "string", "maxLength": 100 },
+        "approvedAt": { "type": "string", "format": "date-time" },
+        "rejectedBy": { "type": "string", "maxLength": 128 },
+        "rejectedByName": { "type": "string", "maxLength": 100 },
+        "rejectReason": { "type": "string", "maxLength": 300 },
+        "rejectedAt": { "type": "string", "format": "date-time" },
+        "paidBy": { "type": "string", "maxLength": 128 },
+        "paidByName": { "type": "string", "maxLength": 100 },
+        "paidEntryId": { "type": "string", "maxLength": 128 },
+        "paymentMethod": { "type": "string", "enum": ["", "Cash", "bKash", "Nagad", "Bank"] },
+        "paidAt": { "type": "string", "format": "date-time" },
+        "resubmittedFromId": { "type": "string", "maxLength": 128 },
+        "eventId": { "type": "string", "maxLength": 128 },
+        "eventName": { "type": "string", "maxLength": 160 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "amount", "category", "fundId", "personName", "reason", "date", "hasProof",
+        "status", "requestedBy", "requestedByName", "requestedByRole", "requestedAt",
+        "approvedBy", "approvedByName", "rejectedBy", "rejectedByName", "rejectReason",
+        "paidBy", "paidByName", "paidEntryId", "paymentMethod", "resubmittedFromId", "updatedAt"
+      ]
+    },
+    "ExpenseRequestProof": {
+      "title": "ExpenseRequestProof",
+      "description": "Committee-only compressed photo/document attached to an expense request.",
+      "type": "object",
+      "properties": {
+        "requestId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "requestedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dataUrl": { "type": "string", "maxLength": 240000 },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["requestId", "requestedBy", "dataUrl", "updatedBy", "updatedAt"]
+    },
+    "Notice": {
+      "title": "Notice",
+      "description": "Club notice with audience isolation (all vs committee), archive status, expiry date, pin toggle, and optional janaza fields.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "body": { "type": "string", "minLength": 1, "maxLength": 3000 },
+        "category": { "type": "string", "enum": ["general", "urgent", "meeting", "janaza"] },
+        "audience": { "type": "string", "enum": ["all", "committee"] },
+        "pinned": { "type": "boolean" },
+        "hasPhoto": { "type": "boolean" },
+        "expiryDate": { "type": "string", "maxLength": 20, "pattern": "^$|^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "status": { "type": "string", "enum": ["active", "archived"] },
+        "linkedMeetingId": { "type": "string", "maxLength": 128 },
+        "deceasedName": { "type": "string", "maxLength": 120 },
+        "janazaTime": { "type": "string", "maxLength": 120 },
+        "janazaPlace": { "type": "string", "maxLength": 200 },
+        "authorUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "maxLength": 100 },
+        "authorRole": { "type": "string", "enum": ["president", "general_secretary"] },
+        "editedBy": { "type": "string", "maxLength": 128 },
+        "editedByName": { "type": "string", "maxLength": 100 },
+        "editedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "title", "body", "category", "audience", "pinned", "hasPhoto",
+        "expiryDate", "status", "linkedMeetingId", "deceasedName", "janazaTime", "janazaPlace",
+        "authorUid", "authorName", "authorRole", "editedBy", "editedByName", "createdAt", "updatedAt"
+      ]
+    },
+    "NoticePhoto": {
+      "title": "NoticePhoto",
+      "description": "Isolated compressed photo attached to a notice with audience mirrored for rules enforcement.",
+      "type": "object",
+      "properties": {
+        "noticeId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "audience": { "type": "string", "enum": ["all", "committee"] },
+        "dataUrl": { "type": "string", "maxLength": 240000 },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["noticeId", "audience", "dataUrl", "updatedBy", "updatedAt"]
+    },
+    "NoticeRead": {
+      "title": "NoticeRead",
+      "description": "Read receipt proving an approved user opened a notice.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 200 },
+        "noticeId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "maxLength": 100 },
+        "userRole": { "type": "string" },
+        "audience": { "type": "string", "enum": ["all", "committee"] },
+        "readAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "noticeId", "uid", "userName", "userRole", "audience", "readAt"]
+    },
+    "Meeting": {
+      "title": "Meeting",
+      "description": "Club meeting with linked সভা notice, agenda, audience, and optional cancellation reason.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "dateTime": { "type": "string", "maxLength": 20, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}$" },
+        "date": { "type": "string", "maxLength": 20, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "place": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "agenda": { "type": "string", "maxLength": 3000 },
+        "audience": { "type": "string", "enum": ["all", "committee"] },
+        "status": { "type": "string", "enum": ["active", "cancelled"] },
+        "cancelReason": { "type": "string", "maxLength": 300 },
+        "linkedNoticeId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "maxLength": 100 },
+        "authorRole": { "type": "string", "enum": ["president", "general_secretary"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "title", "dateTime", "date", "place", "agenda", "audience",
+        "status", "cancelReason", "linkedNoticeId", "authorUid", "authorName",
+        "authorRole", "createdAt", "updatedAt"
+      ]
+    },
+    "MeetingRsvp": {
+      "title": "MeetingRsvp",
+      "description": "User RSVP response (yes/no) for a meeting.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 200 },
+        "meetingId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "maxLength": 100 },
+        "userRole": { "type": "string" },
+        "response": { "type": "string", "enum": ["yes", "no"] },
+        "audience": { "type": "string", "enum": ["all", "committee"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "meetingId", "uid", "userName", "userRole", "response", "audience", "updatedAt"]
+    },
+    "MeetingAttendance": {
+      "title": "MeetingAttendance",
+      "description": "President/GS-recorded attendance row for an active member at a meeting.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 260 },
+        "meetingId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberName": { "type": "string", "maxLength": 100 },
+        "memberNumber": { "type": "string", "maxLength": 20 },
+        "status": { "type": "string", "enum": ["present", "absent"] },
+        "markedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "meetingId", "memberId", "memberName", "memberNumber", "status", "markedBy", "updatedAt"]
+    },
+    "MeetingDecision": {
+      "title": "MeetingDecision",
+      "description": "Actionable decision recorded for a meeting with optional responsible member and deadline.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "meetingId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "meetingTitle": { "type": "string", "maxLength": 160 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "responsibleMemberId": { "type": "string", "maxLength": 128 },
+        "responsibleMemberName": { "type": "string", "maxLength": 100 },
+        "responsibleEmailLower": { "type": "string", "maxLength": 128 },
+        "deadline": { "type": "string", "maxLength": 20, "pattern": "^$|^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "status": { "type": "string", "enum": ["pending", "done"] },
+        "audience": { "type": "string", "enum": ["all", "committee"] },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "completedBy": { "type": "string", "maxLength": 128 },
+        "completedByName": { "type": "string", "maxLength": 100 },
+        "completedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "meetingId", "meetingTitle", "text", "responsibleMemberId",
+        "responsibleMemberName", "responsibleEmailLower", "deadline", "status",
+        "audience", "createdBy", "completedBy", "completedByName", "createdAt", "updatedAt"
+      ]
+    },
+    "Event": {
+      "title": "Event",
+      "description": "Club event record with budget, assigned fund, in-charge member, guest count, optional linked notice, and cancellation reason (no hard delete).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "type": { "type": "string", "enum": ["sports", "cultural", "social", "religious", "educational", "other"] },
+        "dateTime": { "type": "string", "maxLength": 20, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}$" },
+        "date": { "type": "string", "maxLength": 20, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "place": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "details": { "type": "string", "maxLength": 3000 },
+        "hasCover": { "type": "boolean" },
+        "budget": { "type": "number" },
+        "fundId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": { "type": "string", "enum": ["upcoming", "ongoing", "completed", "cancelled"] },
+        "manualStatus": { "type": "boolean" },
+        "cancelReason": { "type": "string", "maxLength": 300 },
+        "inChargeMemberId": { "type": "string", "maxLength": 128 },
+        "inChargeName": { "type": "string", "maxLength": 100 },
+        "inChargeEmailLower": { "type": "string", "maxLength": 128 },
+        "guestCount": { "type": "number" },
+        "linkedNoticeId": { "type": "string", "maxLength": 128 },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdByName": { "type": "string", "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "name", "type", "dateTime", "date", "place", "details", "hasCover",
+        "budget", "fundId", "status", "manualStatus", "cancelReason",
+        "inChargeMemberId", "inChargeName", "inChargeEmailLower", "guestCount",
+        "linkedNoticeId", "createdBy", "createdByName", "createdAt", "updatedAt"
+      ]
+    },
+    "EventCover": {
+      "title": "EventCover",
+      "description": "Isolated compressed cover photo for an event.",
+      "type": "object",
+      "properties": {
+        "eventId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dataUrl": { "type": "string", "maxLength": 240000 },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["eventId", "dataUrl", "updatedBy", "updatedAt"]
+    },
+    "EventVolunteer": {
+      "title": "EventVolunteer",
+      "description": "Volunteer signup/confirmation record for an event.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 260 },
+        "eventId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "maxLength": 100 },
+        "userRole": { "type": "string" },
+        "mobile": { "type": "string", "maxLength": 30 },
+        "status": { "type": "string", "enum": ["pending", "confirmed"] },
+        "confirmedBy": { "type": "string", "maxLength": 128 },
+        "confirmedByName": { "type": "string", "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "eventId", "uid", "userName", "userRole", "mobile",
+        "status", "confirmedBy", "confirmedByName", "createdAt", "updatedAt"
+      ]
+    },
+    "EventAttendance": {
+      "title": "EventAttendance",
+      "description": "Attendance record for an active club member at an event.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 260 },
+        "eventId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberName": { "type": "string", "maxLength": 100 },
+        "memberNumber": { "type": "string", "maxLength": 20 },
+        "status": { "type": "string", "enum": ["present", "absent"] },
+        "markedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "eventId", "memberId", "memberName", "memberNumber", "status", "markedBy", "updatedAt"]
+    },
+    "EventPhoto": {
+      "title": "EventPhoto",
+      "description": "Compressed gallery photo belonging to an event.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "eventId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dataUrl": { "type": "string", "maxLength": 240000 },
+        "caption": { "type": "string", "maxLength": 200 },
+        "uploadedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uploadedByName": { "type": "string", "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "eventId", "dataUrl", "caption", "uploadedBy", "uploadedByName", "createdAt"]
+    },
+    "ChatRoom": {
+      "title": "ChatRoom",
+      "description": "Metadata, last message preview, and single pinned message state for a club chat room (general or committee).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "enum": ["general", "committee"] },
+        "pinnedMessageId": { "type": "string", "maxLength": 128 },
+        "pinnedText": { "type": "string", "maxLength": 300 },
+        "pinnedSenderName": { "type": "string", "maxLength": 100 },
+        "pinnedBy": { "type": "string", "maxLength": 128 },
+        "pinnedAt": { "type": "string", "format": "date-time" },
+        "lastMessageId": { "type": "string", "maxLength": 128 },
+        "lastMessageText": { "type": "string", "maxLength": 200 },
+        "lastMessageSenderName": { "type": "string", "maxLength": 100 },
+        "lastMessageType": { "type": "string", "enum": ["", "text", "photo", "system"] },
+        "lastMessageAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "pinnedMessageId", "pinnedText", "pinnedSenderName", "pinnedBy",
+        "lastMessageId", "lastMessageText", "lastMessageSenderName", "lastMessageType", "updatedAt"
+      ]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Message inside a chat room subcollection. Soft-deleted only; sender identity must match account.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "roomId": { "type": "string", "enum": ["general", "committee"] },
+        "type": { "type": "string", "enum": ["text", "photo", "system"] },
+        "text": { "type": "string", "maxLength": 2000 },
+        "hasPhoto": { "type": "boolean" },
+        "senderUid": { "type": "string", "maxLength": 128 },
+        "senderName": { "type": "string", "maxLength": 100 },
+        "senderRole": { "type": "string" },
+        "replyToId": { "type": "string", "maxLength": 128 },
+        "replyToSenderName": { "type": "string", "maxLength": 100 },
+        "replyToText": { "type": "string", "maxLength": 200 },
+        "edited": { "type": "boolean" },
+        "editedAt": { "type": "string", "format": "date-time" },
+        "deleted": { "type": "boolean" },
+        "deletedBy": { "type": "string", "maxLength": 128 },
+        "deletedByType": { "type": "string", "enum": ["", "self", "moderation"] },
+        "deletedAt": { "type": "string", "format": "date-time" },
+        "pinned": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "roomId", "type", "text", "hasPhoto", "senderUid", "senderName",
+        "senderRole", "replyToId", "replyToSenderName", "replyToText",
+        "edited", "deleted", "deletedBy", "deletedByType", "pinned", "createdAt", "updatedAt"
+      ]
+    },
+    "ChatPhoto": {
+      "title": "ChatPhoto",
+      "description": "Isolated compressed photo attachment for a chat message.",
+      "type": "object",
+      "properties": {
+        "messageId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "roomId": { "type": "string", "enum": ["general", "committee"] },
+        "dataUrl": { "type": "string", "maxLength": 240000 },
+        "senderUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["messageId", "roomId", "dataUrl", "senderUid", "createdAt"]
+    },
+    "ChatReadState": {
+      "title": "ChatReadState",
+      "description": "Per-user per-room last read timestamp and mute preference.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 200 },
+        "roomId": { "type": "string", "enum": ["general", "committee"] },
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "lastReadAt": { "type": "string", "format": "date-time" },
+        "muted": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "roomId", "uid", "muted", "updatedAt"]
+    },
+    "ChatModerationLog": {
+      "title": "ChatModerationLog",
+      "description": "Manager-only audit record for moderation deletions of chat messages.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "roomId": { "type": "string", "enum": ["general", "committee"] },
+        "messageId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "originalSenderUid": { "type": "string", "maxLength": 128 },
+        "originalSenderName": { "type": "string", "maxLength": 100 },
+        "deletedByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "deletedByName": { "type": "string", "maxLength": 100 },
+        "deletedByRole": { "type": "string", "enum": ["president", "general_secretary"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "roomId", "messageId", "originalSenderUid", "originalSenderName",
+        "deletedByUid", "deletedByName", "deletedByRole", "createdAt"
+      ]
+    },
+    "SportsPlayer": {
+      "title": "SportsPlayer",
+      "description": "Player linked to an existing club member for a specific sport.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "memberId": { "type": "string", "maxLength": 128 },
+        "memberName": { "type": "string", "maxLength": 120 },
+        "memberNumber": { "type": "string", "maxLength": 24 },
+        "sport": { "type": "string", "maxLength": 40 },
+        "jerseyNumber": { "type": "string", "maxLength": 6 },
+        "position": { "type": "string", "maxLength": 60 },
+        "teamId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["active", "injured", "break"] },
+        "removed": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdByName": { "type": "string", "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "memberId", "memberName", "memberNumber", "sport", "jerseyNumber",
+        "position", "teamId", "status", "removed", "createdBy", "createdByName",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "SportsTeam": {
+      "title": "SportsTeam",
+      "description": "Club sports team with captain, color, and archive state.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 120 },
+        "sport": { "type": "string", "maxLength": 40 },
+        "captainPlayerId": { "type": "string", "maxLength": 128 },
+        "viceCaptainPlayerId": { "type": "string", "maxLength": 128 },
+        "color": { "type": "string", "maxLength": 20 },
+        "description": { "type": "string", "maxLength": 500 },
+        "archived": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdByName": { "type": "string", "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "name", "sport", "captainPlayerId", "viceCaptainPlayerId",
+        "color", "description", "archived", "createdBy", "createdByName",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "SportsMatch": {
+      "title": "SportsMatch",
+      "description": "Sports match schedule, frozen squad, result, player stats, and correction history.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "sport": { "type": "string", "maxLength": 40 },
+        "teamId": { "type": "string", "maxLength": 128 },
+        "teamName": { "type": "string", "maxLength": 120 },
+        "opponent": { "type": "string", "maxLength": 120 },
+        "dateTime": { "type": "string", "maxLength": 16 },
+        "date": { "type": "string", "maxLength": 10 },
+        "venue": { "type": "string", "maxLength": 200 },
+        "matchType": { "type": "string", "enum": ["friendly", "challenge", "practice"] },
+        "status": { "type": "string", "enum": ["upcoming", "ongoing", "completed", "cancelled", "postponed"] },
+        "manualStatus": { "type": "boolean" },
+        "statusReason": { "type": "string", "maxLength": 300 },
+        "linkedNoticeId": { "type": "string", "maxLength": 128 },
+        "squad": { "type": "array" },
+        "squadCorrected": { "type": "boolean" },
+        "squadCorrectedByName": { "type": "string", "maxLength": 100 },
+        "squadCorrectedAtMs": { "type": "number" },
+        "resultSaved": { "type": "boolean" },
+        "result": { "type": "object" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdByName": { "type": "string", "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "sport", "teamId", "teamName", "opponent", "dateTime", "date",
+        "venue", "matchType", "status", "manualStatus", "statusReason",
+        "linkedNoticeId", "squad", "squadCorrected", "squadCorrectedByName",
+        "squadCorrectedAtMs", "resultSaved", "createdBy", "createdByName",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "SportsMatchPhoto": {
+      "title": "SportsMatchPhoto",
+      "description": "Isolated compressed photo for a match result.",
+      "type": "object",
+      "properties": {
+        "matchId": { "type": "string", "maxLength": 128 },
+        "dataUrl": { "type": "string", "maxLength": 240000 },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["matchId", "dataUrl", "updatedBy", "updatedAt"]
+    },
+    "InventoryItem": {
+      "title": "InventoryItem",
+      "description": "Sports equipment item with split condition counts (total = good + repair + damaged).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 120 },
+        "category": { "type": "string", "maxLength": 60 },
+        "totalQty": { "type": "number" },
+        "goodQty": { "type": "number" },
+        "repairQty": { "type": "number" },
+        "damagedQty": { "type": "number" },
+        "minStockLevel": { "type": ["number", "null"] },
+        "location": { "type": "string", "maxLength": 160 },
+        "note": { "type": "string", "maxLength": 500 },
+        "hasPhoto": { "type": "boolean" },
+        "archived": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdByName": { "type": "string", "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "name", "category", "totalQty", "goodQty", "repairQty", "damagedQty",
+        "minStockLevel", "location", "note", "hasPhoto", "archived",
+        "createdBy", "createdByName", "createdAt", "updatedAt"
+      ]
+    },
+    "InventoryItemPhoto": {
+      "title": "InventoryItemPhoto",
+      "description": "Isolated compressed photo for an inventory item.",
+      "type": "object",
+      "properties": {
+        "itemId": { "type": "string", "maxLength": 128 },
+        "dataUrl": { "type": "string", "maxLength": 240000 },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["itemId", "dataUrl", "updatedBy", "updatedAt"]
+    },
+    "InventoryIssue": {
+      "title": "InventoryIssue",
+      "description": "Equipment issue/return record linked to club members and optional sports player/match.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "itemId": { "type": "string", "maxLength": 128 },
+        "itemName": { "type": "string", "maxLength": 120 },
+        "itemCategory": { "type": "string", "maxLength": 60 },
+        "qtyIssued": { "type": "number" },
+        "qtyReturnedGood": { "type": "number" },
+        "qtyReturnedRepair": { "type": "number" },
+        "qtyReturnedDamaged": { "type": "number" },
+        "qtyLost": { "type": "number" },
+        "qtyOpen": { "type": "number" },
+        "memberId": { "type": "string", "maxLength": 128 },
+        "memberName": { "type": "string", "maxLength": 120 },
+        "memberMobile": { "type": "string", "maxLength": 30 },
+        "playerId": { "type": "string", "maxLength": 128 },
+        "playerLabel": { "type": "string", "maxLength": 140 },
+        "issuedDate": { "type": "string", "maxLength": 10 },
+        "dueDate": { "type": "string", "maxLength": 10 },
+        "purpose": { "type": "string", "maxLength": 200 },
+        "matchId": { "type": "string", "maxLength": 128 },
+        "matchName": { "type": "string", "maxLength": 160 },
+        "status": { "type": "string", "enum": ["open", "returned", "lost", "damaged"] },
+        "events": { "type": "array" },
+        "issuedBy": { "type": "string", "maxLength": 128 },
+        "issuedByName": { "type": "string", "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "itemId", "itemName", "itemCategory",
+        "qtyIssued", "qtyReturnedGood", "qtyReturnedRepair", "qtyReturnedDamaged", "qtyLost", "qtyOpen",
+        "memberId", "memberName", "memberMobile", "playerId", "playerLabel",
+        "issuedDate", "dueDate", "purpose", "matchId", "matchName",
+        "status", "events", "issuedBy", "issuedByName", "createdAt", "updatedAt"
+      ]
+    },
+    "InventoryPurchase": {
+      "title": "InventoryPurchase",
+      "description": "Purchase or donated item addition linked to moneyEntries or expenseRequests.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "itemId": { "type": "string", "maxLength": 128 },
+        "itemName": { "type": "string", "maxLength": 120 },
+        "qty": { "type": "number" },
+        "date": { "type": "string", "maxLength": 10 },
+        "vendor": { "type": "string", "maxLength": 120 },
+        "unitPrice": { "type": "number" },
+        "totalPrice": { "type": "number" },
+        "isDonation": { "type": "boolean" },
+        "paymentStatus": { "type": "string", "enum": ["paid", "pending_approval", "donation", "unlinked", "voided"] },
+        "paymentMethod": { "type": "string" },
+        "moneyEntryId": { "type": "string", "maxLength": 128 },
+        "expenseRequestId": { "type": "string", "maxLength": 128 },
+        "stockApplied": { "type": "boolean" },
+        "fundId": { "type": "string", "maxLength": 128 },
+        "note": { "type": "string", "maxLength": 500 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdByName": { "type": "string", "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "itemId", "itemName", "qty", "date", "vendor",
+        "unitPrice", "totalPrice", "isDonation", "paymentStatus",
+        "paymentMethod", "moneyEntryId", "expenseRequestId", "stockApplied",
+        "fundId", "note", "createdBy", "createdByName", "createdAt", "updatedAt"
+      ]
+    },
+    "InventoryRepair": {
+      "title": "InventoryRepair",
+      "description": "Repair record linked to moneyEntries or expenseRequests moving repairQty to goodQty.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "itemId": { "type": "string", "maxLength": 128 },
+        "itemName": { "type": "string", "maxLength": 120 },
+        "qty": { "type": "number" },
+        "description": { "type": "string", "maxLength": 300 },
+        "cost": { "type": "number" },
+        "date": { "type": "string", "maxLength": 10 },
+        "vendor": { "type": "string", "maxLength": 120 },
+        "paymentStatus": { "type": "string", "enum": ["paid", "pending_approval", "free", "voided"] },
+        "paymentMethod": { "type": "string" },
+        "moneyEntryId": { "type": "string", "maxLength": 128 },
+        "expenseRequestId": { "type": "string", "maxLength": 128 },
+        "stockApplied": { "type": "boolean" },
+        "fundId": { "type": "string", "maxLength": 128 },
+        "note": { "type": "string", "maxLength": 500 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdByName": { "type": "string", "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "itemId", "itemName", "qty", "description", "cost", "date", "vendor",
+        "paymentStatus", "paymentMethod", "moneyEntryId", "expenseRequestId",
+        "stockApplied", "fundId", "note", "createdBy", "createdByName", "createdAt", "updatedAt"
+      ]
+    },
+    "InventoryAdjustment": {
+      "title": "InventoryAdjustment",
+      "description": "Audit trail for manual stock adjustments (president/sports_secretary only).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "itemId": { "type": "string", "maxLength": 128 },
+        "itemName": { "type": "string", "maxLength": 120 },
+        "beforeTotal": { "type": "number" },
+        "beforeGood": { "type": "number" },
+        "beforeRepair": { "type": "number" },
+        "beforeDamaged": { "type": "number" },
+        "afterTotal": { "type": "number" },
+        "afterGood": { "type": "number" },
+        "afterRepair": { "type": "number" },
+        "afterDamaged": { "type": "number" },
+        "reason": { "type": "string", "maxLength": 300 },
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "actorName": { "type": "string", "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "itemId", "itemName",
+        "beforeTotal", "beforeGood", "beforeRepair", "beforeDamaged",
+        "afterTotal", "afterGood", "afterRepair", "afterDamaged",
+        "reason", "actorUid", "actorName", "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/system/bootstrap": {
+      "schema": { "$ref": "#/entities/BootstrapState" },
+      "description": "One-time initialization lock and active president count guard."
+    },
+    "/system/memberCounter": {
+      "schema": { "$ref": "#/entities/MemberCounter" },
+      "description": "Monotonic sequence counter for BGSC member numbers."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User account records including role, status, and PII."
+    },
+    "/userAvatars/{userId}": {
+      "schema": { "$ref": "#/entities/UserAvatar" },
+      "description": "Isolated compressed avatar images keyed by user UID."
+    },
+    "/preApproved/{emailId}": {
+      "schema": { "$ref": "#/entities/PreApprovedInvite" },
+      "description": "Emails pre-approved by the president for automatic role assignment."
+    },
+    "/club/profile": {
+      "schema": { "$ref": "#/entities/ClubProfile" },
+      "description": "Official club profile data readable by approved users and editable by the president."
+    },
+    "/clubAssets/logo": {
+      "schema": { "$ref": "#/entities/ClubAsset" },
+      "description": "Isolated compressed club logo image readable by approved users and editable by the president."
+    },
+    "/members/{memberId}": {
+      "schema": { "$ref": "#/entities/Member" },
+      "description": "Club member records without private notes."
+    },
+    "/memberNotes/{memberId}": {
+      "schema": { "$ref": "#/entities/MemberNote" },
+      "description": "Committee-only notes isolated from non-manager roles."
+    },
+    "/memberPhotos/{memberId}": {
+      "schema": { "$ref": "#/entities/MemberPhoto" },
+      "description": "Isolated compressed member photo data URLs."
+    },
+    "/funds/{fundId}": {
+      "schema": { "$ref": "#/entities/Fund" },
+      "description": "Club funds (balances calculated from entries)."
+    },
+    "/moneyCategories/{categoryId}": {
+      "schema": { "$ref": "#/entities/MoneyCategory" },
+      "description": "Custom income and expense categories."
+    },
+    "/financeSettings/chanda": {
+      "schema": { "$ref": "#/entities/ChandaSettings" },
+      "description": "Monthly subscription amount and target fund."
+    },
+    "/moneyEntries/{entryId}": {
+      "schema": { "$ref": "#/entities/MoneyEntry" },
+      "description": "Financial entries (no hard deletes)."
+    },
+    "/moneyEntryAudits/{auditId}": {
+      "schema": { "$ref": "#/entities/MoneyEntryAudit" },
+      "description": "Immutable audit trail for entry edits and voids."
+    },
+    "/moneyReceipts/{entryId}": {
+      "schema": { "$ref": "#/entities/MoneyReceipt" },
+      "description": "Compressed receipt images."
+    },
+    "/chandaWaivers/{waiverId}": {
+      "schema": { "$ref": "#/entities/ChandaWaiver" },
+      "description": "President-voided monthly subscription dues."
+    },
+    "/financeSettings/approval": {
+      "schema": { "$ref": "#/entities/ApprovalSettings" },
+      "description": "Expense approval threshold setting (president only)."
+    },
+    "/expenseRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/ExpenseRequest" },
+      "description": "Committee-only expense requests (no hard delete)."
+    },
+    "/expenseRequestProofs/{requestId}": {
+      "schema": { "$ref": "#/entities/ExpenseRequestProof" },
+      "description": "Committee-only proof images for expense requests."
+    },
+    "/notices/{noticeId}": {
+      "schema": { "$ref": "#/entities/Notice" },
+      "description": "Club notices with audience isolation and archive status."
+    },
+    "/noticePhotos/{noticeId}": {
+      "schema": { "$ref": "#/entities/NoticePhoto" },
+      "description": "Compressed notice photos mirroring notice audience."
+    },
+    "/noticeReads/{readId}": {
+      "schema": { "$ref": "#/entities/NoticeRead" },
+      "description": "Per-user notice read receipts."
+    },
+    "/meetings/{meetingId}": {
+      "schema": { "$ref": "#/entities/Meeting" },
+      "description": "Club meetings linked automatically to সভা notices."
+    },
+    "/meetingRsvps/{rsvpId}": {
+      "schema": { "$ref": "#/entities/MeetingRsvp" },
+      "description": "User RSVP choices for meetings."
+    },
+    "/meetingAttendance/{attId}": {
+      "schema": { "$ref": "#/entities/MeetingAttendance" },
+      "description": "Per-member attendance records for meetings."
+    },
+    "/meetingDecisions/{decisionId}": {
+      "schema": { "$ref": "#/entities/MeetingDecision" },
+      "description": "Meeting decisions with responsible member and deadline tracking."
+    },
+    "/events/{eventId}": {
+      "schema": { "$ref": "#/entities/Event" },
+      "description": "Club events with budget, fund, in-charge, status, and optional linked notice."
+    },
+    "/eventCovers/{eventId}": {
+      "schema": { "$ref": "#/entities/EventCover" },
+      "description": "Compressed cover photos for events."
+    },
+    "/eventVolunteers/{volId}": {
+      "schema": { "$ref": "#/entities/EventVolunteer" },
+      "description": "Volunteer signups and confirmations for events."
+    },
+    "/eventAttendance/{attId}": {
+      "schema": { "$ref": "#/entities/EventAttendance" },
+      "description": "Per-member attendance records for events."
+    },
+    "/eventPhotos/{photoId}": {
+      "schema": { "$ref": "#/entities/EventPhoto" },
+      "description": "Compressed gallery photos uploaded for events."
+    },
+    "/chatRooms/{roomId}": {
+      "schema": { "$ref": "#/entities/ChatRoom" },
+      "description": "Room metadata and pinned message for general and committee chat rooms."
+    },
+    "/chatRooms/{roomId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Chat messages isolated per room (committee strictly committee-only)."
+    },
+    "/chatRooms/{roomId}/photos/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatPhoto" },
+      "description": "Compressed photo attachments isolated per room."
+    },
+    "/chatReadStates/{stateId}": {
+      "schema": { "$ref": "#/entities/ChatReadState" },
+      "description": "Per-user per-room read timestamp and mute state."
+    },
+    "/chatModerationLogs/{logId}": {
+      "schema": { "$ref": "#/entities/ChatModerationLog" },
+      "description": "President/GS-only audit trail for moderation message deletions."
+    },
+    "/sportsPlayers/{playerId}": {
+      "schema": { "$ref": "#/entities/SportsPlayer" },
+      "description": "Players linked to existing club members per sport."
+    },
+    "/sportsTeams/{teamId}": {
+      "schema": { "$ref": "#/entities/SportsTeam" },
+      "description": "Sports teams with captain, jersey color, and archive state."
+    },
+    "/sportsMatches/{matchId}": {
+      "schema": { "$ref": "#/entities/SportsMatch" },
+      "description": "Match schedule, frozen squad, result, player stats, and corrections."
+    },
+    "/sportsMatchPhotos/{matchId}": {
+      "schema": { "$ref": "#/entities/SportsMatchPhoto" },
+      "description": "Isolated compressed result photos for sports matches."
+    },
+    "/inventoryItems/{itemId}": {
+      "schema": { "$ref": "#/entities/InventoryItem" },
+      "description": "Sports inventory items with condition counts and archive flag."
+    },
+    "/inventoryItemPhotos/{itemId}": {
+      "schema": { "$ref": "#/entities/InventoryItemPhoto" },
+      "description": "Isolated compressed photos for inventory items."
+    },
+    "/inventoryIssues/{issueId}": {
+      "schema": { "$ref": "#/entities/InventoryIssue" },
+      "description": "Issue/return records linked to members and optional sports player/match."
+    },
+    "/inventoryPurchases/{purchaseId}": {
+      "schema": { "$ref": "#/entities/InventoryPurchase" },
+      "description": "Purchase and donation records linked to moneyEntries or expenseRequests."
+    },
+    "/inventoryRepairs/{repairId}": {
+      "schema": { "$ref": "#/entities/InventoryRepair" },
+      "description": "Repair records linked to moneyEntries or expenseRequests."
+    },
+    "/inventoryAdjustments/{adjustmentId}": {
+      "schema": { "$ref": "#/entities/InventoryAdjustment" },
+      "description": "Audit log of manual stock adjustments (president/sports_secretary only)."
+    }
+  }
+}

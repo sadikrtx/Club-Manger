@@ -1,0 +1,548 @@
+import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
+import { doc, getDoc, serverTimestamp, writeBatch } from 'firebase/firestore';
+import {
+  Calendar,
+  Camera,
+  CheckCircle2,
+  FileText,
+  MapPin,
+  Pencil,
+  Sparkles,
+  Trash2,
+} from 'lucide-react';
+import { BottomSheet } from '../components/BottomSheet';
+import { BrandMark } from '../components/BrandMark';
+import { DEFAULT_CLUB_PROFILE, useAuth } from '../context/AuthContext';
+import { useCardApplication } from '../context/CardApplicationContext';
+import { db, handleFirestoreError } from '../lib/firebase';
+import { getSaveErrorMessage } from '../lib/errors';
+import { compressImageToDataUrl } from '../lib/image';
+import {
+  ClubRole,
+  FIELD_LIMITS,
+  OFFICIAL_CLUB_NAME_BN,
+  OFFICIAL_CLUB_NAME_EN,
+  OperationType,
+} from '../types/club';
+
+interface ClubProfilePageProps {
+  onToast: (type: 'success' | 'error', text: string) => void;
+}
+
+export function ClubProfilePage({ onToast }: ClubProfilePageProps) {
+  const { firebaseUser, profile, clubProfile, clubLogoUrl } = useAuth();
+  const { syncPublicClubInfo } = useCardApplication();
+  const isPresident = profile?.role === ClubRole.PRESIDENT;
+
+  const saved = clubProfile || DEFAULT_CLUB_PROFILE;
+
+  const [editOpen, setEditOpen] = useState(false);
+  const [nameEn, setNameEn] = useState('');
+  const [nameBn, setNameBn] = useState('');
+  const [address, setAddress] = useState('');
+  const [foundedDate, setFoundedDate] = useState('');
+  const [about, setAbout] = useState('');
+  const [bkashNumber, setBkashNumber] = useState('');
+  const [draftLogoUrl, setDraftLogoUrl] = useState<string | null>(null);
+  const [logoChanged, setLogoChanged] = useState(false);
+  const [logoRemoved, setLogoRemoved] = useState(false);
+  const [logoBusy, setLogoBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const quickLogoInputRef = useRef<HTMLInputElement>(null);
+
+  const openEditor = () => {
+    setNameEn(saved.nameEn || OFFICIAL_CLUB_NAME_EN);
+    setNameBn(saved.nameBn || OFFICIAL_CLUB_NAME_BN);
+    setAddress(saved.address || '');
+    setFoundedDate(saved.foundedDate || '');
+    setAbout(saved.about || '');
+    setBkashNumber(saved.bkashNumber || '');
+    setDraftLogoUrl(clubLogoUrl);
+    setLogoChanged(false);
+    setLogoRemoved(false);
+    setFormError(null);
+    setEditOpen(true);
+  };
+
+  const closeEditor = () => {
+    if (saving || logoBusy) return;
+    setEditOpen(false);
+    setFormError(null);
+  };
+
+  const handleDraftLogoPick = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setFormError(null);
+    setLogoBusy(true);
+    try {
+      const compressed = await compressImageToDataUrl(
+        file,
+        FIELD_LIMITS.LOGO_DATA_URL_MAX,
+        320,
+      );
+      setDraftLogoUrl(compressed);
+      setLogoChanged(true);
+      setLogoRemoved(false);
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'ছবিটি নির্বাচন করা যায়নি।');
+    } finally {
+      setLogoBusy(false);
+    }
+  };
+
+  const handleQuickLogoUpload = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !firebaseUser || !isPresident) return;
+
+    setLogoBusy(true);
+    try {
+      const compressed = await compressImageToDataUrl(
+        file,
+        FIELD_LIMITS.LOGO_DATA_URL_MAX,
+        320,
+      );
+      const clubRef = doc(db, 'club', 'profile');
+      const logoRef = doc(db, 'clubAssets', 'logo');
+      const clubSnap = await getDoc(clubRef);
+      const batch = writeBatch(db);
+
+      batch.set(logoRef, {
+        dataUrl: compressed,
+        updatedBy: firebaseUser.uid,
+        updatedAt: serverTimestamp(),
+      });
+
+      if (clubSnap.exists()) {
+        batch.update(clubRef, {
+          hasLogo: true,
+          updatedBy: firebaseUser.uid,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        batch.set(clubRef, {
+          nameEn: saved.nameEn || OFFICIAL_CLUB_NAME_EN,
+          nameBn: saved.nameBn || OFFICIAL_CLUB_NAME_BN,
+          address: saved.address || '',
+          foundedDate: saved.foundedDate || '',
+          about: saved.about || '',
+          hasLogo: true,
+          updatedBy: firebaseUser.uid,
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      await batch.commit();
+      void syncPublicClubInfo({
+        hasLogo: true,
+        logoDataUrl: compressed,
+      });
+      onToast('success', 'ক্লাবের লোগো সংরক্ষণ করা হয়েছে।');
+    } catch (err) {
+      if (err instanceof Error && !err.message.includes('permission')) {
+        onToast('error', err.message);
+      } else {
+        onToast('error', getSaveErrorMessage(err));
+        handleFirestoreError(err, OperationType.WRITE, 'clubAssets/logo');
+      }
+    } finally {
+      setLogoBusy(false);
+    }
+  };
+
+  const handleSave = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!firebaseUser || !isPresident) return;
+    setFormError(null);
+
+    const cleanEn = nameEn.trim();
+    const cleanBn = nameBn.trim();
+    const cleanAddress = address.trim();
+    const cleanDate = foundedDate.trim();
+    const cleanAbout = about.trim();
+
+    if (!cleanEn) {
+      setFormError('ক্লাবের ইংরেজি নাম লিখুন।');
+      return;
+    }
+    if (!cleanBn) {
+      setFormError('ক্লাবের বাংলা নাম লিখুন।');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const clubRef = doc(db, 'club', 'profile');
+      const logoRef = doc(db, 'clubAssets', 'logo');
+      const clubSnap = await getDoc(clubRef);
+
+      const finalHasLogo = logoRemoved
+        ? false
+        : logoChanged
+          ? Boolean(draftLogoUrl)
+          : Boolean(saved.hasLogo);
+
+      const batch = writeBatch(db);
+      const payload = {
+        nameEn: cleanEn.slice(0, FIELD_LIMITS.CLUB_NAME_EN_MAX),
+        nameBn: cleanBn.slice(0, FIELD_LIMITS.CLUB_NAME_BN_MAX),
+        address: cleanAddress.slice(0, FIELD_LIMITS.ADDRESS_MAX),
+        foundedDate: cleanDate.slice(0, FIELD_LIMITS.FOUNDED_DATE_MAX),
+        about: cleanAbout.slice(0, FIELD_LIMITS.CLUB_ABOUT_MAX),
+        hasLogo: finalHasLogo,
+        bkashNumber: bkashNumber.trim().slice(0, FIELD_LIMITS.PHONE_MAX),
+        updatedBy: firebaseUser.uid,
+        updatedAt: serverTimestamp(),
+      };
+
+      if (clubSnap.exists()) {
+        batch.update(clubRef, payload);
+      } else {
+        batch.set(clubRef, payload);
+      }
+
+      if (logoChanged && draftLogoUrl) {
+        batch.set(logoRef, {
+          dataUrl: draftLogoUrl,
+          updatedBy: firebaseUser.uid,
+          updatedAt: serverTimestamp(),
+        });
+      } else if (logoRemoved && saved.hasLogo) {
+        batch.delete(logoRef);
+      }
+
+      await batch.commit();
+      void syncPublicClubInfo({
+        nameEn: payload.nameEn,
+        nameBn: payload.nameBn,
+        hasLogo: finalHasLogo,
+        logoDataUrl: finalHasLogo
+          ? logoChanged
+            ? draftLogoUrl
+            : clubLogoUrl
+          : '',
+      });
+      setEditOpen(false);
+      onToast('success', 'ক্লাব প্রোফাইল সংরক্ষণ করা হয়েছে।');
+    } catch (err) {
+      setFormError(getSaveErrorMessage(err));
+      try {
+        handleFirestoreError(err, OperationType.WRITE, 'club/profile');
+      } catch {
+        // Error logged with structured JSON context while keeping sheet open for user
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const hasSavedLogo = Boolean(saved.hasLogo && clubLogoUrl);
+
+  return (
+    <div className="space-y-5">
+      {/* Hero Club Card */}
+      <section className="glass-surface overflow-hidden rounded-[24px]">
+        <div className="bg-gradient-to-br from-[#065F46] to-[#059669] px-5 pb-6 pt-7 text-center text-white sm:px-6">
+          <div className="flex flex-col items-center">
+            <BrandMark logoUrl={clubLogoUrl} size="xl" />
+            <h1 className="mt-4 text-2xl font-bold leading-snug break-words">
+              {saved.nameEn || OFFICIAL_CLUB_NAME_EN}
+            </h1>
+            <p className="mt-1 text-base font-medium text-emerald-100 break-words">
+              {saved.nameBn || OFFICIAL_CLUB_NAME_BN}
+            </p>
+
+            {isPresident && (
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+                <input
+                  ref={quickLogoInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="hidden"
+                  onChange={handleQuickLogoUpload}
+                />
+                <button
+                  type="button"
+                  onClick={() => quickLogoInputRef.current?.click()}
+                  disabled={logoBusy}
+                  className="tap-scale inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-white/18 px-4 text-sm font-semibold text-white hover:bg-white/26 disabled:opacity-60"
+                >
+                  <Camera className="h-4 w-4 shrink-0" />
+                  <span>
+                    {logoBusy
+                      ? 'লোগো সংরক্ষণ হচ্ছে…'
+                      : hasSavedLogo
+                        ? 'লোগো পরিবর্তন করুন'
+                        : 'লোগো আপলোড করুন'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={openEditor}
+                  className="tap-scale inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-white px-4 text-sm font-bold text-[#065F46] shadow-sm hover:bg-emerald-50"
+                >
+                  <Pencil className="h-4 w-4 shrink-0" />
+                  <span>তথ্য সম্পাদনা করুন</span>
+                </button>
+              </div>
+            )}
+
+            {isPresident && hasSavedLogo && (
+              <p className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-emerald-100">
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+                <span>ক্লাবের লোগো আপলোড করা আছে</span>
+              </p>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* Club Details Cards */}
+      <section className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <article className="list-card rounded-[22px] p-4">
+          <div className="flex items-start gap-3.5">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+              <MapPin className="h-5 w-5" />
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-sm font-semibold text-[#47635A]">ঠিকানা</h2>
+              <p className="mt-1 break-words text-base font-semibold leading-snug text-[#10231C]">
+                {saved.address ? saved.address : 'এখনো যুক্ত করা হয়নি'}
+              </p>
+            </div>
+          </div>
+        </article>
+
+        <article className="list-card rounded-[22px] p-4">
+          <div className="flex items-start gap-3.5">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-blue-100 text-blue-700">
+              <Calendar className="h-5 w-5" />
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-sm font-semibold text-[#47635A]">প্রতিষ্ঠার তারিখ</h2>
+              <p className="mt-1 break-words text-base font-semibold leading-snug text-[#10231C]">
+                {saved.foundedDate ? saved.foundedDate : 'এখনো যুক্ত করা হয়নি'}
+              </p>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <article className="list-card rounded-[22px] p-5">
+        <div className="flex items-start gap-3.5">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-sky-100 text-sky-700">
+            <FileText className="h-5 w-5" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <h2 className="text-sm font-semibold text-[#47635A]">ক্লাব সম্পর্কে</h2>
+            <p className="mt-1.5 whitespace-pre-wrap break-words text-base leading-relaxed text-[#10231C]">
+              {saved.about ? saved.about : 'ক্লাবের বিবরণ এখনো যুক্ত করা হয়নি।'}
+            </p>
+            {saved.bkashNumber && (
+              <p className="mt-3 rounded-xl bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-800">
+                ক্লাবের bKash নম্বর: <span className="tabular-nums">{saved.bkashNumber}</span>
+              </p>
+            )}
+          </div>
+        </div>
+      </article>
+
+      <Link
+        to="/club/summary"
+        className="tap-scale flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl border border-amber-300 bg-amber-50 px-4 text-sm font-bold text-amber-900 hover:bg-amber-100/70"
+      >
+        <Sparkles className="h-4 w-4" />
+        <span>আমাদের ক্লাব সারাংশ দেখুন</span>
+      </Link>
+
+      {/* Edit Club Bottom Sheet (President only) */}
+      <BottomSheet
+        open={editOpen}
+        onClose={closeEditor}
+        title="ক্লাব প্রোফাইল সম্পাদনা"
+        subtitle="সংরক্ষিত তথ্য পরিবর্তন করে সংরক্ষণ করুন।"
+        footer={
+          <div className="grid grid-cols-2 gap-3">
+            <button
+              type="button"
+              onClick={closeEditor}
+              disabled={saving || logoBusy}
+              className="tap-scale min-h-[50px] rounded-2xl border border-[#10231C]/15 bg-white px-4 text-base font-semibold text-[#47635A] hover:text-[#10231C] disabled:opacity-60"
+            >
+              বাতিল
+            </button>
+            <button
+              type="submit"
+              form="club-edit-form"
+              disabled={saving || logoBusy}
+              className="tap-scale min-h-[50px] rounded-2xl bg-[#059669] px-4 text-base font-bold text-white shadow-sm hover:bg-[#065F46] disabled:opacity-60"
+            >
+              {saving ? 'সংরক্ষণ হচ্ছে…' : 'সংরক্ষণ করুন'}
+            </button>
+          </div>
+        }
+      >
+        <form id="club-edit-form" onSubmit={handleSave} className="space-y-4" noValidate>
+          {formError && (
+            <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
+              {formError}
+            </div>
+          )}
+
+          {/* Logo upload section inside sheet */}
+          <div className="flex items-center gap-4 rounded-2xl border border-[#065F46]/12 bg-white/85 p-3.5">
+            <BrandMark
+              logoUrl={logoRemoved ? null : draftLogoUrl}
+              size="md"
+            />
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold text-[#10231C]">
+                {!logoRemoved && draftLogoUrl
+                  ? 'লোগো আপলোড করা আছে'
+                  : 'ক্লাবের লোগো'}
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="hidden"
+                  onChange={handleDraftLogoPick}
+                />
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={logoBusy || saving}
+                  className="tap-scale inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-emerald-100 px-3 text-xs font-semibold text-emerald-800 hover:bg-emerald-200"
+                >
+                  <Camera className="h-4 w-4" />
+                  <span>
+                    {logoBusy
+                      ? 'প্রক্রিয়া হচ্ছে…'
+                      : !logoRemoved && draftLogoUrl
+                        ? 'পরিবর্তন করুন'
+                        : 'ছবি বেছে নিন'}
+                  </span>
+                </button>
+                {!logoRemoved && draftLogoUrl && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDraftLogoUrl(null);
+                      setLogoRemoved(true);
+                      setLogoChanged(false);
+                    }}
+                    disabled={logoBusy || saving}
+                    className="tap-scale inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-rose-50 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                    <span>মুছুন</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <label htmlFor="club-name-en" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
+              ক্লাবের নাম (ইংরেজি)
+            </label>
+            <input
+              id="club-name-en"
+              type="text"
+              maxLength={FIELD_LIMITS.CLUB_NAME_EN_MAX}
+              value={nameEn}
+              onChange={(e) => setNameEn(e.target.value)}
+              placeholder="যেমন: Banbaria Genius Student Club"
+              className="min-h-[50px] w-full rounded-2xl border border-[#065F46]/15 bg-white px-4 text-base text-[#10231C] placeholder:text-[#47635A]/60 focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="club-name-bn" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
+              ক্লাবের নাম (বাংলা)
+            </label>
+            <input
+              id="club-name-bn"
+              type="text"
+              maxLength={FIELD_LIMITS.CLUB_NAME_BN_MAX}
+              value={nameBn}
+              onChange={(e) => setNameBn(e.target.value)}
+              placeholder="যেমন: বানবাড়িয়া জিনিয়াস স্টুডেন্ট ক্লাব"
+              className="min-h-[50px] w-full rounded-2xl border border-[#065F46]/15 bg-white px-4 text-base text-[#10231C] placeholder:text-[#47635A]/60 focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="club-address" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
+              ঠিকানা
+            </label>
+            <input
+              id="club-address"
+              type="text"
+              maxLength={FIELD_LIMITS.ADDRESS_MAX}
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+              placeholder="যেমন: বানবাড়িয়া বাজার, উপজেলা, জেলা"
+              className="min-h-[50px] w-full rounded-2xl border border-[#065F46]/15 bg-white px-4 text-base text-[#10231C] placeholder:text-[#47635A]/60 focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="club-founded" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
+              প্রতিষ্ঠার তারিখ
+            </label>
+            <input
+              id="club-founded"
+              type="text"
+              maxLength={FIELD_LIMITS.FOUNDED_DATE_MAX}
+              value={foundedDate}
+              onChange={(e) => setFoundedDate(e.target.value)}
+              placeholder="যেমন: ১৫ জানুয়ারি ২০২৩"
+              className="min-h-[50px] w-full rounded-2xl border border-[#065F46]/15 bg-white px-4 text-base text-[#10231C] placeholder:text-[#47635A]/60 focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="club-about" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
+              ক্লাব সম্পর্কে
+            </label>
+            <textarea
+              id="club-about"
+              rows={4}
+              maxLength={FIELD_LIMITS.CLUB_ABOUT_MAX}
+              value={about}
+              onChange={(e) => setAbout(e.target.value)}
+              placeholder="যেমন: শিক্ষা, ক্রীড়া ও সামাজিক উন্নয়নে নিবেদিত একটি ছাত্র সংগঠন।"
+              className="w-full rounded-2xl border border-[#065F46]/15 bg-white px-4 py-3 text-base leading-relaxed text-[#10231C] placeholder:text-[#47635A]/60 focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="club-bkash" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
+              ক্লাবের bKash নম্বর (ঐচ্ছিক — সাহায্যের জন্য)
+            </label>
+            <input
+              id="club-bkash"
+              type="tel"
+              inputMode="tel"
+              maxLength={FIELD_LIMITS.PHONE_MAX}
+              value={bkashNumber}
+              onChange={(e) => setBkashNumber(e.target.value)}
+              placeholder="যেমন: 017XXXXXXXX"
+              className="min-h-[50px] w-full rounded-2xl border border-[#065F46]/15 bg-white px-4 text-base tabular-nums text-[#10231C] placeholder:text-[#47635A]/60 focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
+            />
+          </div>
+        </form>
+      </BottomSheet>
+    </div>
+  );
+}

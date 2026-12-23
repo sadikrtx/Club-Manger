@@ -1,0 +1,251 @@
+import { useEffect, useState } from 'react';
+import { BottomSheet } from './BottomSheet';
+import { useNoticeMeeting } from '../context/NoticeMeetingContext';
+import { getTodayLocalDate, splitDateTime } from '../lib/datetime';
+import { getSaveErrorMessage } from '../lib/errors';
+import {
+  AUDIENCE_LABEL,
+  AudienceScope,
+  NOTICE_FIELD_LIMITS,
+  type MeetingRecord,
+} from '../types/noticeMeeting';
+
+interface MeetingFormSheetProps {
+  open: boolean;
+  onClose: () => void;
+  editingMeeting?: MeetingRecord | null;
+  onSaved: (message: string, meetingId?: string) => void;
+}
+
+export function MeetingFormSheet({
+  open,
+  onClose,
+  editingMeeting = null,
+  onSaved,
+}: MeetingFormSheetProps) {
+  const { createMeeting, updateMeeting } = useNoticeMeeting();
+
+  const [title, setTitle] = useState('');
+  const [date, setDate] = useState('');
+  const [time, setTime] = useState('16:00');
+  const [place, setPlace] = useState('');
+  const [agenda, setAgenda] = useState('');
+  const [audience, setAudience] = useState<AudienceScope>(AudienceScope.ALL);
+
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!open) return;
+    setError('');
+    setSubmitting(false);
+
+    if (editingMeeting) {
+      const parts = splitDateTime(editingMeeting.dateTime);
+      setTitle(editingMeeting.title);
+      setDate(parts.date);
+      setTime(parts.time);
+      setPlace(editingMeeting.place);
+      setAgenda(editingMeeting.agenda || '');
+      setAudience(editingMeeting.audience);
+    } else {
+      setTitle('');
+      setDate(getTodayLocalDate());
+      setTime('16:00');
+      setPlace('');
+      setAgenda('');
+      setAudience(AudienceScope.ALL);
+    }
+  }, [open, editingMeeting]);
+
+  const handleSubmit = async () => {
+    const cleanTitle = title.trim();
+    const cleanPlace = place.trim();
+
+    if (!cleanTitle) {
+      setError('সভার শিরোনাম লিখুন।');
+      return;
+    }
+    if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      setError('সভার সঠিক তারিখ নির্বাচন করুন।');
+      return;
+    }
+    if (!time || !/^\d{2}:\d{2}$/.test(time)) {
+      setError('সভার সঠিক সময় নির্বাচন করুন।');
+      return;
+    }
+    if (!cleanPlace) {
+      setError('সভার স্থান লিখুন।');
+      return;
+    }
+
+    setSubmitting(true);
+    setError('');
+    try {
+      const payload = {
+        title: cleanTitle,
+        date,
+        time,
+        place: cleanPlace,
+        agenda,
+        audience,
+      };
+      if (editingMeeting) {
+        await updateMeeting(editingMeeting, payload);
+        onSaved('সভার তথ্য ও সংশ্লিষ্ট নোটিশ আপডেট হয়েছে।', editingMeeting.id);
+      } else {
+        const meetingId = await createMeeting(payload);
+        onSaved('নতুন সভা তৈরি ও নোটিশ বোর্ডে প্রকাশিত হয়েছে।', meetingId);
+      }
+      onClose();
+    } catch (err) {
+      setError(getSaveErrorMessage(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <BottomSheet
+      open={open}
+      onClose={() => {
+        if (!submitting) onClose();
+      }}
+      title={editingMeeting ? 'সভা সম্পাদনা করুন' : 'নতুন সভা তৈরি করুন'}
+      subtitle={
+        editingMeeting
+          ? 'সভা আপডেট করলে সংযুক্ত সভা নোটিশটিও স্বয়ংক্রিয়ভাবে আপডেট হবে।'
+          : 'সভা তৈরি করলে নোটিশ বোর্ডে স্বয়ংক্রিয়ভাবে একটি "সভা" নোটিশ যুক্ত হবে।'
+      }
+      footer={
+        <div className="grid grid-cols-2 gap-3">
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={submitting}
+            className="tap-scale min-h-[50px] rounded-2xl border border-[#10231C]/15 bg-white px-4 text-base font-semibold text-[#47635A] disabled:opacity-60"
+          >
+            বাতিল
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleSubmit()}
+            disabled={submitting}
+            className="tap-scale min-h-[50px] rounded-2xl bg-gradient-to-r from-violet-600 to-indigo-600 px-4 text-base font-bold text-white shadow-sm hover:from-violet-700 hover:to-indigo-700 disabled:opacity-60"
+          >
+            {submitting
+              ? 'সংরক্ষণ হচ্ছে…'
+              : editingMeeting
+                ? 'আপডেট করুন'
+                : 'সভা তৈরি করুন'}
+          </button>
+        </div>
+      }
+    >
+      <div className="space-y-4">
+        {error && (
+          <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800">
+            {error}
+          </div>
+        )}
+
+        <div>
+          <label className="mb-1.5 block text-sm font-bold text-[#10231C]">
+            সভার শিরোনাম <span className="text-rose-600">*</span>
+          </label>
+          <input
+            type="text"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            maxLength={NOTICE_FIELD_LIMITS.TITLE_MAX}
+            placeholder="যেমন: মাসিক কার্যনির্বাহী সভা"
+            className="w-full min-h-[50px] rounded-2xl border border-[#10231C]/15 bg-white px-4 text-base text-[#10231C] placeholder:text-[#47635A]/60 focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-200"
+          />
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <label className="mb-1.5 block text-sm font-bold text-[#10231C]">
+              তারিখ <span className="text-rose-600">*</span>
+            </label>
+            <input
+              type="date"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+              className="w-full min-h-[50px] rounded-2xl border border-[#10231C]/15 bg-white px-4 text-base text-[#10231C] focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-200"
+            />
+          </div>
+          <div>
+            <label className="mb-1.5 block text-sm font-bold text-[#10231C]">
+              সময় <span className="text-rose-600">*</span>
+            </label>
+            <input
+              type="time"
+              value={time}
+              onChange={(e) => setTime(e.target.value)}
+              className="w-full min-h-[50px] rounded-2xl border border-[#10231C]/15 bg-white px-4 text-base text-[#10231C] focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-200"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label className="mb-1.5 block text-sm font-bold text-[#10231C]">
+            স্থান <span className="text-rose-600">*</span>
+          </label>
+          <input
+            type="text"
+            value={place}
+            onChange={(e) => setPlace(e.target.value)}
+            maxLength={NOTICE_FIELD_LIMITS.PLACE_MAX}
+            placeholder="যেমন: বানবাড়িয়া ক্লাব অফিস কক্ষ"
+            className="w-full min-h-[50px] rounded-2xl border border-[#10231C]/15 bg-white px-4 text-base text-[#10231C] placeholder:text-[#47635A]/60 focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-200"
+          />
+        </div>
+
+        <div>
+          <label className="mb-1.5 block text-sm font-bold text-[#10231C]">
+            আলোচ্য বিষয় (এজেন্ডা)
+          </label>
+          <textarea
+            value={agenda}
+            onChange={(e) => setAgenda(e.target.value)}
+            maxLength={NOTICE_FIELD_LIMITS.AGENDA_MAX}
+            rows={4}
+            placeholder="যেমন: 1. বিগত সভার সিদ্ধান্ত পর্যালোচনা&#10;2. চাঁদা ও হিসাব বিবরণী"
+            className="w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 py-3 text-base leading-relaxed text-[#10231C] placeholder:text-[#47635A]/60 focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-200"
+          />
+        </div>
+
+        <div>
+          <label className="mb-1.5 block text-sm font-bold text-[#10231C]">
+            কাদের জন্য
+          </label>
+          <div className="grid grid-cols-2 gap-2">
+            {[AudienceScope.ALL, AudienceScope.COMMITTEE].map((scope) => {
+              const selected = audience === scope;
+              return (
+                <button
+                  key={scope}
+                  type="button"
+                  onClick={() => setAudience(scope)}
+                  className={`tap-scale min-h-[48px] rounded-2xl border px-3 text-sm font-bold transition-colors ${
+                    selected
+                      ? 'border-violet-600 bg-violet-600 text-white shadow-sm'
+                      : 'border-[#10231C]/12 bg-white text-[#47635A] hover:bg-violet-50'
+                  }`}
+                >
+                  {AUDIENCE_LABEL[scope]}
+                </button>
+              );
+            })}
+          </div>
+          {audience === AudienceScope.COMMITTEE && (
+            <p className="mt-1.5 text-xs font-medium text-violet-800">
+              শুধু কমিটির সদস্যরাই এই সভা ও সংযুক্ত নোটিশ দেখতে পাবেন।
+            </p>
+          )}
+        </div>
+      </div>
+    </BottomSheet>
+  );
+}

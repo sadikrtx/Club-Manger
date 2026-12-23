@@ -1,0 +1,499 @@
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { AlertTriangle, Camera, Trash2 } from 'lucide-react';
+import { BottomSheet } from './BottomSheet';
+import { MemberAvatar } from './MemberAvatar';
+import { useMembers } from '../context/MembersContext';
+import { getSaveErrorMessage, isValidEmail } from '../lib/errors';
+import { compressImageToDataUrl } from '../lib/image';
+import { getTodayIso, normalizeMobile } from '../lib/members';
+import { ROLE_META, ROLE_ORDER } from '../lib/roles';
+import {
+  ClubRole,
+  MEMBER_BLOOD_GROUPS,
+  MEMBER_FIELD_LIMITS,
+  type MemberBloodGroup,
+  type MemberFormInput,
+  type MemberRecord,
+} from '../types/club';
+
+interface MemberFormSheetProps {
+  open: boolean;
+  onClose: () => void;
+  editingMember?: MemberRecord | null;
+  initialPhotoUrl?: string | null;
+  initialNote?: string;
+  onSaved: (message: string, savedMemberId?: string) => void;
+}
+
+export function MemberFormSheet({
+  open,
+  onClose,
+  editingMember = null,
+  initialPhotoUrl = null,
+  initialNote = '',
+  onSaved,
+}: MemberFormSheetProps) {
+  const { createMember, updateMember, findDuplicateByMobile } = useMembers();
+
+  const [name, setName] = useState('');
+  const [mobile, setMobile] = useState('');
+  const [email, setEmail] = useState('');
+  const [bloodGroup, setBloodGroup] = useState<MemberBloodGroup>('unknown');
+  const [address, setAddress] = useState('');
+  const [dateOfBirth, setDateOfBirth] = useState('');
+  const [joinedDate, setJoinedDate] = useState(getTodayIso());
+  const [role, setRole] = useState<ClubRole>(ClubRole.MEMBER);
+  const [note, setNote] = useState('');
+  const [photoDataUrl, setPhotoDataUrl] = useState<string | null>(null);
+  const [photoChanged, setPhotoChanged] = useState(false);
+  const [photoRemoved, setPhotoRemoved] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [duplicateMatch, setDuplicateMatch] = useState<MemberRecord | null>(null);
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    if (editingMember) {
+      setName(editingMember.name || '');
+      setMobile(editingMember.mobile || '');
+      setEmail(editingMember.email || '');
+      setBloodGroup(editingMember.bloodGroup || 'unknown');
+      setAddress(editingMember.address || '');
+      setDateOfBirth(editingMember.dateOfBirth || '');
+      setJoinedDate(editingMember.joinedDate || getTodayIso());
+      setRole(editingMember.role || ClubRole.MEMBER);
+      setNote(initialNote || '');
+      setPhotoDataUrl(initialPhotoUrl || null);
+    } else {
+      setName('');
+      setMobile('');
+      setEmail('');
+      setBloodGroup('unknown');
+      setAddress('');
+      setDateOfBirth('');
+      setJoinedDate(getTodayIso());
+      setRole(ClubRole.MEMBER);
+      setNote('');
+      setPhotoDataUrl(null);
+    }
+    setPhotoChanged(false);
+    setPhotoRemoved(false);
+    setPhotoBusy(false);
+    setSaving(false);
+    setFormError(null);
+    setDuplicateMatch(null);
+  }, [open, editingMember, initialPhotoUrl, initialNote]);
+
+  const handleClose = () => {
+    if (saving || photoBusy) return;
+    onClose();
+  };
+
+  const handlePhotoPick = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setFormError(null);
+    setPhotoBusy(true);
+    try {
+      const compressed = await compressImageToDataUrl(
+        file,
+        MEMBER_FIELD_LIMITS.PHOTO_DATA_URL_MAX,
+        280,
+      );
+      setPhotoDataUrl(compressed);
+      setPhotoChanged(true);
+      setPhotoRemoved(false);
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'ছবিটি নির্বাচন করা যায়নি।');
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
+  const commitSave = async () => {
+    setSaving(true);
+    setFormError(null);
+    const input: MemberFormInput = {
+      name,
+      mobile,
+      email,
+      bloodGroup,
+      address,
+      dateOfBirth,
+      joinedDate: joinedDate || getTodayIso(),
+      role,
+      note,
+      photoDataUrl: photoRemoved ? null : photoDataUrl,
+      photoChanged,
+      photoRemoved,
+    };
+
+    try {
+      if (editingMember) {
+        await updateMember(editingMember, input);
+        onSaved('সদস্যের তথ্য হালনাগাদ করা হয়েছে।', editingMember.id);
+      } else {
+        const created = await createMember(input);
+        onSaved(
+          `${created.name} যুক্ত হয়েছেন (${created.memberNumber})।`,
+          created.id,
+        );
+      }
+      onClose();
+    } catch (err) {
+      setFormError(getSaveErrorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setFormError(null);
+
+    if (!name.trim()) {
+      setFormError('অনুগ্রহ করে সদস্যের পুরো নাম লিখুন।');
+      return;
+    }
+    const cleanMobileNorm = normalizeMobile(mobile);
+    if (!mobile.trim() || !cleanMobileNorm) {
+      setFormError('অনুগ্রহ করে সঠিক মোবাইল নম্বর লিখুন।');
+      return;
+    }
+    if (email.trim() && !isValidEmail(email)) {
+      setFormError('সঠিক একটি ইমেইল ঠিকানা লিখুন অথবা ঘরটি খালি রাখুন।');
+      return;
+    }
+    if (!joinedDate) {
+      setFormError('অনুগ্রহ করে যোগদানের তারিখ নির্বাচন করুন।');
+      return;
+    }
+
+    const dup = findDuplicateByMobile(mobile, editingMember?.id);
+    if (dup && (!duplicateMatch || duplicateMatch.id !== dup.id)) {
+      setDuplicateMatch(dup);
+      return;
+    }
+
+    setDuplicateMatch(null);
+    await commitSave();
+  };
+
+  const handleConfirmDuplicate = async () => {
+    setDuplicateMatch(null);
+    await commitSave();
+  };
+
+  const previewPhoto = photoRemoved ? null : photoDataUrl;
+
+  return (
+    <BottomSheet
+      open={open}
+      onClose={handleClose}
+      title={editingMember ? 'সদস্যের তথ্য সম্পাদনা' : 'নতুন সদস্য যুক্ত করুন'}
+      subtitle={
+        editingMember
+          ? `সদস্য নম্বর: ${editingMember.memberNumber}`
+          : 'সংরক্ষণের পর স্বয়ংক্রিয়ভাবে সদস্য নম্বর তৈরি হবে।'
+      }
+      footer={
+        duplicateMatch ? (
+          <div className="grid grid-cols-2 gap-3">
+            <button
+              type="button"
+              onClick={() => setDuplicateMatch(null)}
+              disabled={saving}
+              className="tap-scale min-h-[50px] rounded-2xl border border-[#10231C]/15 bg-white px-4 text-sm font-semibold text-[#47635A] disabled:opacity-60"
+            >
+              ফিরে যান
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleConfirmDuplicate()}
+              disabled={saving}
+              className="tap-scale min-h-[50px] rounded-2xl bg-amber-600 px-4 text-sm font-bold text-white shadow-sm hover:bg-amber-700 disabled:opacity-60"
+            >
+              {saving ? 'সংরক্ষণ হচ্ছে…' : 'তবুও সংরক্ষণ করুন'}
+            </button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 gap-3">
+            <button
+              type="button"
+              onClick={handleClose}
+              disabled={saving || photoBusy}
+              className="tap-scale min-h-[50px] rounded-2xl border border-[#10231C]/15 bg-white px-4 text-base font-semibold text-[#47635A] disabled:opacity-60"
+            >
+              বাতিল
+            </button>
+            <button
+              type="submit"
+              form="member-form"
+              disabled={saving || photoBusy}
+              className="tap-scale min-h-[50px] rounded-2xl bg-[#059669] px-4 text-base font-bold text-white shadow-sm hover:bg-[#065F46] disabled:opacity-60"
+            >
+              {saving ? 'সংরক্ষণ হচ্ছে…' : 'সংরক্ষণ করুন'}
+            </button>
+          </div>
+        )
+      }
+    >
+      <form id="member-form" onSubmit={handleSubmit} className="space-y-4 pb-2" noValidate>
+        {formError && (
+          <div
+            role="alert"
+            className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
+          >
+            {formError}
+          </div>
+        )}
+
+        {duplicateMatch && (
+          <div
+            role="alert"
+            className="flex items-start gap-2.5 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm leading-relaxed text-amber-900"
+          >
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+            <div>
+              <p className="font-bold">একই মোবাইল নম্বর পাওয়া গেছে</p>
+              <p className="mt-0.5">
+                এই নম্বরটি ইতিমধ্যে <strong>{duplicateMatch.name}</strong> (
+                <span className="tabular-nums">{duplicateMatch.memberNumber}</span>)-এর
+                নামে যুক্ত আছে। এটি যদি ভিন্ন ব্যক্তি হয় তবে নিচে থেকে সংরক্ষণ নিশ্চিত করুন।
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* Photo Upload */}
+        <div className="flex items-center gap-4 rounded-2xl border border-blue-200/70 bg-white/90 p-3.5">
+          <MemberAvatar
+            photoUrl={previewPhoto}
+            name={name || 'স'}
+            size="lg"
+            tintClass="bg-blue-100 text-blue-700"
+          />
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold text-[#10231C]">
+              {previewPhoto ? 'ছবি আপলোড করা আছে' : 'সদস্যের ছবি (ঐচ্ছিক)'}
+            </p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="hidden"
+                onChange={handlePhotoPick}
+              />
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={photoBusy || saving}
+                className="tap-scale inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-blue-100 px-3.5 text-xs font-semibold text-blue-800 hover:bg-blue-200"
+              >
+                <Camera className="h-4 w-4" />
+                <span>
+                  {photoBusy
+                    ? 'প্রক্রিয়া হচ্ছে…'
+                    : previewPhoto
+                      ? 'ছবি পরিবর্তন করুন'
+                      : 'ছবি বেছে নিন'}
+                </span>
+              </button>
+              {previewPhoto && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPhotoDataUrl(null);
+                    setPhotoRemoved(true);
+                    setPhotoChanged(false);
+                  }}
+                  disabled={photoBusy || saving}
+                  className="tap-scale inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-rose-50 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                >
+                  <Trash2 className="h-4 w-4" />
+                  <span>মুছুন</span>
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Name */}
+        <div>
+          <label htmlFor="member-name" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
+            পুরো নাম <span className="text-rose-600">*</span>
+          </label>
+          <input
+            id="member-name"
+            type="text"
+            maxLength={MEMBER_FIELD_LIMITS.NAME_MAX}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="যেমন: মো. রাহিম উদ্দিন"
+            className="min-h-[50px] w-full rounded-2xl border border-[#065F46]/15 bg-white px-4 text-base text-[#10231C] placeholder:text-[#47635A]/60 focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
+          />
+        </div>
+
+        {/* Mobile */}
+        <div>
+          <label htmlFor="member-mobile" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
+            মোবাইল নম্বর <span className="text-rose-600">*</span>
+          </label>
+          <input
+            id="member-mobile"
+            type="tel"
+            inputMode="tel"
+            maxLength={MEMBER_FIELD_LIMITS.MOBILE_MAX}
+            value={mobile}
+            onChange={(e) => {
+              setMobile(e.target.value);
+              if (duplicateMatch) setDuplicateMatch(null);
+            }}
+            placeholder="যেমন: 01712-345678"
+            className="min-h-[50px] w-full rounded-2xl border border-[#065F46]/15 bg-white px-4 text-base text-[#10231C] placeholder:text-[#47635A]/60 focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
+          />
+        </div>
+
+        {/* Email */}
+        <div>
+          <label htmlFor="member-email" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
+            ইমেইল (ঐচ্ছিক)
+          </label>
+          <input
+            id="member-email"
+            type="email"
+            inputMode="email"
+            maxLength={MEMBER_FIELD_LIMITS.EMAIL_MAX}
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="যেমন: rahim@gmail.com"
+            className="min-h-[50px] w-full rounded-2xl border border-[#065F46]/15 bg-white px-4 text-base text-[#10231C] placeholder:text-[#47635A]/60 focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
+          />
+        </div>
+
+        {/* Blood Group Tappable Chips */}
+        <div>
+          <p className="mb-2 text-sm font-semibold text-[#10231C]">রক্তের গ্রুপ</p>
+          <div className="flex flex-wrap gap-2">
+            {MEMBER_BLOOD_GROUPS.map((bg) => {
+              const active = bloodGroup === bg.value;
+              return (
+                <button
+                  key={bg.value}
+                  type="button"
+                  onClick={() => setBloodGroup(bg.value)}
+                  className={`tap-scale min-h-[48px] rounded-2xl border px-3.5 text-sm font-semibold transition-colors ${
+                    active
+                      ? 'border-rose-500 bg-rose-600 text-white shadow-sm'
+                      : 'border-[#10231C]/12 bg-white text-[#10231C] hover:bg-rose-50'
+                  }`}
+                >
+                  {bg.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Role Tappable Chips */}
+        <div>
+          <p className="mb-2 text-sm font-semibold text-[#10231C]">পদ / ভূমিকা</p>
+          <div className="grid grid-cols-2 gap-2">
+            {ROLE_ORDER.map((r) => {
+              const meta = ROLE_META[r];
+              const active = role === r;
+              const Icon = meta.icon;
+              return (
+                <button
+                  key={r}
+                  type="button"
+                  onClick={() => setRole(r)}
+                  className={`tap-scale flex min-h-[48px] items-center gap-2 rounded-2xl border px-3 py-2 text-left text-sm font-semibold transition-colors ${
+                    active
+                      ? 'border-[#059669] bg-[#059669] text-white shadow-sm'
+                      : 'border-[#10231C]/12 bg-white text-[#10231C] hover:bg-emerald-50/60'
+                  }`}
+                >
+                  <span
+                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${
+                      active ? 'bg-white/20 text-white' : `${meta.circleBg} ${meta.circleText}`
+                    }`}
+                  >
+                    <Icon className="h-4 w-4" />
+                  </span>
+                  <span className="truncate">{meta.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Address */}
+        <div>
+          <label htmlFor="member-address" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
+            ঠিকানা (ঐচ্ছিক)
+          </label>
+          <input
+            id="member-address"
+            type="text"
+            maxLength={MEMBER_FIELD_LIMITS.ADDRESS_MAX}
+            value={address}
+            onChange={(e) => setAddress(e.target.value)}
+            placeholder="যেমন: বানবাড়িয়া, উপজেলা, জেলা"
+            className="min-h-[50px] w-full rounded-2xl border border-[#065F46]/15 bg-white px-4 text-base text-[#10231C] placeholder:text-[#47635A]/60 focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
+          />
+        </div>
+
+        {/* Dates */}
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div>
+            <label htmlFor="member-dob" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
+              জন্ম তারিখ (ঐচ্ছিক)
+            </label>
+            <input
+              id="member-dob"
+              type="date"
+              value={dateOfBirth}
+              onChange={(e) => setDateOfBirth(e.target.value)}
+              className="min-h-[50px] w-full rounded-2xl border border-[#065F46]/15 bg-white px-4 text-base text-[#10231C] focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
+            />
+          </div>
+          <div>
+            <label htmlFor="member-joined" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
+              যোগদানের তারিখ
+            </label>
+            <input
+              id="member-joined"
+              type="date"
+              value={joinedDate}
+              onChange={(e) => setJoinedDate(e.target.value)}
+              className="min-h-[50px] w-full rounded-2xl border border-[#065F46]/15 bg-white px-4 text-base text-[#10231C] focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
+            />
+          </div>
+        </div>
+
+        {/* Committee-only note */}
+        <div>
+          <label htmlFor="member-note" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
+            নোট (শুধু সভাপতি ও সাধারণ সম্পাদক দেখতে পারবেন)
+          </label>
+          <textarea
+            id="member-note"
+            rows={3}
+            maxLength={MEMBER_FIELD_LIMITS.NOTE_MAX}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder="যেমন: রক্তদানে নিয়মিত আগ্রহী, স্বেচ্ছাসেবী কাজে অভিজ্ঞ।"
+            className="w-full rounded-2xl border border-[#065F46]/15 bg-white px-4 py-3 text-base leading-relaxed text-[#10231C] placeholder:text-[#47635A]/60 focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
+          />
+        </div>
+      </form>
+    </BottomSheet>
+  );
+}

@@ -1,0 +1,177 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Hind Siliguri", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --color-ink: #10231C;
+  --color-ink-muted: #47635A;
+  --color-brand: #059669;
+  --color-brand-deep: #065F46;
+}
+
+@layer base {
+  html {
+    font-family: "Hind Siliguri", ui-sans-serif, system-ui, -apple-system, sans-serif;
+    color: #10231C;
+    background-color: #ECFDF5;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    overflow-x: hidden;
+    background: linear-gradient(160deg, #ECFDF5 0%, #F0FDFA 52%, #EFF6FF 100%);
+    color: #10231C;
+  }
+}
+
+/* Faint fixed ambient background glows (no animation) */
+.bg-glow-emerald {
+  position: fixed;
+  top: -120px;
+  right: -100px;
+  width: 340px;
+  height: 340px;
+  border-radius: 9999px;
+  background: radial-gradient(circle, rgba(5, 150, 105, 0.16) 0%, rgba(5, 150, 105, 0) 70%);
+  filter: blur(48px);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.bg-glow-sky {
+  position: fixed;
+  bottom: 80px;
+  left: -120px;
+  width: 320px;
+  height: 320px;
+  border-radius: 9999px;
+  background: radial-gradient(circle, rgba(14, 165, 233, 0.14) 0%, rgba(14, 165, 233, 0) 70%);
+  filter: blur(48px);
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* Glass surface (for header, hero, top cards, bottom nav pill) with solid fallback */
+.glass-surface {
+  background-color: rgba(255, 255, 255, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.98);
+  box-shadow: 0 10px 30px -12px rgba(6, 95, 70, 0.12), 0 2px 8px -2px rgba(16, 35, 28, 0.05);
+}
+
+@supports ((backdrop-filter: blur(16px)) or (-webkit-backdrop-filter: blur(16px))) {
+  .glass-surface {
+    background-color: rgba(255, 255, 255, 0.72);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+  }
+}
+
+.glass-nav {
+  background-color: rgba(255, 255, 255, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.98);
+  box-shadow: 0 14px 36px -10px rgba(6, 95, 70, 0.2), 0 2px 10px -2px rgba(16, 35, 28, 0.08);
+}
+
+@supports ((backdrop-filter: blur(18px)) or (-webkit-backdrop-filter: blur(18px))) {
+  .glass-nav {
+    background-color: rgba(255, 255, 255, 0.78);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+  }
+}
+
+/* Semi-solid card for long lists & duty cards (no heavy blur on low-end phones) */
+.list-card {
+  background-color: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.96);
+  box-shadow: 0 6px 18px -10px rgba(6, 95, 70, 0.1), 0 1px 4px -1px rgba(16, 35, 28, 0.04);
+}
+
+/* Bottom sheet slide-up animation only */
+@keyframes sheet-slide-up {
+  from {
+    transform: translateY(100%);
+    opacity: 0.9;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+@keyframes backdrop-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.sheet-enter {
+  animation: sheet-slide-up 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.backdrop-enter {
+  animation: backdrop-fade-in 180ms ease-out forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet-enter,
+  .backdrop-enter {
+    animation: none;
+  }
+}
+
+.tap-scale {
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), background-color 140ms ease, opacity 140ms ease;
+}
+
+.tap-scale:active {
+  transform: scale(0.97);
+}
+
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #10231C !important;
+  }
+
+  .bg-glow-emerald,
+  .bg-glow-sky,
+  aside,
+  header,
+  nav[aria-label="নিচের নেভিগেশন"],
+  .no-print {
+    display: none !important;
+  }
+
+  main {
+    margin: 0 !important;
+    padding: 0 !important;
+    max-width: 100% !important;
+  }
+
+  .glass-surface,
+  .list-card {
+    background: #ffffff !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    box-shadow: none !important;
+    border: 1px solid #d1d5db !important;
+    break-inside: avoid;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+
+  .print-hero {
+    background: #065F46 !important;
+    color: #ffffff !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
+

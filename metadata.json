@@ -1,0 +1,8 @@
+{
+  "name": "Banbaria Genius Student Club",
+  "description": "বানবাড়িয়া জিনিয়াস স্টুডেন্ট ক্লাবের অফিসিয়াল ব্যবস্থাপনা অ্যাপ — লগইন, ভূমিকাভিত্তিক ড্যাশবোর্ড, অনুমোদন ও ক্লাব প্রোফাইল।",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

@@ -1,0 +1,503 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
+import {
+  collection,
+  doc,
+  limit,
+  onSnapshot,
+  query,
+  runTransaction,
+  serverTimestamp,
+  updateDoc,
+  writeBatch,
+} from 'firebase/firestore';
+import { db, handleFirestoreError } from '../lib/firebase';
+import { syncExistingMemberCardVerify } from '../lib/cardSync';
+import { formatMemberNumber, normalizeMobile } from '../lib/members';
+import { useAuth } from './AuthContext';
+import {
+  AccountStatus,
+  ClubRole,
+  MEMBER_FIELD_LIMITS,
+  type MemberFormInput,
+  type MemberNoteRecord,
+  type MemberRecord,
+  MemberStatus,
+  OperationType,
+} from '../types/club';
+
+export type MemberFilter = 'all' | 'committee' | 'member' | 'inactive';
+export type MemberViewMode = 'list' | 'committee';
+
+const UI_STATE_KEY = 'bgsc_members_ui_state_v1';
+
+interface SavedMembersUiState {
+  search: string;
+  filter: MemberFilter;
+  view: MemberViewMode;
+}
+
+function loadUiState(): SavedMembersUiState {
+  try {
+    const raw = window.sessionStorage.getItem(UI_STATE_KEY);
+    if (!raw) return { search: '', filter: 'all', view: 'list' };
+    const parsed = JSON.parse(raw) as Partial<SavedMembersUiState>;
+    const filter: MemberFilter =
+      parsed.filter === 'all' ||
+      parsed.filter === 'committee' ||
+      parsed.filter === 'member' ||
+      parsed.filter === 'inactive'
+        ? parsed.filter
+        : 'all';
+    const view: MemberViewMode =
+      parsed.view === 'committee' ? 'committee' : 'list';
+    return {
+      search: typeof parsed.search === 'string' ? parsed.search : '',
+      filter,
+      view,
+    };
+  } catch {
+    return { search: '', filter: 'all', view: 'list' };
+  }
+}
+
+interface MembersContextValue {
+  members: MemberRecord[];
+  photoMap: Record<string, string>;
+  noteMap: Record<string, string>;
+  loading: boolean;
+  canManage: boolean;
+  searchQuery: string;
+  filter: MemberFilter;
+  viewMode: MemberViewMode;
+  setSearchQuery: (value: string) => void;
+  setFilter: (value: MemberFilter) => void;
+  setViewMode: (value: MemberViewMode) => void;
+  createMember: (input: MemberFormInput) => Promise<MemberRecord>;
+  updateMember: (member: MemberRecord, input: MemberFormInput) => Promise<void>;
+  setMemberStatus: (member: MemberRecord, nextStatus: MemberStatus) => Promise<void>;
+  findDuplicateByMobile: (mobile: string, excludeMemberId?: string) => MemberRecord | undefined;
+}
+
+const MembersContext = createContext<MembersContextValue | null>(null);
+
+export function MembersProvider({ children }: { children: ReactNode }) {
+  const { firebaseUser, profile } = useAuth();
+
+  const isApproved =
+    Boolean(firebaseUser) &&
+    profile?.status === AccountStatus.APPROVED &&
+    Boolean(profile?.role);
+  const canManage =
+    isApproved &&
+    (profile?.role === ClubRole.PRESIDENT ||
+      profile?.role === ClubRole.GENERAL_SECRETARY);
+
+  const [members, setMembers] = useState<MemberRecord[]>([]);
+  const [photoMap, setPhotoMap] = useState<Record<string, string>>({});
+  const [noteMap, setNoteMap] = useState<Record<string, string>>({});
+  const [loading, setLoading] = useState(true);
+
+  const [searchQuery, setSearchQueryState] = useState(() => loadUiState().search);
+  const [filter, setFilterState] = useState<MemberFilter>(() => loadUiState().filter);
+  const [viewMode, setViewModeState] = useState<MemberViewMode>(() => loadUiState().view);
+
+  useEffect(() => {
+    try {
+      window.sessionStorage.setItem(
+        UI_STATE_KEY,
+        JSON.stringify({ search: searchQuery, filter, view: viewMode }),
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [searchQuery, filter, viewMode]);
+
+  const setSearchQuery = useCallback((value: string) => setSearchQueryState(value), []);
+  const setFilter = useCallback((value: MemberFilter) => setFilterState(value), []);
+  const setViewMode = useCallback((value: MemberViewMode) => setViewModeState(value), []);
+
+  // Reset UI filters only when user signs out completely
+  useEffect(() => {
+    if (!firebaseUser) {
+      setMembers([]);
+      setPhotoMap({});
+      setNoteMap({});
+      setLoading(false);
+    }
+  }, [firebaseUser]);
+
+  // Subscribe to members list (approved users only — unapproved never query!)
+  useEffect(() => {
+    if (!isApproved) {
+      setMembers([]);
+      setLoading(false);
+      return;
+    }
+
+    setLoading(true);
+    const membersQuery = query(collection(db, 'members'), limit(300));
+    const unsub = onSnapshot(
+      membersQuery,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => d.data() as MemberRecord)
+          .sort((a, b) => a.seqNumber - b.seqNumber);
+        setMembers(list);
+        setLoading(false);
+      },
+      (error) => {
+        setLoading(false);
+        handleFirestoreError(error, OperationType.LIST, 'members');
+      },
+    );
+
+    return unsub;
+  }, [isApproved]);
+
+  // Subscribe to member photos (approved users only)
+  useEffect(() => {
+    if (!isApproved) {
+      setPhotoMap({});
+      return;
+    }
+
+    const photosQuery = query(collection(db, 'memberPhotos'), limit(300));
+    const unsub = onSnapshot(
+      photosQuery,
+      (snap) => {
+        const next: Record<string, string> = {};
+        snap.docs.forEach((d) => {
+          const data = d.data() as { memberId?: string; dataUrl?: string };
+          if (data.dataUrl) {
+            next[data.memberId || d.id] = data.dataUrl;
+          }
+        });
+        setPhotoMap(next);
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.LIST, 'memberPhotos');
+      },
+    );
+
+    return unsub;
+  }, [isApproved]);
+
+  // Subscribe to committee-only memberNotes (strictly president & general secretary!)
+  useEffect(() => {
+    if (!canManage) {
+      setNoteMap({});
+      return;
+    }
+
+    const notesQuery = query(collection(db, 'memberNotes'), limit(300));
+    const unsub = onSnapshot(
+      notesQuery,
+      (snap) => {
+        const next: Record<string, string> = {};
+        snap.docs.forEach((d) => {
+          const data = d.data() as MemberNoteRecord;
+          next[data.memberId || d.id] = data.note || '';
+        });
+        setNoteMap(next);
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.LIST, 'memberNotes');
+      },
+    );
+
+    return unsub;
+  }, [canManage]);
+
+  const findDuplicateByMobile = useCallback(
+    (mobile: string, excludeMemberId?: string): MemberRecord | undefined => {
+      const normalized = normalizeMobile(mobile);
+      if (!normalized) return undefined;
+      return members.find(
+        (m) => m.id !== excludeMemberId && m.mobileNormalized === normalized,
+      );
+    },
+    [members],
+  );
+
+  const createMember = useCallback(
+    async (input: MemberFormInput): Promise<MemberRecord> => {
+      if (!firebaseUser || !canManage) {
+        throw new Error('permission-denied');
+      }
+
+      const memberRef = doc(collection(db, 'members'));
+      const memberId = memberRef.id;
+      const counterRef = doc(db, 'system', 'memberCounter');
+
+      const cleanName = input.name.trim().slice(0, MEMBER_FIELD_LIMITS.NAME_MAX);
+      const cleanMobile = input.mobile.trim().slice(0, MEMBER_FIELD_LIMITS.MOBILE_MAX);
+      const cleanMobileNorm = normalizeMobile(cleanMobile).slice(0, MEMBER_FIELD_LIMITS.MOBILE_MAX);
+      const cleanEmail = input.email.trim().toLowerCase().slice(0, MEMBER_FIELD_LIMITS.EMAIL_MAX);
+      const cleanAddress = input.address.trim().slice(0, MEMBER_FIELD_LIMITS.ADDRESS_MAX);
+      const cleanNote = input.note.trim().slice(0, MEMBER_FIELD_LIMITS.NOTE_MAX);
+      const hasPhoto = Boolean(input.photoDataUrl);
+
+      let createdRecord: MemberRecord | null = null;
+
+      try {
+        await runTransaction(db, async (tx) => {
+          const counterSnap = await tx.get(counterRef);
+          const nextSeq = counterSnap.exists()
+            ? Number((counterSnap.data() as { lastSeq?: number }).lastSeq || 0) + 1
+            : 1;
+          const memberNumber = formatMemberNumber(nextSeq);
+
+          if (counterSnap.exists()) {
+            tx.update(counterRef, {
+              lastSeq: nextSeq,
+              updatedAt: serverTimestamp(),
+            });
+          } else {
+            tx.set(counterRef, {
+              lastSeq: nextSeq,
+              updatedAt: serverTimestamp(),
+            });
+          }
+
+          const recordData = {
+            id: memberId,
+            memberNumber,
+            seqNumber: nextSeq,
+            name: cleanName,
+            mobile: cleanMobile,
+            mobileNormalized: cleanMobileNorm,
+            email: cleanEmail,
+            bloodGroup: input.bloodGroup,
+            address: cleanAddress,
+            dateOfBirth: input.dateOfBirth,
+            joinedDate: input.joinedDate,
+            role: input.role,
+            status: MemberStatus.ACTIVE,
+            hasPhoto,
+            createdBy: firebaseUser.uid,
+            updatedBy: firebaseUser.uid,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          };
+
+          tx.set(memberRef, recordData);
+
+          if (cleanNote) {
+            tx.set(doc(db, 'memberNotes', memberId), {
+              memberId,
+              note: cleanNote,
+              updatedBy: firebaseUser.uid,
+              updatedAt: serverTimestamp(),
+            });
+          }
+
+          if (hasPhoto && input.photoDataUrl) {
+            tx.set(doc(db, 'memberPhotos', memberId), {
+              memberId,
+              dataUrl: input.photoDataUrl,
+              updatedBy: firebaseUser.uid,
+              updatedAt: serverTimestamp(),
+            });
+          }
+
+          createdRecord = {
+            id: memberId,
+            memberNumber,
+            seqNumber: nextSeq,
+            name: cleanName,
+            mobile: cleanMobile,
+            mobileNormalized: cleanMobileNorm,
+            email: cleanEmail,
+            bloodGroup: input.bloodGroup,
+            address: cleanAddress,
+            dateOfBirth: input.dateOfBirth,
+            joinedDate: input.joinedDate,
+            role: input.role,
+            status: MemberStatus.ACTIVE,
+            hasPhoto,
+            createdBy: firebaseUser.uid,
+            updatedBy: firebaseUser.uid,
+          };
+        });
+      } catch (error) {
+        handleFirestoreError(error, OperationType.CREATE, `members/${memberId}`);
+      }
+
+      if (!createdRecord) {
+        throw new Error('member_create_failed');
+      }
+      return createdRecord;
+    },
+    [firebaseUser, canManage],
+  );
+
+  const updateMember = useCallback(
+    async (member: MemberRecord, input: MemberFormInput): Promise<void> => {
+      if (!firebaseUser || !canManage) {
+        throw new Error('permission-denied');
+      }
+
+      const cleanName = input.name.trim().slice(0, MEMBER_FIELD_LIMITS.NAME_MAX);
+      const cleanMobile = input.mobile.trim().slice(0, MEMBER_FIELD_LIMITS.MOBILE_MAX);
+      const cleanMobileNorm = normalizeMobile(cleanMobile).slice(0, MEMBER_FIELD_LIMITS.MOBILE_MAX);
+      const cleanEmail = input.email.trim().toLowerCase().slice(0, MEMBER_FIELD_LIMITS.EMAIL_MAX);
+      const cleanAddress = input.address.trim().slice(0, MEMBER_FIELD_LIMITS.ADDRESS_MAX);
+      const cleanNote = input.note.trim().slice(0, MEMBER_FIELD_LIMITS.NOTE_MAX);
+
+      const finalHasPhoto = input.photoRemoved
+        ? false
+        : input.photoChanged
+          ? Boolean(input.photoDataUrl)
+          : Boolean(member.hasPhoto);
+
+      try {
+        const batch = writeBatch(db);
+        batch.update(doc(db, 'members', member.id), {
+          name: cleanName,
+          mobile: cleanMobile,
+          mobileNormalized: cleanMobileNorm,
+          email: cleanEmail,
+          bloodGroup: input.bloodGroup,
+          address: cleanAddress,
+          dateOfBirth: input.dateOfBirth,
+          joinedDate: input.joinedDate,
+          role: input.role,
+          hasPhoto: finalHasPhoto,
+          updatedBy: firebaseUser.uid,
+          updatedAt: serverTimestamp(),
+        });
+
+        // Update isolated committee note
+        const existingNoteExists = Object.prototype.hasOwnProperty.call(noteMap, member.id);
+        if (cleanNote) {
+          batch.set(doc(db, 'memberNotes', member.id), {
+            memberId: member.id,
+            note: cleanNote,
+            updatedBy: firebaseUser.uid,
+            updatedAt: serverTimestamp(),
+          });
+        } else if (existingNoteExists) {
+          batch.delete(doc(db, 'memberNotes', member.id));
+        }
+
+        // Update isolated photo
+        if (input.photoChanged && input.photoDataUrl) {
+          batch.set(doc(db, 'memberPhotos', member.id), {
+            memberId: member.id,
+            dataUrl: input.photoDataUrl,
+            updatedBy: firebaseUser.uid,
+            updatedAt: serverTimestamp(),
+          });
+        } else if (input.photoRemoved && member.hasPhoto) {
+          batch.delete(doc(db, 'memberPhotos', member.id));
+        }
+
+        await batch.commit();
+
+        const updatedMember: MemberRecord = {
+          ...member,
+          name: cleanName,
+          mobile: cleanMobile,
+          mobileNormalized: cleanMobileNorm,
+          email: cleanEmail,
+          bloodGroup: input.bloodGroup,
+          address: cleanAddress,
+          dateOfBirth: input.dateOfBirth,
+          joinedDate: input.joinedDate,
+          role: input.role,
+          hasPhoto: finalHasPhoto,
+        };
+        void syncExistingMemberCardVerify(updatedMember, {
+          photoDataUrl: finalHasPhoto
+            ? input.photoChanged
+              ? input.photoDataUrl
+              : photoMap[member.id] || null
+            : null,
+        });
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, `members/${member.id}`);
+      }
+    },
+    [firebaseUser, canManage, noteMap, photoMap],
+  );
+
+  const setMemberStatus = useCallback(
+    async (member: MemberRecord, nextStatus: MemberStatus): Promise<void> => {
+      if (!firebaseUser || !canManage) {
+        throw new Error('permission-denied');
+      }
+
+      try {
+        await updateDoc(doc(db, 'members', member.id), {
+          status: nextStatus,
+          updatedBy: firebaseUser.uid,
+          updatedAt: serverTimestamp(),
+        });
+        void syncExistingMemberCardVerify({
+          ...member,
+          status: nextStatus,
+        });
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, `members/${member.id}`);
+      }
+    },
+    [firebaseUser, canManage],
+  );
+
+  const value = useMemo<MembersContextValue>(
+    () => ({
+      members,
+      photoMap,
+      noteMap,
+      loading,
+      canManage,
+      searchQuery,
+      filter,
+      viewMode,
+      setSearchQuery,
+      setFilter,
+      setViewMode,
+      createMember,
+      updateMember,
+      setMemberStatus,
+      findDuplicateByMobile,
+    }),
+    [
+      members,
+      photoMap,
+      noteMap,
+      loading,
+      canManage,
+      searchQuery,
+      filter,
+      viewMode,
+      setSearchQuery,
+      setFilter,
+      setViewMode,
+      createMember,
+      updateMember,
+      setMemberStatus,
+      findDuplicateByMobile,
+    ],
+  );
+
+  return (
+    <MembersContext.Provider value={value}>{children}</MembersContext.Provider>
+  );
+}
+
+export function useMembers(): MembersContextValue {
+  const ctx = useContext(MembersContext);
+  if (!ctx) {
+    throw new Error('useMembers must be used inside MembersProvider');
+  }
+  return ctx;
+}

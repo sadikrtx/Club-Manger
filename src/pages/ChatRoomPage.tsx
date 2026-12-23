@@ -1,0 +1,1320 @@
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from 'react';
+import { Navigate, useNavigate, useParams } from 'react-router-dom';
+import {
+  collection,
+  getDocs,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+  startAfter,
+  type QueryDocumentSnapshot,
+} from 'firebase/firestore';
+import {
+  ArrowDown,
+  ArrowLeft,
+  Bell,
+  BellOff,
+  CornerUpLeft,
+  ImagePlus,
+  Loader2,
+  Lock,
+  MessageCircle,
+  Pencil,
+  Pin,
+  PinOff,
+  Search,
+  Send,
+  ShieldAlert,
+  Trash2,
+  Users,
+  X,
+} from 'lucide-react';
+import { ChatBubble, PendingChatBubble } from '../components/ChatBubble';
+import { useAuth } from '../context/AuthContext';
+import { useChat } from '../context/ChatContext';
+import { db } from '../lib/firebase';
+import {
+  dateFromTimestamp,
+  dateKeyFromDate,
+  firstLinePreview,
+  formatChatDateLabel,
+} from '../lib/chatTime';
+import { formatTimestampBnEn } from '../lib/datetime';
+import {
+  CHAT_COMMITTEE_ROOM,
+  CHAT_GENERAL_ROOM,
+  CHAT_LIMITS,
+  ChatMessageType,
+  ChatRoomId,
+  DELETED_MESSAGE_TEXT,
+  type ChatMessageRecord,
+  type PendingChatMessage,
+  type ReplyDraft,
+} from '../types/chat';
+
+interface ChatRoomPageProps {
+  onToast: (type: 'success' | 'error', text: string) => void;
+}
+
+export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
+  const { roomId: rawRoomId } = useParams<{ roomId: string }>();
+  const navigate = useNavigate();
+  const { firebaseUser } = useAuth();
+  const {
+    isCommittee,
+    isManager,
+    roomMeta,
+    readStates,
+    moderationLogs,
+    pendingByRoom,
+    drafts,
+    setDraft,
+    markRoomRead,
+    toggleRoomMute,
+    sendMessage,
+    dismissPending,
+    editMessage,
+    deleteMessage,
+    pinMessage,
+    unpinMessage,
+    loadChatPhoto,
+    getCachedPhoto,
+    resolveSenderPhoto,
+    checkReplyDeleted,
+    getCachedDeletedStatus,
+  } = useChat();
+
+  const uid = firebaseUser?.uid || '';
+
+  // Determine validated room without ever exposing committee room to members
+  const isValidGeneral = rawRoomId === ChatRoomId.GENERAL;
+  const isValidCommittee = rawRoomId === ChatRoomId.COMMITTEE && isCommittee;
+  const roomId: ChatRoomId | null = isValidGeneral
+    ? ChatRoomId.GENERAL
+    : isValidCommittee
+      ? ChatRoomId.COMMITTEE
+      : null;
+
+  const meta =
+    roomId === ChatRoomId.COMMITTEE ? CHAT_COMMITTEE_ROOM : CHAT_GENERAL_ROOM;
+  const currentRoomInfo = roomId ? roomMeta[roomId] : undefined;
+  const isMuted = Boolean(roomId ? readStates[roomId]?.muted : false);
+  const pendingMessages = roomId ? pendingByRoom[roomId] || [] : [];
+
+  // Messages state: latest real-time batch + older paginated batches
+  const [liveMessages, setLiveMessages] = useState<ChatMessageRecord[]>([]);
+  const [olderMessages, setOlderMessages] = useState<ChatMessageRecord[]>([]);
+  const [loadingInitial, setLoadingInitial] = useState(true);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [hasMoreOlder, setHasMoreOlder] = useState(false);
+  const oldestDocRef = useRef<QueryDocumentSnapshot | null>(null);
+  const liveOldestDocRef = useRef<QueryDocumentSnapshot | null>(null);
+
+  // Scroll state
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const isNearBottomRef = useRef(true);
+  const shouldInitialScrollRef = useRef(true);
+  const prevScrollHeightRef = useRef<number | null>(null);
+  const [showNewPill, setShowNewPill] = useState(false);
+  const prevNewestIdRef = useRef<string | null>(null);
+  const [highlightedId, setHighlightedId] = useState<string | null>(null);
+
+  // Reply / Edit / Composer state
+  const [replyDraft, setReplyDraft] = useState<ReplyDraft | null>(null);
+  const [editingMessage, setEditingMessage] = useState<ChatMessageRecord | null>(null);
+  const [editText, setEditText] = useState('');
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [selectedFilePreview, setSelectedFilePreview] = useState<string | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Action sheet, delete confirm, lightbox, moderation sheet
+  const [actionMessage, setActionMessage] = useState<ChatMessageRecord | null>(null);
+  const [confirmDeleteTarget, setConfirmDeleteTarget] = useState<{
+    message: ChatMessageRecord;
+    isModeration: boolean;
+  } | null>(null);
+  const [deletingBusy, setDeletingBusy] = useState(false);
+  const [lightbox, setLightbox] = useState<{ url: string; caption: string } | null>(null);
+  const [showModLogs, setShowModLogs] = useState(false);
+
+  // Search state
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchPool, setSearchPool] = useState<ChatMessageRecord[] | null>(null);
+  const [searchingRemote, setSearchingRemote] = useState(false);
+
+  // Reply-deleted lookup refresh tick
+  const [deletedTick, setDeletedTick] = useState(0);
+
+  // Combine older + live messages chronologically, deduplicated
+  const messages = useMemo(() => {
+    const map = new Map<string, ChatMessageRecord>();
+    for (const m of olderMessages) map.set(m.id, m);
+    for (const m of liveMessages) map.set(m.id, m);
+    const merged = Array.from(map.values());
+    merged.sort((a, b) => {
+      const am = a.createdAt?.toMillis?.() ?? Number.MAX_SAFE_INTEGER;
+      const bm = b.createdAt?.toMillis?.() ?? Number.MAX_SAFE_INTEGER;
+      if (am !== bm) return am - bm;
+      return a.id.localeCompare(b.id);
+    });
+    return merged;
+  }, [olderMessages, liveMessages]);
+
+  const messageMap = useMemo(() => {
+    const m = new Map<string, ChatMessageRecord>();
+    for (const item of messages) m.set(item.id, item);
+    return m;
+  }, [messages]);
+
+  // Reset per-room state when switching rooms
+  useEffect(() => {
+    if (!roomId) return;
+    setLiveMessages([]);
+    setOlderMessages([]);
+    setLoadingInitial(true);
+    setHasMoreOlder(false);
+    oldestDocRef.current = null;
+    liveOldestDocRef.current = null;
+    shouldInitialScrollRef.current = true;
+    prevNewestIdRef.current = null;
+    setShowNewPill(false);
+    setReplyDraft(null);
+    setEditingMessage(null);
+    setEditText('');
+    setSelectedFile(null);
+    setSelectedFilePreview((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
+    setActionMessage(null);
+    setConfirmDeleteTarget(null);
+    setSearchOpen(false);
+    setSearchQuery('');
+    setSearchPool(null);
+    setHighlightedId(null);
+  }, [roomId]);
+
+  // Clean up object URL on unmount
+  useEffect(() => {
+    return () => {
+      if (selectedFilePreview) URL.revokeObjectURL(selectedFilePreview);
+    };
+  }, [selectedFilePreview]);
+
+  // Real-time listener on latest 50 messages in the active room
+  useEffect(() => {
+    if (!roomId) return;
+
+    const q = query(
+      collection(db, 'chatRooms', roomId, 'messages'),
+      orderBy('createdAt', 'desc'),
+      limit(CHAT_LIMITS.pageSize),
+    );
+
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const list = snap.docs.map((d) => d.data() as ChatMessageRecord);
+        setLiveMessages(list);
+        setLoadingInitial(false);
+        if (snap.docs.length > 0) {
+          liveOldestDocRef.current = snap.docs[snap.docs.length - 1];
+          if (!oldestDocRef.current) {
+            oldestDocRef.current = snap.docs[snap.docs.length - 1];
+            setHasMoreOlder(snap.docs.length === CHAT_LIMITS.pageSize);
+          }
+        } else {
+          setHasMoreOlder(false);
+        }
+        // Mark room read while open
+        void markRoomRead(roomId);
+      },
+      (err) => {
+        setLoadingInitial(false);
+        console.warn('Chat room listener error', err);
+        onToast('error', 'বার্তাগুলো লোড করা যায়নি।');
+      },
+    );
+
+    return () => unsub();
+  }, [roomId, markRoomRead, onToast]);
+
+  // Lazy lookup for reply quotes referencing unloaded older messages
+  useEffect(() => {
+    if (!roomId) return;
+    let active = true;
+    const toCheck: string[] = [];
+    for (const msg of messages) {
+      if (
+        msg.replyToId &&
+        !msg.deleted &&
+        !messageMap.has(msg.replyToId) &&
+        getCachedDeletedStatus(roomId, msg.replyToId) === undefined
+      ) {
+        toCheck.push(msg.replyToId);
+      }
+    }
+    if (toCheck.length === 0) return;
+    const unique = Array.from(new Set(toCheck)).slice(0, 15);
+    void Promise.all(unique.map((id) => checkReplyDeleted(roomId, id))).then(() => {
+      if (active) setDeletedTick((t) => t + 1);
+    });
+    return () => {
+      active = false;
+    };
+  }, [roomId, messages, messageMap, checkReplyDeleted, getCachedDeletedStatus]);
+
+  const scrollToBottom = useCallback((behavior: ScrollBehavior = 'auto') => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    el.scrollTo({ top: el.scrollHeight, behavior });
+    setShowNewPill(false);
+  }, []);
+
+  // Preserve scroll position after prepending older messages
+  useLayoutEffect(() => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    if (prevScrollHeightRef.current !== null) {
+      const delta = el.scrollHeight - prevScrollHeightRef.current;
+      el.scrollTop += delta;
+      prevScrollHeightRef.current = null;
+    }
+  }, [olderMessages]);
+
+  // Auto-scroll on initial load & on incoming newest message when near bottom
+  useEffect(() => {
+    if (loadingInitial) return;
+    if (shouldInitialScrollRef.current && (messages.length > 0 || pendingMessages.length > 0)) {
+      shouldInitialScrollRef.current = false;
+      requestAnimationFrame(() => scrollToBottom('auto'));
+      const newest = messages[messages.length - 1];
+      prevNewestIdRef.current = newest?.id ?? null;
+      return;
+    }
+
+    const newest = messages[messages.length - 1];
+    if (!newest) return;
+    if (prevNewestIdRef.current && newest.id !== prevNewestIdRef.current) {
+      prevNewestIdRef.current = newest.id;
+      if (newest.senderUid === uid || isNearBottomRef.current) {
+        requestAnimationFrame(() => scrollToBottom('smooth'));
+      } else if (newest.type !== ChatMessageType.SYSTEM) {
+        setShowNewPill(true);
+      }
+    } else if (!prevNewestIdRef.current) {
+      prevNewestIdRef.current = newest.id;
+    }
+  }, [messages, pendingMessages.length, loadingInitial, uid, scrollToBottom]);
+
+  // Keep textarea height synced to draft or edit text
+  const composerValue = editingMessage ? editText : roomId ? drafts[roomId] || '' : '';
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 120)}px`;
+  }, [composerValue]);
+
+  const handleScroll = useCallback(() => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    const near = distanceFromBottom <= 140;
+    isNearBottomRef.current = near;
+    if (near && showNewPill) {
+      setShowNewPill(false);
+    }
+  }, [showNewPill]);
+
+  const handleLoadOlder = useCallback(async () => {
+    if (!roomId || loadingOlder || !hasMoreOlder) return;
+    const cursor = oldestDocRef.current || liveOldestDocRef.current;
+    if (!cursor) {
+      setHasMoreOlder(false);
+      return;
+    }
+    setLoadingOlder(true);
+    const el = scrollContainerRef.current;
+    prevScrollHeightRef.current = el ? el.scrollHeight : null;
+
+    try {
+      const q = query(
+        collection(db, 'chatRooms', roomId, 'messages'),
+        orderBy('createdAt', 'desc'),
+        startAfter(cursor),
+        limit(CHAT_LIMITS.pageSize),
+      );
+      const snap = await getDocs(q);
+      if (snap.docs.length > 0) {
+        oldestDocRef.current = snap.docs[snap.docs.length - 1];
+        const batch = snap.docs.map((d) => d.data() as ChatMessageRecord);
+        setOlderMessages((prev) => {
+          const map = new Map<string, ChatMessageRecord>();
+          for (const item of batch) map.set(item.id, item);
+          for (const item of prev) map.set(item.id, item);
+          return Array.from(map.values());
+        });
+        setHasMoreOlder(snap.docs.length === CHAT_LIMITS.pageSize);
+      } else {
+        setHasMoreOlder(false);
+        prevScrollHeightRef.current = null;
+      }
+    } catch (err) {
+      prevScrollHeightRef.current = null;
+      console.warn('loadOlder failed', err);
+      onToast('error', 'আগের বার্তাগুলো আনা যায়নি।');
+    } finally {
+      setLoadingOlder(false);
+    }
+  }, [roomId, loadingOlder, hasMoreOlder, onToast]);
+
+  const handleJumpToMessage = useCallback(
+    (targetId: string) => {
+      if (!targetId) return;
+      const el = document.getElementById(`chat-msg-${targetId}`);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        setHighlightedId(targetId);
+        window.setTimeout(() => {
+          setHighlightedId((curr) => (curr === targetId ? null : curr));
+        }, 1800);
+        return;
+      }
+      // If found in remote search pool, merge it into olderMessages temporarily then scroll
+      if (searchPool) {
+        const found = searchPool.find((m) => m.id === targetId);
+        if (found) {
+          setOlderMessages((prev) =>
+            prev.some((p) => p.id === found.id) ? prev : [found, ...prev],
+          );
+          requestAnimationFrame(() => {
+            window.setTimeout(() => {
+              const targetEl = document.getElementById(`chat-msg-${targetId}`);
+              if (targetEl) {
+                targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                setHighlightedId(targetId);
+                window.setTimeout(() => {
+                  setHighlightedId((curr) => (curr === targetId ? null : curr));
+                }, 1800);
+              }
+            }, 80);
+          });
+          return;
+        }
+      }
+      onToast('error', 'মূল বার্তাটি দেখতে "আগের বার্তা দেখুন" চাপুন।');
+    },
+    [searchPool, onToast],
+  );
+
+  // Remote search loader (scans up to 500 recent messages in this room for accurate Bangla substring search)
+  useEffect(() => {
+    if (!searchOpen || !roomId) return;
+    if (searchPool !== null) return;
+    let active = true;
+    setSearchingRemote(true);
+    const q = query(
+      collection(db, 'chatRooms', roomId, 'messages'),
+      orderBy('createdAt', 'desc'),
+      limit(500),
+    );
+    void getDocs(q)
+      .then((snap) => {
+        if (!active) return;
+        setSearchPool(snap.docs.map((d) => d.data() as ChatMessageRecord));
+      })
+      .catch((err) => {
+        console.warn('search fetch error', err);
+      })
+      .finally(() => {
+        if (active) setSearchingRemote(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [searchOpen, roomId, searchPool]);
+
+  const searchResults = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return [];
+    const source = searchPool && searchPool.length >= messages.length ? searchPool : messages;
+    return source
+      .filter(
+        (m) =>
+          !m.deleted &&
+          m.type !== ChatMessageType.SYSTEM &&
+          (m.text.toLowerCase().includes(q) || m.senderName.toLowerCase().includes(q)),
+      )
+      .sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0));
+  }, [searchQuery, searchPool, messages]);
+
+  const handleToggleMute = async () => {
+    if (!roomId) return;
+    try {
+      const next = await toggleRoomMute(roomId);
+      onToast('success', next ? 'এই রুমের শব্দ বন্ধ করা হয়েছে।' : 'এই রুমের শব্দ চালু হয়েছে।');
+    } catch {
+      onToast('error', 'সেটিংস পরিবর্তন করা যায়নি।');
+    }
+  };
+
+  const handleSelectPhoto = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      onToast('error', 'শুধু JPG, PNG অথবা WebP ছবি দিন।');
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      onToast('error', 'ছবির আকার ১০ এমবি-এর কম হতে হবে।');
+      return;
+    }
+    setSelectedFilePreview((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return URL.createObjectURL(file);
+    });
+    setSelectedFile(file);
+    setEditingMessage(null);
+    textareaRef.current?.focus();
+  };
+
+  const clearSelectedPhoto = () => {
+    setSelectedFile(null);
+    setSelectedFilePreview((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
+  };
+
+  const handleSubmit = async (e?: FormEvent) => {
+    if (e) e.preventDefault();
+    if (!roomId) return;
+
+    if (editingMessage) {
+      setSavingEdit(true);
+      try {
+        await editMessage(roomId, editingMessage, editText);
+        setEditingMessage(null);
+        setEditText('');
+        onToast('success', 'বার্তাটি সম্পাদনা করা হয়েছে।');
+      } catch (err) {
+        onToast(
+          'error',
+          err instanceof Error ? err.message : 'বার্তাটি সম্পাদনা করা যায়নি।',
+        );
+      } finally {
+        setSavingEdit(false);
+      }
+      return;
+    }
+
+    const currentDraft = drafts[roomId] || '';
+    const trimmed = currentDraft.trim();
+    if (!selectedFile && !trimmed) return;
+
+    const fileToSend = selectedFile;
+    const previewToSend = selectedFilePreview;
+    const replyToSend = replyDraft;
+
+    // Clear composer immediately for snappy mobile feel
+    setDraft(roomId, '');
+    setReplyDraft(null);
+    setSelectedFile(null);
+    setSelectedFilePreview(null);
+
+    try {
+      await sendMessage({
+        roomId,
+        text: trimmed,
+        file: fileToSend,
+        photoPreviewUrl: previewToSend,
+        replyTo: replyToSend,
+      });
+      requestAnimationFrame(() => scrollToBottom('smooth'));
+    } catch (err) {
+      onToast(
+        'error',
+        err instanceof Error ? err.message : 'বার্তা পাঠানো যায়নি।',
+      );
+    }
+  };
+
+  const handleRetryPending = (pending: PendingChatMessage) => {
+    void sendMessage({
+      roomId: pending.roomId,
+      text: pending.text,
+      file: pending.file || null,
+      photoPreviewUrl: pending.photoPreviewUrl || null,
+      replyTo: pending.replyTo || null,
+      retryClientId: pending.clientId,
+    });
+  };
+
+  const handleStartReply = (msg: ChatMessageRecord) => {
+    setActionMessage(null);
+    setEditingMessage(null);
+    setReplyDraft({
+      id: msg.id,
+      senderName: msg.senderName,
+      text: msg.text,
+      isPhoto: msg.type === ChatMessageType.PHOTO,
+    });
+    textareaRef.current?.focus();
+  };
+
+  const handleStartEdit = (msg: ChatMessageRecord) => {
+    setActionMessage(null);
+    setReplyDraft(null);
+    clearSelectedPhoto();
+    setEditingMessage(msg);
+    setEditText(msg.text);
+    textareaRef.current?.focus();
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!roomId || !confirmDeleteTarget) return;
+    setDeletingBusy(true);
+    try {
+      await deleteMessage(
+        roomId,
+        confirmDeleteTarget.message,
+        confirmDeleteTarget.isModeration,
+      );
+      setConfirmDeleteTarget(null);
+      onToast('success', 'বার্তাটি মুছে ফেলা হয়েছে।');
+    } catch (err) {
+      onToast(
+        'error',
+        err instanceof Error ? err.message : 'বার্তাটি মুছে ফেলা যায়নি।',
+      );
+    } finally {
+      setDeletingBusy(false);
+    }
+  };
+
+  const handlePinToggle = async (msg: ChatMessageRecord) => {
+    if (!roomId) return;
+    setActionMessage(null);
+    const isCurrentlyPinned = currentRoomInfo?.pinnedMessageId === msg.id;
+    try {
+      if (isCurrentlyPinned) {
+        await unpinMessage(roomId);
+        onToast('success', 'পিন সরানো হয়েছে।');
+      } else {
+        await pinMessage(roomId, msg);
+        onToast('success', 'বার্তাটি পিন করা হয়েছে।');
+      }
+    } catch (err) {
+      onToast(
+        'error',
+        err instanceof Error ? err.message : 'কাজটি করা যায়নি।',
+      );
+    }
+  };
+
+  // Redirect unauthorized / unknown room cleanly without mentioning committee room name
+  if (!roomId) {
+    return <Navigate to="/chat/general" replace />;
+  }
+
+  const canEditMessage = (msg: ChatMessageRecord): boolean => {
+    if (msg.senderUid !== uid || msg.deleted || msg.type === ChatMessageType.SYSTEM) {
+      return false;
+    }
+    const createdMs = msg.createdAt?.toMillis?.() ?? 0;
+    if (!createdMs) return true;
+    return Date.now() - createdMs <= CHAT_LIMITS.editWindowMs;
+  };
+
+  const roomModLogs = moderationLogs.filter((l) => l.roomId === roomId);
+
+  return (
+    <div className="flex h-[calc(100dvh-3rem)] flex-col overflow-hidden md:h-[calc(100dvh-2.5rem)]">
+      {/* Glass Room Header */}
+      <div className="glass-surface z-20 mx-3 mt-2 shrink-0 rounded-[20px] px-3 py-2 md:mx-0 md:mt-0">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2">
+            {isCommittee && (
+              <button
+                type="button"
+                onClick={() => navigate('/chat')}
+                aria-label="রুমের তালিকায় ফিরুন"
+                className="tap-scale flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/80 text-[#10231C] border border-white"
+              >
+                <ArrowLeft className="h-5 w-5" />
+              </button>
+            )}
+            <div
+              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl ${
+                roomId === ChatRoomId.COMMITTEE
+                  ? 'bg-emerald-100 text-[#065F46]'
+                  : 'bg-sky-100 text-sky-700'
+              }`}
+            >
+              {roomId === ChatRoomId.COMMITTEE ? (
+                <Lock className="h-4.5 w-4.5" />
+              ) : (
+                <Users className="h-4.5 w-4.5" />
+              )}
+            </div>
+            <div className="min-w-0">
+              <h1 className="truncate text-[15px] font-bold text-[#10231C]">
+                {meta.name}
+              </h1>
+              <p className="truncate text-[11px] text-[#47635A]">
+                {isMuted ? 'শব্দ বন্ধ আছে' : meta.subtitle}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              onClick={() => {
+                setSearchOpen((prev) => !prev);
+                if (searchOpen) setSearchQuery('');
+              }}
+              aria-label="বার্তা খুঁজুন"
+              className={`tap-scale flex h-10 w-10 items-center justify-center rounded-full border transition-colors ${
+                searchOpen
+                  ? 'border-sky-300 bg-sky-100 text-sky-800'
+                  : 'border-white bg-white/80 text-[#47635A]'
+              }`}
+            >
+              <Search className="h-4.5 w-4.5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={handleToggleMute}
+              aria-label={isMuted ? 'শব্দ চালু করুন' : 'শব্দ বন্ধ'}
+              title={isMuted ? 'শব্দ চালু করুন' : 'শব্দ বন্ধ'}
+              className={`tap-scale flex h-10 w-10 items-center justify-center rounded-full border transition-colors ${
+                isMuted
+                  ? 'border-amber-200 bg-amber-100 text-amber-800'
+                  : 'border-white bg-white/80 text-[#47635A]'
+              }`}
+            >
+              {isMuted ? <BellOff className="h-4.5 w-4.5" /> : <Bell className="h-4.5 w-4.5" />}
+            </button>
+
+            {isManager && (
+              <button
+                type="button"
+                onClick={() => setShowModLogs(true)}
+                aria-label="মডারেশন রেকর্ড"
+                title="মডারেশন রেকর্ড"
+                className="tap-scale relative flex h-10 w-10 items-center justify-center rounded-full border border-white bg-white/80 text-[#47635A]"
+              >
+                <ShieldAlert className="h-4.5 w-4.5" />
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* In-room search panel */}
+        {searchOpen && (
+          <div className="mt-2 border-t border-[#10231C]/8 pt-2">
+            <div className="flex items-center gap-2 rounded-full border border-sky-200 bg-white/95 px-3 py-1.5">
+              <Search className="h-4 w-4 shrink-0 text-sky-600" />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="বার্তা বা নাম লিখে খুঁজুন…"
+                autoFocus
+                className="w-full min-w-0 bg-transparent text-sm text-[#10231C] placeholder:text-[#47635A]/60 focus:outline-none"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="মুছে দিন"
+                  className="text-[#47635A]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+
+            {searchQuery.trim() && (
+              <div className="mt-2 max-h-48 overflow-y-auto rounded-2xl border border-white bg-white/95 p-1.5 shadow-sm">
+                {searchingRemote && searchResults.length === 0 ? (
+                  <p className="px-3 py-2 text-center text-xs text-[#47635A]">খোঁজা হচ্ছে…</p>
+                ) : searchResults.length === 0 ? (
+                  <p className="px-3 py-2 text-center text-xs text-[#47635A]">
+                    "{searchQuery.trim()}" নামে কোনো বার্তা পাওয়া যায়নি।
+                  </p>
+                ) : (
+                  <div className="space-y-1">
+                    {searchResults.slice(0, 20).map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => {
+                          handleJumpToMessage(item.id);
+                          setSearchOpen(false);
+                        }}
+                        className="block w-full rounded-xl px-3 py-2 text-left transition-colors hover:bg-sky-50"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate text-xs font-bold text-sky-800">
+                            {item.senderName}
+                          </span>
+                          <span className="shrink-0 text-[10px] text-[#47635A] tabular-nums">
+                            {formatTimestampBnEn(item.createdAt)}
+                          </span>
+                        </div>
+                        <p className="truncate text-xs text-[#10231C]">
+                          {item.type === ChatMessageType.PHOTO && !item.text
+                            ? 'ছবি'
+                            : item.text}
+                        </p>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Slim Pinned Message Bar */}
+      {currentRoomInfo?.pinnedMessageId && (
+        <div className="z-10 mx-3 mt-1.5 flex shrink-0 items-center gap-2 rounded-2xl border border-sky-200 bg-white/90 px-3 py-2 shadow-xs md:mx-0">
+          <Pin className="h-4 w-4 shrink-0 text-sky-600" />
+          <button
+            type="button"
+            onClick={() => handleJumpToMessage(currentRoomInfo.pinnedMessageId)}
+            className="min-w-0 flex-1 text-left"
+          >
+            <p className="truncate text-[11px] font-bold text-sky-800">
+              পিন করা · {currentRoomInfo.pinnedSenderName}
+            </p>
+            <p className="truncate text-xs text-[#10231C]">{currentRoomInfo.pinnedText}</p>
+          </button>
+          {isManager && (
+            <button
+              type="button"
+              onClick={() => {
+                void unpinMessage(roomId).then(
+                  () => onToast('success', 'পিন সরানো হয়েছে।'),
+                  () => onToast('error', 'পিন সরানো যায়নি।'),
+                );
+              }}
+              aria-label="পিন সরান"
+              className="tap-scale flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-sky-50 text-sky-700"
+            >
+              <PinOff className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Scrollable Messages Area */}
+      <div className="relative flex-1 overflow-hidden">
+        <div
+          ref={scrollContainerRef}
+          onScroll={handleScroll}
+          className="h-full overflow-y-auto px-3 pb-3 pt-3 md:px-1"
+        >
+          {/* Load older button */}
+          {hasMoreOlder && (
+            <div className="mb-3 flex justify-center">
+              <button
+                type="button"
+                onClick={handleLoadOlder}
+                disabled={loadingOlder}
+                className="tap-scale inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-white bg-white/90 px-4 text-xs font-semibold text-sky-700 shadow-xs disabled:opacity-60"
+              >
+                {loadingOlder && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                <span>{loadingOlder ? 'লোড হচ্ছে…' : 'আগের বার্তা দেখুন'}</span>
+              </button>
+            </div>
+          )}
+
+          {/* Initial loading */}
+          {loadingInitial ? (
+            <div className="flex h-40 items-center justify-center text-sm text-[#47635A]">
+              <Loader2 className="mr-2 h-4 w-4 animate-spin text-sky-600" />
+              <span>বার্তা লোড হচ্ছে…</span>
+            </div>
+          ) : messages.length === 0 && pendingMessages.length === 0 ? (
+            <div className="flex h-full min-h-[240px] flex-col items-center justify-center px-6 text-center">
+              <div className="flex h-14 w-14 items-center justify-center rounded-3xl bg-sky-100 text-sky-700">
+                <MessageCircle className="h-7 w-7" />
+              </div>
+              <p className="mt-3 text-[15px] font-bold text-[#10231C]">
+                এখনো কোনো বার্তা নেই
+              </p>
+              <p className="mt-1 max-w-xs text-xs text-[#47635A]">
+                {meta.name}-এ প্রথম বার্তাটি লিখে আলোচনা শুরু করুন।
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-1.5">
+              {messages.map((msg, idx) => {
+                const prev = idx > 0 ? messages[idx - 1] : null;
+                const msgDate = dateFromTimestamp(msg.createdAt);
+                const prevDate = prev ? dateFromTimestamp(prev.createdAt) : null;
+                const showDatePill =
+                  !prevDate || dateKeyFromDate(msgDate) !== dateKeyFromDate(prevDate);
+
+                const isOwn = msg.senderUid === uid;
+                const showSenderInfo =
+                  !isOwn &&
+                  msg.type !== ChatMessageType.SYSTEM &&
+                  (showDatePill ||
+                    !prev ||
+                    prev.type === ChatMessageType.SYSTEM ||
+                    prev.senderUid !== msg.senderUid);
+
+                // Resolve live deleted state of reply target
+                void deletedTick;
+                const replyLive = msg.replyToId ? messageMap.get(msg.replyToId) : undefined;
+                const replyDeleted = msg.replyToId
+                  ? replyLive
+                    ? replyLive.deleted
+                    : Boolean(getCachedDeletedStatus(roomId, msg.replyToId))
+                  : false;
+
+                const senderPhoto =
+                  !isOwn && showSenderInfo
+                    ? resolveSenderPhoto(msg.senderUid, msg.senderName)
+                    : undefined;
+
+                return (
+                  <div key={msg.id} className={showSenderInfo && !showDatePill ? 'pt-2' : ''}>
+                    {showDatePill && (
+                      <div className="my-3 flex justify-center">
+                        <span className="glass-surface rounded-full px-3 py-1 text-[11px] font-semibold text-[#47635A]">
+                          {formatChatDateLabel(msgDate)}
+                        </span>
+                      </div>
+                    )}
+                    <ChatBubble
+                      message={msg}
+                      isOwn={isOwn}
+                      showSenderInfo={showSenderInfo}
+                      senderPhoto={senderPhoto}
+                      replyDeleted={replyDeleted}
+                      photoUrl={getCachedPhoto(roomId, msg.id)}
+                      onLoadPhoto={() => {
+                        void loadChatPhoto(roomId, msg.id);
+                      }}
+                      onOpenPhoto={(url, caption) => setLightbox({ url, caption })}
+                      onJumpToMessage={handleJumpToMessage}
+                      onOpenActions={(m) => setActionMessage(m)}
+                      onQuickReply={handleStartReply}
+                      highlighted={highlightedId === msg.id}
+                      searchQuery={searchOpen ? searchQuery : ''}
+                    />
+                  </div>
+                );
+              })}
+
+              {/* Optimistic sending / failed messages */}
+              {pendingMessages.map((pending) => (
+                <div key={pending.clientId} className="pt-1">
+                  <PendingChatBubble
+                    pending={pending}
+                    onRetry={handleRetryPending}
+                    onDismiss={(id) => dismissPending(roomId, id)}
+                  />
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* New message jump pill */}
+        {showNewPill && (
+          <button
+            type="button"
+            onClick={() => scrollToBottom('smooth')}
+            className="tap-scale absolute bottom-3 left-1/2 z-20 inline-flex min-h-[38px] -translate-x-1/2 items-center gap-1.5 rounded-full bg-sky-600 px-4 text-xs font-bold text-white shadow-lg shadow-sky-600/30"
+          >
+            <span>নতুন বার্তা</span>
+            <ArrowDown className="h-3.5 w-3.5" />
+          </button>
+        )}
+      </div>
+
+      {/* Floating Glass Input Bar above Bottom Navigation */}
+      <div className="z-20 mx-3 mb-[calc(4.6rem+max(0.5rem,env(safe-area-inset-bottom)))] mt-1 shrink-0 md:mx-0 md:mb-0">
+        {/* Reply / Edit preview strip */}
+        {(replyDraft || editingMessage || selectedFilePreview) && (
+          <div className="glass-surface mb-1.5 rounded-[18px] px-3 py-2">
+            {replyDraft && (
+              <div className="flex items-center justify-between gap-2 border-l-2 border-sky-500 pl-2.5">
+                <div className="min-w-0">
+                  <p className="truncate text-[11px] font-bold text-sky-700">
+                    উত্তর: {replyDraft.senderName}
+                  </p>
+                  <p className="truncate text-xs text-[#47635A]">
+                    {replyDraft.isPhoto && !replyDraft.text
+                      ? 'ছবি'
+                      : firstLinePreview(replyDraft.text, 100)}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setReplyDraft(null)}
+                  aria-label="উত্তর বাতিল করুন"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#47635A]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            )}
+
+            {editingMessage && (
+              <div className="flex items-center justify-between gap-2 border-l-2 border-emerald-500 pl-2.5">
+                <div className="min-w-0">
+                  <p className="truncate text-[11px] font-bold text-[#065F46]">
+                    বার্তা সম্পাদনা করছেন
+                  </p>
+                  <p className="truncate text-xs text-[#47635A]">
+                    {firstLinePreview(editingMessage.text || 'ছবি', 100)}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingMessage(null);
+                    setEditText('');
+                  }}
+                  aria-label="সম্পাদনা বাতিল করুন"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#47635A]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            )}
+
+            {selectedFilePreview && (
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <img
+                    src={selectedFilePreview}
+                    alt="নির্বাচিত ছবি"
+                    className="h-12 w-12 shrink-0 rounded-xl object-cover border border-white"
+                  />
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-bold text-[#10231C]">ছবি যুক্ত হয়েছে</p>
+                    <p className="truncate text-[11px] text-[#47635A]">চাইলে নিচে ক্যাপশন লিখুন</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={clearSelectedPhoto}
+                  aria-label="ছবি সরান"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-[#47635A]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        <form
+          onSubmit={handleSubmit}
+          className="glass-nav flex items-end gap-1.5 rounded-[26px] p-1.5"
+        >
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            onChange={handleSelectPhoto}
+            className="hidden"
+          />
+
+          {!editingMessage && (
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              aria-label="ছবি যোগ করুন"
+              className="tap-scale flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-sky-700 transition-colors hover:bg-sky-50"
+            >
+              <ImagePlus className="h-5 w-5" />
+            </button>
+          )}
+
+          <textarea
+            ref={textareaRef}
+            rows={1}
+            value={composerValue}
+            onChange={(e) => {
+              if (editingMessage) {
+                setEditText(e.target.value);
+              } else {
+                setDraft(roomId, e.target.value);
+              }
+            }}
+            onKeyDown={(e) => {
+              // Desktop Enter sends; Shift+Enter inserts newline
+              if (e.key === 'Enter' && !e.shiftKey && window.innerWidth >= 768) {
+                e.preventDefault();
+                void handleSubmit();
+              }
+            }}
+            maxLength={CHAT_LIMITS.textMax}
+            placeholder={editingMessage ? 'বার্তা সম্পাদনা করুন…' : 'বার্তা লিখুন…'}
+            className="max-h-[120px] min-h-[44px] flex-1 resize-none bg-transparent py-2.5 pl-1 pr-1 text-[15px] leading-snug text-[#10231C] placeholder:text-[#47635A]/65 focus:outline-none"
+          />
+
+          <button
+            type="submit"
+            disabled={
+              savingEdit ||
+              (editingMessage
+                ? editingMessage.type === ChatMessageType.TEXT && !editText.trim()
+                : !selectedFile && !(drafts[roomId] || '').trim())
+            }
+            aria-label={editingMessage ? 'সংরক্ষণ করুন' : 'পাঠান'}
+            className="tap-scale flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#059669] text-white shadow-md shadow-[#059669]/25 transition-opacity disabled:opacity-45"
+          >
+            {savingEdit ? (
+              <Loader2 className="h-5 w-5 animate-spin" />
+            ) : (
+              <Send className="h-5 w-5" />
+            )}
+          </button>
+        </form>
+      </div>
+
+      {/* Action Bottom Sheet */}
+      {actionMessage && (
+        <div
+          className="backdrop-enter fixed inset-0 z-50 flex items-end justify-center bg-[#10231C]/35 md:items-center md:p-4"
+          onClick={() => setActionMessage(null)}
+        >
+          <div
+            className="sheet-enter w-full max-w-md rounded-t-[26px] border border-white bg-white/95 p-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl md:rounded-[26px]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-3 flex items-center justify-between gap-2 border-b border-[#10231C]/8 pb-2.5">
+              <div className="min-w-0">
+                <p className="truncate text-sm font-bold text-[#10231C]">
+                  {actionMessage.senderName}
+                </p>
+                <p className="truncate text-xs text-[#47635A]">
+                  {actionMessage.deleted
+                    ? DELETED_MESSAGE_TEXT
+                    : firstLinePreview(actionMessage.text || 'ছবি', 80)}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActionMessage(null)}
+                aria-label="বন্ধ করুন"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[#47635A]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-1.5">
+              <button
+                type="button"
+                onClick={() => handleStartReply(actionMessage)}
+                className="tap-scale flex min-h-[48px] w-full items-center gap-3 rounded-2xl px-3.5 text-sm font-semibold text-[#10231C] hover:bg-sky-50"
+              >
+                <CornerUpLeft className="h-4.5 w-4.5 text-sky-600" />
+                <span>উত্তর দিন</span>
+              </button>
+
+              {canEditMessage(actionMessage) && (
+                <button
+                  type="button"
+                  onClick={() => handleStartEdit(actionMessage)}
+                  className="tap-scale flex min-h-[48px] w-full items-center gap-3 rounded-2xl px-3.5 text-sm font-semibold text-[#10231C] hover:bg-emerald-50"
+                >
+                  <Pencil className="h-4.5 w-4.5 text-[#059669]" />
+                  <span>সম্পাদনা করুন</span>
+                </button>
+              )}
+
+              {isManager && (
+                <button
+                  type="button"
+                  onClick={() => void handlePinToggle(actionMessage)}
+                  className="tap-scale flex min-h-[48px] w-full items-center gap-3 rounded-2xl px-3.5 text-sm font-semibold text-[#10231C] hover:bg-sky-50"
+                >
+                  {currentRoomInfo?.pinnedMessageId === actionMessage.id ? (
+                    <>
+                      <PinOff className="h-4.5 w-4.5 text-sky-600" />
+                      <span>পিন সরান</span>
+                    </>
+                  ) : (
+                    <>
+                      <Pin className="h-4.5 w-4.5 text-sky-600" />
+                      <span>পিন করুন</span>
+                    </>
+                  )}
+                </button>
+              )}
+
+              {(actionMessage.senderUid === uid || isManager) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = actionMessage;
+                    const isMod = target.senderUid !== uid && isManager;
+                    setActionMessage(null);
+                    setConfirmDeleteTarget({ message: target, isModeration: isMod });
+                  }}
+                  className="tap-scale flex min-h-[48px] w-full items-center gap-3 rounded-2xl px-3.5 text-sm font-semibold text-rose-700 hover:bg-rose-50"
+                >
+                  <Trash2 className="h-4.5 w-4.5" />
+                  <span>
+                    {actionMessage.senderUid === uid
+                      ? 'বার্তা মুছে ফেলুন'
+                      : 'মডারেশন: বার্তা মুছে ফেলুন'}
+                  </span>
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Confirmation Bottom Sheet */}
+      {confirmDeleteTarget && (
+        <div
+          className="backdrop-enter fixed inset-0 z-50 flex items-end justify-center bg-[#10231C]/40 md:items-center md:p-4"
+          onClick={() => !deletingBusy && setConfirmDeleteTarget(null)}
+        >
+          <div
+            className="sheet-enter w-full max-w-md rounded-t-[26px] border border-white bg-white p-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl md:rounded-[26px]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 className="text-base font-bold text-[#10231C]">বার্তাটি মুছে ফেলবেন?</h2>
+            <p className="mt-1.5 text-sm text-[#47635A]">
+              {confirmDeleteTarget.isModeration
+                ? `সবার জন্য "${DELETED_MESSAGE_TEXT}" দেখাবে এবং মডারেশন রেকর্ডে তা সংরক্ষিত থাকবে।`
+                : `সবার জন্য "${DELETED_MESSAGE_TEXT}" দেখাবে। এটি ফিরিয়ে আনা যাবে না।`}
+            </p>
+            <div className="mt-4 grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                disabled={deletingBusy}
+                onClick={() => setConfirmDeleteTarget(null)}
+                className="tap-scale min-h-[48px] rounded-2xl border border-slate-200 bg-white text-sm font-semibold text-[#47635A]"
+              >
+                বাতিল
+              </button>
+              <button
+                type="button"
+                disabled={deletingBusy}
+                onClick={() => void handleConfirmDelete()}
+                className="tap-scale inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl bg-rose-600 text-sm font-semibold text-white disabled:opacity-60"
+              >
+                {deletingBusy && <Loader2 className="h-4 w-4 animate-spin" />}
+                <span>মুছে ফেলুন</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Moderation Logs Bottom Sheet (Managers only) */}
+      {isManager && showModLogs && (
+        <div
+          className="backdrop-enter fixed inset-0 z-50 flex items-end justify-center bg-[#10231C]/40 md:items-center md:p-4"
+          onClick={() => setShowModLogs(false)}
+        >
+          <div
+            className="sheet-enter flex max-h-[78dvh] w-full max-w-md flex-col rounded-t-[26px] border border-white bg-white p-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl md:rounded-[26px]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2 border-b border-[#10231C]/8 pb-3">
+              <div className="flex items-center gap-2">
+                <ShieldAlert className="h-5 w-5 text-sky-700" />
+                <h2 className="text-base font-bold text-[#10231C]">মডারেশন রেকর্ড</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowModLogs(false)}
+                aria-label="বন্ধ করুন"
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-100 text-[#47635A]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mt-3 flex-1 overflow-y-auto space-y-2">
+              {roomModLogs.length === 0 ? (
+                <p className="py-8 text-center text-sm text-[#47635A]">
+                  এই রুমে কোনো মডারেশন রেকর্ড নেই।
+                </p>
+              ) : (
+                roomModLogs.map((log) => (
+                  <div
+                    key={log.id}
+                    className="rounded-2xl border border-slate-100 bg-slate-50/80 p-3 text-xs"
+                  >
+                    <p className="font-semibold text-[#10231C]">
+                      {log.deletedByName}{' '}
+                      <span className="font-normal text-[#47635A]">
+                        — {log.originalSenderName}-এর একটি বার্তা মুছে ফেলেছেন
+                      </span>
+                    </p>
+                    <p className="mt-1 text-[11px] text-[#47635A]">
+                      {formatTimestampBnEn(log.createdAt)} · আইডি: {log.messageId.slice(-8)}
+                    </p>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Full-screen Photo Lightbox */}
+      {lightbox && (
+        <div
+          className="backdrop-enter fixed inset-0 z-[60] flex flex-col items-center justify-center bg-black/92 p-4"
+          onClick={() => setLightbox(null)}
+        >
+          <button
+            type="button"
+            onClick={() => setLightbox(null)}
+            aria-label="বন্ধ করুন"
+            className="absolute right-4 top-[max(1rem,env(safe-area-inset-top))] flex h-11 w-11 items-center justify-center rounded-full bg-white/15 text-white backdrop-blur-sm"
+          >
+            <X className="h-6 w-6" />
+          </button>
+          <img
+            src={lightbox.url}
+            alt={lightbox.caption || 'চ্যাটের ছবি'}
+            className="max-h-[78dvh] max-w-full rounded-2xl object-contain"
+            onClick={(e) => e.stopPropagation()}
+          />
+          {lightbox.caption && (
+            <p className="mt-3 max-w-lg rounded-2xl bg-black/60 px-4 py-2 text-center text-sm text-white">
+              {lightbox.caption}
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

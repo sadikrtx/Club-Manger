@@ -1,0 +1,12 @@
+{
+  "projectId": "clubmanager-bd",
+  "appId": "1:333548351158:web:b78567b3f9ce76b49a4017",
+  "apiKey": "AIzaSyATvwvXZFBGMm03RciwpzcviVp_D0fjx60",
+  "authDomain": "clubmanager-bd.firebaseapp.com",
+  "firestoreDatabaseId": "(default)",
+  "storageBucket": "clubmanager-bd.firebasestorage.app",
+  "messagingSenderId": "333548351158",
+  "measurementId": "G-X0PSMHJ1JW",
+  "oAuthClientId": "",
+  "recaptchaSiteKey": ""
+}

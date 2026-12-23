@@ -1,0 +1,914 @@
+import { useMemo, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import {
+  AlertCircle,
+  ArrowLeft,
+  Ban,
+  CalendarClock,
+  Check,
+  CheckCheck,
+  CheckCircle2,
+  ClipboardList,
+  FileText,
+  MapPin,
+  MessageSquareText,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Search,
+  UserCheck,
+  UserX,
+  Users,
+  X,
+} from 'lucide-react';
+import { BottomSheet } from '../components/BottomSheet';
+import { MeetingFormSheet } from '../components/MeetingFormSheet';
+import { useAuth } from '../context/AuthContext';
+import { useMembers } from '../context/MembersContext';
+import { useNoticeMeeting } from '../context/NoticeMeetingContext';
+import { useSms } from '../context/SmsContext';
+import { SmsRecipientGroup, SmsTemplateKey } from '../types/sms';
+import {
+  formatDateShortBnEn,
+  formatMeetingDateTimeBnEn,
+  getMeetingPhase,
+  isDecisionOverdue,
+  isMeetingStarted,
+} from '../lib/datetime';
+import { getSaveErrorMessage } from '../lib/errors';
+import { MemberStatus } from '../types/club';
+import {
+  AttendanceStatus,
+  AUDIENCE_LABEL,
+  AudienceScope,
+  DecisionStatus,
+  MEETING_PHASE_META,
+  NOTICE_FIELD_LIMITS,
+  RsvpChoice,
+} from '../types/noticeMeeting';
+
+interface MeetingDetailPageProps {
+  onToast: (type: 'success' | 'error', text: string) => void;
+}
+
+export function MeetingDetailPage({ onToast }: MeetingDetailPageProps) {
+  const { meetingId } = useParams<{ meetingId: string }>();
+  const navigate = useNavigate();
+  const { firebaseUser } = useAuth();
+  const { members } = useMembers();
+  const {
+    meetings,
+    rsvpsByMeeting,
+    attendanceByMeeting,
+    decisions,
+    loading,
+    canManage,
+    isPresident,
+    submitRsvp,
+    getMyRsvp,
+    cancelMeeting,
+    setAttendanceStatus,
+    markAllPresent,
+    createDecision,
+    markDecisionDone,
+    reopenDecision,
+    canCompleteDecision,
+  } = useNoticeMeeting();
+  const { applyQuickSend } = useSms();
+
+  const [editOpen, setEditOpen] = useState(false);
+  const [cancelSheetOpen, setCancelSheetOpen] = useState(false);
+  const [cancelReason, setCancelReason] = useState('');
+  const [cancelBusy, setCancelBusy] = useState(false);
+
+  const [rsvpBusy, setRsvpBusy] = useState(false);
+  const [attSearch, setAttSearch] = useState('');
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [busyMemberId, setBusyMemberId] = useState<string | null>(null);
+
+  const [decisionOpen, setDecisionOpen] = useState(false);
+  const [decisionText, setDecisionText] = useState('');
+  const [decisionMemberId, setDecisionMemberId] = useState('');
+  const [decisionDeadline, setDecisionDeadline] = useState('');
+  const [decisionBusy, setDecisionBusy] = useState(false);
+  const [decisionError, setDecisionError] = useState('');
+
+  const meeting = useMemo(
+    () => meetings.find((m) => m.id === meetingId) || null,
+    [meetings, meetingId],
+  );
+
+  const activeMembers = useMemo(
+    () => members.filter((m) => m.status === MemberStatus.ACTIVE),
+    [members],
+  );
+
+  const filteredAttMembers = useMemo(() => {
+    const q = attSearch.trim().toLowerCase();
+    if (!q) return activeMembers;
+    return activeMembers.filter(
+      (m) =>
+        m.name.toLowerCase().includes(q) ||
+        m.memberNumber.toLowerCase().includes(q) ||
+        m.mobile.includes(q),
+    );
+  }, [activeMembers, attSearch]);
+
+  const meetingDecisions = useMemo(
+    () =>
+      decisions
+        .filter((d) => d.meetingId === meetingId)
+        .sort((a, b) => {
+          const am = a.createdAt?.toMillis?.() ?? 0;
+          const bm = b.createdAt?.toMillis?.() ?? 0;
+          return am - bm;
+        }),
+    [decisions, meetingId],
+  );
+
+  if (loading && !meeting) {
+    return (
+      <div className="list-card rounded-[22px] p-8 text-center">
+        <div className="mx-auto h-8 w-8 animate-spin rounded-full border-3 border-violet-200 border-t-violet-600" />
+        <p className="mt-3 text-sm font-medium text-[#47635A]">সভার তথ্য লোড হচ্ছে…</p>
+      </div>
+    );
+  }
+
+  if (!meeting) {
+    return (
+      <div className="space-y-4">
+        <Link
+          to="/notices"
+          className="tap-scale inline-flex min-h-[48px] items-center gap-2 rounded-2xl border border-white bg-white/80 px-4 text-sm font-semibold text-[#10231C] shadow-sm"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          <span>নোটিশ ও সভায় ফিরুন</span>
+        </Link>
+
+        <div className="list-card rounded-[22px] p-8 text-center">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-violet-100 text-violet-700">
+            <CalendarClock className="h-7 w-7" />
+          </div>
+          <h1 className="mt-3 text-xl font-bold text-[#10231C]">সভা পাওয়া যায়নি</h1>
+          <p className="mt-1 text-sm text-[#47635A]">
+            সভাটি হয়তো খুঁজে পাওয়া যায়নি অথবা আপনার দেখার অনুমতি নেই।
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  const phase = getMeetingPhase(meeting);
+  const phaseMeta = MEETING_PHASE_META[phase];
+  const started = isMeetingStarted(meeting);
+  const isCancelled = phase === 'cancelled';
+  const rsvpLocked = started || isCancelled;
+  const canEditThisMeeting =
+    canManage && (isPresident || meeting.authorUid === firebaseUser?.uid);
+
+  const rsvps = rsvpsByMeeting[meeting.id] || [];
+  const yesList = rsvps.filter((r) => r.response === RsvpChoice.YES);
+  const noList = rsvps.filter((r) => r.response === RsvpChoice.NO);
+  const myRsvp = getMyRsvp(meeting.id);
+
+  const attMap = attendanceByMeeting[meeting.id] || {};
+  const attValues = Object.values(attMap);
+  const presentCount = attValues.filter((a) => a.status === AttendanceStatus.PRESENT).length;
+  const absentCount = attValues.filter((a) => a.status === AttendanceStatus.ABSENT).length;
+  const markedTotal = presentCount + absentCount;
+
+  const handleRsvp = async (choice: RsvpChoice) => {
+    if (rsvpLocked || rsvpBusy) return;
+    setRsvpBusy(true);
+    try {
+      await submitRsvp(meeting, choice);
+      onToast(
+        'success',
+        choice === RsvpChoice.YES
+          ? 'আপনার মতামত সংরক্ষিত: আসব।'
+          : 'আপনার মতামত সংরক্ষিত: আসতে পারব না।',
+      );
+    } catch (err) {
+      onToast('error', getSaveErrorMessage(err));
+    } finally {
+      setRsvpBusy(false);
+    }
+  };
+
+  const handleToggleAttendance = async (
+    member: (typeof activeMembers)[number],
+    nextStatus: AttendanceStatus,
+  ) => {
+    if (!canManage || busyMemberId === member.id) return;
+    setBusyMemberId(member.id);
+    try {
+      await setAttendanceStatus(meeting, member, nextStatus);
+    } catch (err) {
+      onToast('error', getSaveErrorMessage(err));
+    } finally {
+      setBusyMemberId(null);
+    }
+  };
+
+  const handleBulkAllPresent = async () => {
+    if (!canManage || bulkBusy || activeMembers.length === 0) return;
+    setBulkBusy(true);
+    try {
+      await markAllPresent(meeting, activeMembers);
+      onToast('success', `${activeMembers.length} জন সক্রিয় সদস্যকে উপস্থিত হিসেবে সংরক্ষণ করা হয়েছে।`);
+    } catch (err) {
+      onToast('error', getSaveErrorMessage(err));
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
+  const handleCancelMeeting = async () => {
+    if (!cancelReason.trim()) {
+      onToast('error', 'সভা বাতিলের কারণ লিখুন।');
+      return;
+    }
+    setCancelBusy(true);
+    try {
+      await cancelMeeting(meeting, cancelReason);
+      setCancelSheetOpen(false);
+      setCancelReason('');
+      onToast('success', 'সভাটি বাতিল করা হয়েছে এবং নোটিশ আপডেট হয়েছে।');
+    } catch (err) {
+      onToast('error', getSaveErrorMessage(err));
+    } finally {
+      setCancelBusy(false);
+    }
+  };
+
+  const handleAddDecision = async () => {
+    const cleanText = decisionText.trim();
+    if (!cleanText) {
+      setDecisionError('সিদ্ধান্তের লেখা দিন।');
+      return;
+    }
+    setDecisionBusy(true);
+    setDecisionError('');
+    try {
+      const responsible =
+        activeMembers.find((m) => m.id === decisionMemberId) || null;
+      await createDecision({
+        meeting,
+        text: cleanText,
+        responsibleMember: responsible,
+        deadline: decisionDeadline,
+      });
+      setDecisionText('');
+      setDecisionMemberId('');
+      setDecisionDeadline('');
+      setDecisionOpen(false);
+      onToast('success', 'নতুন সিদ্ধান্ত যুক্ত করা হয়েছে।');
+    } catch (err) {
+      setDecisionError(getSaveErrorMessage(err));
+    } finally {
+      setDecisionBusy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* Top Back Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Link
+          to="/notices"
+          className="tap-scale inline-flex min-h-[48px] items-center gap-2 rounded-2xl border border-white bg-white/80 px-4 text-sm font-semibold text-[#10231C] shadow-sm hover:bg-white"
+        >
+          <ArrowLeft className="h-4 w-4 shrink-0" />
+          <span>নোটিশ ও সভা</span>
+        </Link>
+
+        {meeting.linkedNoticeId && (
+          <Link
+            to={`/notices/${meeting.linkedNoticeId}`}
+            className="tap-scale inline-flex min-h-[48px] items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 text-sm font-bold text-amber-900 hover:bg-amber-100"
+          >
+            <FileText className="h-4 w-4 shrink-0" />
+            <span>সংযুক্ত নোটিশ</span>
+          </Link>
+        )}
+      </div>
+
+      {/* Hero Card with Solid Violet-to-Indigo Header */}
+      <section className="glass-surface overflow-hidden rounded-[24px]">
+        <div className="bg-gradient-to-r from-violet-600 to-indigo-600 px-5 py-5 text-white">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-sm font-bold tabular-nums">
+              <CalendarClock className="h-4 w-4 shrink-0" />
+              <span>{formatMeetingDateTimeBnEn(meeting.dateTime)}</span>
+            </span>
+            <span
+              className={`rounded-full px-3 py-1 text-xs font-bold ${phaseMeta.badgeBg} ${phaseMeta.badgeText}`}
+            >
+              {phaseMeta.label}
+            </span>
+          </div>
+
+          <h1 className="mt-3 break-words text-2xl font-bold leading-snug">
+            {meeting.title}
+          </h1>
+
+          <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs font-semibold text-violet-100">
+            <span className="rounded-full bg-white/18 px-2.5 py-0.5 text-white">
+              {AUDIENCE_LABEL[meeting.audience]}
+            </span>
+            <span>আহ্বায়ক: {meeting.authorName}</span>
+          </div>
+        </div>
+
+        <div className="space-y-4 p-5">
+          <div className="flex items-start gap-2.5 text-sm text-[#10231C]">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-violet-100 text-violet-700">
+              <MapPin className="h-4 w-4" />
+            </div>
+            <div>
+              <p className="text-xs font-semibold text-[#47635A]">স্থান</p>
+              <p className="font-bold break-words">{meeting.place}</p>
+            </div>
+          </div>
+
+          {isCancelled && meeting.cancelReason && (
+            <div className="flex items-start gap-2.5 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-900">
+              <Ban className="mt-0.5 h-5 w-5 shrink-0 text-rose-600" />
+              <div>
+                <p className="font-bold">সভাটি বাতিল করা হয়েছে</p>
+                <p className="mt-0.5">কারণ: {meeting.cancelReason}</p>
+              </div>
+            </div>
+          )}
+
+          {meeting.agenda && (
+            <div className="rounded-2xl border border-[#10231C]/8 bg-white/75 p-4">
+              <h2 className="text-xs font-bold text-[#47635A]">আলোচ্য বিষয় (এজেন্ডা)</h2>
+              <p className="mt-1.5 whitespace-pre-wrap break-words text-sm leading-relaxed text-[#10231C]">
+                {meeting.agenda}
+              </p>
+            </div>
+          )}
+
+          {canManage && !isCancelled && (
+            <div className="flex flex-wrap gap-2.5 border-t border-[#10231C]/10 pt-4">
+              <button
+                type="button"
+                onClick={() => {
+                  applyQuickSend({
+                    group:
+                      meeting.audience === AudienceScope.COMMITTEE
+                        ? SmsRecipientGroup.COMMITTEE
+                        : SmsRecipientGroup.ALL_MEMBERS,
+                    templateKey: SmsTemplateKey.MEETING_NOTICE,
+                    message: `সভা: ${meeting.title}। সময়: ${formatMeetingDateTimeBnEn(meeting.dateTime)}। স্থান: ${meeting.place}। সবার উপস্থিতি কাম্য।`,
+                    contextLabel: `সভা: ${meeting.title}`,
+                  });
+                  navigate('/sms');
+                }}
+                className="tap-scale inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-2xl border border-sky-200 bg-sky-50 px-4 text-sm font-bold text-sky-800 hover:bg-sky-100"
+              >
+                <MessageSquareText className="h-4 w-4" />
+                <span>সদস্যদের SMS করুন</span>
+              </button>
+              {canEditThisMeeting && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setEditOpen(true)}
+                    className="tap-scale inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-2xl border border-violet-300 bg-white px-4 text-sm font-bold text-violet-800 hover:bg-violet-50"
+                  >
+                    <Pencil className="h-4 w-4" />
+                    <span>সম্পাদনা</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCancelSheetOpen(true)}
+                    className="tap-scale inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 text-sm font-bold text-rose-700 hover:bg-rose-100"
+                  >
+                    <Ban className="h-4 w-4" />
+                    <span>সভা বাতিল করুন</span>
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* RSVP Section */}
+      <section className="list-card rounded-[22px] p-5 space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-violet-100 text-violet-700">
+              <Users className="h-5 w-5" />
+            </div>
+            <div>
+              <h2 className="text-base font-bold text-[#10231C]">উপস্থিতির মতামত (RSVP)</h2>
+              <p className="text-xs text-[#47635A]">
+                {rsvpLocked
+                  ? isCancelled
+                    ? 'সভাটি বাতিল হওয়ায় মতামত বন্ধ আছে।'
+                    : 'সভা শুরু হওয়ায় মতামত আর পরিবর্তন করা যাবে না।'
+                  : 'সভা শুরু হওয়ার আগ পর্যন্ত আপনার মতামত বদলাতে পারবেন।'}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            disabled={rsvpLocked || rsvpBusy}
+            onClick={() => void handleRsvp(RsvpChoice.YES)}
+            className={`tap-scale flex min-h-[50px] items-center justify-center gap-2 rounded-2xl border px-3 text-sm font-bold transition-colors disabled:opacity-60 ${
+              myRsvp === RsvpChoice.YES
+                ? 'border-emerald-600 bg-emerald-600 text-white shadow-sm'
+                : 'border-emerald-200 bg-emerald-50/70 text-emerald-800 hover:bg-emerald-100'
+            }`}
+          >
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+            <span>আসব</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={rsvpLocked || rsvpBusy}
+            onClick={() => void handleRsvp(RsvpChoice.NO)}
+            className={`tap-scale flex min-h-[50px] items-center justify-center gap-2 rounded-2xl border px-3 text-sm font-bold transition-colors disabled:opacity-60 ${
+              myRsvp === RsvpChoice.NO
+                ? 'border-rose-600 bg-rose-600 text-white shadow-sm'
+                : 'border-rose-200 bg-rose-50/70 text-rose-800 hover:bg-rose-100'
+            }`}
+          >
+            <X className="h-4 w-4 shrink-0" />
+            <span>আসতে পারব না</span>
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="rounded-2xl border border-emerald-100 bg-emerald-50/70 p-3.5">
+            <p className="text-xs font-bold tabular-nums text-emerald-800">
+              আসব ({yesList.length} জন)
+            </p>
+            {yesList.length === 0 ? (
+              <p className="mt-1.5 text-xs text-[#47635A]">এখনো কেউ জানাননি।</p>
+            ) : (
+              <p className="mt-1.5 text-xs leading-relaxed text-[#10231C]">
+                {yesList.map((r) => r.userName).join(', ')}
+              </p>
+            )}
+          </div>
+
+          <div className="rounded-2xl border border-rose-100 bg-rose-50/70 p-3.5">
+            <p className="text-xs font-bold tabular-nums text-rose-800">
+              আসতে পারব না ({noList.length} জন)
+            </p>
+            {noList.length === 0 ? (
+              <p className="mt-1.5 text-xs text-[#47635A]">এখনো কেউ জানাননি।</p>
+            ) : (
+              <p className="mt-1.5 text-xs leading-relaxed text-[#10231C]">
+                {noList.map((r) => r.userName).join(', ')}
+              </p>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* Attendance Section */}
+      <section className="list-card rounded-[22px] p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+              <UserCheck className="h-5 w-5" />
+            </div>
+            <div>
+              <h2 className="text-base font-bold text-[#10231C]">হাজিরা</h2>
+              <p className="text-xs text-[#47635A]">সভার উপস্থিতি ও অনুপস্থিতির হিসাব</p>
+            </div>
+          </div>
+
+          {canManage && activeMembers.length > 0 && (
+            <button
+              type="button"
+              disabled={bulkBusy}
+              onClick={() => void handleBulkAllPresent()}
+              className="tap-scale inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 text-xs font-bold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-60"
+            >
+              <CheckCheck className="h-4 w-4" />
+              <span>{bulkBusy ? 'সংরক্ষণ…' : 'সবাই উপস্থিত'}</span>
+            </button>
+          )}
+        </div>
+
+        {/* Summary pills */}
+        <div className="grid grid-cols-3 gap-2">
+          <div className="rounded-2xl border border-slate-200 bg-slate-50 px-2.5 py-2.5 text-center">
+            <p className="text-[11px] font-semibold text-[#47635A]">মোট</p>
+            <p className="mt-0.5 text-lg font-bold tabular-nums text-[#10231C]">
+              {markedTotal}
+            </p>
+          </div>
+          <div className="rounded-2xl border border-emerald-100 bg-emerald-50 px-2.5 py-2.5 text-center">
+            <p className="text-[11px] font-semibold text-emerald-800">উপস্থিত</p>
+            <p className="mt-0.5 text-lg font-bold tabular-nums text-emerald-800">
+              {presentCount}
+            </p>
+          </div>
+          <div className="rounded-2xl border border-rose-100 bg-rose-50 px-2.5 py-2.5 text-center">
+            <p className="text-[11px] font-semibold text-rose-800">অনুপস্থিত</p>
+            <p className="mt-0.5 text-lg font-bold tabular-nums text-rose-800">
+              {absentCount}
+            </p>
+          </div>
+        </div>
+
+        {canManage ? (
+          <div className="space-y-3">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#47635A]" />
+              <input
+                type="search"
+                value={attSearch}
+                onChange={(e) => setAttSearch(e.target.value)}
+                placeholder="যেমন: সদস্যের নাম বা নম্বর খুঁজুন"
+                className="w-full min-h-[46px] rounded-xl border border-[#10231C]/12 bg-white pl-9 pr-3 text-sm text-[#10231C] focus:border-violet-500 focus:outline-none"
+              />
+            </div>
+
+            {filteredAttMembers.length === 0 ? (
+              <p className="rounded-2xl bg-slate-50 px-4 py-3 text-sm text-[#47635A]">
+                কোনো সক্রিয় সদস্য পাওয়া যায়নি।
+              </p>
+            ) : (
+              <div className="divide-y divide-[#10231C]/8 rounded-2xl border border-[#10231C]/8 bg-white/85">
+                {filteredAttMembers.map((member) => {
+                  const rec = attMap[member.id];
+                  const isPresent = rec?.status === AttendanceStatus.PRESENT;
+                  const isAbsent = rec?.status === AttendanceStatus.ABSENT;
+                  const busy = busyMemberId === member.id;
+
+                  return (
+                    <div
+                      key={member.id}
+                      className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-3"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-bold text-[#10231C]">
+                          {member.name}
+                        </p>
+                        <p className="text-xs tabular-nums text-[#47635A]">
+                          {member.memberNumber}
+                        </p>
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() =>
+                            void handleToggleAttendance(member, AttendanceStatus.PRESENT)
+                          }
+                          className={`tap-scale inline-flex min-h-[42px] items-center gap-1 rounded-xl px-3 text-xs font-bold transition-colors disabled:opacity-60 ${
+                            isPresent
+                              ? 'bg-emerald-600 text-white shadow-sm'
+                              : 'border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                          }`}
+                        >
+                          <Check className="h-3.5 w-3.5" />
+                          <span>উপস্থিত</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() =>
+                            void handleToggleAttendance(member, AttendanceStatus.ABSENT)
+                          }
+                          className={`tap-scale inline-flex min-h-[42px] items-center gap-1 rounded-xl px-3 text-xs font-bold transition-colors disabled:opacity-60 ${
+                            isAbsent
+                              ? 'bg-rose-600 text-white shadow-sm'
+                              : 'border border-rose-200 bg-rose-50 text-rose-800 hover:bg-rose-100'
+                          }`}
+                        >
+                          <UserX className="h-3.5 w-3.5" />
+                          <span>অনুপস্থিত</span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        ) : markedTotal > 0 ? (
+          <div className="space-y-2">
+            {attValues.filter((a) => a.status === AttendanceStatus.PRESENT).length > 0 && (
+              <div className="rounded-2xl border border-emerald-100 bg-emerald-50/70 p-3 text-xs text-[#10231C]">
+                <p className="font-bold text-emerald-800">উপস্থিত:</p>
+                <p className="mt-1 leading-relaxed">
+                  {attValues
+                    .filter((a) => a.status === AttendanceStatus.PRESENT)
+                    .map((a) => a.memberName)
+                    .join(', ')}
+                </p>
+              </div>
+            )}
+            {attValues.filter((a) => a.status === AttendanceStatus.ABSENT).length > 0 && (
+              <div className="rounded-2xl border border-rose-100 bg-rose-50/70 p-3 text-xs text-[#10231C]">
+                <p className="font-bold text-rose-800">অনুপস্থিত:</p>
+                <p className="mt-1 leading-relaxed">
+                  {attValues
+                    .filter((a) => a.status === AttendanceStatus.ABSENT)
+                    .map((a) => a.memberName)
+                    .join(', ')}
+                </p>
+              </div>
+            )}
+          </div>
+        ) : (
+          <p className="rounded-2xl bg-slate-50 px-4 py-3 text-sm text-[#47635A]">
+            এই সভার হাজিরা এখনো নেওয়া হয়নি।
+          </p>
+        )}
+      </section>
+
+      {/* Decisions Section */}
+      <section className="list-card rounded-[22px] p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-amber-100 text-amber-700">
+              <ClipboardList className="h-5 w-5" />
+            </div>
+            <div>
+              <h2 className="text-base font-bold text-[#10231C]">সভার সিদ্ধান্ত</h2>
+              <p className="text-xs text-[#47635A]">
+                সিদ্ধান্ত, দায়িত্বপ্রাপ্ত সদস্য ও শেষ তারিখ
+              </p>
+            </div>
+          </div>
+
+          {canManage && (
+            <button
+              type="button"
+              onClick={() => {
+                setDecisionError('');
+                setDecisionOpen(true);
+              }}
+              className="tap-scale inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-amber-600 px-3.5 text-xs font-bold text-white shadow-sm hover:bg-amber-700"
+            >
+              <Plus className="h-4 w-4" />
+              <span>নতুন সিদ্ধান্ত</span>
+            </button>
+          )}
+        </div>
+
+        {meetingDecisions.length === 0 ? (
+          <p className="rounded-2xl bg-slate-50 px-4 py-3 text-sm text-[#47635A]">
+            এই সভার কোনো সিদ্ধান্ত এখনো যুক্ত করা হয়নি।
+          </p>
+        ) : (
+          <div className="space-y-2.5">
+            {meetingDecisions.map((d) => {
+              const done = d.status === DecisionStatus.DONE;
+              const overdue = isDecisionOverdue(d);
+              const canComplete = canCompleteDecision(d);
+
+              return (
+                <div
+                  key={d.id}
+                  className={`rounded-2xl border p-4 ${
+                    overdue
+                      ? 'border-amber-300 bg-amber-50/75'
+                      : done
+                        ? 'border-emerald-100 bg-emerald-50/50'
+                        : 'border-[#10231C]/10 bg-white/85'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                        done
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : 'bg-sky-100 text-sky-800'
+                      }`}
+                    >
+                      {done ? 'সম্পন্ন' : 'বাকি'}
+                    </span>
+
+                    {overdue && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-500 px-2.5 py-0.5 text-xs font-bold text-white">
+                        <AlertCircle className="h-3 w-3" />
+                        <span>মেয়াদ পেরিয়েছে</span>
+                      </span>
+                    )}
+                  </div>
+
+                  <p className="mt-2 whitespace-pre-wrap break-words text-sm font-semibold leading-relaxed text-[#10231C]">
+                    {d.text}
+                  </p>
+
+                  <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#47635A]">
+                    {d.responsibleMemberName && (
+                      <span>
+                        দায়িত্ব: <strong className="text-[#10231C]">{d.responsibleMemberName}</strong>
+                      </span>
+                    )}
+                    {d.deadline && (
+                      <span className="tabular-nums">
+                        শেষ তারিখ: <strong className="text-[#10231C]">{formatDateShortBnEn(d.deadline)}</strong>
+                      </span>
+                    )}
+                    {done && d.completedByName && (
+                      <span className="text-emerald-800">
+                        সম্পন্ন করেছেন: {d.completedByName}
+                      </span>
+                    )}
+                  </div>
+
+                  {(canComplete || (canManage && done)) && (
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {!done && canComplete && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              await markDecisionDone(d);
+                              onToast('success', 'সিদ্ধান্তটি সম্পন্ন হিসেবে চিহ্নিত হয়েছে।');
+                            } catch (err) {
+                              onToast('error', getSaveErrorMessage(err));
+                            }
+                          }}
+                          className="tap-scale inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 text-xs font-bold text-white hover:bg-emerald-700"
+                        >
+                          <Check className="h-4 w-4" />
+                          <span>সম্পন্ন হিসেবে চিহ্নিত করুন</span>
+                        </button>
+                      )}
+                      {done && canManage && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              await reopenDecision(d);
+                              onToast('success', 'সিদ্ধান্তটি আবার বাকি তালিকায় আনা হয়েছে।');
+                            } catch (err) {
+                              onToast('error', getSaveErrorMessage(err));
+                            }
+                          }}
+                          className="tap-scale inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" />
+                          <span>পুনরায় বাকি রাখুন</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* Edit Meeting Sheet */}
+      {canEditThisMeeting && (
+        <MeetingFormSheet
+          open={editOpen}
+          onClose={() => setEditOpen(false)}
+          editingMeeting={meeting}
+          onSaved={(msg) => onToast('success', msg)}
+        />
+      )}
+
+      {/* Cancel Meeting Reason Sheet */}
+      <BottomSheet
+        open={cancelSheetOpen}
+        onClose={() => {
+          if (!cancelBusy) setCancelSheetOpen(false);
+        }}
+        title="সভা বাতিল করবেন?"
+        subtitle="বাতিলের কারণ লিখুন। সংযুক্ত সভা নোটিশটিও স্বয়ংক্রিয়ভাবে আপডেট হবে।"
+        footer={
+          <div className="grid grid-cols-2 gap-3">
+            <button
+              type="button"
+              onClick={() => setCancelSheetOpen(false)}
+              disabled={cancelBusy}
+              className="tap-scale min-h-[50px] rounded-2xl border border-[#10231C]/15 bg-white px-4 text-base font-semibold text-[#47635A] disabled:opacity-60"
+            >
+              ফিরে যান
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleCancelMeeting()}
+              disabled={cancelBusy}
+              className="tap-scale min-h-[50px] rounded-2xl bg-rose-600 px-4 text-base font-bold text-white shadow-sm hover:bg-rose-700 disabled:opacity-60"
+            >
+              {cancelBusy ? 'বাতিল হচ্ছে…' : 'হ্যাঁ, বাতিল করুন'}
+            </button>
+          </div>
+        }
+      >
+        <div>
+          <label className="mb-1.5 block text-sm font-bold text-[#10231C]">
+            বাতিলের কারণ <span className="text-rose-600">*</span>
+          </label>
+          <textarea
+            value={cancelReason}
+            onChange={(e) => setCancelReason(e.target.value)}
+            maxLength={NOTICE_FIELD_LIMITS.CANCEL_REASON_MAX}
+            rows={3}
+            placeholder="যেমন: বৈরী আবহাওয়ার কারণে সভা স্থগিত করা হয়েছে।"
+            className="w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 py-3 text-base text-[#10231C] focus:border-rose-500 focus:outline-none"
+          />
+        </div>
+      </BottomSheet>
+
+      {/* Add Decision Sheet */}
+      <BottomSheet
+        open={decisionOpen}
+        onClose={() => {
+          if (!decisionBusy) setDecisionOpen(false);
+        }}
+        title="নতুন সিদ্ধান্ত যোগ করুন"
+        subtitle={`সভা: ${meeting.title}`}
+        footer={
+          <div className="grid grid-cols-2 gap-3">
+            <button
+              type="button"
+              onClick={() => setDecisionOpen(false)}
+              disabled={decisionBusy}
+              className="tap-scale min-h-[50px] rounded-2xl border border-[#10231C]/15 bg-white px-4 text-base font-semibold text-[#47635A] disabled:opacity-60"
+            >
+              বাতিল
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleAddDecision()}
+              disabled={decisionBusy}
+              className="tap-scale min-h-[50px] rounded-2xl bg-amber-600 px-4 text-base font-bold text-white shadow-sm hover:bg-amber-700 disabled:opacity-60"
+            >
+              {decisionBusy ? 'সংরক্ষণ হচ্ছে…' : 'সিদ্ধান্ত যোগ করুন'}
+            </button>
+          </div>
+        }
+      >
+        <div className="space-y-4">
+          {decisionError && (
+            <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800">
+              {decisionError}
+            </div>
+          )}
+
+          <div>
+            <label className="mb-1.5 block text-sm font-bold text-[#10231C]">
+              সিদ্ধান্তের লেখা <span className="text-rose-600">*</span>
+            </label>
+            <textarea
+              value={decisionText}
+              onChange={(e) => setDecisionText(e.target.value)}
+              maxLength={NOTICE_FIELD_LIMITS.DECISION_TEXT_MAX}
+              rows={3}
+              placeholder="যেমন: আগামী সপ্তাহের মধ্যে নতুন সদস্যদের ফরম সংগ্রহ সম্পন্ন করতে হবে।"
+              className="w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 py-3 text-base text-[#10231C] focus:border-amber-500 focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-sm font-bold text-[#10231C]">
+              দায়িত্বপ্রাপ্ত সদস্য (ঐচ্ছিক)
+            </label>
+            <select
+              value={decisionMemberId}
+              onChange={(e) => setDecisionMemberId(e.target.value)}
+              className="w-full min-h-[50px] rounded-2xl border border-[#10231C]/15 bg-white px-4 text-base text-[#10231C] focus:border-amber-500 focus:outline-none"
+            >
+              <option value="">— নির্বাচন করুন —</option>
+              {activeMembers.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name} ({m.memberNumber})
+                </option>
+              ))}
+            </select>
+            <p className="mt-1 text-xs text-[#47635A]">
+              সদস্যের ইমেইল যুক্ত থাকলে তিনি নিজেও এটি সম্পন্ন হিসেবে চিহ্নিত করতে পারবেন।
+            </p>
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-sm font-bold text-[#10231C]">
+              শেষ তারিখ (ঐচ্ছিক)
+            </label>
+            <input
+              type="date"
+              value={decisionDeadline}
+              onChange={(e) => setDecisionDeadline(e.target.value)}
+              className="w-full min-h-[50px] rounded-2xl border border-[#10231C]/15 bg-white px-4 text-base text-[#10231C] focus:border-amber-500 focus:outline-none"
+            />
+          </div>
+        </div>
+      </BottomSheet>
+    </div>
+  );
+}

@@ -1,0 +1,1052 @@
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  ArrowRight,
+  CalendarClock,
+  CalendarHeart,
+  CheckCircle2,
+  Clock,
+  CreditCard,
+  HandHelping,
+  HeartHandshake,
+  Images,
+  MapPin,
+  Megaphone,
+  Pin,
+  ShieldCheck,
+  Trophy,
+  UserPlus,
+  Vote,
+  Wallet,
+  X,
+} from 'lucide-react';
+import { BrandMark } from '../components/BrandMark';
+import { useCardApplication } from '../context/CardApplicationContext';
+import { useElection } from '../context/ElectionContext';
+import { useEvents } from '../context/EventsContext';
+import { useFinance } from '../context/FinanceContext';
+import { useGallery } from '../context/GalleryContext';
+import { useMembers } from '../context/MembersContext';
+import { useNoticeMeeting } from '../context/NoticeMeetingContext';
+import { useSocial } from '../context/SocialContext';
+import { useSports } from '../context/SportsContext';
+import { isEventStarted, VolunteerStatus } from '../types/event';
+import { formatMeetingDateTimeBnEn, isMeetingStarted } from '../lib/datetime';
+import { normalizeEmail } from '../lib/errors';
+import {
+  formatMoney,
+  getChandaStatusForMonth,
+  getCurrentMonth,
+} from '../lib/finance';
+import { ROLE_META } from '../lib/roles';
+import {
+  type ClubProfile,
+  ClubRole,
+  OFFICIAL_CLUB_NAME_BN,
+  OFFICIAL_CLUB_NAME_EN,
+  type UserProfile,
+} from '../types/club';
+import {
+  NOTICE_CATEGORY_META,
+  NoticeCategory,
+  RsvpChoice,
+} from '../types/noticeMeeting';
+
+interface DashboardProps {
+  profile: UserProfile;
+  clubProfile: ClubProfile | null;
+  clubLogoUrl: string | null;
+}
+
+interface PresidentDashboardProps extends DashboardProps {
+  pendingCount: number;
+}
+
+function SharedHeaderCard({
+  profile,
+  role,
+  clubProfile,
+  clubLogoUrl,
+}: DashboardProps & { role: ClubRole }) {
+  const meta = ROLE_META[role];
+  const RoleIcon = meta.icon;
+  const nameEn = clubProfile?.nameEn || OFFICIAL_CLUB_NAME_EN;
+  const nameBn = clubProfile?.nameBn || OFFICIAL_CLUB_NAME_BN;
+
+  return (
+    <section className="glass-surface overflow-hidden rounded-[24px]">
+      <div className="bg-gradient-to-br from-[#065F46] to-[#059669] p-5 text-white sm:p-6">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-sm font-medium text-emerald-100">স্বাগতম,</p>
+            <h1 className="mt-0.5 break-words text-2xl font-bold leading-snug sm:text-3xl">
+              {profile.name}
+            </h1>
+            <div className="mt-3 inline-flex items-center gap-2 rounded-full bg-white/18 px-3.5 py-1.5 text-sm font-semibold text-white">
+              <RoleIcon className="h-4 w-4 shrink-0" />
+              <span>{meta.label}</span>
+            </div>
+          </div>
+          <BrandMark logoUrl={clubLogoUrl} size="md" className="shrink-0" />
+        </div>
+      </div>
+
+      <div className="flex items-center justify-between gap-3 px-5 py-4">
+        <div className="min-w-0">
+          <p className="text-base font-bold text-[#10231C] break-words">{nameEn}</p>
+          <p className="mt-0.5 text-sm text-[#47635A] break-words">{nameBn}</p>
+        </div>
+        <Link
+          to="/club"
+          className="tap-scale flex min-h-[48px] shrink-0 items-center gap-1 rounded-2xl bg-[#059669]/10 px-3.5 text-sm font-semibold text-[#065F46] hover:bg-[#059669]/15"
+        >
+          <span>ক্লাব</span>
+          <ArrowRight className="h-4 w-4" />
+        </Link>
+      </div>
+    </section>
+  );
+}
+
+function MoneyDashboardCard({
+  profile,
+  isFinanceManager,
+}: {
+  profile: UserProfile;
+  isFinanceManager: boolean;
+}) {
+  const { totals, totalDueAmount, chandaLedgers, chandaSettings } = useFinance();
+  const { members } = useMembers();
+
+  // Only show own chanda status when login email matches a real member record
+  const matchedMember = !isFinanceManager && profile.email
+    ? members.find(
+        (m) =>
+          m.email &&
+          normalizeEmail(m.email) === normalizeEmail(profile.email),
+      ) || null
+    : null;
+
+  const currentMonth = getCurrentMonth();
+  const monthlyFee = chandaSettings?.amount ?? 0;
+  const ownChanda =
+    matchedMember && chandaLedgers[matchedMember.id] && monthlyFee > 0
+      ? getChandaStatusForMonth(
+          chandaLedgers[matchedMember.id],
+          currentMonth,
+          monthlyFee,
+        )
+      : null;
+
+  const ownStatusInfo = ownChanda
+    ? (() => {
+        switch (ownChanda.status) {
+          case 'paid':
+            return { label: 'পরিশোধিত', cls: 'bg-emerald-100 text-emerald-800' };
+          case 'advance':
+            return { label: 'অগ্রিম', cls: 'bg-sky-100 text-sky-800' };
+          case 'partial':
+            return {
+              label: `আংশিক (বাকি ${formatMoney(ownChanda.due)})`,
+              cls: 'bg-amber-100 text-amber-800',
+            };
+          case 'exempt':
+            return { label: 'প্রযোজ্য নয়', cls: 'bg-slate-100 text-slate-700' };
+          case 'due':
+          default:
+            return {
+              label: `বাকি (${formatMoney(ownChanda.due)})`,
+              cls: 'bg-rose-100 text-rose-800',
+            };
+        }
+      })()
+    : null;
+
+  return (
+    <Link
+      to="/finance"
+      className="tap-scale block rounded-[24px] bg-gradient-to-br from-[#065F46] via-[#059669] to-[#0D9488] p-5 text-white shadow-lg shadow-[#065F46]/18"
+    >
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/18">
+            <Wallet className="h-5 w-5 text-white" />
+          </div>
+          <span className="text-sm font-semibold text-emerald-50">
+            মোট ব্যালেন্স
+          </span>
+        </div>
+        <span className="inline-flex items-center gap-1 rounded-full bg-white/18 px-3 py-1 text-xs font-semibold text-white">
+          <span>হিসাব</span>
+          <ArrowRight className="h-3.5 w-3.5" />
+        </span>
+      </div>
+
+      <p className="mt-3 text-3xl font-bold tracking-tight tabular-nums sm:text-4xl">
+        {formatMoney(totals.totalBalance)}
+      </p>
+
+      {isFinanceManager ? (
+        <div className="mt-4 grid grid-cols-3 gap-1.5 sm:gap-2.5">
+          <div className="rounded-2xl bg-white/15 px-2 py-2 sm:px-3 sm:py-2.5">
+            <p className="text-[11px] font-medium leading-tight text-emerald-100">এই মাসের আয়</p>
+            <p className="mt-1 text-[13px] font-bold leading-tight tabular-nums text-white sm:text-sm">
+              {formatMoney(totals.monthIncome)}
+            </p>
+          </div>
+          <div className="rounded-2xl bg-white/15 px-2 py-2 sm:px-3 sm:py-2.5">
+            <p className="text-[11px] font-medium leading-tight text-emerald-100">এই মাসের ব্যয়</p>
+            <p className="mt-1 text-[13px] font-bold leading-tight tabular-nums text-white sm:text-sm">
+              {formatMoney(totals.monthExpense)}
+            </p>
+          </div>
+          <div className="rounded-2xl bg-white/15 px-2 py-2 sm:px-3 sm:py-2.5">
+            <p className="text-[11px] font-medium leading-tight text-emerald-100">মোট বকেয়া</p>
+            <p className="mt-1 text-[13px] font-bold leading-tight tabular-nums text-white sm:text-sm">
+              {formatMoney(totalDueAmount)}
+            </p>
+          </div>
+        </div>
+      ) : (
+        ownStatusInfo && (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-white/15 px-3.5 py-2.5">
+            <span className="text-xs font-semibold text-emerald-50">
+              এই মাসের চাঁদার অবস্থা
+            </span>
+            <span
+              className={`rounded-full px-2.5 py-0.5 text-xs font-bold tabular-nums ${ownStatusInfo.cls}`}
+            >
+              {ownStatusInfo.label}
+            </span>
+          </div>
+        )
+      )}
+    </Link>
+  );
+}
+
+function ExpenseApprovalDashboardCard({
+  mode,
+}: {
+  mode: 'president' | 'cashier' | 'requester';
+}) {
+  const {
+    pendingRequestCount,
+    approvedUnpaidCount,
+    myPendingRequestCount,
+    myRejectedRequestCount,
+  } = useFinance();
+
+  const count =
+    mode === 'president'
+      ? pendingRequestCount
+      : mode === 'cashier'
+        ? approvedUnpaidCount
+        : myPendingRequestCount + myRejectedRequestCount;
+
+  const title =
+    mode === 'president'
+      ? 'খরচের অনুমোদন অপেক্ষমাণ'
+      : mode === 'cashier'
+        ? 'অনুমোদিত, পরিশোধ বাকি'
+        : 'আমার খরচের আবেদন';
+
+  const subtitle =
+    mode === 'president'
+      ? pendingRequestCount > 0
+        ? 'অনুমোদন বা বাতিল করতে এখানে ট্যাপ করুন।'
+        : 'কোনো অপেক্ষমাণ খরচের আবেদন নেই।'
+      : mode === 'cashier'
+        ? approvedUnpaidCount > 0
+          ? 'অনুমোদিত খরচ পরিশোধ করতে এখানে ট্যাপ করুন।'
+          : `পরিশোধ বাকি নেই · অপেক্ষমাণ: ${pendingRequestCount}`
+        : myRejectedRequestCount > 0
+          ? `অপেক্ষমাণ: ${myPendingRequestCount} · বাতিল: ${myRejectedRequestCount}`
+          : myPendingRequestCount > 0
+            ? `${myPendingRequestCount}টি আবেদন সভাপতির অনুমোদনের অপেক্ষায়।`
+            : 'নতুন খরচের আবেদন পাঠাতে এখানে ট্যাপ করুন।';
+
+  return (
+    <Link
+      to="/finance/approvals"
+      className="glass-surface tap-scale flex min-h-[72px] items-center justify-between gap-4 rounded-[22px] p-4 hover:bg-white/85"
+    >
+      <div className="flex min-w-0 items-center gap-3.5">
+        <div
+          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${
+            count > 0 ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700'
+          }`}
+        >
+          <ShieldCheck className="h-5 w-5" />
+        </div>
+        <div className="min-w-0">
+          <h2 className="text-base font-bold text-[#10231C]">{title}</h2>
+          <p className="text-xs text-[#47635A]">{subtitle}</p>
+        </div>
+      </div>
+      <div className="flex shrink-0 items-center gap-2">
+        <span
+          className={`text-2xl font-bold tabular-nums ${
+            count > 0 ? 'text-amber-700' : 'text-[#065F46]'
+          }`}
+        >
+          {count}
+        </span>
+        <ArrowRight className="h-5 w-5 text-[#47635A]" />
+      </div>
+    </Link>
+  );
+}
+
+function LatestNoticeAndMeetingCards() {
+  const {
+    latestHomeNotice,
+    unreadNoticeCount,
+    readNoticeIds,
+    nextUpcomingMeeting,
+    rsvpsByMeeting,
+    getMyRsvp,
+    submitRsvp,
+  } = useNoticeMeeting();
+  const [rsvpBusy, setRsvpBusy] = useState(false);
+
+  const isUnread = latestHomeNotice ? !readNoticeIds.has(latestHomeNotice.id) : false;
+  const noticeCatMeta = latestHomeNotice
+    ? NOTICE_CATEGORY_META[latestHomeNotice.category] ||
+      NOTICE_CATEGORY_META[NoticeCategory.GENERAL]
+    : null;
+
+  const meetingStarted = nextUpcomingMeeting
+    ? isMeetingStarted(nextUpcomingMeeting)
+    : false;
+  const myRsvp = nextUpcomingMeeting ? getMyRsvp(nextUpcomingMeeting.id) : null;
+  const meetingRsvps = nextUpcomingMeeting
+    ? rsvpsByMeeting[nextUpcomingMeeting.id] || []
+    : [];
+  const yesCount = meetingRsvps.filter((r) => r.response === RsvpChoice.YES).length;
+
+  const handleQuickRsvp = async (choice: RsvpChoice) => {
+    if (!nextUpcomingMeeting || meetingStarted || rsvpBusy) return;
+    setRsvpBusy(true);
+    try {
+      await submitRsvp(nextUpcomingMeeting, choice);
+    } finally {
+      setRsvpBusy(false);
+    }
+  };
+
+  return (
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      {/* Latest Notice Card */}
+      <Link
+        to={latestHomeNotice ? `/notices/${latestHomeNotice.id}` : '/notices'}
+        className={`glass-surface tap-scale flex flex-col justify-between rounded-[22px] p-4 hover:bg-white/85 ${
+          latestHomeNotice?.pinned && latestHomeNotice.category !== NoticeCategory.JANAZA
+            ? 'border-l-4 border-l-amber-500'
+            : ''
+        }`}
+      >
+        <div>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700">
+                <Megaphone className="h-4 w-4" />
+              </div>
+              <span className="text-xs font-bold text-[#47635A]">সর্বশেষ নোটিশ</span>
+            </div>
+
+            {unreadNoticeCount > 0 && (
+              <span className="rounded-full bg-amber-500 px-2 py-0.5 text-[11px] font-bold tabular-nums text-white">
+                {unreadNoticeCount} নতুন
+              </span>
+            )}
+          </div>
+
+          {latestHomeNotice && noticeCatMeta ? (
+            <>
+              <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${noticeCatMeta.badgeBg} ${noticeCatMeta.badgeText}`}
+                >
+                  {noticeCatMeta.label}
+                </span>
+                {latestHomeNotice.pinned && (
+                  <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">
+                    <Pin className="h-3 w-3" />
+                    <span>গুরুত্বপূর্ণ</span>
+                  </span>
+                )}
+                {isUnread && (
+                  <span className="h-2 w-2 rounded-full bg-amber-500" aria-label="অপঠিত" />
+                )}
+              </div>
+              <h3 className="mt-2 line-clamp-2 break-words text-base font-bold leading-snug text-[#10231C]">
+                {latestHomeNotice.title}
+              </h3>
+            </>
+          ) : (
+            <p className="mt-3 text-sm text-[#47635A]">
+              এই মুহূর্তে কোনো সক্রিয় নোটিশ নেই।
+            </p>
+          )}
+        </div>
+
+        <div className="mt-3 flex items-center justify-between text-xs font-bold text-amber-800">
+          <span>{latestHomeNotice ? 'নোটিশ পড়ুন' : 'নোটিশ বোর্ড দেখুন'}</span>
+          <ArrowRight className="h-4 w-4" />
+        </div>
+      </Link>
+
+      {/* Next Upcoming Meeting Card */}
+      <div className="glass-surface overflow-hidden rounded-[22px] flex flex-col justify-between">
+        {nextUpcomingMeeting ? (
+          <>
+            <Link
+              to={`/meetings/${nextUpcomingMeeting.id}`}
+              className="block flex-1 hover:opacity-95"
+            >
+              <div className="bg-gradient-to-r from-violet-600 to-indigo-600 px-4 py-2.5 text-white">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold text-violet-100">পরবর্তী সভা</span>
+                  <span className="inline-flex items-center gap-1 rounded-full bg-white/18 px-2 py-0.5 text-[11px] font-bold tabular-nums text-white">
+                    আসব: {yesCount}
+                  </span>
+                </div>
+                <p className="mt-1 flex items-center gap-1.5 text-xs font-bold tabular-nums text-white">
+                  <CalendarClock className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate">
+                    {formatMeetingDateTimeBnEn(nextUpcomingMeeting.dateTime)}
+                  </span>
+                </p>
+              </div>
+              <div className="px-4 pt-3 pb-2">
+                <h3 className="line-clamp-1 break-words text-base font-bold text-[#10231C]">
+                  {nextUpcomingMeeting.title}
+                </h3>
+                <p className="mt-1 flex items-center gap-1 text-xs text-[#47635A]">
+                  <MapPin className="h-3.5 w-3.5 shrink-0 text-violet-600" />
+                  <span className="truncate">{nextUpcomingMeeting.place}</span>
+                </p>
+              </div>
+            </Link>
+
+            <div className="grid grid-cols-2 gap-2 px-4 pb-3.5 pt-1">
+              <button
+                type="button"
+                disabled={meetingStarted || rsvpBusy}
+                onClick={() => void handleQuickRsvp(RsvpChoice.YES)}
+                className={`tap-scale flex min-h-[42px] items-center justify-center gap-1 rounded-xl border text-xs font-bold transition-colors disabled:opacity-60 ${
+                  myRsvp === RsvpChoice.YES
+                    ? 'border-emerald-600 bg-emerald-600 text-white'
+                    : 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                }`}
+              >
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                <span>আসব</span>
+              </button>
+              <button
+                type="button"
+                disabled={meetingStarted || rsvpBusy}
+                onClick={() => void handleQuickRsvp(RsvpChoice.NO)}
+                className={`tap-scale flex min-h-[42px] items-center justify-center gap-1 rounded-xl border text-xs font-bold transition-colors disabled:opacity-60 ${
+                  myRsvp === RsvpChoice.NO
+                    ? 'border-rose-600 bg-rose-600 text-white'
+                    : 'border-rose-200 bg-rose-50 text-rose-800 hover:bg-rose-100'
+                }`}
+              >
+                <X className="h-3.5 w-3.5 shrink-0" />
+                <span>আসতে পারব না</span>
+              </button>
+            </div>
+          </>
+        ) : (
+          <Link
+            to="/notices"
+            className="flex h-full flex-col justify-between p-4 hover:bg-white/85"
+          >
+            <div>
+              <div className="flex items-center gap-2">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-violet-100 text-violet-700">
+                  <CalendarClock className="h-4 w-4" />
+                </div>
+                <span className="text-xs font-bold text-[#47635A]">পরবর্তী সভা</span>
+              </div>
+              <p className="mt-3 text-sm text-[#47635A]">
+                এই মুহূর্তে কোনো আসন্ন সভা নির্ধারিত নেই।
+              </p>
+            </div>
+            <div className="mt-3 flex items-center justify-between text-xs font-bold text-violet-700">
+              <span>সভার তালিকা দেখুন</span>
+              <ArrowRight className="h-4 w-4" />
+            </div>
+          </Link>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function UpcomingEventDashboardCard() {
+  const {
+    nextUpcomingEvent,
+    getMyVolunteerRecord,
+    signupVolunteer,
+    withdrawVolunteer,
+  } = useEvents();
+  const [busy, setBusy] = useState(false);
+
+  if (!nextUpcomingEvent) return null;
+
+  const myVol = getMyVolunteerRecord(nextUpcomingEvent.id);
+  const started = isEventStarted(nextUpcomingEvent);
+
+  const handleVolunteerClick = async () => {
+    if (busy || started) return;
+    setBusy(true);
+    try {
+      if (myVol) {
+        await withdrawVolunteer(nextUpcomingEvent.id);
+      } else {
+        await signupVolunteer(nextUpcomingEvent);
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="glass-surface overflow-hidden rounded-[22px]">
+      <Link
+        to={`/events/${nextUpcomingEvent.id}`}
+        className="block hover:opacity-95"
+      >
+        <div className="bg-gradient-to-r from-rose-600 to-amber-500 px-4 py-2.5 text-white">
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-rose-50">
+              <CalendarHeart className="h-3.5 w-3.5" />
+              <span>পরবর্তী অনুষ্ঠান</span>
+            </span>
+            <span className="text-[11px] font-bold text-white/95">বিস্তারিত →</span>
+          </div>
+          <p className="mt-1 text-xs font-bold tabular-nums text-white">
+            {formatMeetingDateTimeBnEn(nextUpcomingEvent.dateTime)}
+          </p>
+        </div>
+        <div className="px-4 pt-3 pb-2">
+          <h3 className="line-clamp-1 break-words text-base font-bold text-[#10231C]">
+            {nextUpcomingEvent.name}
+          </h3>
+          <p className="mt-1 flex items-center gap-1 text-xs text-[#47635A]">
+            <MapPin className="h-3.5 w-3.5 shrink-0 text-rose-500" />
+            <span className="truncate">{nextUpcomingEvent.place}</span>
+          </p>
+        </div>
+      </Link>
+
+      {!started && (
+        <div className="px-4 pb-3.5 pt-1">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void handleVolunteerClick()}
+            className={`tap-scale flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-xl border text-xs font-bold disabled:opacity-60 ${
+              myVol
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                : 'border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100'
+            }`}
+          >
+            <HandHelping className="h-4 w-4 shrink-0" />
+            <span>
+              {myVol
+                ? myVol.status === VolunteerStatus.CONFIRMED
+                  ? 'স্বেচ্ছাসেবী নিশ্চিত (প্রত্যাহার)'
+                  : 'স্বেচ্ছাসেবী আবেদন পাঠানো হয়েছে (বাতিল)'
+                : 'স্বেচ্ছাসেবী হতে চাই'}
+            </span>
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SportsDashboardCard() {
+  const { nextUpcomingMatch } = useSports();
+
+  if (nextUpcomingMatch) {
+    return (
+      <div className="overflow-hidden rounded-[22px] bg-gradient-to-br from-orange-600 via-orange-500 to-amber-500 text-white shadow-lg shadow-orange-600/20">
+        <Link
+          to={`/sports/matches/${nextUpcomingMatch.id}`}
+          className="tap-scale block p-4 hover:opacity-95"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-2.5 py-0.5 text-[11px] font-bold text-white">
+              <Trophy className="h-3.5 w-3.5" />
+              <span>পরবর্তী ম্যাচ</span>
+            </span>
+            <span className="rounded-full bg-white/20 px-2.5 py-0.5 text-[11px] font-bold text-white">
+              {nextUpcomingMatch.sport}
+            </span>
+          </div>
+          <h3 className="mt-2.5 break-words text-lg font-bold leading-snug text-white">
+            {nextUpcomingMatch.teamName} বনাম {nextUpcomingMatch.opponent}
+          </h3>
+          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-medium text-orange-50">
+            <span className="inline-flex items-center gap-1 tabular-nums">
+              <CalendarClock className="h-3.5 w-3.5 shrink-0" />
+              <span>{formatMeetingDateTimeBnEn(nextUpcomingMatch.dateTime)}</span>
+            </span>
+            <span className="inline-flex min-w-0 items-center gap-1">
+              <MapPin className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">{nextUpcomingMatch.venue}</span>
+            </span>
+          </div>
+        </Link>
+        <div className="flex items-center justify-between border-t border-white/20 px-4 py-2.5 text-xs font-bold text-white">
+          <Link to="/sports" className="tap-scale inline-flex min-h-[32px] items-center gap-1 text-orange-50 hover:text-white">
+            <span>সব ম্যাচ ও খেলা দেখুন</span>
+          </Link>
+          <Link
+            to={`/sports/matches/${nextUpcomingMatch.id}`}
+            className="tap-scale inline-flex min-h-[32px] items-center gap-1 hover:underline"
+          >
+            <span>বিস্তারিত</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <Link
+      to="/sports"
+      className="glass-surface tap-scale flex min-h-[72px] items-center justify-between gap-4 rounded-[22px] p-4 hover:bg-white/85"
+    >
+      <div className="flex min-w-0 items-center gap-3.5">
+        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-orange-100 text-orange-600">
+          <Trophy className="h-5 w-5" />
+        </div>
+        <div className="min-w-0">
+          <h2 className="text-base font-bold text-[#10231C]">খেলা</h2>
+          <p className="text-xs text-[#47635A]">
+            খেলোয়াড়, দল, ম্যাচ সময়সূচি ও ফলাফল দেখুন।
+          </p>
+        </div>
+      </div>
+      <ArrowRight className="h-5 w-5 shrink-0 text-orange-600" />
+    </Link>
+  );
+}
+
+function SocialShortcutCard() {
+  const { activeBloodNeeds, openAidCases, hasHomeShortcut } = useSocial();
+  if (!hasHomeShortcut) return null;
+
+  const urgentNeed = activeBloodNeeds[0] || null;
+  const targetUrl = urgentNeed ? '/social' : '/social/aid';
+
+  return (
+    <Link
+      to={targetUrl}
+      className="tap-scale block overflow-hidden rounded-[22px] bg-gradient-to-br from-rose-600 via-rose-500 to-pink-600 p-4 text-white shadow-lg shadow-rose-600/20"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-2.5 py-0.5 text-[11px] font-bold text-white">
+          <HeartHandshake className="h-3.5 w-3.5" />
+          <span>সামাজিক কাজ</span>
+        </span>
+        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-50">
+          <span>দেখুন</span>
+          <ArrowRight className="h-3.5 w-3.5" />
+        </span>
+      </div>
+
+      {urgentNeed ? (
+        <div className="mt-2.5">
+          <p className="text-base font-bold leading-snug">
+            জরুরি রক্ত দরকার: {urgentNeed.bloodGroup} ({urgentNeed.bags} ব্যাগ)
+          </p>
+          <p className="mt-0.5 truncate text-xs text-rose-100">
+            {urgentNeed.hospital}
+            {activeBloodNeeds.length > 1 ? ` · আরও ${activeBloodNeeds.length - 1}টি` : ''}
+          </p>
+        </div>
+      ) : (
+        <div className="mt-2.5">
+          <p className="text-base font-bold leading-snug">
+            চলমান সাহায্যের কেস: {openAidCases.length}টি
+          </p>
+          <p className="mt-0.5 truncate text-xs text-rose-100">
+            বিস্তারিত দেখতে ও সাহায্য করতে ট্যাপ করুন
+          </p>
+        </div>
+      )}
+
+      {urgentNeed && openAidCases.length > 0 && (
+        <p className="mt-2 border-t border-white/20 pt-2 text-[11px] font-semibold text-rose-50">
+          পাশাপাশি {openAidCases.length}টি সাহায্যের কেস চলমান আছে
+        </p>
+      )}
+    </Link>
+  );
+}
+
+function MyCardShortcutCard() {
+  const { myMemberRecord } = useCardApplication();
+  if (!myMemberRecord) return null;
+
+  return (
+    <Link
+      to="/card"
+      className="tap-scale flex min-h-[72px] items-center justify-between gap-4 rounded-[22px] bg-gradient-to-r from-[#0f2964] via-[#0b4f7a] to-[#057a55] p-4 text-white shadow-lg shadow-[#0f2964]/18"
+    >
+      <div className="flex min-w-0 items-center gap-3.5">
+        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/20">
+          <CreditCard className="h-5 w-5 text-white" />
+        </div>
+        <div className="min-w-0">
+          <h2 className="text-base font-bold text-white">আমার কার্ড</h2>
+          <p className="text-xs text-emerald-100 tabular-nums">
+            {myMemberRecord.memberNumber} · QR সদস্য কার্ড দেখুন ও ডাউনলোড করুন
+          </p>
+        </div>
+      </div>
+      <ArrowRight className="h-5 w-5 shrink-0 text-white" />
+    </Link>
+  );
+}
+
+function PendingApplicationsShortcutCard() {
+  const { isManager, pendingApplicationsCount } = useCardApplication();
+  if (!isManager || pendingApplicationsCount === 0) return null;
+
+  return (
+    <Link
+      to="/applications"
+      className="glass-surface tap-scale flex min-h-[72px] items-center justify-between gap-4 rounded-[22px] border-l-4 border-l-blue-700 p-4 hover:bg-white/90"
+    >
+      <div className="flex min-w-0 items-center gap-3.5">
+        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-blue-100 text-blue-700">
+          <UserPlus className="h-5 w-5" />
+        </div>
+        <div className="min-w-0">
+          <h2 className="text-base font-bold text-[#10231C]">নতুন সদস্য আবেদন</h2>
+          <p className="text-xs text-[#47635A]">
+            যাচাই ও অনুমোদনের জন্য অপেক্ষমাণ আছে
+          </p>
+        </div>
+      </div>
+      <div className="flex shrink-0 items-center gap-2">
+        <span className="text-2xl font-bold tabular-nums text-blue-700">
+          {pendingApplicationsCount}
+        </span>
+        <ArrowRight className="h-5 w-5 text-[#47635A]" />
+      </div>
+    </Link>
+  );
+}
+
+function OpenVotingShortcutCard() {
+  const { openVotingElections, openPolls, hasOpenVotingShortcut } = useElection();
+  if (!hasOpenVotingShortcut) return null;
+
+  const activeElection = openVotingElections[0] || null;
+  const activePoll = openPolls[0] || null;
+  const targetUrl = activeElection
+    ? `/elections/${activeElection.id}`
+    : activePoll
+      ? `/polls/${activePoll.id}`
+      : '/elections';
+
+  return (
+    <Link
+      to={targetUrl}
+      className="tap-scale block overflow-hidden rounded-[22px] bg-gradient-to-br from-violet-700 via-violet-600 to-indigo-600 p-4 text-white shadow-lg shadow-violet-700/20"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-2.5 py-0.5 text-[11px] font-bold text-white">
+          <Vote className="h-3.5 w-3.5" />
+          <span>ভোট চলছে</span>
+        </span>
+        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-violet-100">
+          <span>ভোট দিন</span>
+          <ArrowRight className="h-3.5 w-3.5" />
+        </span>
+      </div>
+      <p className="mt-2 break-words text-base font-bold leading-snug">
+        {activeElection
+          ? activeElection.name
+          : activePoll
+            ? activePoll.question
+            : 'নির্বাচন ও মতামত ভোট'}
+      </p>
+      <p className="mt-0.5 text-xs text-violet-100">
+        {activeElection
+          ? `গোপন ব্যালটে আপনার ভোট দিন${openPolls.length > 0 ? ` · আরও ${openPolls.length}টি মতামত ভোট চলছে` : ''}`
+          : `চলমান মতামত ভোট: ${openPolls.length}টি`}
+      </p>
+    </Link>
+  );
+}
+
+function RecentGalleryStrip() {
+  const { recentHomePhotos } = useGallery();
+  if (recentHomePhotos.length === 0) return null;
+
+  return (
+    <section className="list-card rounded-[22px] p-4 space-y-2.5">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <div className="flex h-8 w-8 items-center justify-center rounded-full bg-amber-100 text-amber-700">
+            <Images className="h-4 w-4" />
+          </div>
+          <h2 className="text-sm font-bold text-[#10231C]">সাম্প্রতিক ছবি</h2>
+        </div>
+        <Link
+          to="/gallery"
+          className="inline-flex items-center gap-1 text-xs font-bold text-amber-700"
+        >
+          <span>সব দেখুন</span>
+          <ArrowRight className="h-3.5 w-3.5" />
+        </Link>
+      </div>
+      <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
+        {recentHomePhotos.slice(0, 6).map((p) => (
+          <Link
+            key={p.id}
+            to={`/gallery/albums/${p.albumId}`}
+            className="tap-scale aspect-square overflow-hidden rounded-xl bg-amber-50 border border-white/80"
+          >
+            <img
+              src={p.thumbDataUrl}
+              alt={p.caption || 'ক্লাবের ছবি'}
+              loading="lazy"
+              decoding="async"
+              className="h-full w-full object-cover"
+            />
+          </Link>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function DutySection({ role }: { role: ClubRole }) {
+  const meta = ROLE_META[role];
+  const RoleIcon = meta.icon;
+
+  return (
+    <section className="mt-5">
+      <div className="mb-3 flex items-center gap-3 px-1">
+        <div
+          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${meta.circleBg} ${meta.circleText}`}
+        >
+          <RoleIcon className="h-5 w-5" />
+        </div>
+        <div className="min-w-0">
+          <h2 className="text-xl font-bold leading-snug text-[#10231C]">
+            {meta.dashboardTitle}
+          </h2>
+          <p className="text-sm text-[#47635A]">{meta.dashboardSubtitle}</p>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {meta.duties.map((duty) => {
+          const DutyIcon = duty.icon;
+          return (
+            <article key={duty.title} className="list-card rounded-[22px] p-4">
+              <div className="flex items-start gap-3.5">
+                <div
+                  className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${meta.circleBg} ${meta.circleText}`}
+                >
+                  <DutyIcon className="h-5 w-5" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-base font-bold leading-snug text-[#10231C]">
+                    {duty.title}
+                  </h3>
+                  <p className="mt-1 text-sm leading-relaxed text-[#47635A]">
+                    {duty.description}
+                  </p>
+                </div>
+              </div>
+            </article>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+export function PresidentDashboard({
+  profile,
+  clubProfile,
+  clubLogoUrl,
+  pendingCount,
+}: PresidentDashboardProps) {
+  return (
+    <div className="space-y-5">
+      <SharedHeaderCard
+        profile={profile}
+        role={ClubRole.PRESIDENT}
+        clubProfile={clubProfile}
+        clubLogoUrl={clubLogoUrl}
+      />
+
+      <MyCardShortcutCard />
+
+      <OpenVotingShortcutCard />
+
+      <PendingApplicationsShortcutCard />
+
+      <MoneyDashboardCard profile={profile} isFinanceManager />
+
+      <LatestNoticeAndMeetingCards />
+
+      <UpcomingEventDashboardCard />
+
+      <SportsDashboardCard />
+
+      <SocialShortcutCard />
+
+      <ExpenseApprovalDashboardCard mode="president" />
+
+      {/* Pending approval count card — live Firestore count */}
+      <Link
+        to="/approvals"
+        className="glass-surface tap-scale flex min-h-[76px] items-center justify-between gap-4 rounded-[22px] p-4 hover:bg-white/85"
+      >
+        <div className="flex items-center gap-3.5 min-w-0">
+          <div
+            className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full ${
+              pendingCount > 0
+                ? 'bg-amber-100 text-amber-700'
+                : 'bg-emerald-100 text-emerald-700'
+            }`}
+          >
+            {pendingCount > 0 ? (
+              <Clock className="h-6 w-6" />
+            ) : (
+              <ShieldCheck className="h-6 w-6" />
+            )}
+          </div>
+          <div className="min-w-0">
+            <h2 className="text-base font-bold text-[#10231C]">অপেক্ষমাণ অনুমোদন</h2>
+            <p className="text-sm text-[#47635A]">
+              {pendingCount > 0
+                ? 'নতুন প্রবেশ অনুরোধ যাচাই করতে এখানে ট্যাপ করুন।'
+                : 'এই মুহূর্তে কোনো অপেক্ষমাণ অনুরোধ নেই।'}
+            </p>
+          </div>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          <span
+            className={`text-2xl font-bold tabular-nums ${
+              pendingCount > 0 ? 'text-amber-700' : 'text-[#065F46]'
+            }`}
+          >
+            {pendingCount}
+          </span>
+          <ArrowRight className="h-5 w-5 text-[#47635A]" />
+        </div>
+      </Link>
+
+      <RecentGalleryStrip />
+
+      <DutySection role={ClubRole.PRESIDENT} />
+    </div>
+  );
+}
+
+export function GeneralSecretaryDashboard(props: DashboardProps) {
+  return (
+    <div className="space-y-5">
+      <SharedHeaderCard {...props} role={ClubRole.GENERAL_SECRETARY} />
+      <MyCardShortcutCard />
+      <OpenVotingShortcutCard />
+      <PendingApplicationsShortcutCard />
+      <MoneyDashboardCard profile={props.profile} isFinanceManager={false} />
+      <LatestNoticeAndMeetingCards />
+      <UpcomingEventDashboardCard />
+      <SportsDashboardCard />
+      <SocialShortcutCard />
+      <ExpenseApprovalDashboardCard mode="requester" />
+      <RecentGalleryStrip />
+      <DutySection role={ClubRole.GENERAL_SECRETARY} />
+    </div>
+  );
+}
+
+export function CashierDashboard(props: DashboardProps) {
+  return (
+    <div className="space-y-5">
+      <SharedHeaderCard {...props} role={ClubRole.CASHIER} />
+      <MyCardShortcutCard />
+      <OpenVotingShortcutCard />
+      <MoneyDashboardCard profile={props.profile} isFinanceManager />
+      <LatestNoticeAndMeetingCards />
+      <UpcomingEventDashboardCard />
+      <SportsDashboardCard />
+      <SocialShortcutCard />
+      <ExpenseApprovalDashboardCard mode="cashier" />
+      <RecentGalleryStrip />
+      <DutySection role={ClubRole.CASHIER} />
+    </div>
+  );
+}
+
+export function SportsSecretaryDashboard(props: DashboardProps) {
+  return (
+    <div className="space-y-5">
+      <SharedHeaderCard {...props} role={ClubRole.SPORTS_SECRETARY} />
+      <MyCardShortcutCard />
+      <OpenVotingShortcutCard />
+      <SportsDashboardCard />
+      <MoneyDashboardCard profile={props.profile} isFinanceManager={false} />
+      <LatestNoticeAndMeetingCards />
+      <UpcomingEventDashboardCard />
+      <SocialShortcutCard />
+      <ExpenseApprovalDashboardCard mode="requester" />
+      <RecentGalleryStrip />
+      <DutySection role={ClubRole.SPORTS_SECRETARY} />
+    </div>
+  );
+}
+
+export function SocialWelfareSecretaryDashboard(props: DashboardProps) {
+  return (
+    <div className="space-y-5">
+      <SharedHeaderCard {...props} role={ClubRole.SOCIAL_WELFARE_SECRETARY} />
+      <MyCardShortcutCard />
+      <OpenVotingShortcutCard />
+      <SocialShortcutCard />
+      <MoneyDashboardCard profile={props.profile} isFinanceManager={false} />
+      <LatestNoticeAndMeetingCards />
+      <UpcomingEventDashboardCard />
+      <SportsDashboardCard />
+      <ExpenseApprovalDashboardCard mode="requester" />
+      <RecentGalleryStrip />
+      <DutySection role={ClubRole.SOCIAL_WELFARE_SECRETARY} />
+    </div>
+  );
+}
+
+export function MemberDashboard(props: DashboardProps) {
+  return (
+    <div className="space-y-5">
+      <SharedHeaderCard {...props} role={ClubRole.MEMBER} />
+      <MyCardShortcutCard />
+      <OpenVotingShortcutCard />
+      <MoneyDashboardCard profile={props.profile} isFinanceManager={false} />
+      <LatestNoticeAndMeetingCards />
+      <UpcomingEventDashboardCard />
+      <SportsDashboardCard />
+      <SocialShortcutCard />
+      <RecentGalleryStrip />
+      <DutySection role={ClubRole.MEMBER} />
+    </div>
+  );
+}

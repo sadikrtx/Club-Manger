@@ -1,0 +1,579 @@
+import { useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  CheckCircle2,
+  Copy,
+  CreditCard,
+  Droplet,
+  ExternalLink,
+  MapPin,
+  Pencil,
+  Phone,
+  ShieldAlert,
+  UserPlus,
+  XCircle,
+} from 'lucide-react';
+import { BottomSheet } from '../components/BottomSheet';
+import { Toast, type ToastMessage } from '../components/Toast';
+import { useCardApplication } from '../context/CardApplicationContext';
+import { getSaveErrorMessage } from '../lib/errors';
+import {
+  formatDateBnEn,
+  formatTimestampBnEn,
+  getCurrentMonth,
+} from '../lib/finance';
+import { getBloodGroupLabel } from '../lib/members';
+import { ROLE_META } from '../lib/roles';
+import { ClubRole } from '../types/club';
+import {
+  APPLICATION_STATUS_META,
+  ApplicationStatus,
+  CARD_APP_LIMITS,
+  DEFAULT_APPLICATION_INTRO,
+  type MemberApplicationRecord,
+} from '../types/cardApplication';
+
+const ROLE_OPTIONS: ClubRole[] = [
+  ClubRole.MEMBER,
+  ClubRole.SPORTS_SECRETARY,
+  ClubRole.SOCIAL_WELFARE_SECRETARY,
+  ClubRole.CASHIER,
+  ClubRole.GENERAL_SECRETARY,
+  ClubRole.PRESIDENT,
+];
+
+export function MemberApplicationsPage() {
+  const {
+    isManager,
+    applications,
+    pendingApplicationsCount,
+    publicClubInfo,
+    saveApplicationIntro,
+    approveApplication,
+    rejectApplication,
+  } = useCardApplication();
+
+  const [filter, setFilter] = useState<'all' | ApplicationStatus>(
+    ApplicationStatus.PENDING,
+  );
+  const [selected, setSelected] = useState<MemberApplicationRecord | null>(null);
+  const [approveMode, setApproveMode] = useState(false);
+  const [rejectMode, setRejectMode] = useState(false);
+  const [assignedRole, setAssignedRole] = useState<ClubRole>(ClubRole.MEMBER);
+  const [chandaStartMonth, setChandaStartMonth] = useState(getCurrentMonth());
+  const [rejectReason, setRejectReason] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const [introOpen, setIntroOpen] = useState(false);
+  const [introDraft, setIntroDraft] = useState('');
+  const [introBusy, setIntroBusy] = useState(false);
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+
+  const showToast = (type: 'success' | 'error', text: string) => {
+    setToast({ id: Date.now(), type, text });
+  };
+
+  if (!isManager) {
+    return (
+      <div className="rounded-[24px] border border-rose-200 bg-rose-50 p-6 text-center shadow-sm">
+        <ShieldAlert className="mx-auto h-10 w-10 text-rose-600" />
+        <h2 className="mt-3 text-lg font-bold text-rose-900">
+          শুধু সভাপতি ও সাধারণ সম্পাদক দেখতে পারবেন
+        </h2>
+        <Link
+          to="/home"
+          className="mt-4 inline-flex min-h-[48px] items-center justify-center rounded-2xl bg-rose-600 px-5 text-sm font-bold text-white"
+        >
+          হোমে ফিরুন
+        </Link>
+      </div>
+    );
+  }
+
+  const publicApplyUrl =
+    typeof window !== 'undefined' ? `${window.location.origin}/apply` : '/apply';
+
+  const filtered = applications.filter((a) =>
+    filter === 'all' ? true : a.status === filter,
+  );
+
+  const openDetail = (app: MemberApplicationRecord) => {
+    setSelected(app);
+    setApproveMode(false);
+    setRejectMode(false);
+    setAssignedRole(ClubRole.MEMBER);
+    setChandaStartMonth(getCurrentMonth());
+    setRejectReason('');
+  };
+
+  const handleCopyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(publicApplyUrl);
+      showToast('success', 'আবেদন লিংক কপি হয়েছে।');
+    } catch {
+      showToast('error', 'লিংক কপি করা যায়নি।');
+    }
+  };
+
+  const handleSaveIntro = async (e: FormEvent) => {
+    e.preventDefault();
+    setIntroBusy(true);
+    try {
+      await saveApplicationIntro(introDraft);
+      setIntroOpen(false);
+      showToast('success', 'আবেদন পেজের পরিচিতি লেখা আপডেট হয়েছে।');
+    } catch (err) {
+      showToast('error', getSaveErrorMessage(err));
+    } finally {
+      setIntroBusy(false);
+    }
+  };
+
+  const handleApprove = async () => {
+    if (!selected || busy) return;
+    if (!/^\d{4}-\d{2}$/.test(chandaStartMonth)) {
+      showToast('error', 'চাঁদা শুরুর সঠিক মাস নির্বাচন করুন।');
+      return;
+    }
+    setBusy(true);
+    try {
+      const created = await approveApplication(selected, {
+        role: assignedRole,
+        chandaStartMonth,
+      });
+      setSelected(null);
+      showToast(
+        'success',
+        `${created.name} অনুমোদিত হয়েছে! সদস্য নম্বর: ${created.memberNumber}`,
+      );
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : getSaveErrorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleReject = async () => {
+    if (!selected || busy) return;
+    if (!rejectReason.trim()) {
+      showToast('error', 'বাতিলের সংক্ষিপ্ত কারণ লিখুন।');
+      return;
+    }
+    setBusy(true);
+    try {
+      await rejectApplication(selected, rejectReason);
+      setSelected(null);
+      showToast('success', 'আবেদনটি বাতিল করা হয়েছে।');
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : getSaveErrorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-4 pb-8">
+      <Toast toast={toast} onDismiss={() => setToast(null)} />
+
+      {/* Header + Public Link */}
+      <section className="glass-surface rounded-[24px] p-5 space-y-3">
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <h1 className="text-xl font-bold text-[#10231C]">সদস্য আবেদন</h1>
+            <p className="text-sm text-[#47635A]">
+              অপেক্ষমাণ আবেদন: <span className="font-bold text-blue-800">{pendingApplicationsCount}</span>
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setIntroDraft(
+                publicClubInfo?.applicationIntro || DEFAULT_APPLICATION_INTRO,
+              );
+              setIntroOpen(true);
+            }}
+            className="inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-xl border border-blue-200 bg-white px-3 text-xs font-bold text-blue-800"
+          >
+            <Pencil className="h-3.5 w-3.5" />
+            <span>পরিচিতি</span>
+          </button>
+        </div>
+
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={() => void handleCopyLink()}
+            className="flex min-h-[46px] flex-1 items-center justify-center gap-1.5 rounded-2xl bg-blue-700 px-3 text-xs font-bold text-white shadow-sm"
+          >
+            <Copy className="h-4 w-4" />
+            <span>আবেদন লিংক কপি করুন</span>
+          </button>
+          <a
+            href="/apply"
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex min-h-[46px] shrink-0 items-center justify-center gap-1 rounded-2xl border border-blue-200 bg-white px-3.5 text-xs font-bold text-blue-800"
+          >
+            <ExternalLink className="h-4 w-4" />
+            <span>দেখুন</span>
+          </a>
+        </div>
+      </section>
+
+      {/* Filter chips */}
+      <div className="flex flex-wrap gap-1.5 rounded-2xl border border-[#10231C]/8 bg-white/95 p-2 shadow-sm">
+        {[
+          { key: ApplicationStatus.PENDING, label: `অপেক্ষমাণ (${pendingApplicationsCount})` },
+          { key: ApplicationStatus.APPROVED, label: 'অনুমোদিত' },
+          { key: ApplicationStatus.REJECTED, label: 'বাতিল' },
+          { key: 'all', label: 'সব' },
+        ].map((item) => (
+          <button
+            key={item.key}
+            type="button"
+            onClick={() => setFilter(item.key as 'all' | ApplicationStatus)}
+            className={`min-h-[42px] rounded-xl px-3.5 text-xs font-bold transition ${
+              filter === item.key
+                ? 'bg-blue-700 text-white'
+                : 'bg-blue-50/70 text-blue-900'
+            }`}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Applications List */}
+      {filtered.length === 0 ? (
+        <div className="rounded-[24px] border border-[#10231C]/8 bg-white/95 p-8 text-center shadow-sm">
+          <UserPlus className="mx-auto h-10 w-10 text-blue-300" />
+          <p className="mt-3 text-base font-bold text-[#10231C]">
+            {applications.length === 0
+              ? 'এখনো কোনো সদস্য আবেদন আসেনি'
+              : 'এই তালিকায় কোনো আবেদন নেই'}
+          </p>
+          <p className="mt-1 text-sm text-[#47635A]">
+            উপরের আবেদন লিংক কপি করে আগ্রহী নতুন সদস্যদের সাথে শেয়ার করুন।
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {filtered.map((app) => {
+            const sm = APPLICATION_STATUS_META[app.status];
+            const dateStr = app.createdAt?.toDate
+              ? app.createdAt.toDate().toISOString().slice(0, 10)
+              : '';
+            return (
+              <div
+                key={app.id}
+                className="rounded-[22px] border border-[#10231C]/8 bg-white/95 p-4 shadow-sm"
+              >
+                <div className="flex items-start gap-3">
+                  <div className="h-14 w-14 shrink-0 overflow-hidden rounded-full bg-blue-100 ring-2 ring-blue-200">
+                    {app.hasPhoto && app.photoDataUrl ? (
+                      <img
+                        src={app.photoDataUrl}
+                        alt={app.name}
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center text-xl font-bold text-blue-800">
+                        {(app.name.trim()[0] || '?').toUpperCase()}
+                      </div>
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span
+                        className={`rounded-lg px-2 py-0.5 text-[11px] font-bold ${sm.badgeBg} ${sm.badgeText}`}
+                      >
+                        {sm.label}
+                      </span>
+                      <span className="rounded-lg bg-rose-50 px-2 py-0.5 text-[11px] font-bold text-rose-800">
+                        {getBloodGroupLabel(app.bloodGroup)}
+                      </span>
+                      {app.createdMemberNumber && (
+                        <span className="rounded-lg bg-emerald-50 px-2 py-0.5 text-[11px] font-bold tabular-nums text-emerald-800">
+                          {app.createdMemberNumber}
+                        </span>
+                      )}
+                    </div>
+                    <h3 className="mt-1 truncate text-base font-bold text-[#10231C]">
+                      {app.name}
+                    </h3>
+                    <p className="mt-0.5 flex items-center gap-1 text-xs text-[#47635A]">
+                      <MapPin className="h-3.5 w-3.5 shrink-0 text-blue-600" />
+                      <span className="truncate">{app.address}</span>
+                    </p>
+                    {dateStr && (
+                      <p className="mt-0.5 text-[11px] text-[#5B7068]">
+                        আবেদন: {formatDateBnEn(dateStr)}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="mt-3 flex gap-2">
+                  <a
+                    href={`tel:${app.mobile}`}
+                    className="inline-flex min-h-[46px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-blue-50 px-3 text-sm font-bold text-blue-800 border border-blue-200"
+                  >
+                    <Phone className="h-4 w-4" />
+                    <span>{app.mobile}</span>
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => openDetail(app)}
+                    className="min-h-[46px] shrink-0 rounded-xl bg-blue-700 px-4 text-sm font-bold text-white"
+                  >
+                    বিস্তারিত
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Application Detail & Approve/Reject Bottom Sheet */}
+      <BottomSheet
+        open={Boolean(selected)}
+        onClose={() => {
+          if (!busy) setSelected(null);
+        }}
+        title={selected?.name || 'আবেদনের বিস্তারিত'}
+        subtitle={
+          selected ? APPLICATION_STATUS_META[selected.status].label : undefined
+        }
+      >
+        {selected && (
+          <div className="space-y-4">
+            <div className="flex items-center gap-3.5">
+              <div className="h-16 w-16 shrink-0 overflow-hidden rounded-full bg-blue-100 ring-2 ring-blue-200">
+                {selected.hasPhoto && selected.photoDataUrl ? (
+                  <img
+                    src={selected.photoDataUrl}
+                    alt={selected.name}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <div className="flex h-full w-full items-center justify-center text-2xl font-bold text-blue-800">
+                    {(selected.name.trim()[0] || '?').toUpperCase()}
+                  </div>
+                )}
+              </div>
+              <div className="min-w-0">
+                <p className="text-base font-bold text-[#10231C]">{selected.name}</p>
+                <a
+                  href={`tel:${selected.mobile}`}
+                  className="mt-0.5 inline-flex items-center gap-1 text-sm font-semibold text-blue-700"
+                >
+                  <Phone className="h-3.5 w-3.5" />
+                  <span>{selected.mobile}</span>
+                </a>
+              </div>
+            </div>
+
+            <div className="space-y-2 rounded-2xl bg-slate-50 p-3.5 text-sm text-[#10231C]">
+              <p className="flex items-center gap-2">
+                <Droplet className="h-4 w-4 text-rose-600" />
+                <span>রক্তের গ্রুপ: <strong>{getBloodGroupLabel(selected.bloodGroup)}</strong></span>
+              </p>
+              <p>
+                <span className="text-[#5B7068]">ঠিকানা: </span>
+                <strong>{selected.address}</strong>
+              </p>
+              {selected.profession && (
+                <p>
+                  <span className="text-[#5B7068]">পেশা / শ্রেণি: </span>
+                  <strong>{selected.profession}</strong>
+                </p>
+              )}
+              {selected.reason && (
+                <p className="whitespace-pre-wrap">
+                  <span className="text-[#5B7068]">কেন সদস্য হতে চান: </span>
+                  {selected.reason}
+                </p>
+              )}
+            </div>
+
+            {selected.status === ApplicationStatus.PENDING && !approveMode && !rejectMode && (
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setApproveMode(true);
+                    setRejectMode(false);
+                  }}
+                  className="flex min-h-[50px] items-center justify-center gap-1.5 rounded-2xl bg-emerald-600 text-sm font-bold text-white"
+                >
+                  <CheckCircle2 className="h-4 w-4" />
+                  <span>অনুমোদন</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRejectMode(true);
+                    setApproveMode(false);
+                  }}
+                  className="flex min-h-[50px] items-center justify-center gap-1.5 rounded-2xl bg-rose-600 text-sm font-bold text-white"
+                >
+                  <XCircle className="h-4 w-4" />
+                  <span>বাতিল</span>
+                </button>
+              </div>
+            )}
+
+            {selected.status === ApplicationStatus.PENDING && approveMode && (
+              <div className="space-y-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4">
+                <p className="text-sm font-bold text-emerald-900">
+                  অনুমোদন ও সদস্য তৈরি করুন
+                </p>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-[#10231C]">
+                    শুরুর পদ
+                  </label>
+                  <select
+                    value={assignedRole}
+                    onChange={(e) => setAssignedRole(e.target.value as ClubRole)}
+                    className="min-h-[46px] w-full rounded-xl border border-[#10231C]/15 bg-white px-3 text-sm"
+                  >
+                    {ROLE_OPTIONS.map((r) => (
+                      <option key={r} value={r}>
+                        {ROLE_META[r].label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-[#10231C]">
+                    চাঁদা শুরুর মাস
+                  </label>
+                  <input
+                    type="month"
+                    value={chandaStartMonth}
+                    onChange={(e) => setChandaStartMonth(e.target.value)}
+                    className="min-h-[46px] w-full rounded-xl border border-[#10231C]/15 bg-white px-3 text-sm"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => setApproveMode(false)}
+                    className="min-h-[46px] rounded-xl border border-[#10231C]/15 bg-white text-sm font-bold text-[#47635A]"
+                  >
+                    ফিরুন
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void handleApprove()}
+                    className="min-h-[46px] rounded-xl bg-emerald-600 text-sm font-bold text-white disabled:opacity-60"
+                  >
+                    {busy ? 'তৈরি হচ্ছে…' : 'নিশ্চিত করুন'}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {selected.status === ApplicationStatus.PENDING && rejectMode && (
+              <div className="space-y-3 rounded-2xl border border-rose-200 bg-rose-50/80 p-4">
+                <p className="text-sm font-bold text-rose-900">আবেদন বাতিল করুন</p>
+                <textarea
+                  rows={2}
+                  value={rejectReason}
+                  onChange={(e) => setRejectReason(e.target.value)}
+                  placeholder="যেমন: অসম্পূর্ণ তথ্য দেওয়া হয়েছে"
+                  className="min-h-[76px] w-full rounded-xl border border-rose-200 bg-white px-3 py-2 text-sm"
+                  maxLength={CARD_APP_LIMITS.REJECT_REASON_MAX}
+                />
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => setRejectMode(false)}
+                    className="min-h-[46px] rounded-xl border border-[#10231C]/15 bg-white text-sm font-bold text-[#47635A]"
+                  >
+                    ফিরুন
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void handleReject()}
+                    className="min-h-[46px] rounded-xl bg-rose-600 text-sm font-bold text-white disabled:opacity-60"
+                  >
+                    {busy ? 'বাতিল হচ্ছে…' : 'বাতিল নিশ্চিত'}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {selected.status !== ApplicationStatus.PENDING && (
+              <div className="space-y-2 rounded-2xl border border-[#10231C]/10 bg-white p-3.5 text-sm">
+                <p>
+                  <span className="text-[#5B7068]">সিদ্ধান্তকারী: </span>
+                  <strong>{selected.reviewedByName}</strong>
+                </p>
+                {selected.reviewedAt && (
+                  <p>
+                    <span className="text-[#5B7068]">সময়: </span>
+                    <span className="tabular-nums">
+                      {formatTimestampBnEn(selected.reviewedAt)}
+                    </span>
+                  </p>
+                )}
+                {selected.status === ApplicationStatus.APPROVED && selected.createdMemberId && (
+                  <div className="space-y-2 pt-2">
+                    <p className="font-bold text-emerald-700">
+                      সদস্য নম্বর: {selected.createdMemberNumber}
+                    </p>
+                    <Link
+                      to={`/members/${selected.createdMemberId}/card`}
+                      onClick={() => setSelected(null)}
+                      className="flex min-h-[46px] w-full items-center justify-center gap-1.5 rounded-xl bg-blue-700 text-sm font-bold text-white"
+                    >
+                      <CreditCard className="h-4 w-4" />
+                      <span>QR সদস্য কার্ড দেখুন</span>
+                    </Link>
+                  </div>
+                )}
+                {selected.status === ApplicationStatus.REJECTED && selected.rejectReason && (
+                  <p className="rounded-xl bg-rose-50 px-3 py-2 text-rose-800">
+                    কারণ: {selected.rejectReason}
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </BottomSheet>
+
+      {/* Edit Intro Sheet */}
+      <BottomSheet
+        open={introOpen}
+        onClose={() => setIntroOpen(false)}
+        title="আবেদন পেজের পরিচিতি লেখা"
+        subtitle="পাবলিক আবেদন ফর্মের উপরে এই লেখাটি দেখাবে"
+      >
+        <form onSubmit={handleSaveIntro} className="space-y-4">
+          <textarea
+            rows={4}
+            value={introDraft}
+            onChange={(e) => setIntroDraft(e.target.value)}
+            placeholder="যেমন: বানবাড়িয়া জিনিয়াস স্টুডেন্ট ক্লাবে যোগ দিতে ফর্মটি পূরণ করুন।"
+            className="min-h-[110px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 py-3 text-sm"
+            maxLength={CARD_APP_LIMITS.INTRO_MAX}
+          />
+          <button
+            type="submit"
+            disabled={introBusy}
+            className="min-h-[50px] w-full rounded-2xl bg-blue-700 text-sm font-bold text-white disabled:opacity-60"
+          >
+            {introBusy ? 'সংরক্ষণ হচ্ছে…' : 'সংরক্ষণ করুন'}
+          </button>
+        </form>
+      </BottomSheet>
+    </div>
+  );
+}
