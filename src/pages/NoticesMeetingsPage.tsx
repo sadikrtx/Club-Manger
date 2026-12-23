@@ -298,7 +298,7 @@ export function NoticesMeetingsPage({ onToast }: NoticesMeetingsPageProps) {
               </p>
             </div>
           ) : (
-            <div className="space-y-3">
+            <div className="space-y-3 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0 xl:grid-cols-3">
               {visibleNotices.map((notice) => {
                 const catMeta =
                   NOTICE_CATEGORY_META[notice.category] ||
@@ -315,7 +315,7 @@ export function NoticesMeetingsPage({ onToast }: NoticesMeetingsPageProps) {
                   <Link
                     key={notice.id}
                     to={`/notices/${notice.id}`}
-                    className={`list-card tap-scale block overflow-hidden rounded-[22px] p-4 transition-colors hover:bg-white ${
+                    className={`list-card card-hover tap-scale flex h-full flex-col overflow-hidden rounded-[22px] p-4 transition-colors hover:bg-white ${
                       notice.pinned && !isJanaza
                         ? 'border-l-4 border-l-amber-500'
                         : isJanaza
@@ -459,7 +459,7 @@ export function NoticesMeetingsPage({ onToast }: NoticesMeetingsPageProps) {
               </p>
             </div>
           ) : (
-            <div className="space-y-3">
+            <div className="space-y-3 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0 xl:grid-cols-3">
               {visibleMeetings.map((meeting) => {
                 const phase = getMeetingPhase(meeting);
                 const phaseMeta = MEETING_PHASE_META[phase];
@@ -471,7 +471,7 @@ export function NoticesMeetingsPage({ onToast }: NoticesMeetingsPageProps) {
                   <Link
                     key={meeting.id}
                     to={`/meetings/${meeting.id}`}
-                    className="glass-surface tap-scale block overflow-hidden rounded-[22px] hover:bg-white/85"
+                    className="glass-surface card-hover tap-scale flex h-full flex-col overflow-hidden rounded-[22px] hover:bg-white/85"
                   >
                     {/* Solid violet-to-indigo gradient header strip */}
                     <div className="bg-gradient-to-r from-violet-600 to-indigo-600 px-4 py-3 text-white">

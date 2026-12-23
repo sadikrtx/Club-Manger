@@ -1418,9 +1418,10 @@ service cloud.firestore {
     match /users/{userId} {
       allow get: if isSignedIn()
         && isValidId(userId)
-        && (isOwner(userId) || isPresident());
+        && (isOwner(userId) || isPresident() || isSuperAdmin());
 
       allow list: if isPresident()
+        || isSuperAdmin()
         || (isManager() && existing().status == 'approved');
 
       allow create: if isOwner(userId)
@@ -1501,9 +1502,89 @@ service cloud.firestore {
                 && getAfter(/databases/$(database)/documents/system/bootstrap).data.presidentCount
                    == get(/databases/$(database)/documents/system/bootstrap).data.presidentCount - 1)
             ))
+          ||
+          // Action 3: Verified owner syncs email after completing Firebase verifyBeforeUpdateEmail transfer
+          (isOwner(userId)
+            && hasVerifiedEmail()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt'])
+            && incoming().email.lower() == userEmailLower()
+            && incoming().role == existing().role
+            && incoming().status == existing().status
+            && incoming().name == existing().name)
         );
 
       allow delete: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // /pendingEmailTransfers/{userId} — owner's pending Gmail transfer status
+    // ------------------------------------------------------------------
+    match /pendingEmailTransfers/{userId} {
+      allow get: if isOwner(userId) || isPresident();
+      allow list: if isPresident();
+
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && incoming().keys().hasOnly([
+          'uid', 'oldEmail', 'newEmail', 'userName', 'status', 'requestedAt', 'updatedAt', 'completedAt'
+        ])
+        && incoming().uid == userId
+        && strReq(incoming().oldEmail, 128)
+        && strReq(incoming().newEmail, 128)
+        && strMax(incoming().userName, 100)
+        && incoming().status == 'pending'
+        && incoming().requestedAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && incoming().keys().hasOnly([
+          'uid', 'oldEmail', 'newEmail', 'userName', 'status', 'requestedAt', 'updatedAt', 'completedAt'
+        ])
+        && incoming().uid == existing().uid
+        && incoming().updatedAt == request.time
+        && (
+          (incoming().status == 'pending'
+            && strReq(incoming().oldEmail, 128)
+            && strReq(incoming().newEmail, 128)
+            && strMax(incoming().userName, 100))
+          ||
+          (incoming().status == 'cancelled'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+          ||
+          (incoming().status == 'completed'
+            && hasVerifiedEmail()
+            && existing().newEmail.lower() == userEmailLower()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'completedAt', 'updatedAt'])
+            && incoming().completedAt == request.time)
+        );
+
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // /accountTransferLogs/{logId} — immutable Gmail transfer audit trail
+    // ------------------------------------------------------------------
+    match /accountTransferLogs/{logId} {
+      allow get, list: if isPresident();
+
+      allow create: if isSignedIn()
+        && isValidId(logId)
+        && hasVerifiedEmail()
+        && incoming().keys().hasOnly([
+          'id', 'uid', 'userName', 'role', 'oldEmail', 'newEmail', 'status', 'createdAt'
+        ])
+        && incoming().id == logId
+        && incoming().uid == request.auth.uid
+        && strMax(incoming().userName, 100)
+        && strMax(incoming().role, 40)
+        && strReq(incoming().oldEmail, 128)
+        && strReq(incoming().newEmail, 128)
+        && incoming().newEmail.lower() == userEmailLower()
+        && incoming().status == 'completed'
+        && incoming().createdAt == request.time;
+
+      allow update, delete: if false;
     }
 
     // ------------------------------------------------------------------
@@ -1666,8 +1747,7 @@ service cloud.firestore {
             && getAfter(/databases/$(database)/documents/system/memberCounter).data.lastSeq == incoming().seqNumber)
         );
 
-      allow update: if isManager()
-        && isValidMember(incoming())
+      allow update: if isValidMember(incoming())
         && incoming().id == existing().id
         && incoming().memberNumber == existing().memberNumber
         && incoming().seqNumber == existing().seqNumber
@@ -1676,15 +1756,25 @@ service cloud.firestore {
         && incoming().updatedBy == request.auth.uid
         && incoming().updatedAt == request.time
         && (
-          incoming().diff(existing()).affectedKeys().hasOnly([
-            'name', 'mobile', 'mobileNormalized', 'email', 'bloodGroup',
-            'address', 'dateOfBirth', 'joinedDate', 'chandaStartMonth', 'role', 'hasPhoto',
-            'updatedBy', 'updatedAt'
-          ])
+          (isManager() && (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'mobile', 'mobileNormalized', 'email', 'bloodGroup',
+              'address', 'dateOfBirth', 'joinedDate', 'chandaStartMonth', 'role', 'hasPhoto',
+              'updatedBy', 'updatedAt'
+            ])
+            ||
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'updatedBy', 'updatedAt'
+            ])
+          ))
           ||
-          incoming().diff(existing()).affectedKeys().hasOnly([
-            'status', 'updatedBy', 'updatedAt'
-          ])
+          // Verified owner syncs only their own linked member email after account transfer
+          (isApproved()
+            && hasVerifiedEmail()
+            && existing().email is string && existing().email.size() >= 5
+            && existing().email.lower() == myUser().email.lower()
+            && incoming().email.lower() == userEmailLower()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedBy', 'updatedAt']))
         );
 
       allow delete: if false;
@@ -4041,6 +4131,178 @@ service cloud.firestore {
         && incoming().keys().hasOnly(['id', 'group', 'groupLabel', 'templateKey', 'message', 'note', 'status', 'createdBy', 'createdByName', 'createdByRole', 'createdAt', 'updatedAt'])
         && incoming().id == existing().id && incoming().status in ['pending', 'approved', 'dismissed']
         && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // ─── Prompt 22: Multi-Club Platform, Tenant Isolation & Super Admin ───
+    function isSuperAdmin() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/superAdmins/$(request.auth.uid))
+        && get(/databases/$(database)/documents/superAdmins/$(request.auth.uid)).data.active == true;
+    }
+
+    function isClubMember(clubId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/clubMemberships/$(request.auth.uid + '_' + clubId))
+        && get(/databases/$(database)/documents/clubMemberships/$(request.auth.uid + '_' + clubId)).data.status == 'active';
+    }
+
+    function isClubPresident(clubId) {
+      return isClubMember(clubId)
+        && get(/databases/$(database)/documents/clubMemberships/$(request.auth.uid + '_' + clubId)).data.role == 'president';
+    }
+
+    function isClubCreatorInBatch(clubId) {
+      return isSignedIn()
+        && !exists(/databases/$(database)/documents/clubs/$(clubId))
+        && existsAfter(/databases/$(database)/documents/clubs/$(clubId))
+        && getAfter(/databases/$(database)/documents/clubs/$(clubId)).data.presidentUid == request.auth.uid;
+    }
+
+    function isClubWritable(clubId) {
+      let c = get(/databases/$(database)/documents/clubs/$(clubId)).data;
+      return !c.suspended
+        && (c.lifetimeFree == true
+          || c.subscriptionStatus == 'active'
+          || (c.subscriptionStatus == 'trial' && c.trialEndsAt > request.time));
+    }
+
+    match /platformSettings/{docId} {
+      allow get: if true;
+      allow list: if isSuperAdmin();
+      allow create, update: if isSuperAdmin();
+      allow delete: if false;
+    }
+
+    match /plans/{planId} {
+      allow read: if true;
+      allow create, update: if isSuperAdmin();
+      allow delete: if false;
+    }
+
+    match /superAdmins/{uid} {
+      allow get: if isOwner(uid) || isSuperAdmin();
+      allow list: if isSuperAdmin();
+      allow create, update: if isSuperAdmin();
+      allow delete: if false;
+    }
+
+    match /superAdminAuditLogs/{logId} {
+      allow read, create: if isSuperAdmin();
+      allow update, delete: if false;
+    }
+
+    match /clubs/{clubId} {
+      allow get: if isClubMember(clubId)
+        || isSuperAdmin()
+        || (clubId == 'banbaria-genius-student-club' && isApproved());
+      allow list: if isSuperAdmin();
+      allow create: if (isSignedIn()
+          && incoming().presidentUid == request.auth.uid
+          && incoming().isOwnerClub == false
+          && incoming().lifetimeFree == false
+          && incoming().subscriptionStatus == 'trial')
+        || (clubId == 'banbaria-genius-student-club'
+          && isPresident()
+          && incoming().isOwnerClub == true
+          && incoming().lifetimeFree == true);
+      allow update: if isSuperAdmin()
+        || (isClubPresident(clubId)
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'chandaAmount', 'approvalThreshold', 'memberCount', 'lastActiveAt', 'hasLogo', 'updatedAt'
+          ]));
+      allow delete: if false;
+    }
+
+    match /clubSlugs/{slug} {
+      allow get: if true;
+      allow list: if isSuperAdmin();
+      allow create: if isSignedIn()
+        && (isClubCreatorInBatch(incoming().clubId)
+          || isClubPresident(incoming().clubId)
+          || (slug == 'banbaria' && incoming().clubId == 'banbaria-genius-student-club' && isPresident()));
+      allow update: if isSuperAdmin() || isClubPresident(existing().clubId);
+      allow delete: if false;
+    }
+
+    match /clubMemberships/{membershipId} {
+      allow get: if isSignedIn()
+        && (existing().uid == request.auth.uid || isSuperAdmin() || isClubMember(existing().clubId));
+      allow list: if isSignedIn()
+        && (existing().uid == request.auth.uid || isSuperAdmin());
+      allow create: if isSignedIn()
+        && (isClubPresident(incoming().clubId)
+          || (incoming().uid == request.auth.uid
+            && membershipId == request.auth.uid + '_' + incoming().clubId
+            && incoming().role == 'president'
+            && isClubCreatorInBatch(incoming().clubId)));
+      allow update: if isSuperAdmin()
+        || (isSignedIn()
+          && existing().uid == request.auth.uid
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          && incoming().status == 'left')
+        || isClubPresident(existing().clubId);
+      allow delete: if false;
+    }
+
+    // Strict tenant isolation: Super Admin CANNOT read private club funds, entries, chat, or members!
+    match /clubs/{clubId}/members/{memberId} {
+      allow read: if isClubMember(clubId);
+      allow create: if (isClubPresident(clubId) && isClubWritable(clubId))
+        || isClubCreatorInBatch(clubId);
+      allow update: if isClubPresident(clubId) && isClubWritable(clubId);
+      allow delete: if false;
+    }
+
+    match /clubs/{clubId}/funds/{fundId} {
+      allow read: if isClubMember(clubId);
+      allow create: if (isClubPresident(clubId) && isClubWritable(clubId))
+        || isClubCreatorInBatch(clubId);
+      allow update: if isClubPresident(clubId) && isClubWritable(clubId);
+      allow delete: if false;
+    }
+
+    match /clubs/{clubId}/entries/{entryId} {
+      allow read: if isClubMember(clubId);
+      allow create, update: if isClubPresident(clubId) && isClubWritable(clubId);
+      allow delete: if false;
+    }
+
+    match /clubs/{clubId}/notices/{noticeId} {
+      allow read: if isClubMember(clubId);
+      allow create, update: if isClubPresident(clubId) && isClubWritable(clubId);
+      allow delete: if false;
+    }
+
+    match /clubs/{clubId}/chatMessages/{msgId} {
+      allow read: if isClubMember(clubId);
+      allow create, update: if isClubMember(clubId) && isClubWritable(clubId);
+      allow delete: if false;
+    }
+
+    match /clubs/{clubId}/applications/{appId} {
+      allow create: if true;
+      allow read, update: if isClubPresident(clubId);
+      allow delete: if false;
+    }
+
+    match /subscriptionPayments/{payId} {
+      allow read: if isSuperAdmin() || isClubPresident(existing().clubId);
+      allow create, update: if isSuperAdmin();
+      allow delete: if false;
+    }
+
+    match /broadcasts/{bcId} {
+      allow read: if isSignedIn();
+      allow create: if isSuperAdmin();
+      allow update: if isSuperAdmin()
+        || (isSignedIn() && incoming().diff(existing()).affectedKeys().hasOnly(['readCount']));
+      allow delete: if false;
+    }
+
+    match /broadcastReads/{id} {
+      allow read: if isSignedIn() && (existing().uid == request.auth.uid || isSuperAdmin());
+      allow create, update: if isSignedIn() && incoming().uid == request.auth.uid;
       allow delete: if false;
     }
   }

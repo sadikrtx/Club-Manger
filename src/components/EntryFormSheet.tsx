@@ -533,6 +533,7 @@ export function EntryFormSheet({
       onClose={() => {
         if (!saving && !receiptBusy) onClose();
       }}
+      size="lg"
       title={title}
       subtitle="সব তথ্য যাচাই করে সংরক্ষণ করুন।"
       footer={
@@ -684,26 +685,41 @@ export function EntryFormSheet({
           </div>
         )}
 
-        {/* Amount */}
-        <div>
-          <label htmlFor="entry-amount" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
-            পরিমাণ (৳) <span className="text-rose-600">*</span>
-          </label>
-          <div className="relative">
-            <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-lg font-bold text-[#065F46]">
-              ৳
-            </span>
+        {/* Amount & Date (2 columns on desktop) */}
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <div>
+            <label htmlFor="entry-amount" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
+              পরিমাণ (৳) <span className="text-rose-600">*</span>
+            </label>
+            <div className="relative">
+              <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-lg font-bold text-[#065F46]">
+                ৳
+              </span>
+              <input
+                id="entry-amount"
+                type="text"
+                inputMode="decimal"
+                value={amountStr}
+                onChange={(e) => {
+                  setAmountStr(e.target.value);
+                  if (overdraftWarning !== null) setOverdraftWarning(null);
+                }}
+                placeholder="যেমন: 500"
+                className="min-h-[54px] w-full rounded-2xl border border-[#065F46]/20 bg-white pl-10 pr-4 text-xl font-bold tabular-nums text-[#10231C] placeholder:text-base placeholder:font-normal placeholder:text-[#47635A]/60 focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
+              />
+            </div>
+          </div>
+
+          <div className="hidden lg:block">
+            <label htmlFor="entry-date-desktop" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
+              তারিখ
+            </label>
             <input
-              id="entry-amount"
-              type="text"
-              inputMode="decimal"
-              value={amountStr}
-              onChange={(e) => {
-                setAmountStr(e.target.value);
-                if (overdraftWarning !== null) setOverdraftWarning(null);
-              }}
-              placeholder="যেমন: 500"
-              className="min-h-[54px] w-full rounded-2xl border border-[#065F46]/20 bg-white pl-10 pr-4 text-xl font-bold tabular-nums text-[#10231C] placeholder:text-base placeholder:font-normal placeholder:text-[#47635A]/60 focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
+              id="entry-date-desktop"
+              type="date"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+              className="min-h-[54px] w-full rounded-2xl border border-[#065F46]/15 bg-white px-4 text-base text-[#10231C]"
             />
           </div>
         </div>
@@ -978,7 +994,7 @@ export function EntryFormSheet({
           </div>
         )}
 
-        <div>
+        <div className="lg:hidden">
           <label htmlFor="entry-date" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
             তারিখ
           </label>

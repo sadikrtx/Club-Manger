@@ -434,7 +434,7 @@ export function GalleryHistoryPage({
                   </p>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 lg:gap-4 xl:grid-cols-4">
                   {albums.map((alb) => {
                     const cover = getAlbumCoverUrl(alb);
                     const count = getAlbumPhotoCount(alb);
@@ -442,16 +442,16 @@ export function GalleryHistoryPage({
                       <Link
                         key={alb.id}
                         to={`/gallery/albums/${alb.id}`}
-                        className="list-card tap-scale overflow-hidden rounded-[22px] hover:bg-white"
+                        className="group list-card card-hover tap-scale overflow-hidden rounded-[22px] hover:bg-white"
                       >
-                        <div className="relative aspect-[16/10] w-full bg-amber-50">
+                        <div className="relative aspect-[16/10] w-full overflow-hidden bg-amber-50">
                           {cover ? (
                             <img
                               src={cover}
                               alt={alb.name}
                               loading="lazy"
                               decoding="async"
-                              className="h-full w-full object-cover"
+                              className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                             />
                           ) : (
                             <div className="flex h-full w-full items-center justify-center text-amber-400">
@@ -493,9 +493,9 @@ export function GalleryHistoryPage({
           )}
 
           {isCommittee && gallerySub === 'pending' && (
-            <div className="space-y-2.5">
+            <div className="space-y-2.5 lg:grid lg:grid-cols-2 lg:gap-3 lg:space-y-0">
               {pendingPhotos.length === 0 ? (
-                <div className="list-card rounded-[22px] p-6 text-center text-sm text-[#47635A]">
+                <div className="list-card rounded-[22px] p-6 text-center text-sm text-[#47635A] lg:col-span-full">
                   অনুমোদনের অপেক্ষায় কোনো ছবি নেই।
                 </div>
               ) : (
@@ -557,7 +557,8 @@ export function GalleryHistoryPage({
                   মুছে ফেলা তালিকা খালি আছে।
                 </div>
               ) : (
-                trashPhotos.map((p) => {
+                <div className="space-y-2.5 lg:grid lg:grid-cols-2 lg:gap-3 lg:space-y-0">
+                {trashPhotos.map((p) => {
                   const left = daysLeftInTrash(p);
                   return (
                     <div
@@ -619,7 +620,8 @@ export function GalleryHistoryPage({
                       </div>
                     </div>
                   );
-                })
+                })}
+                </div>
               )}
             </div>
           )}
@@ -776,11 +778,11 @@ export function GalleryHistoryPage({
               </p>
             </div>
           ) : (
-            <div className="space-y-3">
+            <div className="space-y-3 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0 xl:grid-cols-3">
               {awards.map((aw) => (
                 <article
                   key={aw.id}
-                  className="overflow-hidden rounded-[22px] border border-amber-300/70 bg-gradient-to-br from-amber-50/90 via-white to-yellow-50/70 p-4 shadow-xs"
+                  className="card-hover overflow-hidden rounded-[22px] border border-amber-300/70 bg-gradient-to-br from-amber-50/90 via-white to-yellow-50/70 p-4 shadow-xs"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex min-w-0 items-start gap-3">
@@ -907,12 +909,12 @@ export function GalleryHistoryPage({
                 : 'এই মুহূর্তে কোনো হারানো-পাওয়া পোস্ট নেই।'}
             </div>
           ) : (
-            <div className="space-y-3">
+            <div className="space-y-3 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0 xl:grid-cols-3">
               {filteredLostFound.map((post) => {
                 const stMeta = LOST_FOUND_STATUS_META[post.status];
                 const canUpdate = isManager || post.authorUid === firebaseUser?.uid;
                 return (
-                  <article key={post.id} className="list-card rounded-[22px] p-4 space-y-2.5">
+                  <article key={post.id} className="list-card card-hover flex h-full flex-col justify-between rounded-[22px] p-4 space-y-2.5">
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span
@@ -1077,7 +1079,7 @@ export function GalleryHistoryPage({
               </p>
             </div>
           ) : (
-            <div className="space-y-2.5">
+            <div className="space-y-2.5 lg:grid lg:grid-cols-2 lg:gap-3.5 lg:space-y-0 xl:grid-cols-3">
               {filteredComplaints.map((c) => {
                 const cMeta = COMPLAINT_CATEGORY_META[c.category];
                 const sMeta = COMPLAINT_STATUS_META[c.status];
@@ -1086,7 +1088,7 @@ export function GalleryHistoryPage({
                     key={c.id}
                     type="button"
                     onClick={() => openComplaintDetail(c)}
-                    className="list-card tap-scale block w-full rounded-[22px] p-4 text-left hover:bg-white"
+                    className="list-card card-hover tap-scale flex h-full w-full flex-col justify-between rounded-[22px] p-4 text-left hover:bg-white"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-1.5">

@@ -1,0 +1,812 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import {
+  Timestamp,
+  collection,
+  doc,
+  getDoc,
+  increment,
+  limit,
+  onSnapshot,
+  query,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  where,
+  writeBatch,
+} from 'firebase/firestore';
+import { db } from '../lib/firebase';
+import { normalizeEmail } from '../lib/errors';
+import { getCurrentMonth } from '../lib/finance';
+import { getTodayIso } from '../lib/members';
+import { useAuth } from './AuthContext';
+import { AccountStatus, ClubRole, OFFICIAL_CLUB_NAME_BN, OFFICIAL_CLUB_NAME_EN } from '../types/club';
+import {
+  type ClubMembership,
+  type ClubRecord,
+  type ClubType,
+  DEFAULT_PLANS,
+  DEFAULT_PLATFORM_SETTINGS,
+  OWNER_CLUB_ID,
+  OWNER_CLUB_SLUG,
+  type PlatformBroadcast,
+  type PlatformSettings,
+  type SubscriptionPlan,
+  type SuperAdminRecord,
+  TRIAL_DAYS,
+  getDaysRemaining,
+  getEffectiveClubStatus,
+  slugifyClubName,
+} from '../types/platform';
+
+const ACTIVE_CLUB_KEY = 'bgsc_active_club_id';
+
+export interface CreateClubInput {
+  nameBn: string;
+  nameEn: string;
+  district: string;
+  clubType: ClubType;
+  mobile: string;
+  desiredSlug?: string;
+}
+
+interface PlatformContextValue {
+  platformSettings: PlatformSettings;
+  platformLogoUrl: string | null;
+  plans: SubscriptionPlan[];
+  memberships: ClubMembership[];
+  activeClubId: string;
+  activeClub: ClubRecord | null;
+  activeMembership: ClubMembership | null;
+  isOwnerClubActive: boolean;
+  activeClubStatus: ReturnType<typeof getEffectiveClubStatus> | null;
+  activeDaysRemaining: number | null;
+  isSuperAdmin: boolean;
+  superAdminRecord: SuperAdminRecord | null;
+  superAdminReady: boolean;
+  platformReady: boolean;
+  visibleBroadcasts: PlatformBroadcast[];
+  dismissBroadcast: (broadcastId: string) => Promise<void>;
+  switchClub: (clubId: string) => void;
+  createClub: (input: CreateClubInput) => Promise<ClubRecord>;
+  leaveClub: (clubId: string) => Promise<void>;
+  ensureDefaultPlansSeeded: () => Promise<void>;
+  ensureOwnerClubMigrated: () => Promise<void>;
+}
+
+const PlatformContext = createContext<PlatformContextValue | null>(null);
+
+function makeFallbackPlans(): SubscriptionPlan[] {
+  return DEFAULT_PLANS.map((p) => ({ ...p }));
+}
+
+function makeFallbackOwnerClub(presidentEmail = '', presidentName = ''): ClubRecord {
+  return {
+    id: OWNER_CLUB_ID,
+    slug: OWNER_CLUB_SLUG,
+    nameBn: OFFICIAL_CLUB_NAME_BN,
+    nameEn: OFFICIAL_CLUB_NAME_EN,
+    district: 'বাংলাদেশ',
+    clubType: 'student',
+    mobile: '',
+    presidentUid: '',
+    presidentName,
+    presidentEmail,
+    presidentMobile: '',
+    isOwnerClub: true,
+    lifetimeFree: true,
+    planId: 'vip',
+    planName: 'Lifetime Free (Owner)',
+    memberLimit: 99999,
+    features: {
+      sms: true,
+      onlinePayment: true,
+      tournament: true,
+      galleryStorage: true,
+      customSlug: true,
+    },
+    subscriptionStatus: 'lifetime_free',
+    trialEndsAt: null,
+    subscriptionEndsAt: null,
+    suspended: false,
+    suspendReason: '',
+    privateNote: 'মালিকের নিজস্ব ক্লাব — আজীবন ফ্রি, কখনো বিল হবে না।',
+    memberCount: 0,
+    lastActiveAt: null,
+    hasLogo: false,
+    chandaAmount: 0,
+    approvalThreshold: 500,
+  };
+}
+
+function readStoredActiveClubId(): string {
+  try {
+    return sessionStorage.getItem(ACTIVE_CLUB_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function PlatformProvider({ children }: { children: ReactNode }) {
+  const { firebaseUser, profile } = useAuth();
+  const [platformSettings, setPlatformSettings] = useState<PlatformSettings>(
+    DEFAULT_PLATFORM_SETTINGS,
+  );
+  const [platformLogoUrl, setPlatformLogoUrl] = useState<string | null>(null);
+  const [plans, setPlans] = useState<SubscriptionPlan[]>(makeFallbackPlans);
+  const [memberships, setMemberships] = useState<ClubMembership[]>([]);
+  const [activeClubId, setActiveClubId] = useState<string>(() => readStoredActiveClubId());
+  const [activeClubDoc, setActiveClubDoc] = useState<ClubRecord | null>(null);
+  const [superAdminRecord, setSuperAdminRecord] = useState<SuperAdminRecord | null>(null);
+  const [superAdminReady, setSuperAdminReady] = useState(false);
+  const [broadcasts, setBroadcasts] = useState<PlatformBroadcast[]>([]);
+  const [readBroadcastIds, setReadBroadcastIds] = useState<Set<string>>(new Set());
+  const [membershipsLoaded, setMembershipsLoaded] = useState(false);
+  const migratedRef = useRef(false);
+
+  const hasApprovedOwnerClubProfile =
+    Boolean(firebaseUser) &&
+    profile?.status === AccountStatus.APPROVED &&
+    Boolean(profile?.role);
+
+  // Public platform settings listener (no login required)
+  useEffect(() => {
+    const unsub = onSnapshot(
+      doc(db, 'platformSettings', 'public'),
+      (snap) => {
+        if (snap.exists()) {
+          setPlatformSettings({
+            ...DEFAULT_PLATFORM_SETTINGS,
+            ...(snap.data() as Partial<PlatformSettings>),
+          });
+        } else {
+          setPlatformSettings(DEFAULT_PLATFORM_SETTINGS);
+        }
+      },
+      () => {
+        setPlatformSettings(DEFAULT_PLATFORM_SETTINGS);
+      },
+    );
+    return unsub;
+  }, []);
+
+  // Public platform logo listener
+  useEffect(() => {
+    if (!platformSettings.hasLogo) {
+      setPlatformLogoUrl(null);
+      return;
+    }
+    const unsub = onSnapshot(
+      doc(db, 'platformSettings', 'logo'),
+      (snap) => {
+        if (snap.exists()) {
+          setPlatformLogoUrl(((snap.data() as { dataUrl?: string }).dataUrl) || null);
+        } else {
+          setPlatformLogoUrl(null);
+        }
+      },
+      () => setPlatformLogoUrl(null),
+    );
+    return unsub;
+  }, [platformSettings.hasLogo]);
+
+  // Public plans listener (falls back to default seeded pricing if empty/unavailable)
+  useEffect(() => {
+    const unsub = onSnapshot(
+      query(collection(db, 'plans'), limit(20)),
+      (snap) => {
+        if (snap.empty) {
+          setPlans(makeFallbackPlans());
+        } else {
+          const list = snap.docs
+            .map((d) => ({
+              id: d.id,
+              ...(d.data() as Omit<SubscriptionPlan, 'id'>),
+            }))
+            .sort((a, b) => (a.sortOrder ?? 99) - (b.sortOrder ?? 99));
+          setPlans(list);
+        }
+      },
+      () => {
+        setPlans(makeFallbackPlans());
+      },
+    );
+    return unsub;
+  }, []);
+
+  // Super Admin check (isolated doc in superAdmins/{uid})
+  useEffect(() => {
+    if (!firebaseUser) {
+      setSuperAdminRecord(null);
+      setSuperAdminReady(true);
+      return;
+    }
+    setSuperAdminReady(false);
+    const unsub = onSnapshot(
+      doc(db, 'superAdmins', firebaseUser.uid),
+      (snap) => {
+        if (snap.exists()) {
+          const data = snap.data() as SuperAdminRecord;
+          setSuperAdminRecord(data.active ? data : null);
+        } else {
+          setSuperAdminRecord(null);
+        }
+        setSuperAdminReady(true);
+      },
+      () => {
+        setSuperAdminRecord(null);
+        setSuperAdminReady(true);
+      },
+    );
+    return unsub;
+  }, [firebaseUser]);
+
+  // User's active club memberships
+  useEffect(() => {
+    if (!firebaseUser) {
+      setMemberships([]);
+      setMembershipsLoaded(true);
+      return;
+    }
+    setMembershipsLoaded(false);
+    const q = query(
+      collection(db, 'clubMemberships'),
+      where('uid', '==', firebaseUser.uid),
+      limit(40),
+    );
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<ClubMembership, 'id'>),
+          }))
+          .filter((m) => m.status === 'active');
+        setMemberships(list);
+        setMembershipsLoaded(true);
+      },
+      () => {
+        setMemberships([]);
+        setMembershipsLoaded(true);
+      },
+    );
+    return unsub;
+  }, [firebaseUser]);
+
+  // Pick default active club cleanly
+  useEffect(() => {
+    if (!firebaseUser) {
+      setActiveClubId('');
+      return;
+    }
+    const stored = readStoredActiveClubId();
+    const validStored =
+      (stored === OWNER_CLUB_ID && hasApprovedOwnerClubProfile) ||
+      memberships.some((m) => m.clubId === stored);
+
+    if (validStored && stored) {
+      if (activeClubId !== stored) setActiveClubId(stored);
+      return;
+    }
+
+    if (hasApprovedOwnerClubProfile) {
+      setActiveClubId(OWNER_CLUB_ID);
+      try {
+        sessionStorage.setItem(ACTIVE_CLUB_KEY, OWNER_CLUB_ID);
+      } catch {
+        // ignore
+      }
+    } else if (memberships.length > 0) {
+      const next = memberships[0].clubId;
+      setActiveClubId(next);
+      try {
+        sessionStorage.setItem(ACTIVE_CLUB_KEY, next);
+      } catch {
+        // ignore
+      }
+    } else {
+      setActiveClubId('');
+    }
+  }, [firebaseUser, hasApprovedOwnerClubProfile, memberships, activeClubId]);
+
+  // Listen to active club document
+  useEffect(() => {
+    if (!firebaseUser || !activeClubId) {
+      setActiveClubDoc(null);
+      return;
+    }
+    const unsub = onSnapshot(
+      doc(db, 'clubs', activeClubId),
+      (snap) => {
+        if (snap.exists()) {
+          setActiveClubDoc({
+            id: snap.id,
+            ...(snap.data() as Omit<ClubRecord, 'id'>),
+          });
+        } else if (activeClubId === OWNER_CLUB_ID) {
+          setActiveClubDoc(makeFallbackOwnerClub());
+        } else {
+          setActiveClubDoc(null);
+        }
+      },
+      () => {
+        if (activeClubId === OWNER_CLUB_ID) {
+          setActiveClubDoc(makeFallbackOwnerClub());
+        } else {
+          setActiveClubDoc(null);
+        }
+      },
+    );
+    return unsub;
+  }, [firebaseUser, activeClubId]);
+
+  // Load active platform broadcasts for the active club
+  useEffect(() => {
+    if (!firebaseUser || !activeClubId) {
+      setBroadcasts([]);
+      return;
+    }
+    const q = query(collection(db, 'broadcasts'), limit(30));
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<PlatformBroadcast, 'id'>),
+          }))
+          .filter((b) => b.active)
+          .sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0));
+        setBroadcasts(list);
+      },
+      () => setBroadcasts([]),
+    );
+    return unsub;
+  }, [firebaseUser, activeClubId]);
+
+  // Track dismissed/read broadcasts locally + Firestore
+  useEffect(() => {
+    if (!activeClubId) return;
+    try {
+      const raw = localStorage.getItem(`bgsc_read_bc_${activeClubId}`);
+      if (raw) {
+        setReadBroadcastIds(new Set(JSON.parse(raw) as string[]));
+      } else {
+        setReadBroadcastIds(new Set());
+      }
+    } catch {
+      setReadBroadcastIds(new Set());
+    }
+  }, [activeClubId]);
+
+  const activeClub = useMemo<ClubRecord | null>(() => {
+    if (!activeClubId) return null;
+    if (activeClubDoc) return activeClubDoc;
+    if (activeClubId === OWNER_CLUB_ID) return makeFallbackOwnerClub();
+    return null;
+  }, [activeClubId, activeClubDoc]);
+
+  const activeClubStatus = useMemo(
+    () => (activeClub ? getEffectiveClubStatus(activeClub) : null),
+    [activeClub],
+  );
+
+  const activeDaysRemaining = useMemo(
+    () => (activeClub ? getDaysRemaining(activeClub) : null),
+    [activeClub],
+  );
+
+  const visibleBroadcasts = useMemo(() => {
+    if (!activeClub || !activeClubStatus) return [];
+    return broadcasts.filter((b) => {
+      if (readBroadcastIds.has(b.id)) return false;
+      if (b.segment === 'all') return true;
+      if (b.segment === 'trial') return activeClubStatus === 'trial';
+      if (b.segment === 'expiring') {
+        return (
+          activeClubStatus === 'expired' ||
+          (activeDaysRemaining !== null && activeDaysRemaining <= 7)
+        );
+      }
+      if (b.segment === 'plan') return b.targetPlanId === activeClub.planId;
+      return false;
+    });
+  }, [broadcasts, readBroadcastIds, activeClub, activeClubStatus, activeDaysRemaining]);
+
+  const dismissBroadcast = useCallback(
+    async (broadcastId: string) => {
+      if (!activeClubId) return;
+      const next = new Set(readBroadcastIds);
+      next.add(broadcastId);
+      setReadBroadcastIds(next);
+      try {
+        localStorage.setItem(`bgsc_read_bc_${activeClubId}`, JSON.stringify([...next]));
+      } catch {
+        // ignore
+      }
+      try {
+        await setDoc(
+          doc(db, 'broadcastReads', `${broadcastId}_${activeClubId}`),
+          {
+            broadcastId,
+            clubId: activeClubId,
+            uid: firebaseUser?.uid || '',
+            readAt: serverTimestamp(),
+          },
+          { merge: true },
+        );
+        await updateDoc(doc(db, 'broadcasts', broadcastId), {
+          readCount: increment(1),
+        });
+      } catch {
+        // Non-blocking if rules not yet deployed
+      }
+    },
+    [activeClubId, readBroadcastIds, firebaseUser?.uid],
+  );
+
+  const switchClub = useCallback((clubId: string) => {
+    setActiveClubId(clubId);
+    try {
+      sessionStorage.setItem(ACTIVE_CLUB_KEY, clubId);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  // Additive migration ONLY for Banbaria Genius Student Club (never deletes/alters Banbaria data)
+  const ensureOwnerClubMigrated = useCallback(async () => {
+    if (!firebaseUser || migratedRef.current) return;
+    migratedRef.current = true;
+    try {
+      const clubRef = doc(db, 'clubs', OWNER_CLUB_ID);
+      const existing = await getDoc(clubRef);
+      if (existing.exists()) return;
+
+      const batch = writeBatch(db);
+      batch.set(clubRef, {
+        id: OWNER_CLUB_ID,
+        slug: OWNER_CLUB_SLUG,
+        nameBn: OFFICIAL_CLUB_NAME_BN,
+        nameEn: OFFICIAL_CLUB_NAME_EN,
+        district: 'বাংলাদেশ',
+        clubType: 'student',
+        mobile: profile?.phone || '',
+        presidentUid: profile?.role === ClubRole.PRESIDENT ? firebaseUser.uid : '',
+        presidentName: profile?.role === ClubRole.PRESIDENT ? profile.name || '' : '',
+        presidentEmail: profile?.role === ClubRole.PRESIDENT ? normalizeEmail(profile.email) : '',
+        presidentMobile: profile?.role === ClubRole.PRESIDENT ? profile.phone || '' : '',
+        isOwnerClub: true,
+        lifetimeFree: true,
+        planId: 'vip',
+        planName: 'Lifetime Free (Owner)',
+        memberLimit: 99999,
+        features: {
+          sms: true,
+          onlinePayment: true,
+          tournament: true,
+          galleryStorage: true,
+          customSlug: true,
+        },
+        subscriptionStatus: 'lifetime_free',
+        trialEndsAt: null,
+        subscriptionEndsAt: null,
+        suspended: false,
+        suspendReason: '',
+        privateNote: 'মালিকের নিজস্ব ক্লাব — আজীবন ফ্রি, কখনো বিল হবে না।',
+        memberCount: 1,
+        lastActiveAt: serverTimestamp(),
+        hasLogo: false,
+        chandaAmount: 0,
+        approvalThreshold: 500,
+        archived: false,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      batch.set(doc(db, 'clubSlugs', OWNER_CLUB_SLUG), {
+        slug: OWNER_CLUB_SLUG,
+        clubId: OWNER_CLUB_ID,
+        clubNameBn: OFFICIAL_CLUB_NAME_BN,
+        clubNameEn: OFFICIAL_CLUB_NAME_EN,
+        district: 'বাংলাদেশ',
+        clubType: 'student',
+        hasLogo: false,
+        isOwnerClub: true,
+        active: true,
+        createdAt: serverTimestamp(),
+      });
+      await batch.commit();
+    } catch {
+      migratedRef.current = false;
+    }
+  }, [firebaseUser, profile]);
+
+  const ensureDefaultPlansSeeded = useCallback(async () => {
+    try {
+      const batch = writeBatch(db);
+      for (const p of DEFAULT_PLANS) {
+        const ref = doc(db, 'plans', p.id);
+        const snap = await getDoc(ref);
+        if (!snap.exists()) {
+          batch.set(ref, {
+            ...p,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        }
+      }
+      await batch.commit();
+    } catch (err) {
+      console.warn('Default plans seed skipped:', err);
+    }
+  }, []);
+
+  const createClub = useCallback(
+    async (input: CreateClubInput): Promise<ClubRecord> => {
+      if (!firebaseUser) {
+        throw new Error('ক্লাব খুলতে আগে লগইন করুন।');
+      }
+      const nameBn = input.nameBn.trim();
+      const nameEn = input.nameEn.trim();
+      const district = input.district.trim();
+      const mobile = input.mobile.trim();
+
+      if (!nameBn || !nameEn) {
+        throw new Error('ক্লাবের বাংলা ও ইংরেজি নাম লিখুন।');
+      }
+      if (!district) {
+        throw new Error('এলাকা বা জেলার নাম লিখুন।');
+      }
+      if (!mobile || mobile.length < 10) {
+        throw new Error('সঠিক মোবাইল নম্বর লিখুন।');
+      }
+
+      // Compute unique slug
+      let slug = slugifyClubName(input.desiredSlug || nameEn);
+      if (slug === OWNER_CLUB_SLUG) {
+        slug = `${slug}-${Date.now().toString(36).slice(-4)}`;
+      }
+      const slugRef = doc(db, 'clubSlugs', slug);
+      const slugSnap = await getDoc(slugRef).catch(() => null);
+      if (slugSnap?.exists()) {
+        slug = `${slug}-${Math.random().toString(36).slice(2, 6)}`;
+      }
+
+      const clubRef = doc(collection(db, 'clubs'));
+      const clubId = clubRef.id;
+      const memberRef = doc(collection(db, 'clubs', clubId, 'members'));
+      const trialEndDate = new Date(Date.now() + TRIAL_DAYS * 24 * 60 * 60 * 1000);
+      const trialEndsAt = Timestamp.fromDate(trialEndDate);
+
+      const defaultPlan = plans.find((p) => p.id === 'standard') || plans[0] || DEFAULT_PLANS[1];
+      const presidentName = (profile?.name || firebaseUser.displayName || 'সভাপতি').trim();
+      const presidentEmail = normalizeEmail(firebaseUser.email || profile?.email || '');
+
+      const batch = writeBatch(db);
+      const clubPayload = {
+        id: clubId,
+        slug,
+        nameBn: nameBn.slice(0, 140),
+        nameEn: nameEn.slice(0, 120),
+        district: district.slice(0, 120),
+        clubType: input.clubType,
+        mobile: mobile.slice(0, 30),
+        presidentUid: firebaseUser.uid,
+        presidentName: presidentName.slice(0, 100),
+        presidentEmail: presidentEmail.slice(0, 128),
+        presidentMobile: mobile.slice(0, 30),
+        isOwnerClub: false,
+        lifetimeFree: false,
+        planId: defaultPlan.id,
+        planName: defaultPlan.name,
+        memberLimit: defaultPlan.memberLimit,
+        features: { ...defaultPlan.features },
+        subscriptionStatus: 'trial' as const,
+        trialEndsAt,
+        subscriptionEndsAt: null,
+        suspended: false,
+        suspendReason: '',
+        privateNote: '',
+        memberCount: 1,
+        lastActiveAt: serverTimestamp(),
+        hasLogo: false,
+        chandaAmount: 100,
+        approvalThreshold: 500,
+        archived: false,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+
+      batch.set(clubRef, clubPayload);
+      batch.set(doc(db, 'clubSlugs', slug), {
+        slug,
+        clubId,
+        clubNameBn: nameBn.slice(0, 140),
+        clubNameEn: nameEn.slice(0, 120),
+        district: district.slice(0, 120),
+        clubType: input.clubType,
+        hasLogo: false,
+        isOwnerClub: false,
+        active: true,
+        createdAt: serverTimestamp(),
+      });
+      batch.set(doc(db, 'clubMemberships', `${firebaseUser.uid}_${clubId}`), {
+        id: `${firebaseUser.uid}_${clubId}`,
+        uid: firebaseUser.uid,
+        clubId,
+        clubNameBn: nameBn.slice(0, 140),
+        clubSlug: slug,
+        role: ClubRole.PRESIDENT,
+        status: 'active',
+        memberId: memberRef.id,
+        memberNumber: 'CLB-001',
+        userName: presidentName.slice(0, 100),
+        userEmail: presidentEmail.slice(0, 128),
+        joinedAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      batch.set(memberRef, {
+        id: memberRef.id,
+        clubId,
+        memberNumber: 'CLB-001',
+        seqNumber: 1,
+        name: presidentName.slice(0, 100),
+        mobile: mobile.slice(0, 30),
+        email: presidentEmail.slice(0, 128),
+        bloodGroup: profile?.bloodGroup || 'unknown',
+        role: ClubRole.PRESIDENT,
+        status: 'active',
+        chandaStartMonth: getCurrentMonth(),
+        joinedDate: getTodayIso(),
+        uid: firebaseUser.uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      // Seed default general fund for the new club
+      const fundRef = doc(collection(db, 'clubs', clubId, 'funds'));
+      batch.set(fundRef, {
+        id: fundRef.id,
+        clubId,
+        name: 'সাধারণ তহবিল',
+        balance: 0,
+        createdBy: firebaseUser.uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+
+      await batch.commit();
+      switchClub(clubId);
+
+      return {
+        ...clubPayload,
+        trialEndsAt,
+        lastActiveAt: null,
+      } as unknown as ClubRecord;
+    },
+    [firebaseUser, profile, plans, switchClub],
+  );
+
+  const leaveClub = useCallback(
+    async (clubId: string) => {
+      if (!firebaseUser) return;
+      if (clubId === OWNER_CLUB_ID) {
+        throw new Error('মালিকের মূল ক্লাব থেকে এখান থেকে বের হওয়া যাবে না।');
+      }
+      const membershipRef = doc(db, 'clubMemberships', `${firebaseUser.uid}_${clubId}`);
+      await updateDoc(membershipRef, {
+        status: 'left',
+        updatedAt: serverTimestamp(),
+      });
+      if (activeClubId === clubId) {
+        if (hasApprovedOwnerClubProfile) {
+          switchClub(OWNER_CLUB_ID);
+        } else {
+          const next = memberships.find((m) => m.clubId !== clubId);
+          switchClub(next?.clubId || '');
+        }
+      }
+    },
+    [firebaseUser, activeClubId, hasApprovedOwnerClubProfile, memberships, switchClub],
+  );
+
+  // Auto-run additive Banbaria club record creation once for Banbaria's president
+  useEffect(() => {
+    if (hasApprovedOwnerClubProfile && profile?.role === ClubRole.PRESIDENT) {
+      void ensureOwnerClubMigrated();
+    }
+  }, [hasApprovedOwnerClubProfile, profile?.role, ensureOwnerClubMigrated]);
+
+  const activeMembership = useMemo<ClubMembership | null>(() => {
+    if (!activeClubId) return null;
+    const found = memberships.find((m) => m.clubId === activeClubId);
+    if (found) return found;
+    if (activeClubId === OWNER_CLUB_ID && hasApprovedOwnerClubProfile && profile) {
+      return {
+        id: `${profile.uid}_${OWNER_CLUB_ID}`,
+        uid: profile.uid,
+        clubId: OWNER_CLUB_ID,
+        clubNameBn: OFFICIAL_CLUB_NAME_BN,
+        clubSlug: OWNER_CLUB_SLUG,
+        role: (profile.role || ClubRole.MEMBER) as ClubRole,
+        status: 'active',
+        memberId: '',
+        memberNumber: '',
+        userName: profile.name,
+        userEmail: profile.email,
+      };
+    }
+    return null;
+  }, [activeClubId, memberships, hasApprovedOwnerClubProfile, profile]);
+
+  const isOwnerClubActive = activeClubId === OWNER_CLUB_ID;
+  const isSuperAdmin = Boolean(superAdminRecord?.active);
+  const platformReady = !firebaseUser || (membershipsLoaded && superAdminReady);
+
+  const value = useMemo<PlatformContextValue>(
+    () => ({
+      platformSettings,
+      platformLogoUrl,
+      plans,
+      memberships,
+      activeClubId,
+      activeClub,
+      activeMembership,
+      isOwnerClubActive,
+      activeClubStatus,
+      activeDaysRemaining,
+      isSuperAdmin,
+      superAdminRecord,
+      superAdminReady,
+      platformReady,
+      visibleBroadcasts,
+      dismissBroadcast,
+      switchClub,
+      createClub,
+      leaveClub,
+      ensureDefaultPlansSeeded,
+      ensureOwnerClubMigrated,
+    }),
+    [
+      platformSettings,
+      platformLogoUrl,
+      plans,
+      memberships,
+      activeClubId,
+      activeClub,
+      activeMembership,
+      isOwnerClubActive,
+      activeClubStatus,
+      activeDaysRemaining,
+      isSuperAdmin,
+      superAdminRecord,
+      superAdminReady,
+      platformReady,
+      visibleBroadcasts,
+      dismissBroadcast,
+      switchClub,
+      createClub,
+      leaveClub,
+      ensureDefaultPlansSeeded,
+      ensureOwnerClubMigrated,
+    ],
+  );
+
+  return <PlatformContext.Provider value={value}>{children}</PlatformContext.Provider>;
+}
+
+export function usePlatform(): PlatformContextValue {
+  const ctx = useContext(PlatformContext);
+  if (!ctx) {
+    throw new Error('usePlatform must be used inside PlatformProvider');
+  }
+  return ctx;
+}

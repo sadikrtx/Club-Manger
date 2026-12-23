@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { AlertCircle, X } from 'lucide-react';
 import { AppLoading } from './components/AppLoading';
 import { AppShell } from './components/AppShell';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Toast, type ToastMessage } from './components/Toast';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { PlatformProvider, usePlatform } from './context/PlatformContext';
 import { CardApplicationProvider } from './context/CardApplicationContext';
 import { ChatProvider } from './context/ChatContext';
 import { EventsProvider } from './context/EventsContext';
@@ -44,6 +46,7 @@ import { InventoryIssuesPage } from './pages/InventoryIssuesPage';
 import { InventoryItemDetailPage } from './pages/InventoryItemDetailPage';
 import { InventoryPage } from './pages/InventoryPage';
 import { LoginPage } from './pages/LoginPage';
+import { CommitteeLoginPage } from './pages/CommitteeLoginPage';
 import { MeetingDetailPage } from './pages/MeetingDetailPage';
 import { MemberProfilePage } from './pages/MemberProfilePage';
 import { MembersPage } from './pages/MembersPage';
@@ -76,7 +79,12 @@ import { NotFoundPage } from './pages/NotFoundPage';
 import { PublicApplicationPage } from './pages/PublicApplicationPage';
 import { PublicVerifyIndexPage } from './pages/PublicVerifyIndexPage';
 import { PublicVerifyPage } from './pages/PublicVerifyPage';
-import { AccountStatus, ClubRole } from './types/club';
+import { CreateClubPage } from './pages/CreateClubPage';
+import { ClubSlugPublicPage } from './pages/ClubSlugPublicPage';
+import { TenantClubWorkspacePage } from './pages/TenantClubWorkspacePage';
+import { SuperAdminLoginPage } from './pages/SuperAdminLoginPage';
+import { SuperAdminDashboardPage } from './pages/SuperAdminDashboardPage';
+import { AccountStatus, COMMITTEE_ROLES, ClubRole } from './types/club';
 
 const KNOWN_PROTECTED_PREFIXES = [
   '/home',
@@ -111,6 +119,8 @@ function isSafeInternalPath(path: string | null): path is string {
       path.startsWith('/') &&
       !path.startsWith('//') &&
       path !== '/login' &&
+      path !== '/committee-login' &&
+      path !== '/admin-login' &&
       path !== '/signup' &&
       path !== '/forgot-password',
   );
@@ -143,9 +153,13 @@ function AuthGateFallback() {
   return <NotFoundPage />;
 }
 
-function ApprovedEntryRedirect() {
+function ApprovedEntryRedirect({ committeeOnly = false }: { committeeOnly?: boolean }) {
   const location = useLocation();
+  const { profile, loginGate, setGateNotice, setLoginGate } = useAuth();
   const target = getRedirectTarget(location.search);
+  const role = profile?.role;
+  const isCommitteeMember = Boolean(role && COMMITTEE_ROLES.includes(role as ClubRole));
+  const attemptedCommittee = committeeOnly || loginGate === 'committee';
 
   useEffect(() => {
     try {
@@ -153,8 +167,15 @@ function ApprovedEntryRedirect() {
     } catch {
       // ignore
     }
-  }, []);
+    if (attemptedCommittee && !isCommitteeMember) {
+      setGateNotice('এই প্যানেল শুধু কমিটির জন্য');
+      setLoginGate('member');
+    }
+  }, [attemptedCommittee, isCommitteeMember, setGateNotice, setLoginGate]);
 
+  if (attemptedCommittee && !isCommitteeMember) {
+    return <Navigate to="/home" replace />;
+  }
   if (target && target !== '/' && target !== '/admin' && target !== '/app' && target !== '/dashboard') {
     return <Navigate to={target} replace />;
   }
@@ -162,18 +183,57 @@ function ApprovedEntryRedirect() {
 }
 
 function AppRoutes() {
-  const { firebaseUser, profile, authReady, needsFirstSetup } = useAuth();
+  const location = useLocation();
+  const { firebaseUser, profile, authReady, needsFirstSetup, gateNotice, clearGateNotice } = useAuth();
+  const { memberships, activeClubId, isOwnerClubActive, platformReady } = usePlatform();
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
   const showToast = useCallback((type: 'success' | 'error', text: string) => {
     setToast({ id: Date.now(), type, text });
   }, []);
 
-  if (!authReady) {
+  if (!authReady || (firebaseUser && !platformReady)) {
     return <AppLoading />;
   }
 
-  // Signed-out users: landing, login, signup, forgot-password, public QR verify & public application
+  // Public & Super Admin routes accessible in any auth state
+  const path = location.pathname;
+  if (path === '/admin-login') {
+    return (
+      <>
+        <SuperAdminLoginPage />
+        <Toast toast={toast} onDismiss={() => setToast(null)} />
+      </>
+    );
+  }
+  if (path === '/admin') {
+    return (
+      <>
+        <SuperAdminDashboardPage />
+        <Toast toast={toast} onDismiss={() => setToast(null)} />
+      </>
+    );
+  }
+  if (path === '/create-club') {
+    return (
+      <>
+        <CreateClubPage />
+        <Toast toast={toast} onDismiss={() => setToast(null)} />
+      </>
+    );
+  }
+  if (path.startsWith('/c/')) {
+    return (
+      <>
+        <Routes>
+          <Route path="/c/:slug" element={<ClubSlugPublicPage />} />
+        </Routes>
+        <Toast toast={toast} onDismiss={() => setToast(null)} />
+      </>
+    );
+  }
+
+  // Signed-out users: landing, login, committee-login, signup, forgot-password, public QR verify & public application
   if (!firebaseUser) {
     return (
       <>
@@ -183,6 +243,7 @@ function AppRoutes() {
           <Route path="/verify/:token" element={<PublicVerifyPage />} />
           <Route path="/apply" element={<PublicApplicationPage />} />
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/committee-login" element={<CommitteeLoginPage />} />
           <Route path="/signup" element={<SignupPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="*" element={<AuthGateFallback />} />
@@ -208,6 +269,26 @@ function AppRoutes() {
   const isApproved =
     profile?.status === AccountStatus.APPROVED && Boolean(profile.role);
 
+  // Tenant-only users (signed up to create/join a new club, not a Banbaria member)
+  if (!isApproved && memberships.length > 0) {
+    return (
+      <>
+        <Routes>
+          <Route path="/verify" element={<PublicVerifyIndexPage />} />
+          <Route path="/verify/:token" element={<PublicVerifyPage />} />
+          <Route path="/apply" element={<PublicApplicationPage />} />
+          <Route path="/club-app" element={<TenantClubWorkspacePage />} />
+          <Route path="/profile" element={<UserProfilePage onToast={showToast} />} />
+          <Route path="/" element={<Navigate to="/club-app" replace />} />
+          <Route path="/login" element={<Navigate to="/club-app" replace />} />
+          <Route path="/committee-login" element={<Navigate to="/club-app" replace />} />
+          <Route path="*" element={<Navigate to="/club-app" replace />} />
+        </Routes>
+        <Toast toast={toast} onDismiss={() => setToast(null)} />
+      </>
+    );
+  }
+
   // Pending or rejected users: isolated strictly to waiting screen (no club data, no bottom nav)
   if (!isApproved) {
     return (
@@ -219,6 +300,16 @@ function AppRoutes() {
           <Route path="/pending" element={<PendingApprovalPage />} />
           <Route path="*" element={<Navigate to="/pending" replace />} />
         </Routes>
+        <Toast toast={toast} onDismiss={() => setToast(null)} />
+      </>
+    );
+  }
+
+  // If approved Banbaria user switched into a newly created tenant club
+  if (path === '/club-app' && activeClubId && !isOwnerClubActive) {
+    return (
+      <>
+        <TenantClubWorkspacePage />
         <Toast toast={toast} onDismiss={() => setToast(null)} />
       </>
     );
@@ -242,11 +333,31 @@ function AppRoutes() {
                         <GalleryProvider>
                           <SmsProvider>
             <AppShell>
+            {gateNotice && (
+              <div
+                role="alert"
+                className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-950 shadow-sm"
+              >
+                <div className="flex items-center gap-2.5">
+                  <AlertCircle className="h-5 w-5 shrink-0 text-amber-600" />
+                  <span>{gateNotice}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={clearGateNotice}
+                  aria-label="বার্তা বন্ধ করুন"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-amber-800 hover:bg-amber-100"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            )}
             <Routes>
               <Route path="/" element={<ApprovedEntryRedirect />} />
               <Route path="/login" element={<ApprovedEntryRedirect />} />
+              <Route path="/committee-login" element={<ApprovedEntryRedirect committeeOnly />} />
               <Route path="/signup" element={<ApprovedEntryRedirect />} />
-              <Route path="/admin" element={<Navigate to="/home" replace />} />
+              <Route path="/club-app" element={<Navigate to="/home" replace />} />
               <Route path="/app" element={<Navigate to="/home" replace />} />
               <Route path="/dashboard" element={<Navigate to="/home" replace />} />
               <Route path="/verify" element={<PublicVerifyIndexPage />} />
@@ -499,7 +610,9 @@ export default function App() {
       <div className="bg-glow-sky" aria-hidden="true" />
       <BrowserRouter>
         <AuthProvider>
-          <AppRoutes />
+          <PlatformProvider>
+            <AppRoutes />
+          </PlatformProvider>
         </AuthProvider>
       </BrowserRouter>
     </ErrorBoundary>

@@ -17,8 +17,9 @@ import { EntryRowCard } from '../components/EntryRowCard';
 import { ApprovalThresholdSheet } from '../components/ExpenseRequestModals';
 import { FundFormSheet, QuickAddActionSheet } from '../components/FundModals';
 import { useFinance } from '../context/FinanceContext';
-import { formatMoney } from '../lib/finance';
+import { formatDateBnEn, formatMoney } from '../lib/finance';
 import {
+  ENTRY_TYPE_META,
   FUND_COLORS,
   MoneyEntryType,
   type MoneyEntryRecord,
@@ -120,42 +121,56 @@ export function FinancePage({ onToast }: FinancePageProps) {
     <div className="space-y-4">
       <FinanceSegments active="summary" />
 
-      {/* Solid Deep-Emerald Money Hero Card */}
-      <section className="overflow-hidden rounded-[24px] bg-gradient-to-br from-[#065F46] via-[#059669] to-[#0D9488] p-5 text-white shadow-lg shadow-[#065F46]/25 sm:p-6">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <p className="text-sm font-medium text-emerald-100">মোট ব্যালেন্স</p>
-            <h1 className="mt-1 text-3xl font-bold tracking-tight tabular-nums sm:text-4xl">
-              {formatMoney(totals.totalBalance)}
-            </h1>
-          </div>
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white/18 text-white">
-            <Wallet className="h-6 w-6" />
-          </div>
-        </div>
-
-        <div className="mt-5 grid grid-cols-2 gap-3">
-          <div className="rounded-2xl border border-white/25 bg-white/14 p-3.5">
-            <div className="flex items-center gap-1.5 text-xs font-medium text-emerald-50">
-              <ArrowDownLeft className="h-4 w-4 shrink-0" />
-              <span>এই মাসের আয়</span>
+      {/* Hero Row: 2:1 on desktop, stacked on mobile */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <section className="overflow-hidden rounded-[24px] bg-gradient-to-br from-[#065F46] via-[#059669] to-[#0D9488] p-5 text-white shadow-lg shadow-[#065F46]/25 sm:p-6 lg:col-span-2 lg:flex lg:flex-col lg:justify-between">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="text-sm font-medium text-emerald-100">মোট ব্যালেন্স</p>
+              <h1 className="mt-1 text-3xl font-bold tracking-tight tabular-nums sm:text-4xl lg:text-5xl">
+                {formatMoney(totals.totalBalance)}
+              </h1>
             </div>
-            <p className="mt-1 text-lg font-bold tabular-nums text-white sm:text-xl">
-              {formatMoney(totals.monthIncome)}
-            </p>
-          </div>
-          <div className="rounded-2xl border border-white/25 bg-white/14 p-3.5">
-            <div className="flex items-center gap-1.5 text-xs font-medium text-emerald-50">
-              <ArrowUpRight className="h-4 w-4 shrink-0" />
-              <span>এই মাসের ব্যয়</span>
+            <div className="flex items-center gap-2">
+              {canManageFinance && (
+                <button
+                  type="button"
+                  onClick={() => setQuickAddOpen(true)}
+                  className="tap-scale hidden lg:inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-white px-4 text-sm font-bold text-[#065F46] shadow-sm hover:bg-emerald-50"
+                >
+                  <Plus className="h-4 w-4" />
+                  <span>নতুন লেনদেন</span>
+                </button>
+              )}
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white/18 text-white">
+                <Wallet className="h-6 w-6" />
+              </div>
             </div>
-            <p className="mt-1 text-lg font-bold tabular-nums text-white sm:text-xl">
-              {formatMoney(totals.monthExpense)}
-            </p>
           </div>
-        </div>
-      </section>
 
+          <div className="mt-5 grid grid-cols-2 gap-3">
+            <div className="rounded-2xl border border-white/25 bg-white/14 p-3.5">
+              <div className="flex items-center gap-1.5 text-xs font-medium text-emerald-50">
+                <ArrowDownLeft className="h-4 w-4 shrink-0" />
+                <span>এই মাসের আয়</span>
+              </div>
+              <p className="mt-1 text-lg font-bold tabular-nums text-white sm:text-xl">
+                {formatMoney(totals.monthIncome)}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-white/25 bg-white/14 p-3.5">
+              <div className="flex items-center gap-1.5 text-xs font-medium text-emerald-50">
+                <ArrowUpRight className="h-4 w-4 shrink-0" />
+                <span>এই মাসের ব্যয়</span>
+              </div>
+              <p className="mt-1 text-lg font-bold tabular-nums text-white sm:text-xl">
+                {formatMoney(totals.monthExpense)}
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <div className="flex flex-col gap-3">
       {/* বকেয়া চাঁদা Summary Card */}
       <Link
         to="/finance/dues"
@@ -253,6 +268,8 @@ export function FinancePage({ onToast }: FinancePageProps) {
           )}
         </div>
       )}
+        </div>
+      </div>
 
       {/* Funds Section */}
       <section className="space-y-3">
@@ -270,7 +287,7 @@ export function FinancePage({ onToast }: FinancePageProps) {
           )}
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 lg:gap-4">
           {funds.map((fund) => {
             const summary = totals.fundSummaries[fund.id];
             const bal = summary?.balance ?? 0;
@@ -283,7 +300,7 @@ export function FinancePage({ onToast }: FinancePageProps) {
                 key={fund.id}
                 type="button"
                 onClick={() => navigate(`/finance/funds/${fund.id}`)}
-                className="list-card tap-scale flex flex-col justify-between gap-3 rounded-[22px] p-4 text-left hover:bg-white"
+                className="list-card card-hover tap-scale flex flex-col justify-between gap-3 rounded-[22px] p-4 text-left hover:bg-white"
               >
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex min-w-0 items-center gap-3">
@@ -345,27 +362,87 @@ export function FinancePage({ onToast }: FinancePageProps) {
             </p>
           </div>
         ) : (
-          <div className="space-y-2.5">
-            {recentEntries.map((entry) => (
-              <EntryRowCard
-                key={entry.id}
-                entry={entry}
-                fundName={getFundName(entry.fundId)}
-                toFundName={entry.toFundId ? getFundName(entry.toFundId) : undefined}
-                onClick={() => setSelectedEntry(entry)}
-              />
-            ))}
-          </div>
+          <>
+            <div className="space-y-2.5 lg:hidden">
+              {recentEntries.map((entry) => (
+                <EntryRowCard
+                  key={entry.id}
+                  entry={entry}
+                  fundName={getFundName(entry.fundId)}
+                  toFundName={entry.toFundId ? getFundName(entry.toFundId) : undefined}
+                  onClick={() => setSelectedEntry(entry)}
+                />
+              ))}
+            </div>
+
+            <div className="glass-surface hidden overflow-hidden rounded-[22px] lg:block">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead className="border-b border-[#10231C]/10 bg-white/65 text-xs font-bold text-[#47635A]">
+                    <tr>
+                      <th className="px-4 py-3">তারিখ</th>
+                      <th className="px-4 py-3">ধরন</th>
+                      <th className="px-4 py-3">তহবিল</th>
+                      <th className="px-4 py-3">বিবরণ</th>
+                      <th className="px-4 py-3 text-right">পরিমাণ</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#10231C]/6">
+                    {recentEntries.map((entry) => {
+                      const meta = ENTRY_TYPE_META[entry.type];
+                      const isOut = entry.type === MoneyEntryType.EXPENSE;
+                      const isTransfer = entry.type === MoneyEntryType.TRANSFER;
+                      return (
+                        <tr
+                          key={entry.id}
+                          onClick={() => setSelectedEntry(entry)}
+                          className="cursor-pointer transition-colors hover:bg-emerald-50/50"
+                        >
+                          <td className="whitespace-nowrap px-4 py-3 tabular-nums text-[#47635A]">
+                            {formatDateBnEn(entry.date)}
+                          </td>
+                          <td className="whitespace-nowrap px-4 py-3">
+                            <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-bold ${meta.badgeBg} ${meta.badgeText}`}>
+                              {meta.shortLabel}
+                            </span>
+                          </td>
+                          <td className="whitespace-nowrap px-4 py-3 font-medium text-[#10231C]">
+                            {getFundName(entry.fundId)}
+                            {entry.toFundId ? ` → ${getFundName(entry.toFundId)}` : ''}
+                          </td>
+                          <td className="max-w-[260px] truncate px-4 py-3 text-[#47635A]">
+                            {entry.note || entry.personName || entry.category || '—'}
+                          </td>
+                          <td
+                            className={`whitespace-nowrap px-4 py-3 text-right font-bold tabular-nums ${
+                              isTransfer
+                                ? 'text-slate-600'
+                                : isOut
+                                  ? 'text-rose-700'
+                                  : 'text-emerald-700'
+                            }`}
+                          >
+                            {isTransfer ? '' : isOut ? '-' : '+'}
+                            {formatMoney(entry.amount)}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </>
         )}
       </section>
 
-      {/* Raised + FAB for Cashier & President only */}
+      {/* Raised + FAB for Mobile/Tablet only */}
       {canManageFinance && (
         <button
           type="button"
           onClick={() => setQuickAddOpen(true)}
           aria-label="নতুন হিসাব যোগ করুন"
-          className="tap-scale fixed bottom-[82px] right-4 z-30 flex h-14 w-14 items-center justify-center rounded-full border border-white bg-[#059669] text-white shadow-xl shadow-[#059669]/35 hover:bg-[#065F46] md:bottom-8 md:right-8"
+          className="tap-scale fixed bottom-[82px] right-4 z-30 flex h-14 w-14 items-center justify-center rounded-full border border-white bg-[#059669] text-white shadow-xl shadow-[#059669]/35 hover:bg-[#065F46] md:bottom-8 md:right-8 lg:hidden"
         >
           <Plus className="h-7 w-7" />
         </button>

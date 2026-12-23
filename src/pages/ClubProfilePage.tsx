@@ -250,9 +250,9 @@ export function ClubProfilePage({ onToast }: ClubProfilePageProps) {
   const hasSavedLogo = Boolean(saved.hasLogo && clubLogoUrl);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 lg:grid lg:grid-cols-[360px_1fr] lg:items-start lg:gap-5 lg:space-y-0">
       {/* Hero Club Card */}
-      <section className="glass-surface overflow-hidden rounded-[24px]">
+      <section className="glass-surface overflow-hidden rounded-[24px] lg:sticky lg:top-20">
         <div className="bg-gradient-to-br from-[#065F46] to-[#059669] px-5 pb-6 pt-7 text-center text-white sm:px-6">
           <div className="flex flex-col items-center">
             <BrandMark logoUrl={clubLogoUrl} size="xl" />
@@ -319,7 +319,8 @@ export function ClubProfilePage({ onToast }: ClubProfilePageProps) {
         </div>
       </section>
 
-      {/* Club Details Cards */}
+      {/* Club Details Column */}
+      <div className="space-y-4">
       <section className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <article className="list-card rounded-[22px] p-4">
           <div className="flex items-start gap-3.5">
@@ -376,10 +377,12 @@ export function ClubProfilePage({ onToast }: ClubProfilePageProps) {
         <Sparkles className="h-4 w-4" />
         <span>আমাদের ক্লাব সারাংশ দেখুন</span>
       </Link>
+      </div>
 
       {/* Edit Club Bottom Sheet (President only) */}
       <BottomSheet
         open={editOpen}
+        size="lg"
         onClose={closeEditor}
         title="ক্লাব প্রোফাইল সম্পাদনা"
         subtitle="সংরক্ষিত তথ্য পরিবর্তন করে সংরক্ষণ করুন।"
@@ -465,64 +468,66 @@ export function ClubProfilePage({ onToast }: ClubProfilePageProps) {
             </div>
           </div>
 
-          <div>
-            <label htmlFor="club-name-en" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
-              ক্লাবের নাম (ইংরেজি)
-            </label>
-            <input
-              id="club-name-en"
-              type="text"
-              maxLength={FIELD_LIMITS.CLUB_NAME_EN_MAX}
-              value={nameEn}
-              onChange={(e) => setNameEn(e.target.value)}
-              placeholder="যেমন: Banbaria Genius Student Club"
-              className="min-h-[50px] w-full rounded-2xl border border-[#065F46]/15 bg-white px-4 text-base text-[#10231C] placeholder:text-[#47635A]/60 focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
-            />
-          </div>
+          <div className="space-y-4 lg:grid lg:grid-cols-2 lg:gap-3.5 lg:space-y-0">
+            <div>
+              <label htmlFor="club-name-en" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
+                ক্লাবের নাম (ইংরেজি)
+              </label>
+              <input
+                id="club-name-en"
+                type="text"
+                maxLength={FIELD_LIMITS.CLUB_NAME_EN_MAX}
+                value={nameEn}
+                onChange={(e) => setNameEn(e.target.value)}
+                placeholder="যেমন: Banbaria Genius Student Club"
+                className="min-h-[50px] w-full rounded-2xl border border-[#065F46]/15 bg-white px-4 text-base text-[#10231C] placeholder:text-[#47635A]/60 focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
+              />
+            </div>
 
-          <div>
-            <label htmlFor="club-name-bn" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
-              ক্লাবের নাম (বাংলা)
-            </label>
-            <input
-              id="club-name-bn"
-              type="text"
-              maxLength={FIELD_LIMITS.CLUB_NAME_BN_MAX}
-              value={nameBn}
-              onChange={(e) => setNameBn(e.target.value)}
-              placeholder="যেমন: বানবাড়িয়া জিনিয়াস স্টুডেন্ট ক্লাব"
-              className="min-h-[50px] w-full rounded-2xl border border-[#065F46]/15 bg-white px-4 text-base text-[#10231C] placeholder:text-[#47635A]/60 focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
-            />
-          </div>
+            <div>
+              <label htmlFor="club-name-bn" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
+                ক্লাবের নাম (বাংলা)
+              </label>
+              <input
+                id="club-name-bn"
+                type="text"
+                maxLength={FIELD_LIMITS.CLUB_NAME_BN_MAX}
+                value={nameBn}
+                onChange={(e) => setNameBn(e.target.value)}
+                placeholder="যেমন: বানবাড়িয়া জিনিয়াস স্টুডেন্ট ক্লাব"
+                className="min-h-[50px] w-full rounded-2xl border border-[#065F46]/15 bg-white px-4 text-base text-[#10231C] placeholder:text-[#47635A]/60 focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
+              />
+            </div>
 
-          <div>
-            <label htmlFor="club-address" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
-              ঠিকানা
-            </label>
-            <input
-              id="club-address"
-              type="text"
-              maxLength={FIELD_LIMITS.ADDRESS_MAX}
-              value={address}
-              onChange={(e) => setAddress(e.target.value)}
-              placeholder="যেমন: বানবাড়িয়া বাজার, উপজেলা, জেলা"
-              className="min-h-[50px] w-full rounded-2xl border border-[#065F46]/15 bg-white px-4 text-base text-[#10231C] placeholder:text-[#47635A]/60 focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
-            />
-          </div>
+            <div>
+              <label htmlFor="club-address" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
+                ঠিকানা
+              </label>
+              <input
+                id="club-address"
+                type="text"
+                maxLength={FIELD_LIMITS.ADDRESS_MAX}
+                value={address}
+                onChange={(e) => setAddress(e.target.value)}
+                placeholder="যেমন: বানবাড়িয়া বাজার, উপজেলা, জেলা"
+                className="min-h-[50px] w-full rounded-2xl border border-[#065F46]/15 bg-white px-4 text-base text-[#10231C] placeholder:text-[#47635A]/60 focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
+              />
+            </div>
 
-          <div>
-            <label htmlFor="club-founded" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
-              প্রতিষ্ঠার তারিখ
-            </label>
-            <input
-              id="club-founded"
-              type="text"
-              maxLength={FIELD_LIMITS.FOUNDED_DATE_MAX}
-              value={foundedDate}
-              onChange={(e) => setFoundedDate(e.target.value)}
-              placeholder="যেমন: ১৫ জানুয়ারি ২০২৩"
-              className="min-h-[50px] w-full rounded-2xl border border-[#065F46]/15 bg-white px-4 text-base text-[#10231C] placeholder:text-[#47635A]/60 focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
-            />
+            <div>
+              <label htmlFor="club-founded" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
+                প্রতিষ্ঠার তারিখ
+              </label>
+              <input
+                id="club-founded"
+                type="text"
+                maxLength={FIELD_LIMITS.FOUNDED_DATE_MAX}
+                value={foundedDate}
+                onChange={(e) => setFoundedDate(e.target.value)}
+                placeholder="যেমন: ১৫ জানুয়ারি ২০২৩"
+                className="min-h-[50px] w-full rounded-2xl border border-[#065F46]/15 bg-white px-4 text-base text-[#10231C] placeholder:text-[#47635A]/60 focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
+              />
+            </div>
           </div>
 
           <div>

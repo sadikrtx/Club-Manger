@@ -213,7 +213,7 @@ export function ElectionsPollsPage({
               </p>
             </div>
           ) : (
-            <div className="space-y-3">
+            <div className="space-y-3 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0 xl:grid-cols-3">
               {elections.map((election) => {
                 const effStatus = getEffectiveElectionStatus(election);
                 const meta = ELECTION_STATUS_META[effStatus];
@@ -228,7 +228,7 @@ export function ElectionsPollsPage({
                   <Link
                     key={election.id}
                     to={`/elections/${election.id}`}
-                    className={`list-card tap-scale block rounded-[22px] p-4 hover:bg-white ${
+                    className={`list-card card-hover tap-scale flex h-full flex-col rounded-[22px] p-4 hover:bg-white ${
                       effStatus === ElectionStatus.VOTING
                         ? 'border-l-4 border-l-violet-600'
                         : ''
@@ -346,6 +346,7 @@ export function ElectionsPollsPage({
                   <h2 className="px-1 text-sm font-bold text-[#47635A]">
                     চলমান মতামত ভোট ({openPollsList.length})
                   </h2>
+                  <div className="space-y-2.5 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0 xl:grid-cols-3">
                   {openPollsList.map((poll) => {
                     const isSecret = poll.privacy === PollPrivacy.SECRET;
                     const voted = isSecret && hasUserVotedPollSecret(poll.id);
@@ -354,7 +355,7 @@ export function ElectionsPollsPage({
                       <Link
                         key={poll.id}
                         to={`/polls/${poll.id}`}
-                        className="list-card tap-scale block rounded-[22px] border-l-4 border-l-violet-600 p-4 hover:bg-white"
+                        className="list-card card-hover tap-scale flex h-full flex-col rounded-[22px] border-l-4 border-l-violet-600 p-4 hover:bg-white"
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-1.5">
@@ -396,6 +397,7 @@ export function ElectionsPollsPage({
                       </Link>
                     );
                   })}
+                  </div>
                 </div>
               )}
 
@@ -404,11 +406,12 @@ export function ElectionsPollsPage({
                   <h2 className="px-1 text-sm font-bold text-[#47635A]">
                     সম্পন্ন ও সংরক্ষিত ভোট ({closedPollsList.length})
                   </h2>
+                  <div className="space-y-2.5 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0 xl:grid-cols-3">
                   {closedPollsList.map((poll) => (
                     <Link
                       key={poll.id}
                       to={`/polls/${poll.id}`}
-                      className="list-card tap-scale block rounded-[22px] p-4 opacity-90 hover:bg-white"
+                      className="list-card card-hover tap-scale flex h-full flex-col rounded-[22px] p-4 opacity-90 hover:bg-white"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <span className="rounded-full bg-slate-200 px-2.5 py-0.5 text-xs font-bold text-slate-700">
@@ -424,6 +427,7 @@ export function ElectionsPollsPage({
                       </p>
                     </Link>
                   ))}
+                  </div>
                 </div>
               )}
             </div>
@@ -447,7 +451,8 @@ export function ElectionsPollsPage({
               </p>
             </div>
           ) : (
-            committeeHistory.map((hist) => (
+            <div className="space-y-3 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0">
+            {committeeHistory.map((hist) => (
               <article key={hist.id} className="list-card rounded-[22px] p-4 space-y-3">
                 <div>
                   <span className="rounded-full bg-violet-100 px-2.5 py-0.5 text-xs font-bold text-violet-800">
@@ -491,7 +496,8 @@ export function ElectionsPollsPage({
                   </p>
                 )}
               </article>
-            ))
+            ))}
+            </div>
           )}
         </div>
       )}
@@ -521,9 +527,9 @@ export function ElectionsPollsPage({
               </p>
             </div>
           ) : (
-            <div className="space-y-2.5">
+            <div className="space-y-2.5 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0 xl:grid-cols-3">
               {pollSuggestions.map((s) => (
-                <article key={s.id} className="list-card rounded-[22px] p-4 space-y-2.5">
+                <article key={s.id} className="list-card card-hover flex h-full flex-col justify-between rounded-[22px] p-4 space-y-2.5">
                   <div className="flex items-start justify-between gap-2">
                     <span
                       className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${

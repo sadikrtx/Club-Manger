@@ -8,6 +8,7 @@ interface BottomSheetProps {
   subtitle?: string;
   children: ReactNode;
   footer?: ReactNode;
+  size?: 'md' | 'lg' | 'drawer';
 }
 
 export function BottomSheet({
@@ -17,6 +18,7 @@ export function BottomSheet({
   subtitle,
   children,
   footer,
+  size = 'md',
 }: BottomSheetProps) {
   useEffect(() => {
     if (!open) return;
@@ -36,9 +38,22 @@ export function BottomSheet({
 
   if (!open) return null;
 
+  const isDrawer = size === 'drawer';
+  const containerAlign = isDrawer
+    ? 'items-end justify-center md:items-center md:p-6 lg:items-stretch lg:justify-end lg:p-0'
+    : 'items-end justify-center md:items-center md:p-6';
+
+  const panelClass = isDrawer
+    ? 'sheet-enter drawer-enter-lg relative z-10 flex max-h-[90dvh] w-full max-w-lg flex-col rounded-t-[26px] border border-white bg-[#F4FBF8]/98 shadow-2xl md:rounded-[24px] lg:h-full lg:max-h-none lg:max-w-[480px] lg:rounded-none lg:rounded-l-[24px] lg:border-y-0 lg:border-r-0'
+    : size === 'lg'
+      ? 'sheet-enter relative z-10 flex max-h-[90dvh] w-full max-w-lg flex-col rounded-t-[26px] border border-white bg-[#F4FBF8]/98 shadow-2xl md:rounded-[24px] lg:max-w-[740px]'
+      : 'sheet-enter relative z-10 flex max-h-[90dvh] w-full max-w-lg flex-col rounded-t-[26px] border border-white bg-[#F4FBF8]/98 shadow-2xl md:rounded-[24px]';
+
+  const footerRounded = isDrawer ? 'md:rounded-b-[24px] lg:rounded-none lg:rounded-bl-[24px]' : 'md:rounded-b-[24px]';
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center md:items-center md:p-6"
+      className={`fixed inset-0 z-50 flex ${containerAlign}`}
       role="dialog"
       aria-modal="true"
       aria-label={title}
@@ -48,13 +63,13 @@ export function BottomSheet({
         onClick={onClose}
         aria-hidden="true"
       />
-      <div className="sheet-enter relative z-10 flex max-h-[90dvh] w-full max-w-lg flex-col rounded-t-[26px] border border-white bg-[#F4FBF8]/98 shadow-2xl md:rounded-[24px]">
+      <div className={panelClass}>
         {/* Mobile grab handle */}
         <div className="flex justify-center pt-2.5 md:hidden" aria-hidden="true">
           <span className="h-1.5 w-11 rounded-full bg-[#10231C]/15" />
         </div>
 
-        <div className="flex items-start justify-between gap-3 border-b border-[#10231C]/8 px-5 pb-3.5 pt-3 md:pt-5">
+        <div className="flex items-start justify-between gap-3 border-b border-[#10231C]/8 px-5 pb-3.5 pt-3 md:pt-5 lg:px-6">
           <div className="min-w-0">
             <h2 className="text-xl font-bold leading-snug text-[#10231C]">{title}</h2>
             {subtitle && (
@@ -65,16 +80,16 @@ export function BottomSheet({
             type="button"
             onClick={onClose}
             aria-label="বন্ধ করুন"
-            className="tap-scale flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white/80 text-[#47635A] shadow-sm hover:bg-white hover:text-[#10231C]"
+            className="tap-scale flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/80 text-[#47635A] shadow-sm hover:bg-white hover:text-[#10231C]"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
+        <div className="flex-1 overflow-y-auto px-5 py-4 lg:px-6">{children}</div>
 
         {footer && (
-          <div className="border-t border-[#10231C]/8 bg-white/85 px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 md:rounded-b-[24px] md:pb-4">
+          <div className={`border-t border-[#10231C]/8 bg-white/90 px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 md:pb-4 lg:px-6 ${footerRounded}`}>
             {footer}
           </div>
         )}

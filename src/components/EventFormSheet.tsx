@@ -195,6 +195,7 @@ export function EventFormSheet({
   return (
     <BottomSheet
       open={open}
+      size="lg"
       onClose={() => {
         if (!saving && !coverBusy) onClose();
       }}

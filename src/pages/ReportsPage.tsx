@@ -16,7 +16,14 @@ import { useAuth } from '../context/AuthContext';
 import { useFinance } from '../context/FinanceContext';
 import { useMembers } from '../context/MembersContext';
 import { normalizeEmail } from '../lib/errors';
-import { formatDateBnEn, formatMoney } from '../lib/finance';
+import {
+  formatDateBnEn,
+  formatMoney,
+  formatMonthLabel,
+  getCurrentMonth,
+  shiftMonth,
+} from '../lib/finance';
+import { MoneyEntryType } from '../types/finance';
 import {
   buildEntriesCsv,
   buildFinancialReport,
@@ -101,6 +108,40 @@ export function ReportsPage({ onToast }: ReportsPageProps) {
     1,
     ...report.monthlyBars.flatMap((b) => [b.income, b.expense]),
   );
+
+  // Real-data 6-month comparison computed strictly from FinanceContext entries
+  const sixMonthBars = useMemo(() => {
+    const cur = getCurrentMonth();
+    const months = [-5, -4, -3, -2, -1, 0].map((d) => shiftMonth(cur, d));
+    const map = new Map<string, { income: number; expense: number }>();
+    for (const m of months) map.set(m, { income: 0, expense: 0 });
+    for (const e of entries) {
+      if (e.status !== 'active') continue;
+      const ym = e.date.slice(0, 7);
+      const bucket = map.get(ym);
+      if (!bucket) continue;
+      if (
+        e.type === MoneyEntryType.INCOME ||
+        e.type === MoneyEntryType.DONATION ||
+        e.type === MoneyEntryType.CHANDA
+      ) {
+        bucket.income += e.amount;
+      } else if (e.type === MoneyEntryType.EXPENSE) {
+        bucket.expense += e.amount;
+      }
+    }
+    return months.map((m) => ({
+      month: m,
+      label: formatMonthLabel(m).split(' ')[0],
+      income: map.get(m)?.income ?? 0,
+      expense: map.get(m)?.expense ?? 0,
+    }));
+  }, [entries]);
+  const sixMonthMax = Math.max(
+    1,
+    ...sixMonthBars.flatMap((b) => [b.income, b.expense]),
+  );
+  const hasSixMonthData = sixMonthBars.some((b) => b.income > 0 || b.expense > 0);
 
   const handleCopySummary = async () => {
     const text = buildShareSummaryText(report, clubNameEn);
@@ -317,7 +358,7 @@ export function ReportsPage({ onToast }: ReportsPageProps) {
           </span>
         </div>
 
-        <div className="space-y-2.5">
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 xl:grid-cols-3">
           {report.fundRows.map((row) => (
             <div
               key={row.fund.id}
@@ -366,6 +407,59 @@ export function ReportsPage({ onToast }: ReportsPageProps) {
             </div>
           ))}
         </div>
+      </section>
+
+      {/* Desktop Real-Data 6-Month Comparison Chart */}
+      <section className="list-card hidden rounded-[22px] p-5 space-y-4 lg:block">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-bold text-[#10231C]">গত ৬ মাসের আয় বনাম ব্যয়</h2>
+            <p className="text-xs text-[#47635A]">সম্পূর্ণ বাস্তব লেনদেন থেকে হিসাবকৃত</p>
+          </div>
+          <div className="flex items-center gap-4 text-xs font-semibold text-[#47635A]">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-sm bg-emerald-600" /> আয়
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-sm bg-rose-500" /> ব্যয়
+            </span>
+          </div>
+        </div>
+
+        {!hasSixMonthData ? (
+          <div className="rounded-2xl border border-dashed border-[#10231C]/15 py-10 text-center text-sm text-[#47635A]">
+            তুলনা চার্ট দেখানোর মতো পর্যাপ্ত লেনদেন এখনো নেই।
+          </div>
+        ) : (
+          <div className="grid h-56 grid-cols-6 items-end gap-4 pt-4">
+            {sixMonthBars.map((b) => {
+              const incH = b.income > 0 ? Math.max(6, Math.round((b.income / sixMonthMax) * 100)) : 2;
+              const expH = b.expense > 0 ? Math.max(6, Math.round((b.expense / sixMonthMax) * 100)) : 2;
+              return (
+                <div key={b.month} className="flex h-full flex-col items-center justify-end gap-2">
+                  <div className="flex w-full flex-1 items-end justify-center gap-1.5 px-2">
+                    <div
+                      title={`আয়: ${formatMoney(b.income)}`}
+                      className={`w-full max-w-[26px] rounded-t-lg transition-all ${b.income > 0 ? 'bg-emerald-600' : 'bg-emerald-100'}`}
+                      style={{ height: `${incH}%` }}
+                    />
+                    <div
+                      title={`ব্যয়: ${formatMoney(b.expense)}`}
+                      className={`w-full max-w-[26px] rounded-t-lg transition-all ${b.expense > 0 ? 'bg-rose-500' : 'bg-rose-100'}`}
+                      style={{ height: `${expH}%` }}
+                    />
+                  </div>
+                  <div className="text-center">
+                    <p className="text-xs font-bold text-[#10231C]">{b.label}</p>
+                    <p className="text-[10.5px] tabular-nums text-[#47635A]">
+                      {formatMoney(b.income)}
+                    </p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </section>
 
       {/* 3. Category-wise Horizontal Bars */}

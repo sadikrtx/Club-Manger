@@ -225,6 +225,7 @@ export function MemberFormSheet({
     <BottomSheet
       open={open}
       onClose={handleClose}
+      size="lg"
       title={editingMember ? 'সদস্যের তথ্য সম্পাদনা' : 'নতুন সদস্য যুক্ত করুন'}
       subtitle={
         editingMember
@@ -354,6 +355,7 @@ export function MemberFormSheet({
           </div>
         </div>
 
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {/* Name */}
         <div>
           <label htmlFor="member-name" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
@@ -408,7 +410,7 @@ export function MemberFormSheet({
           )}
         </div>
 
-        {/* Email */}
+        {/* Address */}
         <div>
           <label htmlFor="member-email" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
             ইমেইল (ঐচ্ছিক)
@@ -433,6 +435,7 @@ export function MemberFormSheet({
           {fieldErrors.email && (
             <p className="mt-1 text-xs font-medium text-rose-700">{fieldErrors.email}</p>
           )}
+        </div>
         </div>
 
         {/* Blood Group Tappable Chips */}

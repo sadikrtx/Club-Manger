@@ -6,8 +6,8 @@ import { EntryRowCard } from '../components/EntryRowCard';
 import { SkeletonCards } from '../components/SkeletonCards';
 import { FinanceSegments } from './FinancePage';
 import { type EntryFilterType, useFinance } from '../context/FinanceContext';
-import { formatMonthLabel, shiftMonth } from '../lib/finance';
-import { type MoneyEntryRecord } from '../types/finance';
+import { formatDateBnEn, formatMoney, formatMonthLabel, shiftMonth } from '../lib/finance';
+import { ENTRY_TYPE_META, MoneyEntryType, type MoneyEntryRecord } from '../types/finance';
 
 interface AllEntriesPageProps {
   onToast: (type: 'success' | 'error', text: string) => void;
@@ -100,47 +100,64 @@ export function AllEntriesPage({ onToast }: AllEntriesPageProps) {
         </button>
       </section>
 
-      {/* Search */}
-      <div className="relative">
-        <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-[#47635A]" />
-        <input
-          type="search"
-          value={entrySearch}
-          onChange={(e) => setEntrySearch(e.target.value)}
-          placeholder="যেমন: নাম, খাত বা নোট"
-          className="min-h-[50px] w-full rounded-2xl border border-white bg-white/90 pl-12 pr-12 text-base text-[#10231C] shadow-sm placeholder:text-[#47635A]/60"
-        />
-        {entrySearch && (
-          <button
-            type="button"
-            onClick={() => setEntrySearch('')}
-            aria-label="মুছুন"
-            className="absolute right-1.5 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-xl text-[#47635A]"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        )}
-      </div>
-
-      {/* Filter Chips */}
-      <div className="flex gap-2 overflow-x-auto no-scrollbar pb-0.5">
-        {FILTER_CHIPS.map((chip) => {
-          const active = entryFilter === chip.key;
-          return (
+      {/* Search & Filter Chips */}
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="relative lg:w-80 xl:w-96">
+          <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-[#47635A]" />
+          <input
+            type="search"
+            value={entrySearch}
+            onChange={(e) => setEntrySearch(e.target.value)}
+            placeholder="যেমন: নাম, খাত বা নোট"
+            className="min-h-[50px] w-full rounded-2xl border border-white bg-white/90 pl-12 pr-12 text-base text-[#10231C] shadow-sm placeholder:text-[#47635A]/60 lg:min-h-[44px] lg:text-sm"
+          />
+          {entrySearch && (
             <button
-              key={chip.key}
               type="button"
-              onClick={() => setEntryFilter(chip.key)}
-              className={`tap-scale min-h-[48px] shrink-0 whitespace-nowrap rounded-full px-4 text-sm font-semibold ${
-                active
-                  ? 'bg-[#065F46] text-white shadow-sm'
-                  : 'border border-white bg-white/85 text-[#47635A]'
-              }`}
+              onClick={() => setEntrySearch('')}
+              aria-label="মুছুন"
+              className="absolute right-1.5 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-xl text-[#47635A]"
             >
-              {chip.label}
+              <X className="h-5 w-5" />
             </button>
-          );
-        })}
+          )}
+        </div>
+
+        <div className="flex items-center justify-between gap-2.5">
+          <div className="flex gap-2 overflow-x-auto no-scrollbar pb-0.5">
+            {FILTER_CHIPS.map((chip) => {
+              const active = entryFilter === chip.key;
+              return (
+                <button
+                  key={chip.key}
+                  type="button"
+                  onClick={() => setEntryFilter(chip.key)}
+                  className={`tap-scale min-h-[48px] shrink-0 whitespace-nowrap rounded-full px-4 text-sm font-semibold lg:min-h-[40px] ${
+                    active
+                      ? 'bg-[#065F46] text-white shadow-sm'
+                      : 'border border-white bg-white/85 text-[#47635A]'
+                  }`}
+                >
+                  {chip.label}
+                </button>
+              );
+            })}
+          </div>
+          {canManageFinance && (
+            <button
+              type="button"
+              onClick={() => {
+                setEditingEntry(null);
+                setEditingReceipt(null);
+                setFormOpen(true);
+              }}
+              className="tap-scale hidden lg:inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-2xl bg-[#059669] px-4 text-sm font-bold text-white shadow-sm hover:bg-[#065F46]"
+            >
+              <Plus className="h-4 w-4" />
+              <span>নতুন লেনদেন</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* List */}
@@ -152,15 +169,86 @@ export function AllEntriesPage({ onToast }: AllEntriesPageProps) {
             <p className="text-base font-bold text-[#10231C]">কোনো লেনদেন পাওয়া যায়নি</p>
           </div>
         ) : (
-          filtered.map((entry) => (
-            <EntryRowCard
-              key={entry.id}
-              entry={entry}
-              fundName={getFundName(entry.fundId)}
-              toFundName={entry.toFundId ? getFundName(entry.toFundId) : undefined}
-              onClick={() => setSelectedEntry(entry)}
-            />
-          ))
+          <>
+            <div className="space-y-2.5 lg:hidden">
+              {filtered.map((entry) => (
+                <EntryRowCard
+                  key={entry.id}
+                  entry={entry}
+                  fundName={getFundName(entry.fundId)}
+                  toFundName={entry.toFundId ? getFundName(entry.toFundId) : undefined}
+                  onClick={() => setSelectedEntry(entry)}
+                />
+              ))}
+            </div>
+
+            <div className="glass-surface hidden overflow-hidden rounded-[22px] lg:block">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead className="sticky top-0 border-b border-[#10231C]/10 bg-white/80 text-xs font-bold text-[#47635A]">
+                    <tr>
+                      <th className="px-4 py-3">তারিখ</th>
+                      <th className="px-4 py-3">ধরন</th>
+                      <th className="px-4 py-3">তহবিল</th>
+                      <th className="px-4 py-3">খাত / ব্যক্তি</th>
+                      <th className="px-4 py-3">মাধ্যম</th>
+                      <th className="px-4 py-3 text-right">পরিমাণ</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#10231C]/6">
+                    {filtered.map((entry) => {
+                      const meta = ENTRY_TYPE_META[entry.type];
+                      const isOut = entry.type === MoneyEntryType.EXPENSE;
+                      const isTransfer = entry.type === MoneyEntryType.TRANSFER;
+                      return (
+                        <tr
+                          key={entry.id}
+                          onClick={() => setSelectedEntry(entry)}
+                          className="cursor-pointer transition-colors hover:bg-emerald-50/45"
+                        >
+                          <td className="whitespace-nowrap px-4 py-3 tabular-nums text-[#47635A]">
+                            {formatDateBnEn(entry.date)}
+                          </td>
+                          <td className="whitespace-nowrap px-4 py-3">
+                            <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-bold ${meta.badgeBg} ${meta.badgeText}`}>
+                              {meta.shortLabel}
+                            </span>
+                          </td>
+                          <td className="whitespace-nowrap px-4 py-3 font-medium text-[#10231C]">
+                            {getFundName(entry.fundId)}
+                            {entry.toFundId ? ` → ${getFundName(entry.toFundId)}` : ''}
+                          </td>
+                          <td className="max-w-[260px] truncate px-4 py-3">
+                            <span className="font-semibold text-[#10231C]">
+                              {entry.personName || entry.category || '—'}
+                            </span>
+                            {entry.note && (
+                              <span className="block truncate text-xs text-[#47635A]">{entry.note}</span>
+                            )}
+                          </td>
+                          <td className="whitespace-nowrap px-4 py-3 text-xs font-semibold text-[#47635A]">
+                            {entry.paymentMethod}
+                          </td>
+                          <td
+                            className={`whitespace-nowrap px-4 py-3 text-right font-bold tabular-nums ${
+                              isTransfer
+                                ? 'text-slate-600'
+                                : isOut
+                                  ? 'text-rose-700'
+                                  : 'text-emerald-700'
+                            }`}
+                          >
+                            {isTransfer ? '' : isOut ? '-' : '+'}
+                            {formatMoney(entry.amount)}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </>
         )}
       </section>
 
@@ -186,7 +274,7 @@ export function AllEntriesPage({ onToast }: AllEntriesPageProps) {
             setFormOpen(true);
           }}
           aria-label="নতুন লেনদেন যোগ করুন"
-          className="tap-scale fixed bottom-[82px] right-4 z-30 flex h-14 w-14 items-center justify-center rounded-full border border-white bg-[#059669] text-white shadow-xl shadow-[#059669]/35 hover:bg-[#065F46] md:bottom-8 md:right-8"
+          className="tap-scale fixed bottom-[82px] right-4 z-30 flex h-14 w-14 items-center justify-center rounded-full border border-white bg-[#059669] text-white shadow-xl shadow-[#059669]/35 hover:bg-[#065F46] md:bottom-8 md:right-8 lg:hidden"
         >
           <Plus className="h-7 w-7" />
         </button>

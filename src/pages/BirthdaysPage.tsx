@@ -44,12 +44,13 @@ export function BirthdaysPage() {
               <h2 className="px-1 text-sm font-bold text-amber-800">
                 আজ জন্মদিন ({todayList.length})
               </h2>
+              <div className="space-y-2.5 lg:grid lg:grid-cols-2 lg:gap-3.5 lg:space-y-0 xl:grid-cols-3">
               {todayList.map(({ member }) => {
                 const photoUrl = member.hasPhoto ? photoMap[member.id] : null;
                 return (
                   <div
                     key={member.id}
-                    className="flex items-center justify-between gap-3 rounded-[22px] border border-amber-200 bg-amber-50/90 p-3.5 shadow-sm"
+                    className="card-hover flex items-center justify-between gap-3 rounded-[22px] border border-amber-200 bg-amber-50/90 p-3.5 shadow-sm"
                   >
                     <Link
                       to={`/members/${member.id}`}
@@ -89,6 +90,7 @@ export function BirthdaysPage() {
                   </div>
                 );
               })}
+              </div>
             </section>
           )}
 
@@ -97,12 +99,13 @@ export function BirthdaysPage() {
               <h2 className="px-1 text-sm font-bold text-[#47635A]">
                 আগামী ৭ দিনে ({nextList.length})
               </h2>
+              <div className="space-y-2.5 lg:grid lg:grid-cols-2 lg:gap-3.5 lg:space-y-0 xl:grid-cols-3">
               {nextList.map(({ member, daysUntil, nextDateLabel }) => {
                 const photoUrl = member.hasPhoto ? photoMap[member.id] : null;
                 return (
                   <div
                     key={member.id}
-                    className="flex items-center justify-between gap-3 rounded-[22px] border border-[#10231C]/8 bg-white/95 p-3.5 shadow-sm"
+                    className="card-hover flex items-center justify-between gap-3 rounded-[22px] border border-[#10231C]/8 bg-white/95 p-3.5 shadow-sm"
                   >
                     <Link
                       to={`/members/${member.id}`}
@@ -142,6 +145,7 @@ export function BirthdaysPage() {
                   </div>
                 );
               })}
+              </div>
             </section>
           )}
         </div>

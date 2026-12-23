@@ -211,76 +211,168 @@ export function ChandaPage({ onToast }: ChandaPageProps) {
             </p>
           </div>
         ) : (
-          filteredMembers.map((member) => {
-            const ledger = chandaLedgers[member.id];
-            const st = ledger
-              ? getChandaStatusForMonth(ledger, chandaMonth, monthlyFee)
-              : null;
+          <>
+            {/* Mobile cards (unchanged ≤1023px) */}
+            <div className="space-y-2.5 lg:hidden">
+              {filteredMembers.map((member) => {
+                const ledger = chandaLedgers[member.id];
+                const st = ledger
+                  ? getChandaStatusForMonth(ledger, chandaMonth, monthlyFee)
+                  : null;
 
-            let badgeLabel = 'বাকি';
-            let badgeCls = 'bg-rose-100 text-rose-800';
-            let subText = '';
+                let badgeLabel = 'বাকি';
+                let badgeCls = 'bg-rose-100 text-rose-800';
+                let subText = '';
 
-            if (!st || st.status === 'exempt') {
-              badgeLabel = monthlyFee === 0 ? 'সেটিং নেই' : 'প্রযোজ্য নয়';
-              badgeCls = 'bg-slate-100 text-slate-700';
-            } else if (st.status === 'advance') {
-              badgeLabel = `অগ্রিম ${formatMoney(st.carryInAdvance || st.advanceOut)}`;
-              badgeCls = 'bg-blue-100 text-blue-800';
-              subText = 'আগের মাসের অগ্রিম থেকে পরিশোধিত';
-            } else if (st.status === 'paid') {
-              badgeLabel = 'পরিশোধিত';
-              badgeCls = 'bg-emerald-100 text-emerald-800';
-              if (st.advanceOut > 0) {
-                subText = `অগ্রিম জমা: ${formatMoney(st.advanceOut)}`;
-              }
-            } else if (st.status === 'partial') {
-              badgeLabel = 'আংশিক';
-              badgeCls = 'bg-amber-100 text-amber-800';
-              subText = `জমা ${formatMoney(st.applied)} · বাকি ${formatMoney(st.due)}`;
-            } else {
-              badgeLabel = 'বাকি';
-              badgeCls = 'bg-rose-100 text-rose-800';
-              subText = `বাকি: ${formatMoney(st.due)}`;
-            }
+                if (!st || st.status === 'exempt') {
+                  badgeLabel = monthlyFee === 0 ? 'সেটিং নেই' : 'প্রযোজ্য নয়';
+                  badgeCls = 'bg-slate-100 text-slate-700';
+                } else if (st.status === 'advance') {
+                  badgeLabel = `অগ্রিম ${formatMoney(st.carryInAdvance || st.advanceOut)}`;
+                  badgeCls = 'bg-blue-100 text-blue-800';
+                  subText = 'আগের মাসের অগ্রিম থেকে পরিশোধিত';
+                } else if (st.status === 'paid') {
+                  badgeLabel = 'পরিশোধিত';
+                  badgeCls = 'bg-emerald-100 text-emerald-800';
+                  if (st.advanceOut > 0) {
+                    subText = `অগ্রিম জমা: ${formatMoney(st.advanceOut)}`;
+                  }
+                } else if (st.status === 'partial') {
+                  badgeLabel = 'আংশিক';
+                  badgeCls = 'bg-amber-100 text-amber-800';
+                  subText = `জমা ${formatMoney(st.applied)} · বাকি ${formatMoney(st.due)}`;
+                } else {
+                  badgeLabel = 'বাকি';
+                  badgeCls = 'bg-rose-100 text-rose-800';
+                  subText = `বাকি: ${formatMoney(st.due)}`;
+                }
 
-            return (
-              <button
-                key={member.id}
-                type="button"
-                onClick={() => handleOpenCollect(member, st?.due ?? monthlyFee)}
-                disabled={!canManageFinance}
-                className={`list-card flex w-full items-center gap-3 rounded-[20px] p-3.5 text-left ${
-                  canManageFinance ? 'tap-scale hover:bg-white' : ''
-                }`}
-              >
-                <MemberAvatar
-                  photoUrl={member.hasPhoto ? photoMap[member.id] : null}
-                  name={member.name}
-                  size="md"
-                  tintClass="bg-sky-100 text-sky-700"
-                />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-base font-bold text-[#10231C]">
-                    {member.name}
-                  </p>
-                  <p className="text-xs font-medium tabular-nums text-[#47635A]">
-                    {member.memberNumber} · {member.mobile}
-                  </p>
-                  {subText && (
-                    <p className="mt-0.5 text-xs font-semibold text-[#47635A] tabular-nums">
-                      {subText}
-                    </p>
-                  )}
-                </div>
-                <span
-                  className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-xs font-bold tabular-nums ${badgeCls}`}
-                >
-                  {badgeLabel}
-                </span>
-              </button>
-            );
-          })
+                return (
+                  <button
+                    key={member.id}
+                    type="button"
+                    onClick={() => handleOpenCollect(member, st?.due ?? monthlyFee)}
+                    disabled={!canManageFinance}
+                    className={`list-card flex w-full items-center gap-3 rounded-[20px] p-3.5 text-left ${
+                      canManageFinance ? 'tap-scale hover:bg-white' : ''
+                    }`}
+                  >
+                    <MemberAvatar
+                      photoUrl={member.hasPhoto ? photoMap[member.id] : null}
+                      name={member.name}
+                      size="md"
+                      tintClass="bg-sky-100 text-sky-700"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-base font-bold text-[#10231C]">
+                        {member.name}
+                      </p>
+                      <p className="text-xs font-medium tabular-nums text-[#47635A]">
+                        {member.memberNumber} · {member.mobile}
+                      </p>
+                      {subText && (
+                        <p className="mt-0.5 text-xs font-semibold tabular-nums text-[#47635A]">
+                          {subText}
+                        </p>
+                      )}
+                    </div>
+                    <span
+                      className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-xs font-bold tabular-nums ${badgeCls}`}
+                    >
+                      {badgeLabel}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Desktop table (≥1024px) */}
+            <div className="glass-surface hidden overflow-hidden rounded-[22px] lg:block">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead className="sticky top-0 border-b border-[#10231C]/10 bg-white/80 text-xs font-bold text-[#47635A]">
+                    <tr>
+                      <th className="px-4 py-3">সদস্য</th>
+                      <th className="px-4 py-3">মাস</th>
+                      <th className="px-4 py-3">অবস্থা</th>
+                      <th className="px-4 py-3 text-right">জমা</th>
+                      <th className="px-4 py-3 text-right">বাকি</th>
+                      {canManageFinance && <th className="px-4 py-3 text-right">অ্যাকশন</th>}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#10231C]/6">
+                    {filteredMembers.map((member) => {
+                      const ledger = chandaLedgers[member.id];
+                      const st = ledger
+                        ? getChandaStatusForMonth(ledger, chandaMonth, monthlyFee)
+                        : null;
+                      let badgeLabel = 'বাকি';
+                      let badgeCls = 'bg-rose-100 text-rose-800';
+                      if (!st || st.status === 'exempt') {
+                        badgeLabel = monthlyFee === 0 ? 'সেটিং নেই' : 'প্রযোজ্য নয়';
+                        badgeCls = 'bg-slate-100 text-slate-700';
+                      } else if (st.status === 'advance') {
+                        badgeLabel = 'অগ্রিম';
+                        badgeCls = 'bg-blue-100 text-blue-800';
+                      } else if (st.status === 'paid') {
+                        badgeLabel = 'পরিশোধিত';
+                        badgeCls = 'bg-emerald-100 text-emerald-800';
+                      } else if (st.status === 'partial') {
+                        badgeLabel = 'আংশিক';
+                        badgeCls = 'bg-amber-100 text-amber-800';
+                      }
+
+                      return (
+                        <tr key={member.id} className="transition-colors hover:bg-emerald-50/45">
+                          <td className="px-4 py-3">
+                            <div className="flex items-center gap-3">
+                              <MemberAvatar
+                                photoUrl={member.hasPhoto ? photoMap[member.id] : null}
+                                name={member.name}
+                                size="sm"
+                                tintClass="bg-sky-100 text-sky-700"
+                              />
+                              <div className="min-w-0">
+                                <p className="truncate font-bold text-[#10231C]">{member.name}</p>
+                                <p className="text-xs tabular-nums text-[#47635A]">
+                                  {member.memberNumber} · {member.mobile}
+                                </p>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="whitespace-nowrap px-4 py-3 text-xs font-medium text-[#47635A]">
+                            {formatMonthLabel(chandaMonth)}
+                          </td>
+                          <td className="whitespace-nowrap px-4 py-3">
+                            <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-bold ${badgeCls}`}>
+                              {badgeLabel}
+                            </span>
+                          </td>
+                          <td className="whitespace-nowrap px-4 py-3 text-right font-bold tabular-nums text-emerald-700">
+                            {formatMoney(st?.applied ?? 0)}
+                          </td>
+                          <td className="whitespace-nowrap px-4 py-3 text-right font-bold tabular-nums text-rose-700">
+                            {formatMoney(st?.due ?? 0)}
+                          </td>
+                          {canManageFinance && (
+                            <td className="whitespace-nowrap px-4 py-3 text-right">
+                              <button
+                                type="button"
+                                onClick={() => handleOpenCollect(member, st?.due ?? monthlyFee)}
+                                className="tap-scale inline-flex min-h-[34px] items-center rounded-xl bg-[#059669] px-3 text-xs font-bold text-white hover:bg-[#065F46]"
+                              >
+                                {st?.status === 'paid' || st?.status === 'advance' ? 'অগ্রিম নিন' : 'আদায় করুন'}
+                              </button>
+                            </td>
+                          )}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </>
         )}
       </section>
 

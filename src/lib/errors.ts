@@ -25,13 +25,28 @@ export function getAuthErrorMessage(error: unknown): string {
     case 'auth/popup-blocked':
       return 'ব্রাউজার পপ-আপ আটকে দিয়েছে। অনুগ্রহ করে পপ-আপ অনুমতি দিন।';
     case 'auth/account-exists-with-different-credential':
-      return 'এই ইমেইলটি অন্য একটি লগইন পদ্ধতিতে নিবন্ধিত আছে।';
+      return 'এই ইমেইলটি অন্য একটি লগইন পদ্ধতিতে নিবন্ধিত আছে। নিচে পাসওয়ার্ড দিয়ে একাউন্টটি যুক্ত করুন।';
+    case 'auth/provider-already-linked':
+      return 'এই লগইন পদ্ধতিটি ইতিমধ্যেই আপনার অ্যাকাউন্টে যুক্ত আছে।';
+    case 'auth/credential-already-in-use':
+      return 'এই Google বা ইমেইল অ্যাকাউন্টটি ইতিমধ্যেই অন্য একটি অ্যাকাউন্টে যুক্ত আছে।';
+    case 'auth/email-change-needs-verification':
+      return 'নতুন Gmail-এ পাঠানো যাচাই লিংকে ক্লিক করে ইমেইল পরিবর্তন নিশ্চিত করুন।';
+    case 'auth/invalid-action-code':
+      return 'লিংকটি সঠিক নয় অথবা আগেই ব্যবহার করা হয়েছে। নতুন লিংক পাঠান।';
+    case 'auth/expired-action-code':
+      return 'লিংকটির মেয়াদ শেষ হয়ে গেছে। নতুন করে লিংক পাঠান।';
+    case 'auth/invalid-continue-uri':
+    case 'auth/unauthorized-continue-uri':
+      return 'ইমেইল যাচাই লিংক তৈরি করা যায়নি। ডোমেইন সেটিংস পরীক্ষা করুন।';
     case 'auth/operation-not-allowed':
       return 'ইমেইল ও পাসওয়ার্ড লগইন এখনো চালু করা হয়নি। অনুগ্রহ করে Firebase কনসোলে Email/Password চালু করুন অথবা Google দিয়ে প্রবেশ করুন।';
     case 'auth/user-disabled':
       return 'এই অ্যাকাউন্টটি সাময়িকভাবে বন্ধ আছে।';
     case 'auth/requires-recent-login':
       return 'নিরাপত্তার জন্য আবার লগইন করুন।';
+    case 'auth/cancelled-popup-request':
+      return 'আগের পপ-আপটি বাতিল হয়েছে। আবার চেষ্টা করুন।';
     default:
       return 'দুঃখিত, কাজটি সম্পন্ন করা যায়নি। কিছুক্ষণ পর আবার চেষ্টা করুন।';
   }

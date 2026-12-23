@@ -257,7 +257,7 @@ export function MemberApplicationsPage() {
           </p>
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-3 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0 xl:grid-cols-3">
           {filtered.map((app) => {
             const sm = APPLICATION_STATUS_META[app.status];
             const dateStr = app.createdAt?.toDate
@@ -266,7 +266,7 @@ export function MemberApplicationsPage() {
             return (
               <div
                 key={app.id}
-                className="rounded-[22px] border border-[#10231C]/8 bg-white/95 p-4 shadow-sm"
+                className="card-hover flex h-full flex-col justify-between rounded-[22px] border border-[#10231C]/8 bg-white/95 p-4 shadow-sm"
               >
                 <div className="flex items-start gap-3">
                   <div className="h-14 w-14 shrink-0 overflow-hidden rounded-full bg-blue-100 ring-2 ring-blue-200">
@@ -338,6 +338,7 @@ export function MemberApplicationsPage() {
       {/* Application Detail & Approve/Reject Bottom Sheet */}
       <BottomSheet
         open={Boolean(selected)}
+        size="lg"
         onClose={() => {
           if (!busy) setSelected(null);
         }}

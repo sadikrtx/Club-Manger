@@ -1,30 +1,64 @@
-import { type ReactNode } from 'react';
-import { NavLink, useLocation } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
+  Bell,
+  Building2,
+  Cake,
+  CalendarHeart,
+  HeartHandshake,
   Home,
+  Images,
+  LogOut,
+  Megaphone,
   MessageCircle,
+  MessageSquareText,
   MoreHorizontal,
+  Plus,
+  QrCode,
+  Search,
+  ShieldCheck,
+  Trophy,
+  User,
+  UserPlus,
   Users,
+  Vote,
   Wallet,
+  X,
   type LucideIcon,
 } from 'lucide-react';
 import { BrandMark } from './BrandMark';
+import { ClubSwitcher } from './ClubSwitcher';
 import { useAuth } from '../context/AuthContext';
+import { usePlatform } from '../context/PlatformContext';
 import { useCardApplication } from '../context/CardApplicationContext';
 import { useChat } from '../context/ChatContext';
+import { useElection } from '../context/ElectionContext';
+import { useEvents } from '../context/EventsContext';
+import { useGallery } from '../context/GalleryContext';
+import { useMembers } from '../context/MembersContext';
 import { useNoticeMeeting } from '../context/NoticeMeetingContext';
+import { formatDateBnEn } from '../lib/finance';
+import { getTodayIso } from '../lib/members';
 import { ROLE_META, isClubRole } from '../lib/roles';
 import {
   ClubRole,
   OFFICIAL_CLUB_NAME_BN,
   OFFICIAL_CLUB_NAME_EN,
 } from '../types/club';
+import { ComplaintStatus } from '../types/gallery';
 
 interface NavItem {
   to: string;
   label: string;
   icon: LucideIcon;
   matchPrefixes?: string[];
+  badge?: number;
+  badgeTone?: 'amber' | 'sky' | 'violet' | 'blue';
+}
+
+interface SidebarGroup {
+  label: string;
+  items: NavItem[];
 }
 
 const ROUTE_TITLES: Record<string, string> = {
@@ -65,7 +99,7 @@ const ROUTE_TITLES: Record<string, string> = {
   '/sms': 'SMS পাঠান',
   '/sms/history': 'SMS ইতিহাস',
   '/sms/settings': 'SMS সেটিংস',
-  '/more': 'আরও',
+  '/more': 'সব টুলস',
 };
 
 function isNavActive(pathname: string, item: NavItem): boolean {
@@ -78,23 +112,95 @@ function isNavActive(pathname: string, item: NavItem): boolean {
   return pathname.startsWith(`${item.to}/`);
 }
 
+function getBadgeToneClasses(tone: NavItem['badgeTone'], active: boolean): string {
+  if (active) {
+    return tone === 'sky' ? 'bg-white text-sky-700' : 'bg-white text-[#065F46]';
+  }
+  switch (tone) {
+    case 'sky':
+      return 'bg-sky-100 text-sky-800';
+    case 'violet':
+      return 'bg-violet-100 text-violet-800';
+    case 'blue':
+      return 'bg-blue-100 text-blue-800';
+    default:
+      return 'bg-amber-100 text-amber-800';
+  }
+}
+
 export function AppShell({ children }: { children: ReactNode }) {
-  const { profile, clubProfile, clubLogoUrl, pendingCount } = useAuth();
-  const { unreadNoticeCount } = useNoticeMeeting();
+  const { profile, clubProfile, clubLogoUrl, pendingCount, logout } = useAuth();
+  const { visibleBroadcasts, dismissBroadcast, memberships } = usePlatform();
+  const { members } = useMembers();
+  const { notices, unreadNoticeCount } = useNoticeMeeting();
+  const { events } = useEvents();
   const { isCommittee, totalUnreadBadge } = useChat();
-  const { pendingApplicationsCount, isManager } = useCardApplication();
+  const {
+    pendingApplicationsCount,
+    todayBirthdaysCount,
+    isManager,
+  } = useCardApplication();
+  const { openVotingElections, openPolls } = useElection();
+  const { pendingPhotos, complaints } = useGallery();
   const location = useLocation();
+  const navigate = useNavigate();
+
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [quickAddOpen, setQuickAddOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+
+  const searchRef = useRef<HTMLDivElement>(null);
+  const quickAddRef = useRef<HTMLDivElement>(null);
+  const notifRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleOutside = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (searchRef.current && !searchRef.current.contains(target)) {
+        setSearchOpen(false);
+      }
+      if (quickAddRef.current && !quickAddRef.current.contains(target)) {
+        setQuickAddOpen(false);
+      }
+      if (notifRef.current && !notifRef.current.contains(target)) {
+        setNotifOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, []);
+
+  useEffect(() => {
+    setSearchOpen(false);
+    setQuickAddOpen(false);
+    setNotifOpen(false);
+  }, [location.pathname]);
 
   const role = isClubRole(profile?.role) ? profile.role : ClubRole.MEMBER;
   const roleMeta = ROLE_META[role];
   const isPresident = role === ClubRole.PRESIDENT;
+  const openVotingCount = openVotingElections.length + openPolls.length;
+  const galleryBadgeCount =
+    (isCommittee ? pendingPhotos.length : 0) +
+    (isManager
+      ? complaints.filter((c) => c.status === ComplaintStatus.NEW).length
+      : 0);
+
   const moreBadgeCount =
     (isPresident ? pendingCount : 0) +
     (isManager ? pendingApplicationsCount : 0) +
     unreadNoticeCount;
-  const isChatRoom = location.pathname.startsWith('/chat/');
 
-  const navItems: NavItem[] = [
+  const totalNotificationCount =
+    (isPresident ? pendingCount : 0) +
+    (isManager ? pendingApplicationsCount : 0) +
+    unreadNoticeCount;
+
+  const isChatRoute =
+    location.pathname === '/chat' || location.pathname.startsWith('/chat/');
+
+  const mobileNavItems: NavItem[] = [
     { to: '/home', label: 'হোম', icon: Home },
     { to: '/members', label: 'সদস্য', icon: Users, matchPrefixes: ['/members'] },
     { to: '/finance', label: 'হিসাব', icon: Wallet, matchPrefixes: ['/finance'] },
@@ -103,145 +209,330 @@ export function AppShell({ children }: { children: ReactNode }) {
       to: '/more',
       label: 'আরও',
       icon: MoreHorizontal,
-      matchPrefixes: ['/more', '/club', '/gallery', '/profile', '/approvals', '/notices', '/meetings', '/events', '/sports', '/social', '/card', '/cards', '/applications', '/birthdays', '/elections', '/polls', '/sms'],
+      matchPrefixes: [
+        '/more',
+        '/club',
+        '/gallery',
+        '/profile',
+        '/approvals',
+        '/notices',
+        '/meetings',
+        '/events',
+        '/sports',
+        '/social',
+        '/card',
+        '/cards',
+        '/applications',
+        '/birthdays',
+        '/elections',
+        '/polls',
+        '/sms',
+      ],
     },
   ];
 
-  const pageTitle = location.pathname.endsWith('/card') && location.pathname.startsWith('/members/')
-    ? 'সদস্য কার্ড'
-    : location.pathname.startsWith('/members/')
-      ? 'সদস্য প্রোফাইল'
-    : location.pathname.startsWith('/finance/funds/')
-      ? 'তহবিলের হিসাব'
-      : location.pathname === '/notices/decisions'
-        ? 'বাকি সিদ্ধান্ত'
-        : location.pathname.startsWith('/notices/')
-          ? 'নোটিশ'
-          : location.pathname.startsWith('/meetings/')
-            ? 'সভার বিস্তারিত'
-            : location.pathname.startsWith('/events/')
-              ? 'অনুষ্ঠানের বিস্তারিত'
-              : location.pathname.startsWith('/sports/inventory/')
-                ? location.pathname === '/sports/inventory/issues'
-                  ? 'বাইরে আছে'
-                  : location.pathname === '/sports/inventory/buy'
-                    ? 'কিনতে হবে'
-                    : 'জিনিসের বিস্তারিত'
-                : location.pathname.startsWith('/sports/players/')
-                  ? 'খেলোয়াড় প্রোফাইল'
-                  : location.pathname.startsWith('/sports/teams/')
-                    ? 'দলের বিস্তারিত'
-                    : location.pathname.startsWith('/sports/tournaments/')
-                      ? location.pathname.includes('/fixtures/')
-                        ? 'ম্যাচের ফলাফল'
-                        : location.pathname.endsWith('/table')
-                          ? 'পয়েন্ট টেবিল'
-                          : location.pathname.endsWith('/teams')
-                            ? 'দল ও হিসাব'
-                            : location.pathname.endsWith('/awards')
-                              ? 'পুরস্কার ও ফাইনাল'
-                              : 'টুর্নামেন্ট'
-                      : location.pathname.startsWith('/sports/matches/')
-                        ? 'ম্যাচের বিস্তারিত'
-                      : location.pathname.startsWith('/social/donors/')
-                        ? 'রক্তদাতা প্রোফাইল'
-                        : location.pathname.startsWith('/social/aid/')
-                          ? 'সাহায্যের বিস্তারিত'
-                          : location.pathname.startsWith('/social/activities/')
-                            ? 'কার্যক্রমের বিস্তারিত'
-                            : location.pathname === '/chat/general'
-                              ? 'সবার চ্যাট'
-                              : location.pathname === '/chat/committee'
-                                ? isCommittee
-                                  ? 'কমিটি চ্যাট'
-                                  : 'সবার চ্যাট'
-                                : location.pathname.endsWith('/vote') && location.pathname.startsWith('/elections/')
-                                  ? 'ভোট দিন'
-                                  : location.pathname.startsWith('/elections/')
-                                    ? 'নির্বাচন'
-                                    : location.pathname.startsWith('/polls/')
-                                      ? 'মতামত ভোট'
-                                      : location.pathname.startsWith('/gallery/albums/')
-                                        ? 'অ্যালবাম'
-                                        : ROUTE_TITLES[location.pathname] || 'হোম';
+  const sidebarGroups: SidebarGroup[] = [
+    {
+      label: 'প্রধান',
+      items: [
+        { to: '/home', label: 'হোম', icon: Home },
+        { to: '/members', label: 'সদস্য', icon: Users, matchPrefixes: ['/members'] },
+        { to: '/finance', label: 'হিসাব', icon: Wallet, matchPrefixes: ['/finance'] },
+        {
+          to: '/chat',
+          label: 'চ্যাট',
+          icon: MessageCircle,
+          matchPrefixes: ['/chat'],
+          badge: totalUnreadBadge,
+          badgeTone: 'sky',
+        },
+      ],
+    },
+    {
+      label: 'কার্যক্রম',
+      items: [
+        {
+          to: '/notices',
+          label: 'নোটিশ ও সভা',
+          icon: Megaphone,
+          matchPrefixes: ['/notices', '/meetings'],
+          badge: unreadNoticeCount,
+          badgeTone: 'amber',
+        },
+        { to: '/events', label: 'অনুষ্ঠান', icon: CalendarHeart, matchPrefixes: ['/events'] },
+        { to: '/sports', label: 'খেলাধুলা', icon: Trophy, matchPrefixes: ['/sports'] },
+        { to: '/social', label: 'সামাজিক কাজ', icon: HeartHandshake, matchPrefixes: ['/social'] },
+        {
+          to: '/gallery',
+          label: 'গ্যালারি ও ইতিহাস',
+          icon: Images,
+          matchPrefixes: ['/gallery'],
+          badge: galleryBadgeCount,
+          badgeTone: 'amber',
+        },
+      ],
+    },
+    {
+      label: 'পরিচালনা',
+      items: [
+        ...(isPresident
+          ? [
+              {
+                to: '/approvals',
+                label: 'অনুমোদন',
+                icon: ShieldCheck,
+                matchPrefixes: ['/approvals'],
+                badge: pendingCount,
+                badgeTone: 'amber' as const,
+              },
+            ]
+          : []),
+        ...(isManager
+          ? [
+              {
+                to: '/applications',
+                label: 'সদস্য আবেদন',
+                icon: UserPlus,
+                matchPrefixes: ['/applications'],
+                badge: pendingApplicationsCount,
+                badgeTone: 'blue' as const,
+              },
+            ]
+          : []),
+        {
+          to: '/elections',
+          label: 'নির্বাচন ও ভোট',
+          icon: Vote,
+          matchPrefixes: ['/elections', '/polls'],
+          badge: openVotingCount,
+          badgeTone: 'violet',
+        },
+        ...(isCommittee
+          ? [
+              {
+                to: '/sms',
+                label: 'SMS',
+                icon: MessageSquareText,
+                matchPrefixes: ['/sms'],
+              },
+              {
+                to: '/cards/verify',
+                label: 'কার্ড যাচাই',
+                icon: QrCode,
+                matchPrefixes: ['/cards'],
+              },
+            ]
+          : []),
+        {
+          to: '/birthdays',
+          label: 'জন্মদিন',
+          icon: Cake,
+          matchPrefixes: ['/birthdays'],
+          badge: todayBirthdaysCount,
+          badgeTone: 'amber',
+        },
+      ],
+    },
+    {
+      label: 'সেটিংস',
+      items: [
+        { to: '/club', label: 'ক্লাব প্রোফাইল', icon: Building2, matchPrefixes: ['/club'] },
+        { to: '/profile', label: 'আমার প্রোফাইল', icon: User, matchPrefixes: ['/profile'] },
+      ],
+    },
+  ];
+
+  const pageTitle =
+    location.pathname.endsWith('/card') && location.pathname.startsWith('/members/')
+      ? 'সদস্য কার্ড'
+      : location.pathname.startsWith('/members/')
+        ? 'সদস্য প্রোফাইল'
+        : location.pathname.startsWith('/finance/funds/')
+          ? 'তহবিলের হিসাব'
+          : location.pathname === '/notices/decisions'
+            ? 'বাকি সিদ্ধান্ত'
+            : location.pathname.startsWith('/notices/')
+              ? 'নোটিশ'
+              : location.pathname.startsWith('/meetings/')
+                ? 'সভার বিস্তারিত'
+                : location.pathname.startsWith('/events/')
+                  ? 'অনুষ্ঠানের বিস্তারিত'
+                  : location.pathname.startsWith('/sports/inventory/')
+                    ? location.pathname === '/sports/inventory/issues'
+                      ? 'বাইরে আছে'
+                      : location.pathname === '/sports/inventory/buy'
+                        ? 'কিনতে হবে'
+                        : 'জিনিসের বিস্তারিত'
+                    : location.pathname.startsWith('/sports/players/')
+                      ? 'খেলোয়াড় প্রোফাইল'
+                      : location.pathname.startsWith('/sports/teams/')
+                        ? 'দলের বিস্তারিত'
+                        : location.pathname.startsWith('/sports/tournaments/')
+                          ? location.pathname.includes('/fixtures/')
+                            ? 'ম্যাচের ফলাফল'
+                            : location.pathname.endsWith('/table')
+                              ? 'পয়েন্ট টেবিল'
+                              : location.pathname.endsWith('/teams')
+                                ? 'দল ও হিসাব'
+                                : location.pathname.endsWith('/awards')
+                                  ? 'পুরস্কার ও ফাইনাল'
+                                  : 'টুর্নামেন্ট'
+                          : location.pathname.startsWith('/sports/matches/')
+                            ? 'ম্যাচের বিস্তারিত'
+                            : location.pathname.startsWith('/social/donors/')
+                              ? 'রক্তদাতা প্রোফাইল'
+                              : location.pathname.startsWith('/social/aid/')
+                                ? 'সাহায্যের বিস্তারিত'
+                                : location.pathname.startsWith('/social/activities/')
+                                  ? 'কার্যক্রমের বিস্তারিত'
+                                  : location.pathname === '/chat/general'
+                                    ? 'সবার চ্যাট'
+                                    : location.pathname === '/chat/committee'
+                                      ? isCommittee
+                                        ? 'কমিটি চ্যাট'
+                                        : 'সবার চ্যাট'
+                                      : location.pathname.endsWith('/vote') &&
+                                          location.pathname.startsWith('/elections/')
+                                        ? 'ভোট দিন'
+                                        : location.pathname.startsWith('/elections/')
+                                          ? 'নির্বাচন'
+                                          : location.pathname.startsWith('/polls/')
+                                            ? 'মতামত ভোট'
+                                            : location.pathname.startsWith('/gallery/albums/')
+                                              ? 'অ্যালবাম'
+                                              : ROUTE_TITLES[location.pathname] || 'হোম';
+
   const clubNameEn = clubProfile?.nameEn || OFFICIAL_CLUB_NAME_EN;
   const clubNameBn = clubProfile?.nameBn || OFFICIAL_CLUB_NAME_BN;
+  const todayLabel = formatDateBnEn(getTodayIso());
+
+  const searchResults = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return { members: [], notices: [], events: [] };
+    return {
+      members: members
+        .filter(
+          (m) =>
+            m.name.toLowerCase().includes(q) ||
+            (m.memberNumber || '').toLowerCase().includes(q) ||
+            (m.mobile || '').includes(q),
+        )
+        .slice(0, 4),
+      notices: notices
+        .filter((n) => n.title.toLowerCase().includes(q))
+        .slice(0, 3),
+      events: events
+        .filter((ev) => ev.name.toLowerCase().includes(q))
+        .slice(0, 3),
+    };
+  }, [searchQuery, members, notices, events]);
+
+  const hasSearchHits =
+    searchResults.members.length > 0 ||
+    searchResults.notices.length > 0 ||
+    searchResults.events.length > 0;
 
   return (
     <div className="relative z-10 min-h-dvh">
-      {/* Desktop Left Glass Sidebar */}
-      <aside className="fixed inset-y-4 left-4 z-30 hidden w-64 flex-col rounded-[24px] p-5 md:flex glass-surface print:hidden">
-        <div className="flex items-center gap-3 pb-5 border-b border-[#10231C]/8">
-          <BrandMark logoUrl={clubLogoUrl} size="sm" />
-          <div className="min-w-0">
-            <p className="line-clamp-2 text-sm font-bold leading-snug text-[#065F46]">{clubNameBn}</p>
-            <p className="truncate text-[11px] text-[#47635A]">{clubNameEn}</p>
+      {/* Desktop & Tablet Left Glass Sidebar (264px on lg) */}
+      <aside className="glass-surface fixed inset-y-3 left-3 z-30 hidden w-60 flex-col rounded-[24px] p-4 md:flex lg:inset-y-4 lg:left-4 lg:w-[264px] lg:p-5 print:hidden">
+        <Link
+          to="/home"
+          className="flex items-start gap-3 border-b border-[#10231C]/8 pb-4"
+        >
+          <BrandMark logoUrl={clubLogoUrl} size="sm" className="mt-0.5 shrink-0" />
+          <div className="min-w-0 flex-1">
+            <p className="text-[14.5px] font-bold leading-snug text-[#065F46]">
+              {clubNameBn}
+            </p>
+            <p className="mt-0.5 text-[11px] font-medium leading-tight text-[#47635A]">
+              {clubNameEn}
+            </p>
           </div>
-        </div>
+        </Link>
 
-        <nav className="mt-5 flex-1 space-y-1.5" aria-label="প্রধান মেনু">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const active = isNavActive(location.pathname, item);
-            const isChatNav = item.to === '/chat';
-            const badgeCount = isChatNav
-              ? totalUnreadBadge
-              : item.to === '/more'
-                ? moreBadgeCount
-                : 0;
-            const showBadge = badgeCount > 0;
-            return (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                className={`tap-scale flex min-h-[48px] items-center justify-between gap-3 rounded-2xl px-4 text-sm font-semibold transition-colors ${
-                  active
-                    ? isChatNav
-                      ? 'bg-sky-600 text-white shadow-md shadow-sky-600/20'
-                      : 'bg-[#059669] text-white shadow-md shadow-[#059669]/20'
-                    : 'text-[#47635A] hover:bg-white/80 hover:text-[#10231C]'
-                }`}
-              >
-                <span className="flex items-center gap-3 whitespace-nowrap">
-                  <Icon className="h-5 w-5 shrink-0" />
-                  <span>{item.label}</span>
-                </span>
-                {showBadge && (
-                  <span
-                    className={`min-w-[24px] rounded-full px-1.5 py-0.5 text-center text-xs font-bold tabular-nums ${
-                      active
-                        ? isChatNav
-                          ? 'bg-white text-sky-700'
-                          : 'bg-white text-[#065F46]'
-                        : isChatNav
-                          ? 'bg-sky-100 text-sky-800'
-                          : 'bg-amber-100 text-amber-800'
-                    }`}
-                  >
-                    {badgeCount > 99 ? '99+' : badgeCount}
-                  </span>
-                )}
-              </NavLink>
-            );
-          })}
+        {memberships.length > 0 && (
+          <div className="mt-3">
+            <ClubSwitcher compact />
+          </div>
+        )}
+
+        <nav
+          className="mt-3 flex-1 space-y-4 overflow-y-auto pr-0.5"
+          aria-label="প্রধান মেনু"
+        >
+          {sidebarGroups.map((group) => (
+            <div key={group.label}>
+              <p className="mb-1.5 px-3 text-[11px] font-bold tracking-wide text-[#47635A]/80">
+                {group.label}
+              </p>
+              <div className="space-y-0.5">
+                {group.items.map((item) => {
+                  const Icon = item.icon;
+                  const active = isNavActive(location.pathname, item);
+                  const isChatNav = item.to === '/chat';
+                  const badgeCount = item.badge ?? 0;
+                  return (
+                    <NavLink
+                      key={item.to}
+                      to={item.to}
+                      className={`tap-scale flex min-h-[40px] items-center justify-between gap-2.5 rounded-xl px-3 text-[13.5px] font-semibold transition-colors ${
+                        active
+                          ? isChatNav
+                            ? 'bg-sky-600 text-white shadow-sm shadow-sky-600/20'
+                            : 'bg-[#059669] text-white shadow-sm shadow-[#059669]/20'
+                          : 'text-[#47635A] hover:bg-white/85 hover:text-[#10231C]'
+                      }`}
+                    >
+                      <span className="flex min-w-0 items-center gap-2.5">
+                        <Icon className="h-[18px] w-[18px] shrink-0" />
+                        <span className="truncate">{item.label}</span>
+                      </span>
+                      {badgeCount > 0 && (
+                        <span
+                          className={`min-w-[20px] rounded-full px-1.5 py-0.5 text-center text-[11px] font-bold tabular-nums leading-none ${getBadgeToneClasses(
+                            item.badgeTone,
+                            active,
+                          )}`}
+                        >
+                          {badgeCount > 99 ? '99+' : badgeCount}
+                        </span>
+                      )}
+                    </NavLink>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </nav>
 
-        <div className="mt-4 flex items-center gap-3 rounded-2xl bg-white/65 p-3 border border-white">
-          <div
-            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${roleMeta.circleBg} ${roleMeta.circleText}`}
+        <div className="mt-3 flex items-center justify-between gap-2 rounded-2xl border border-white bg-white/70 p-2.5">
+          <Link to="/profile" className="flex min-w-0 flex-1 items-center gap-2.5">
+            <div
+              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${roleMeta.circleBg} ${roleMeta.circleText}`}
+            >
+              <roleMeta.icon className="h-[18px] w-[18px]" />
+            </div>
+            <div className="min-w-0">
+              <p className="truncate text-[13px] font-semibold leading-tight text-[#10231C]">
+                {profile?.name || 'সদস্য'}
+              </p>
+              <p className="truncate text-[11px] text-[#47635A]">{roleMeta.label}</p>
+            </div>
+          </Link>
+          <button
+            type="button"
+            onClick={() => void logout()}
+            title="লগআউট"
+            aria-label="লগআউট"
+            className="tap-scale flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-rose-600 hover:bg-rose-50"
           >
-            <roleMeta.icon className="h-5 w-5" />
-          </div>
-          <div className="min-w-0">
-            <p className="truncate text-sm font-semibold text-[#10231C]">
-              {profile?.name}
-            </p>
-            <p className="truncate text-xs text-[#47635A]">{roleMeta.label}</p>
-          </div>
+            <LogOut className="h-4 w-4" />
+          </button>
         </div>
       </aside>
 
-      {/* Mobile Compact Glass Header */}
+      {/* Mobile Compact Glass Header (unchanged ≤767px) */}
       <header className="glass-surface sticky top-0 z-30 flex h-12 items-center justify-between gap-3 rounded-b-[18px] px-4 md:hidden print:hidden">
         <div className="flex min-w-0 items-center gap-2">
           <BrandMark logoUrl={clubLogoUrl} size="sm" className="!h-8 !w-8" />
@@ -256,24 +547,289 @@ export function AppShell({ children }: { children: ReactNode }) {
         </span>
       </header>
 
-      {/* Main Content Area */}
-      <main
-        className={
-          isChatRoom
-            ? 'mx-auto w-full max-w-4xl px-0 pb-0 pt-0 md:ml-[280px] md:max-w-[calc(100%-296px)] md:px-6 md:py-5 lg:pr-8'
-            : 'mx-auto w-full max-w-4xl px-4 pb-24 pt-4 md:ml-[280px] md:max-w-[calc(100%-296px)] md:px-6 md:pb-10 md:pt-6 lg:pr-8'
-        }
-      >
-        <div className="mx-auto w-full max-w-4xl">{children}</div>
-      </main>
+      {/* Right Column (Desktop Top Bar + Main Content) */}
+      <div className="md:pl-[264px] lg:pl-[292px]">
+        {/* Sticky Glassy Desktop Top Bar (≥1024px) */}
+        <header className="sticky top-0 z-20 hidden px-6 pt-4 lg:block xl:px-8 print:hidden">
+          <div className="glass-surface mx-auto flex h-16 max-w-[1280px] items-center justify-between gap-4 rounded-[20px] px-5">
+            <div className="min-w-0">
+              <p className="truncate text-lg font-bold leading-tight text-[#10231C]">
+                {pageTitle}
+              </p>
+              <p className="text-xs font-medium text-[#47635A] tabular-nums">
+                {todayLabel}
+              </p>
+            </div>
 
-      {/* Mobile Floating Glass Bottom Navigation Pill */}
+            <div className="flex items-center gap-3">
+              {/* Global Search */}
+              <div ref={searchRef} className="relative w-64 xl:w-80">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#47635A]" />
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onFocus={() => setSearchOpen(true)}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setSearchOpen(true);
+                  }}
+                  placeholder="সদস্য, নোটিশ বা অনুষ্ঠান খুঁজুন..."
+                  className="h-10 w-full rounded-xl border border-[#10231C]/10 bg-white/80 pl-9 pr-8 text-sm text-[#10231C] placeholder:text-[#47635A]/70 focus:border-[#059669] focus:bg-white focus:outline-none"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    aria-label="খোঁজ মুছুন"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#47635A] hover:text-[#10231C]"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+                {searchOpen && searchQuery.trim().length > 0 && (
+                  <div className="absolute right-0 top-12 z-40 w-80 overflow-hidden rounded-2xl border border-[#10231C]/10 bg-white/98 p-2 shadow-xl backdrop-blur-md">
+                    {!hasSearchHits ? (
+                      <p className="px-3 py-4 text-center text-sm text-[#47635A]">
+                        কিছু পাওয়া যায়নি
+                      </p>
+                    ) : (
+                      <div className="max-h-80 space-y-2 overflow-y-auto">
+                        {searchResults.members.length > 0 && (
+                          <div>
+                            <p className="px-2.5 pb-1 text-[11px] font-bold text-[#47635A]">
+                              সদস্য
+                            </p>
+                            {searchResults.members.map((m) => (
+                              <button
+                                key={m.id}
+                                type="button"
+                                onClick={() => {
+                                  navigate(`/members/${m.id}`);
+                                  setSearchOpen(false);
+                                  setSearchQuery('');
+                                }}
+                                className="flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left hover:bg-[#ECFDF5]"
+                              >
+                                <span className="truncate text-sm font-semibold text-[#10231C]">
+                                  {m.name}
+                                </span>
+                                <span className="ml-2 shrink-0 text-xs text-[#47635A] tabular-nums">
+                                  {m.memberNumber}
+                                </span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                        {searchResults.notices.length > 0 && (
+                          <div>
+                            <p className="px-2.5 pb-1 text-[11px] font-bold text-[#47635A]">
+                              নোটিশ
+                            </p>
+                            {searchResults.notices.map((n) => (
+                              <button
+                                key={n.id}
+                                type="button"
+                                onClick={() => {
+                                  navigate(`/notices/${n.id}`);
+                                  setSearchOpen(false);
+                                  setSearchQuery('');
+                                }}
+                                className="flex w-full items-center rounded-xl px-2.5 py-2 text-left hover:bg-amber-50"
+                              >
+                                <span className="truncate text-sm font-medium text-[#10231C]">
+                                  {n.title}
+                                </span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                        {searchResults.events.length > 0 && (
+                          <div>
+                            <p className="px-2.5 pb-1 text-[11px] font-bold text-[#47635A]">
+                              অনুষ্ঠান
+                            </p>
+                            {searchResults.events.map((ev) => (
+                              <button
+                                key={ev.id}
+                                type="button"
+                                onClick={() => {
+                                  navigate(`/events/${ev.id}`);
+                                  setSearchOpen(false);
+                                  setSearchQuery('');
+                                }}
+                                className="flex w-full items-center rounded-xl px-2.5 py-2 text-left hover:bg-rose-50"
+                              >
+                                <span className="truncate text-sm font-medium text-[#10231C]">
+                                  {ev.name}
+                                </span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Quick-Add Dropdown */}
+              <div ref={quickAddRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => setQuickAddOpen((v) => !v)}
+                  className="tap-scale flex h-10 items-center gap-1.5 rounded-xl bg-[#059669] px-3.5 text-sm font-semibold text-white shadow-sm hover:bg-[#047857]"
+                >
+                  <Plus className="h-4 w-4" />
+                  <span>নতুন</span>
+                </button>
+                {quickAddOpen && (
+                  <div className="absolute right-0 top-12 z-40 w-52 overflow-hidden rounded-2xl border border-[#10231C]/10 bg-white/98 p-1.5 shadow-xl">
+                    {[
+                      { label: 'নতুন সদস্য', to: '/members', icon: Users },
+                      { label: 'নতুন লেনদেন', to: '/finance/entries', icon: Wallet },
+                      { label: 'নতুন নোটিশ', to: '/notices', icon: Megaphone },
+                      { label: 'নতুন অনুষ্ঠান', to: '/events', icon: CalendarHeart },
+                    ].map((action) => (
+                      <Link
+                        key={action.to}
+                        to={action.to}
+                        className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold text-[#10231C] hover:bg-[#ECFDF5]"
+                      >
+                        <action.icon className="h-4 w-4 text-[#059669]" />
+                        <span>{action.label}</span>
+                      </Link>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Notifications Dropdown */}
+              <div ref={notifRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => setNotifOpen((v) => !v)}
+                  aria-label="বিজ্ঞপ্তি"
+                  className="tap-scale relative flex h-10 w-10 items-center justify-center rounded-xl border border-[#10231C]/10 bg-white/80 text-[#47635A] hover:bg-white hover:text-[#10231C]"
+                >
+                  <Bell className="h-[18px] w-[18px]" />
+                  {totalNotificationCount > 0 && (
+                    <span className="absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-bold leading-none text-white tabular-nums">
+                      {totalNotificationCount > 99 ? '99+' : totalNotificationCount}
+                    </span>
+                  )}
+                </button>
+                {notifOpen && (
+                  <div className="absolute right-0 top-12 z-40 w-72 overflow-hidden rounded-2xl border border-[#10231C]/10 bg-white/98 p-2 shadow-xl">
+                    <p className="border-b border-[#10231C]/8 px-3 pb-2 pt-1 text-xs font-bold text-[#47635A]">
+                      বিজ্ঞপ্তি
+                    </p>
+                    {totalNotificationCount === 0 ? (
+                      <p className="px-3 py-5 text-center text-sm text-[#47635A]">
+                        নতুন কোনো বিজ্ঞপ্তি নেই
+                      </p>
+                    ) : (
+                      <div className="mt-1 space-y-1">
+                        {isPresident && pendingCount > 0 && (
+                          <Link
+                            to="/approvals"
+                            className="flex items-center justify-between rounded-xl px-3 py-2.5 text-sm hover:bg-amber-50"
+                          >
+                            <span className="font-semibold text-[#10231C]">
+                              অপেক্ষমাণ প্রবেশ অনুরোধ
+                            </span>
+                            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold tabular-nums text-amber-800">
+                              {pendingCount}
+                            </span>
+                          </Link>
+                        )}
+                        {isManager && pendingApplicationsCount > 0 && (
+                          <Link
+                            to="/applications"
+                            className="flex items-center justify-between rounded-xl px-3 py-2.5 text-sm hover:bg-blue-50"
+                          >
+                            <span className="font-semibold text-[#10231C]">
+                              নতুন সদস্য আবেদন
+                            </span>
+                            <span className="rounded-full bg-blue-100 px-2 py-0.5 text-xs font-bold tabular-nums text-blue-800">
+                              {pendingApplicationsCount}
+                            </span>
+                          </Link>
+                        )}
+                        {unreadNoticeCount > 0 && (
+                          <Link
+                            to="/notices"
+                            className="flex items-center justify-between rounded-xl px-3 py-2.5 text-sm hover:bg-[#ECFDF5]"
+                          >
+                            <span className="font-semibold text-[#10231C]">
+                              অপঠিত নোটিশ
+                            </span>
+                            <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold tabular-nums text-emerald-800">
+                              {unreadNoticeCount}
+                            </span>
+                          </Link>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Profile Link Avatar */}
+              <Link
+                to="/profile"
+                title={profile?.name || 'প্রোফাইল'}
+                className={`tap-scale flex h-10 w-10 items-center justify-center rounded-full border border-white shadow-sm ${roleMeta.circleBg} ${roleMeta.circleText}`}
+              >
+                <roleMeta.icon className="h-5 w-5" />
+              </Link>
+            </div>
+          </div>
+        </header>
+
+        {/* Main Content Area — Full 1280px desktop canvas, mobile unchanged */}
+        <main
+          className={
+            isChatRoute
+              ? 'mx-auto w-full px-0 pb-0 pt-0 md:px-5 md:py-5 lg:px-6 lg:pb-6 lg:pt-4 xl:px-8'
+              : 'mx-auto w-full px-4 pb-24 pt-4 md:px-5 md:pb-10 md:pt-5 lg:px-6 lg:pb-10 lg:pt-5 xl:px-8'
+          }
+        >
+          <div className="mx-auto w-full max-w-4xl lg:max-w-[1280px]">
+            {visibleBroadcasts.length > 0 && (
+              <div className="mb-4 space-y-2">
+                {visibleBroadcasts.slice(0, 2).map((bc) => (
+                  <div
+                    key={bc.id}
+                    className="flex items-start justify-between gap-3 rounded-2xl border border-sky-200 bg-sky-50/90 px-4 py-3 text-sm text-sky-950 shadow-sm"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-bold">{bc.title}</p>
+                      <p className="mt-0.5 text-xs text-sky-900/90">{bc.message}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void dismissBroadcast(bc.id)}
+                      aria-label="বার্তা বন্ধ করুন"
+                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-sky-700 hover:bg-sky-100"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+            {children}
+          </div>
+        </main>
+      </div>
+
+      {/* Mobile Floating Glass Bottom Navigation Pill (unchanged ≤767px) */}
       <nav
         aria-label="নিচের নেভিগেশন"
         className="glass-nav fixed inset-x-3 bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-40 mx-auto max-w-md rounded-full px-1.5 py-1 md:hidden print:hidden"
       >
         <div className="grid grid-cols-5 items-center gap-0.5">
-          {navItems.map((item) => {
+          {mobileNavItems.map((item) => {
             const Icon = item.icon;
             const active = isNavActive(location.pathname, item);
             const isChatNav = item.to === '/chat';

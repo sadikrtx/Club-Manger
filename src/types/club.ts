@@ -211,3 +211,30 @@ export interface MemberFormInput {
   photoChanged: boolean;
   photoRemoved: boolean;
 }
+
+export type LoginGate = 'member' | 'committee';
+
+export type EmailTransferStatus = 'pending' | 'completed' | 'cancelled';
+
+export interface PendingEmailTransfer {
+  uid: string;
+  oldEmail: string;
+  newEmail: string;
+  userName: string;
+  status: EmailTransferStatus;
+  requestedAt?: Timestamp;
+  updatedAt?: Timestamp;
+  completedAt?: Timestamp;
+}
+
+export interface AccountTransferLog {
+  id: string;
+  uid: string;
+  userName: string;
+  role: string;
+  oldEmail: string;
+  newEmail: string;
+  status: EmailTransferStatus;
+  createdAt?: Timestamp;
+}
+

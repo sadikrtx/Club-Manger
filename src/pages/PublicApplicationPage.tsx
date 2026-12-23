@@ -15,6 +15,7 @@ import {
   serverTimestamp,
   writeBatch,
 } from 'firebase/firestore';
+import { AuthDesktopShell } from '../components/AuthDesktopShell';
 import { BrandMark } from '../components/BrandMark';
 import { db } from '../lib/firebase';
 import { compressImageToDataUrl } from '../lib/image';
@@ -192,8 +193,31 @@ export function PublicApplicationPage() {
   const introText = clubInfo?.applicationIntro?.trim() || DEFAULT_APPLICATION_INTRO;
 
   return (
-    <div className="relative z-10 min-h-dvh px-4 pb-28 pt-4 sm:py-8">
-      <div className="mx-auto w-full max-w-[460px] space-y-4">
+    <AuthDesktopShell
+      clubNameBn={clubNameBn}
+      clubNameEn={clubNameEn}
+      logoUrl={logoUrl}
+      tagline={introText}
+      wideForm
+      bottomSlot={
+        !submitted ? (
+          <div className="glass-nav fixed inset-x-0 bottom-0 z-40 border-t border-white/80 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:static sm:mt-4 sm:border-0 sm:bg-transparent sm:p-0 sm:shadow-none sm:backdrop-filter-none lg:hidden">
+            <div className="mx-auto w-full max-w-[460px]">
+              <button
+                type="submit"
+                form="public-apply-form"
+                disabled={submitting}
+                className="tap-scale flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-[#059669] px-5 text-[15px] font-bold text-white shadow-md shadow-[#059669]/25 hover:bg-[#065F46] disabled:opacity-60"
+              >
+                <Send className="h-4 w-4" />
+                <span>{submitting ? 'পাঠানো হচ্ছে…' : 'আবেদন জমা দিন'}</span>
+              </button>
+            </div>
+          </div>
+        ) : undefined
+      }
+    >
+      <div className="mx-auto w-full space-y-4">
         <div className="flex items-center justify-between gap-2">
           <Link
             to="/login"
@@ -255,7 +279,7 @@ export function PublicApplicationPage() {
           <form
             id="public-apply-form"
             onSubmit={handleSubmit}
-            className="glass-surface space-y-4 rounded-[26px] p-5"
+            className="glass-surface space-y-4 rounded-[26px] p-5 lg:p-7"
             noValidate
           >
             {/* Optional Photo */}
@@ -304,6 +328,7 @@ export function PublicApplicationPage() {
               </div>
             </div>
 
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <div>
               <label htmlFor="apply-name" className={labelCls}>
                 পূর্ণ নাম <span className="text-rose-600">*</span>
@@ -375,7 +400,7 @@ export function PublicApplicationPage() {
               )}
             </div>
 
-            <div id="apply-bloodGroup">
+            <div id="apply-bloodGroup" className="lg:col-span-2">
               <label className={labelCls}>
                 রক্তের গ্রুপ <span className="text-rose-600">*</span>
               </label>
@@ -450,7 +475,7 @@ export function PublicApplicationPage() {
               />
             </div>
 
-            <div>
+            <div className="lg:col-span-2">
               <label htmlFor="apply-reason" className={labelCls}>
                 কেন সদস্য হতে চান (ঐচ্ছিক)
               </label>
@@ -465,6 +490,8 @@ export function PublicApplicationPage() {
               />
             </div>
 
+            </div>
+
             {error && (
               <div
                 role="alert"
@@ -475,6 +502,17 @@ export function PublicApplicationPage() {
               </div>
             )}
 
+            <div className="hidden lg:block lg:pt-2">
+              <button
+                type="submit"
+                disabled={submitting}
+                className="tap-scale flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-[#059669] px-5 text-[15px] font-bold text-white shadow-md shadow-[#059669]/25 hover:bg-[#065F46] disabled:opacity-60"
+              >
+                <Send className="h-4 w-4" />
+                <span>{submitting ? 'পাঠানো হচ্ছে…' : 'আবেদন জমা দিন'}</span>
+              </button>
+            </div>
+
             <p className="text-center text-xs text-[#47635A]">
               ইতিমধ্যে অ্যাকাউন্ট আছে?{' '}
               <Link to="/login" className="inline-flex min-h-[40px] items-center font-bold text-[#065F46] underline">
@@ -484,23 +522,6 @@ export function PublicApplicationPage() {
           </form>
         )}
       </div>
-
-      {/* Sticky mobile bottom submit bar */}
-      {!submitted && (
-        <div className="glass-nav fixed inset-x-0 bottom-0 z-40 border-t border-white/80 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:static sm:mt-4 sm:border-0 sm:bg-transparent sm:p-0 sm:shadow-none sm:backdrop-filter-none">
-          <div className="mx-auto w-full max-w-[460px]">
-            <button
-              type="submit"
-              form="public-apply-form"
-              disabled={submitting}
-              className="tap-scale flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-[#059669] px-5 text-[15px] font-bold text-white shadow-md shadow-[#059669]/25 hover:bg-[#065F46] disabled:opacity-60"
-            >
-              <Send className="h-4 w-4" />
-              <span>{submitting ? 'পাঠানো হচ্ছে…' : 'আবেদন জমা দিন'}</span>
-            </button>
-          </div>
-        </div>
-      )}
-    </div>
+    </AuthDesktopShell>
   );
 }

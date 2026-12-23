@@ -40,6 +40,7 @@ import {
   X,
 } from 'lucide-react';
 import { ChatBubble, PendingChatBubble } from '../components/ChatBubble';
+import { DesktopChatSidebar } from '../components/DesktopChatSidebar';
 import { useAuth } from '../context/AuthContext';
 import { useChat } from '../context/ChatContext';
 import { db } from '../lib/firebase';
@@ -644,21 +645,35 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
   const roomModLogs = moderationLogs.filter((l) => l.roomId === roomId);
 
   return (
-    <div className="flex h-[calc(100dvh-3rem)] flex-col overflow-hidden md:h-[calc(100dvh-2.5rem)]">
-      {/* Glass Room Header */}
-      <div className="glass-surface z-20 mx-3 mt-2 shrink-0 rounded-[20px] px-3 py-2 md:mx-0 md:mt-0">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-2">
-            {isCommittee && (
-              <button
-                type="button"
-                onClick={() => navigate('/chat')}
-                aria-label="রুমের তালিকায় ফিরুন"
-                className="tap-scale flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/80 text-[#10231C] border border-white"
-              >
-                <ArrowLeft className="h-5 w-5" />
-              </button>
-            )}
+    <div
+      className={
+        isCommittee
+          ? 'lg:grid lg:h-[calc(100dvh-7rem)] lg:grid-cols-[300px_1fr] lg:gap-4'
+          : ''
+      }
+    >
+      {isCommittee && (
+        <DesktopChatSidebar activeRoomId={roomId} className="hidden lg:flex lg:h-full" />
+      )}
+      <div
+        className={`flex h-[calc(100dvh-3rem)] min-h-0 flex-col overflow-hidden md:h-[calc(100dvh-2.5rem)] ${
+          isCommittee ? 'lg:h-full' : 'lg:h-[calc(100dvh-7rem)]'
+        }`}
+      >
+        {/* Glass Room Header */}
+        <div className="glass-surface z-20 mx-3 mt-2 shrink-0 rounded-[20px] px-3 py-2 md:mx-0 md:mt-0">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-2">
+              {isCommittee && (
+                <button
+                  type="button"
+                  onClick={() => navigate('/chat')}
+                  aria-label="রুমের তালিকায় ফিরুন"
+                  className="tap-scale flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/80 text-[#10231C] border border-white lg:hidden"
+                >
+                  <ArrowLeft className="h-5 w-5" />
+                </button>
+              )}
             <div
               className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl ${
                 roomId === ChatRoomId.COMMITTEE
@@ -1315,6 +1330,7 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
           )}
         </div>
       )}
+      </div>
     </div>
   );
 }

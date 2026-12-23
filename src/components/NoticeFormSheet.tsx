@@ -164,6 +164,7 @@ export function NoticeFormSheet({
   return (
     <BottomSheet
       open={open}
+      size="lg"
       onClose={() => {
         if (!submitting && !photoBusy) onClose();
       }}

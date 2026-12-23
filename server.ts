@@ -479,7 +479,14 @@ function pruneIdempotencyCache() {
 
 async function startServer() {
   const app = express();
-  app.use(express.json({ limit: '512kb' }));
+  app.use(
+    express.json({
+      limit: '512kb',
+      verify: (req, _res, buf) => {
+        (req as Request & { rawBody?: Buffer }).rawBody = buf;
+      },
+    }),
+  );
 
   // Basic security headers for API responses
   app.use('/api', (_req, res, next) => {
@@ -850,6 +857,375 @@ async function startServer() {
             : 'SendX সার্ভারের সাথে সংযোগ ব্যর্থ হয়েছে।',
       });
     }
+  });
+
+  // =========================================================================
+  // MULTI-CLUB SECRETS VAULT (encrypted per clubId, strictly president-only)
+  // =========================================================================
+  const CLUB_VAULT_FILE = path.resolve(process.cwd(), '.club-vault.json');
+  const OWNER_CLUB_ID = 'banbaria-genius-student-club';
+
+  function getClubVaultKey(): Buffer {
+    const material =
+      process.env.CLUB_VAULT_SECRET ||
+      process.env.SMS_VAULT_SECRET ||
+      `club-manager-vault:${fbConfig.projectId}:${fbConfig.firestoreDatabaseId}`;
+    return crypto.createHash('sha256').update(material).digest();
+  }
+
+  interface ClubSecretEntry {
+    iv: string;
+    tag: string;
+    data: string;
+    mask: string;
+    updatedAt: string;
+  }
+  type ClubVaultMap = Record<string, { sendx?: ClubSecretEntry; payverify?: ClubSecretEntry }>;
+
+  function readClubVaultMap(): ClubVaultMap {
+    try {
+      if (!fs.existsSync(CLUB_VAULT_FILE)) return {};
+      return JSON.parse(fs.readFileSync(CLUB_VAULT_FILE, 'utf8')) as ClubVaultMap;
+    } catch {
+      return {};
+    }
+  }
+
+  function writeClubVaultMap(map: ClubVaultMap): void {
+    fs.writeFileSync(CLUB_VAULT_FILE, JSON.stringify(map), { encoding: 'utf8', mode: 0o600 });
+  }
+
+  function encryptClubSecret(clubId: string, secretName: string, plaintext: string): ClubSecretEntry {
+    const key = crypto
+      .createHash('sha256')
+      .update(`${getClubVaultKey().toString('hex')}:${clubId}:${secretName}`)
+      .digest();
+    const iv = crypto.randomBytes(12);
+    const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+    const encrypted = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]);
+    const tag = cipher.getAuthTag();
+    return {
+      iv: iv.toString('base64'),
+      tag: tag.toString('base64'),
+      data: encrypted.toString('base64'),
+      mask: maskKey(plaintext),
+      updatedAt: new Date().toISOString(),
+    };
+  }
+
+  async function verifyClubPresident(
+    req: Request,
+    clubId: string,
+  ): Promise<VerifiedCaller | null> {
+    const caller = await verifyCaller(req);
+    if (!caller) return null;
+    if (clubId === OWNER_CLUB_ID) {
+      return caller.status === 'approved' && caller.role === 'president' ? caller : null;
+    }
+    try {
+      const mUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+        fbConfig.projectId,
+      )}/databases/${encodeURIComponent(
+        fbConfig.firestoreDatabaseId,
+      )}/documents/clubMemberships/${encodeURIComponent(`${caller.uid}_${clubId}`)}`;
+      const mRes = await fetch(mUrl, {
+        headers: { Authorization: `Bearer ${caller.idToken}` },
+      });
+      if (!mRes.ok) return null;
+      const mData = (await mRes.json()) as { fields?: Record<string, unknown> };
+      const fields = mData.fields || {};
+      const role = fsString(fields.role);
+      const status = fsString(fields.status);
+      if (status === 'active' && role === 'president') {
+        return caller;
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }
+
+  function isValidClubIdParam(id: string): boolean {
+    return /^[a-zA-Z0-9_-]{3,128}$/.test(id);
+  }
+
+  app.get('/api/clubs/:clubId/secrets/status', async (req: Request, res: Response) => {
+    const clubId = String(req.params.clubId || '').trim();
+    if (!isValidClubIdParam(clubId)) {
+      res.status(400).json({ error: 'অবৈধ ক্লাব আইডি।' });
+      return;
+    }
+    const caller = await verifyClubPresident(req, clubId);
+    if (!caller) {
+      res.status(403).json({ error: 'শুধু সংশ্লিষ্ট ক্লাবের সভাপতি এই সেটিংস দেখতে পারবেন।' });
+      return;
+    }
+    const map = readClubVaultMap();
+    const entry = map[clubId] || {};
+    res.json({
+      sendxConfigured: Boolean(entry.sendx?.mask),
+      sendxMask: entry.sendx?.mask || '',
+      payverifyConfigured: Boolean(entry.payverify?.mask),
+      payverifyMask: entry.payverify?.mask || '',
+    });
+  });
+
+  app.post('/api/clubs/:clubId/secrets', async (req: Request, res: Response) => {
+    const clubId = String(req.params.clubId || '').trim();
+    if (!isValidClubIdParam(clubId)) {
+      res.status(400).json({ error: 'অবৈধ ক্লাব আইডি।' });
+      return;
+    }
+    const caller = await verifyClubPresident(req, clubId);
+    if (!caller) {
+      res.status(403).json({ error: 'শুধু সংশ্লিষ্ট ক্লাবের সভাপতি গোপন কী সংরক্ষণ করতে পারবেন।' });
+      return;
+    }
+    const secretType = String(req.body?.type || '');
+    const rawValue = typeof req.body?.value === 'string' ? req.body.value.trim() : '';
+    if (secretType !== 'sendx' && secretType !== 'payverify') {
+      res.status(400).json({ error: 'অবৈধ সেটিংসের ধরন।' });
+      return;
+    }
+    if (!rawValue || rawValue.length < 8 || rawValue.length > 240) {
+      res.status(400).json({ error: 'সঠিক API Key লিখুন।' });
+      return;
+    }
+    if (secretType === 'sendx' && !rawValue.startsWith('sxb_')) {
+      res.status(400).json({ error: 'SendX API Key অবশ্যই sxb_ দিয়ে শুরু হতে হবে।' });
+      return;
+    }
+    try {
+      const map = readClubVaultMap();
+      const prev = map[clubId] || {};
+      prev[secretType] = encryptClubSecret(clubId, secretType, rawValue);
+      map[clubId] = prev;
+      writeClubVaultMap(map);
+      res.json({
+        ok: true,
+        type: secretType,
+        configured: true,
+        mask: prev[secretType]?.mask || '',
+      });
+    } catch {
+      res.status(500).json({ error: 'সার্ভারে কী সংরক্ষণ করা যায়নি।' });
+    }
+  });
+
+  // =========================================================================
+  // PAYVERIFY PLATFORM SUBSCRIPTION BILLING (authoritative server-side)
+  // =========================================================================
+  const PLAN_PRICE_MAP: Record<string, { name: string; monthly: number; yearly: number }> = {
+    starter: { name: 'Starter', monthly: 199, yearly: 1990 },
+    standard: { name: 'Standard', monthly: 399, yearly: 3990 },
+    vip: { name: 'VIP', monthly: 699, yearly: 6990 },
+  };
+  const pendingBillingSessions = new Map<
+    string,
+    {
+      sessionId: string;
+      clubId: string;
+      planId: string;
+      billingCycle: 'monthly' | 'yearly';
+      amount: number;
+      status: 'pending' | 'confirmed' | 'cancelled';
+      createdAt: number;
+    }
+  >();
+  const processedPayVerifyEvents = new Set<string>();
+
+  app.post('/api/billing/checkout', async (req: Request, res: Response) => {
+    const clubId = typeof req.body?.clubId === 'string' ? req.body.clubId.trim() : '';
+    const planId = typeof req.body?.planId === 'string' ? req.body.planId.trim().toLowerCase() : '';
+    const billingCycle = req.body?.billingCycle === 'yearly' ? 'yearly' : 'monthly';
+    if (!isValidClubIdParam(clubId)) {
+      res.status(400).json({ error: 'অবৈধ ক্লাব আইডি।' });
+      return;
+    }
+    if (clubId === OWNER_CLUB_ID) {
+      res.status(400).json({ error: 'মালিকের নিজস্ব ক্লাব আজীবন ফ্রি — পেমেন্ট প্রয়োজন নেই।' });
+      return;
+    }
+    const caller = await verifyClubPresident(req, clubId);
+    if (!caller) {
+      res.status(403).json({ error: 'শুধু ক্লাবের সভাপতি সাবস্ক্রিপশন পেমেন্ট শুরু করতে পারবেন।' });
+      return;
+    }
+
+    // Recompute authoritative price from plan catalog (never trust client amount!)
+    let planInfo = PLAN_PRICE_MAP[planId];
+    try {
+      const pUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+        fbConfig.projectId,
+      )}/databases/${encodeURIComponent(fbConfig.firestoreDatabaseId)}/documents/plans/${encodeURIComponent(planId)}`;
+      const pRes = await fetch(pUrl);
+      if (pRes.ok) {
+        const pData = (await pRes.json()) as { fields?: Record<string, { integerValue?: string; doubleValue?: number; stringValue?: string }> };
+        const fields = pData.fields || {};
+        const monthly = Number(fields.monthlyPrice?.integerValue ?? fields.monthlyPrice?.doubleValue ?? 0);
+        const yearly = Number(fields.yearlyPrice?.integerValue ?? fields.yearlyPrice?.doubleValue ?? 0);
+        const name = fields.name?.stringValue || planInfo?.name || planId;
+        if (monthly > 0 && yearly > 0) {
+          planInfo = { name, monthly, yearly };
+        }
+      }
+    } catch {
+      // fallback to catalog defaults
+    }
+    if (!planInfo) {
+      res.status(400).json({ error: 'নির্বাচিত প্ল্যানটি সঠিক নয়।' });
+      return;
+    }
+    const amount = billingCycle === 'yearly' ? planInfo.yearly : planInfo.monthly;
+    const payverifyBase = (process.env.PAYVERIFY_API_BASE || '').trim().replace(/\/+$/, '');
+    const payverifyKey = (process.env.PAYVERIFY_STORE_KEY || '').trim();
+    const sessionId = `pv_${crypto.randomBytes(12).toString('hex')}`;
+
+    pendingBillingSessions.set(sessionId, {
+      sessionId,
+      clubId,
+      planId,
+      billingCycle,
+      amount,
+      status: 'pending',
+      createdAt: Date.now(),
+    });
+
+    if (!payverifyBase || !payverifyKey) {
+      // Honest response: never fake activation when PayVerify server credentials aren't set!
+      res.status(200).json({
+        ok: true,
+        configured: false,
+        sessionId,
+        amount,
+        currency: 'BDT',
+        planName: planInfo.name,
+        billingCycle,
+        message:
+          'PayVerify পেমেন্ট গেটওয়ে এখনো সার্ভারে যুক্ত করা হয়নি। আপাতত সুপার অ্যাডমিনের মাধ্যমে ম্যানুয়াল অ্যাক্টিভেশন অথবা সার্ভারে PAYVERIFY_STORE_KEY যুক্ত করে অনলাইন পেমেন্ট চালু করুন।',
+      });
+      return;
+    }
+
+    try {
+      const origin = (process.env.APP_URL || '').replace(/\/+$/, '');
+      const pvRes = await fetch(`${payverifyBase}/api/v1/checkout`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${payverifyKey}`,
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({
+          reference_id: sessionId,
+          amount,
+          currency: 'BDT',
+          description: `${planInfo.name} (${billingCycle === 'yearly' ? 'বার্ষিক' : 'মাসিক'})`,
+          metadata: { clubId, planId, billingCycle, presidentUid: caller.uid },
+          success_url: origin ? `${origin}/club-app?billing=return&session=${sessionId}` : undefined,
+          cancel_url: origin ? `${origin}/club-app?billing=cancel&session=${sessionId}` : undefined,
+          webhook_url: origin ? `${origin}/api/webhooks/payverify` : undefined,
+        }),
+      });
+      const pvData = (await pvRes.json().catch(() => ({}))) as {
+        checkout_url?: string;
+        payment_url?: string;
+        url?: string;
+        message?: string;
+      };
+      const checkoutUrl = pvData.checkout_url || pvData.payment_url || pvData.url || '';
+      if (!pvRes.ok || !checkoutUrl) {
+        pendingBillingSessions.delete(sessionId);
+        res.status(502).json({
+          error: pvData.message || 'PayVerify পেমেন্ট সেশন তৈরি করা যায়নি। পরে আবার চেষ্টা করুন।',
+        });
+        return;
+      }
+      res.json({
+        ok: true,
+        configured: true,
+        sessionId,
+        checkoutUrl,
+        amount,
+        currency: 'BDT',
+        planName: planInfo.name,
+        billingCycle,
+      });
+    } catch {
+      pendingBillingSessions.delete(sessionId);
+      res.status(502).json({ error: 'PayVerify সার্ভারের সাথে সংযোগ ব্যর্থ হয়েছে।' });
+    }
+  });
+
+  app.post('/api/billing/cancel', async (req: Request, res: Response) => {
+    const sessionId = typeof req.body?.sessionId === 'string' ? req.body.sessionId.trim() : '';
+    const session = pendingBillingSessions.get(sessionId);
+    if (!session) {
+      res.json({ ok: true, status: 'cancelled' });
+      return;
+    }
+    const caller = await verifyClubPresident(req, session.clubId);
+    if (!caller) {
+      res.status(403).json({ error: 'অনুমতি নেই।' });
+      return;
+    }
+    if (session.status === 'pending') {
+      session.status = 'cancelled';
+      pendingBillingSessions.set(sessionId, session);
+    }
+    res.json({ ok: true, sessionId, status: session.status });
+  });
+
+  app.post('/api/webhooks/payverify', (req: Request, res: Response) => {
+    const secret = (process.env.PAYVERIFY_WEBHOOK_SECRET || '').trim();
+    if (!secret) {
+      res.status(503).json({ error: 'Webhook secret not configured' });
+      return;
+    }
+    const rawBody = (req as Request & { rawBody?: Buffer }).rawBody;
+    const providedSig = String(
+      req.headers['x-payverify-signature'] || req.headers['x-webhook-signature'] || '',
+    )
+      .trim()
+      .replace(/^sha256=/, '');
+
+    if (!rawBody || !providedSig) {
+      res.status(401).json({ error: 'Missing signature' });
+      return;
+    }
+    const expectedSig = crypto
+      .createHmac('sha256', secret)
+      .update(rawBody)
+      .digest('hex');
+
+    const a = Buffer.from(providedSig, 'hex');
+    const b = Buffer.from(expectedSig, 'hex');
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+      res.status(401).json({ error: 'Invalid signature' });
+      return;
+    }
+
+    const eventType = String(req.body?.event || req.body?.type || '').trim();
+    const eventId = String(req.body?.id || req.body?.event_id || req.body?.reference_id || '').trim();
+    if (eventType !== 'payment.confirmed') {
+      res.json({ received: true, ignored: true });
+      return;
+    }
+    if (!eventId || processedPayVerifyEvents.has(eventId)) {
+      // Idempotent ACK — never activate twice!
+      res.json({ received: true, deduplicated: true });
+      return;
+    }
+    processedPayVerifyEvents.add(eventId);
+
+    const refId = String(req.body?.reference_id || req.body?.data?.reference_id || '').trim();
+    const session = pendingBillingSessions.get(refId);
+    if (session && session.status === 'pending') {
+      session.status = 'confirmed';
+      pendingBillingSessions.set(refId, session);
+    }
+
+    res.json({ received: true, activated: Boolean(session), eventId });
   });
 
   // Mount Vite middleware in development; serve static dist/ in production

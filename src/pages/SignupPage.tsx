@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertCircle, Eye, EyeOff, Info, UserPlus } from 'lucide-react';
+import { AuthDesktopShell } from '../components/AuthDesktopShell';
 import { BrandMark } from '../components/BrandMark';
 import { useAuth } from '../context/AuthContext';
 import { getAuthErrorMessage } from '../lib/errors';
@@ -123,8 +124,8 @@ export function SignupPage() {
     }`;
 
   return (
-    <div className="relative z-10 min-h-dvh overflow-y-auto px-4 py-6 sm:flex sm:items-center sm:justify-center">
-      <div className="glass-surface mx-auto w-full max-w-md rounded-[24px] p-5 sm:p-8">
+    <AuthDesktopShell>
+      <div className="glass-surface mx-auto w-full max-w-md rounded-[24px] p-5 sm:p-8 lg:shadow-xl">
         <div className="flex flex-col items-center text-center">
           <BrandMark size="md" />
           <h1 className="mt-3 text-balance text-xl font-bold leading-snug text-[#065F46] sm:text-2xl">
@@ -356,6 +357,6 @@ export function SignupPage() {
           </Link>
         </div>
       </div>
-    </div>
+    </AuthDesktopShell>
   );
 }

@@ -292,7 +292,7 @@ export function SportsPage({ tab, onToast }: SportsPageProps) {
             </p>
           </div>
         ) : (
-          <div className="space-y-3">
+          <div className="space-y-3 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0 xl:grid-cols-3">
             {upcomingMatches.map((m) => {
               const eff = getEffectiveMatchStatus(m);
               const statusMeta = MATCH_STATUS_META[eff];
@@ -300,7 +300,7 @@ export function SportsPage({ tab, onToast }: SportsPageProps) {
                 <Link
                   key={m.id}
                   to={`/sports/matches/${m.id}`}
-                  className="list-card tap-scale block rounded-[22px] p-4 transition-colors hover:bg-white"
+                  className="list-card card-hover tap-scale flex h-full flex-col rounded-[22px] p-4 transition-colors hover:bg-white"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -350,14 +350,14 @@ export function SportsPage({ tab, onToast }: SportsPageProps) {
             </p>
           </div>
         ) : (
-          <div className="space-y-3">
+          <div className="space-y-3 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0 xl:grid-cols-3">
             {resultMatches.map((m) => {
               const outMeta = m.result ? MATCH_OUTCOME_META[m.result.outcome] : null;
               return (
                 <Link
                   key={m.id}
                   to={`/sports/matches/${m.id}`}
-                  className="list-card tap-scale block rounded-[22px] p-4 transition-colors hover:bg-white"
+                  className="list-card card-hover tap-scale flex h-full flex-col rounded-[22px] p-4 transition-colors hover:bg-white"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <span className="rounded-full bg-orange-100 px-2.5 py-0.5 text-[11px] font-bold text-orange-800">
@@ -406,7 +406,7 @@ export function SportsPage({ tab, onToast }: SportsPageProps) {
             </p>
           </div>
         ) : (
-          <div className="space-y-2.5">
+          <div className="space-y-2.5 lg:grid lg:grid-cols-2 lg:gap-3.5 lg:space-y-0 xl:grid-cols-3">
             {filteredPlayers.map((p) => {
               const photo = photoMap[p.memberId];
               const team = p.teamId ? getTeamById(p.teamId) : undefined;
@@ -415,7 +415,7 @@ export function SportsPage({ tab, onToast }: SportsPageProps) {
                 <Link
                   key={p.id}
                   to={`/sports/players/${p.id}`}
-                  className={`list-card tap-scale flex min-h-[74px] items-center gap-3 rounded-[20px] p-3.5 transition-colors hover:bg-white ${
+                  className={`list-card card-hover tap-scale flex min-h-[74px] items-center gap-3 rounded-[20px] p-3.5 transition-colors hover:bg-white ${
                     p.removed ? 'opacity-65' : ''
                   }`}
                 >
@@ -482,7 +482,7 @@ export function SportsPage({ tab, onToast }: SportsPageProps) {
           </p>
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-3 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0 xl:grid-cols-3">
           {filteredTeams.map((t) => {
             const summary = calculateTeamSummary(t.id, matches);
             const squadCount = players.filter((p) => !p.removed && p.teamId === t.id).length;
@@ -491,7 +491,7 @@ export function SportsPage({ tab, onToast }: SportsPageProps) {
               <Link
                 key={t.id}
                 to={`/sports/teams/${t.id}`}
-                className={`list-card tap-scale block rounded-[22px] p-4 transition-colors hover:bg-white ${
+                className={`list-card card-hover tap-scale flex h-full flex-col rounded-[22px] p-4 transition-colors hover:bg-white ${
                   t.archived ? 'opacity-70' : ''
                 }`}
               >

@@ -22,6 +22,9 @@ export function ForgotPasswordPage() {
   const [searchParams] = useSearchParams();
   const oobCode = searchParams.get('oobCode') || '';
   const mode = searchParams.get('mode') || '';
+  const gate = searchParams.get('gate') === 'committee' ? 'committee' : 'member';
+  const loginPath = gate === 'committee' ? '/committee-login' : '/login';
+  const forgotPath = gate === 'committee' ? '/forgot-password?gate=committee' : '/forgot-password';
   const isResetConfirmMode = Boolean(oobCode && (mode === 'resetPassword' || !mode));
 
   // Request reset link state
@@ -159,7 +162,7 @@ export function ForgotPasswordPage() {
                   <span>{codeError}</span>
                 </div>
                 <Link
-                  to="/forgot-password"
+                  to={forgotPath}
                   className="tap-scale flex min-h-[50px] w-full items-center justify-center rounded-2xl bg-[#059669] px-4 text-sm font-bold text-white"
                 >
                   নতুন রিসেট লিংক নিন
@@ -177,7 +180,7 @@ export function ForgotPasswordPage() {
                   এখন নতুন পাসওয়ার্ড দিয়ে লগইন করতে পারেন।
                 </p>
                 <Link
-                  to="/login"
+                  to={loginPath}
                   className="tap-scale flex min-h-[52px] w-full items-center justify-center rounded-2xl bg-[#059669] px-5 text-base font-bold text-white"
                 >
                   লগইন করুন
@@ -274,11 +277,11 @@ export function ForgotPasswordPage() {
               <strong>{email.trim()}</strong> ঠিকানায় একটি অ্যাকাউন্ট থাকলে পাসওয়ার্ড রিসেটের লিংক পাঠানো হয়েছে। ইনবক্স বা স্প্যাম ফোল্ডার চেক করুন।
             </p>
             <Link
-              to="/login"
+              to={loginPath}
               className="tap-scale flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl bg-[#059669] px-5 text-sm font-bold text-white"
             >
               <ArrowLeft className="h-4 w-4" />
-              <span>লগইনে ফিরে যান</span>
+              <span>{gate === 'committee' ? 'কমিটি লগইনে ফিরে যান' : 'লগইনে ফিরে যান'}</span>
             </Link>
           </div>
         ) : (
@@ -339,11 +342,11 @@ export function ForgotPasswordPage() {
 
             <div className="pt-1 text-center">
               <Link
-                to="/login"
+                to={loginPath}
                 className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl px-4 text-sm font-semibold text-[#065F46] hover:bg-emerald-50"
               >
                 <ArrowLeft className="h-4 w-4" />
-                <span>লগইনে ফিরে যান</span>
+                <span>{gate === 'committee' ? 'কমিটি লগইনে ফিরে যান' : 'লগইনে ফিরে যান'}</span>
               </Link>
             </div>
           </form>

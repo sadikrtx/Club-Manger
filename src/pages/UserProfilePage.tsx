@@ -5,7 +5,6 @@ import {
   CheckCircle2,
   Droplet,
   IdCard,
-  KeyRound,
   LogOut,
   Mail,
   MapPin,
@@ -15,6 +14,7 @@ import {
   User as UserIcon,
 } from 'lucide-react';
 import { BottomSheet } from '../components/BottomSheet';
+import { LoginSecuritySection } from '../components/LoginSecuritySection';
 import { useAuth } from '../context/AuthContext';
 import { useMembers } from '../context/MembersContext';
 import { db, handleFirestoreError } from '../lib/firebase';
@@ -34,7 +34,7 @@ interface UserProfilePageProps {
 }
 
 export function UserProfilePage({ onToast }: UserProfilePageProps) {
-  const { firebaseUser, profile, avatarUrl, changePassword, logout } = useAuth();
+  const { firebaseUser, profile, avatarUrl, logout } = useAuth();
   const { members } = useMembers();
   const [editOpen, setEditOpen] = useState(false);
   const [name, setName] = useState('');
@@ -48,13 +48,6 @@ export function UserProfilePage({ onToast }: UserProfilePageProps) {
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [imgBroken, setImgBroken] = useState(false);
-
-  const [pwOpen, setPwOpen] = useState(false);
-  const [curPw, setCurPw] = useState('');
-  const [newPw, setNewPw] = useState('');
-  const [confirmPw, setConfirmPw] = useState('');
-  const [pwBusy, setPwBusy] = useState(false);
-  const [pwErr, setPwErr] = useState<string | null>(null);
   const [logoutBusy, setLogoutBusy] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -71,41 +64,6 @@ export function UserProfilePage({ onToast }: UserProfilePageProps) {
   const linkedMember = myEmail
     ? members.find((m) => normalizeEmail(m.email) === myEmail)
     : undefined;
-  const hasPasswordProvider = firebaseUser.providerData.some((p) => p.providerId === 'password');
-
-  const handlePasswordChange = async (e: FormEvent) => {
-    e.preventDefault();
-    setPwErr(null);
-    if (!hasPasswordProvider) {
-      setPwErr('এই অ্যাকাউন্টটি Google দিয়ে খোলা হয়েছে, তাই এখান থেকে পাসওয়ার্ড পরিবর্তন করা যাবে না।');
-      return;
-    }
-    if (!curPw) {
-      setPwErr('বর্তমান পাসওয়ার্ড লিখুন।');
-      return;
-    }
-    if (newPw.length < 6) {
-      setPwErr('নতুন পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।');
-      return;
-    }
-    if (newPw !== confirmPw) {
-      setPwErr('নতুন পাসওয়ার্ড ও নিশ্চিতকরণ পাসওয়ার্ড মিলছে না।');
-      return;
-    }
-    setPwBusy(true);
-    try {
-      await changePassword(curPw, newPw);
-      setPwOpen(false);
-      setCurPw('');
-      setNewPw('');
-      setConfirmPw('');
-      onToast('success', 'পাসওয়ার্ড সফলভাবে পরিবর্তন করা হয়েছে।');
-    } catch (err) {
-      setPwErr(err instanceof Error ? err.message : 'পাসওয়ার্ড পরিবর্তন করা যায়নি।');
-    } finally {
-      setPwBusy(false);
-    }
-  };
 
   const handleLogoutClick = async () => {
     setLogoutBusy(true);
@@ -259,9 +217,9 @@ export function UserProfilePage({ onToast }: UserProfilePageProps) {
   const initialChar = (profile.name || '?').trim().charAt(0).toUpperCase();
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 lg:grid lg:grid-cols-[340px_1fr] lg:items-start lg:gap-5 lg:space-y-0">
       {/* Profile Header Card */}
-      <section className="glass-surface rounded-[24px] p-6 text-center">
+      <section className="glass-surface rounded-[24px] p-6 text-center lg:sticky lg:top-20">
         <div className="flex flex-col items-center">
           <div className="h-24 w-24 overflow-hidden rounded-full border-3 border-white bg-gradient-to-br from-[#065F46] to-[#059669] shadow-md">
             {hasSavedPhoto && avatarUrl ? (
@@ -337,7 +295,8 @@ export function UserProfilePage({ onToast }: UserProfilePageProps) {
         </div>
       </section>
 
-      {/* Info List */}
+      {/* Info & Actions Column */}
+      <div className="space-y-4">
       <section className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <article className="list-card rounded-[22px] p-4">
           <div className="flex items-start gap-3.5">
@@ -424,23 +383,11 @@ export function UserProfilePage({ onToast }: UserProfilePageProps) {
         </article>
       </section>
 
-      {/* Account Actions */}
-      <section className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <button
-          type="button"
-          onClick={() => {
-            setPwErr(null);
-            setCurPw('');
-            setNewPw('');
-            setConfirmPw('');
-            setPwOpen(true);
-          }}
-          className="list-card tap-scale flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl px-4 text-sm font-bold text-[#065F46] hover:bg-emerald-50"
-        >
-          <KeyRound className="h-4 w-4 shrink-0" />
-          <span>পাসওয়ার্ড পরিবর্তন</span>
-        </button>
+      {/* Login & Security (linking, password, Gmail transfer, verification) */}
+      <LoginSecuritySection onToast={onToast} />
 
+      {/* Logout */}
+      <section>
         <button
           type="button"
           disabled={logoutBusy}
@@ -451,10 +398,12 @@ export function UserProfilePage({ onToast }: UserProfilePageProps) {
           <span>{logoutBusy ? 'লগআউট হচ্ছে…' : 'লগআউট'}</span>
         </button>
       </section>
+      </div>
 
       {/* Edit Own Profile Bottom Sheet */}
       <BottomSheet
         open={editOpen}
+        size="lg"
         onClose={closeEditor}
         title="প্রোফাইল সম্পাদনা"
         subtitle="আপনার ব্যক্তিগত তথ্য হালনাগাদ করুন।"
@@ -550,163 +499,82 @@ export function UserProfilePage({ onToast }: UserProfilePageProps) {
             </div>
           </div>
 
-          <div>
-            <label htmlFor="profile-name" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
-              নাম
-            </label>
-            <input
-              id="profile-name"
-              type="text"
-              maxLength={FIELD_LIMITS.NAME_MAX}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="যেমন: মো. রাহিম উদ্দিন"
-              className="min-h-[50px] w-full rounded-2xl border border-[#065F46]/15 bg-white px-4 text-base text-[#10231C] placeholder:text-[#47635A]/60 focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
-            />
-          </div>
+          <div className="space-y-4 lg:grid lg:grid-cols-2 lg:gap-3.5 lg:space-y-0">
+            <div>
+              <label htmlFor="profile-name" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
+                নাম
+              </label>
+              <input
+                id="profile-name"
+                type="text"
+                maxLength={FIELD_LIMITS.NAME_MAX}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="যেমন: মো. রাহিম উদ্দিন"
+                className="min-h-[50px] w-full rounded-2xl border border-[#065F46]/15 bg-white px-4 text-base text-[#10231C] placeholder:text-[#47635A]/60 focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
+              />
+            </div>
 
-          <div>
-            <label htmlFor="profile-phone" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
-              মোবাইল
-            </label>
-            <input
-              id="profile-phone"
-              type="tel"
-              inputMode="tel"
-              maxLength={FIELD_LIMITS.PHONE_MAX}
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              placeholder="যেমন: 01712-345678"
-              className="min-h-[50px] w-full rounded-2xl border border-[#065F46]/15 bg-white px-4 text-base text-[#10231C] placeholder:text-[#47635A]/60 focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
-            />
-          </div>
+            <div>
+              <label htmlFor="profile-phone" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
+                মোবাইল
+              </label>
+              <input
+                id="profile-phone"
+                type="tel"
+                inputMode="tel"
+                maxLength={FIELD_LIMITS.PHONE_MAX}
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="যেমন: 01712-345678"
+                className="min-h-[50px] w-full rounded-2xl border border-[#065F46]/15 bg-white px-4 text-base text-[#10231C] placeholder:text-[#47635A]/60 focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
+              />
+            </div>
 
-          <div>
-            <label htmlFor="profile-blood" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
-              রক্তের গ্রুপ
-            </label>
-            <select
-              id="profile-blood"
-              value={bloodGroup}
-              onChange={(e) => setBloodGroup(e.target.value as BloodGroup)}
-              className="min-h-[50px] w-full rounded-2xl border border-[#065F46]/15 bg-white px-4 text-base text-[#10231C] focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
-            >
-              <option value="">নির্বাচন করুন</option>
-              {BLOOD_GROUPS.map((bg) => (
-                <option key={bg} value={bg}>
-                  {bg}
-                </option>
-              ))}
-            </select>
-          </div>
+            <div>
+              <label htmlFor="profile-blood" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
+                রক্তের গ্রুপ
+              </label>
+              <select
+                id="profile-blood"
+                value={bloodGroup}
+                onChange={(e) => setBloodGroup(e.target.value as BloodGroup)}
+                className="min-h-[50px] w-full rounded-2xl border border-[#065F46]/15 bg-white px-4 text-base text-[#10231C] focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
+              >
+                <option value="">নির্বাচন করুন</option>
+                {BLOOD_GROUPS.map((bg) => (
+                  <option key={bg} value={bg}>
+                    {bg}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-          <div>
-            <label htmlFor="profile-address" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
-              ঠিকানা
-            </label>
-            <input
-              id="profile-address"
-              type="text"
-              maxLength={FIELD_LIMITS.ADDRESS_MAX}
-              value={address}
-              onChange={(e) => setAddress(e.target.value)}
-              placeholder="যেমন: গ্রাম, ডাকঘর, উপজেলা, জেলা"
-              className="min-h-[50px] w-full rounded-2xl border border-[#065F46]/15 bg-white px-4 text-base text-[#10231C] placeholder:text-[#47635A]/60 focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
-            />
+            <div>
+              <label htmlFor="profile-address" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
+                ঠিকানা
+              </label>
+              <input
+                id="profile-address"
+                type="text"
+                maxLength={FIELD_LIMITS.ADDRESS_MAX}
+                value={address}
+                onChange={(e) => setAddress(e.target.value)}
+                placeholder="যেমন: গ্রাম, ডাকঘর, উপজেলা, জেলা"
+                className="min-h-[50px] w-full rounded-2xl border border-[#065F46]/15 bg-white px-4 text-base text-[#10231C] placeholder:text-[#47635A]/60 focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
+              />
+            </div>
           </div>
 
           <div>
             <label className="mb-1.5 block text-sm font-semibold text-[#10231C]">
-              ইমেইল (পরিবর্তনযোগ্য নয়)
+              ইমেইল (লগইন ও নিরাপত্তা থেকে স্থানান্তর করুন)
             </label>
             <input
               type="email"
               value={profile.email}
               readOnly
               className="min-h-[50px] w-full rounded-2xl border border-[#10231C]/10 bg-[#10231C]/5 px-4 text-base text-[#47635A]"
-            />
-          </div>
-        </form>
-      </BottomSheet>
-
-      {/* Change Password Bottom Sheet */}
-      <BottomSheet
-        open={pwOpen}
-        onClose={() => {
-          if (!pwBusy) setPwOpen(false);
-        }}
-        title="পাসওয়ার্ড পরিবর্তন"
-        subtitle="নিরাপত্তার জন্য বর্তমান পাসওয়ার্ড দিয়ে নতুন পাসওয়ার্ড সেট করুন।"
-        footer={
-          <div className="grid grid-cols-2 gap-3">
-            <button
-              type="button"
-              disabled={pwBusy}
-              onClick={() => setPwOpen(false)}
-              className="tap-scale min-h-[48px] rounded-2xl border border-[#10231C]/15 bg-white px-4 text-sm font-semibold text-[#47635A] disabled:opacity-60"
-            >
-              বাতিল
-            </button>
-            <button
-              type="submit"
-              form="password-change-form"
-              disabled={pwBusy || !hasPasswordProvider}
-              className="tap-scale min-h-[48px] rounded-2xl bg-[#059669] px-4 text-sm font-bold text-white hover:bg-[#065F46] disabled:opacity-50"
-            >
-              {pwBusy ? 'পরিবর্তন হচ্ছে…' : 'সংরক্ষণ করুন'}
-            </button>
-          </div>
-        }
-      >
-        <form id="password-change-form" onSubmit={handlePasswordChange} className="space-y-4" noValidate>
-          {!hasPasswordProvider && (
-            <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3.5 text-sm text-amber-900">
-              এই অ্যাকাউন্টটি Google দিয়ে লগইন করা হয়েছে। পাসওয়ার্ড পরিবর্তন করতে আপনার Google অ্যাকাউন্ট সেটিংস ব্যবহার করুন।
-            </div>
-          )}
-          {pwErr && (
-            <div className="rounded-2xl border border-rose-200 bg-rose-50 p-3.5 text-sm text-rose-800">
-              {pwErr}
-            </div>
-          )}
-          <div>
-            <label htmlFor="cur-pw" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
-              বর্তমান পাসওয়ার্ড
-            </label>
-            <input
-              id="cur-pw"
-              type="password"
-              disabled={!hasPasswordProvider}
-              value={curPw}
-              onChange={(e) => setCurPw(e.target.value)}
-              className="min-h-[50px] w-full rounded-2xl border border-[#065F46]/15 bg-white px-4 text-base text-[#10231C] disabled:bg-slate-100"
-            />
-          </div>
-          <div>
-            <label htmlFor="new-pw" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
-              নতুন পাসওয়ার্ড
-            </label>
-            <input
-              id="new-pw"
-              type="password"
-              disabled={!hasPasswordProvider}
-              value={newPw}
-              onChange={(e) => setNewPw(e.target.value)}
-              placeholder="কমপক্ষে ৬ অক্ষর"
-              className="min-h-[50px] w-full rounded-2xl border border-[#065F46]/15 bg-white px-4 text-base text-[#10231C] disabled:bg-slate-100"
-            />
-          </div>
-          <div>
-            <label htmlFor="confirm-pw" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
-              নতুন পাসওয়ার্ড নিশ্চিত করুন
-            </label>
-            <input
-              id="confirm-pw"
-              type="password"
-              disabled={!hasPasswordProvider}
-              value={confirmPw}
-              onChange={(e) => setConfirmPw(e.target.value)}
-              className="min-h-[50px] w-full rounded-2xl border border-[#065F46]/15 bg-white px-4 text-base text-[#10231C] disabled:bg-slate-100"
             />
           </div>
         </form>

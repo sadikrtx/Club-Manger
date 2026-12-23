@@ -35,10 +35,12 @@ import { isEventStarted, VolunteerStatus } from '../types/event';
 import { formatMeetingDateTimeBnEn, isMeetingStarted } from '../lib/datetime';
 import { normalizeEmail } from '../lib/errors';
 import {
+  formatDateBnEn,
   formatMoney,
   getChandaStatusForMonth,
   getCurrentMonth,
 } from '../lib/finance';
+import { MoneyEntryType } from '../types/finance';
 import { ROLE_META } from '../lib/roles';
 import {
   COMMITTEE_ROLES,
@@ -347,7 +349,7 @@ function LatestNoticeAndMeetingCards() {
   };
 
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:gap-4">
       {/* Latest Notice Card */}
       <Link
         to={latestHomeNotice ? `/notices/${latestHomeNotice.id}` : '/notices'}
@@ -844,6 +846,80 @@ function RecentGalleryStrip() {
   );
 }
 
+function RecentTransactionsCard() {
+  const { entries } = useFinance();
+  const recent = entries
+    .filter((e) => e.status === 'active')
+    .slice(0, 4);
+
+  return (
+    <section className="glass-surface flex flex-col justify-between rounded-[22px] p-4">
+      <div>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+              <Wallet className="h-4 w-4" />
+            </div>
+            <span className="text-xs font-bold text-[#47635A]">সাম্প্রতিক লেনদেন</span>
+          </div>
+          <Link
+            to="/finance/entries"
+            className="text-xs font-bold text-[#065F46] hover:underline"
+          >
+            সব দেখুন
+          </Link>
+        </div>
+
+        {recent.length === 0 ? (
+          <p className="mt-4 text-sm text-[#47635A]">এখনো কোনো লেনদেন যুক্ত হয়নি।</p>
+        ) : (
+          <ul className="mt-3 divide-y divide-[#10231C]/8">
+            {recent.map((item) => {
+              const isOut = item.type === MoneyEntryType.EXPENSE;
+              const isTransfer = item.type === MoneyEntryType.TRANSFER;
+              return (
+                <li
+                  key={item.id}
+                  className="flex items-center justify-between gap-2 py-2 text-sm"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold text-[#10231C]">
+                      {item.note || item.category || (item.type === MoneyEntryType.CHANDA ? 'মাসিক চাঁদা' : 'লেনদেন')}
+                    </p>
+                    <p className="text-[11px] text-[#47635A] tabular-nums">
+                      {formatDateBnEn(item.date)}
+                    </p>
+                  </div>
+                  <span
+                    className={`shrink-0 font-bold tabular-nums ${
+                      isTransfer
+                        ? 'text-slate-600'
+                        : isOut
+                          ? 'text-rose-700'
+                          : 'text-emerald-700'
+                    }`}
+                  >
+                    {isTransfer ? '' : isOut ? '-' : '+'}
+                    {formatMoney(item.amount)}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+
+      <Link
+        to="/finance/entries"
+        className="mt-3 flex items-center justify-between text-xs font-bold text-[#065F46]"
+      >
+        <span>সব লেনদেন দেখুন</span>
+        <ArrowRight className="h-4 w-4" />
+      </Link>
+    </section>
+  );
+}
+
 function DutySection({ role }: { role: ClubRole }) {
   const meta = ROLE_META[role];
   const RoleIcon = meta.icon;
@@ -864,12 +940,12 @@ function DutySection({ role }: { role: ClubRole }) {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 lg:gap-4">
         {meta.duties.map((duty) => {
           const DutyIcon = duty.icon;
           return (
-            <article key={duty.title} className="list-card rounded-[22px] p-4">
-              <div className="flex items-start gap-3.5">
+            <article key={duty.title} className="list-card card-hover rounded-[22px] p-4">
+              <div className="flex items-start gap-3.5 lg:flex-col lg:gap-3">
                 <div
                   className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${meta.circleBg} ${meta.circleText}`}
                 >
@@ -899,82 +975,219 @@ export function PresidentDashboard({
   pendingCount,
 }: PresidentDashboardProps) {
   const { members } = useMembers();
-  const { totals, totalDueAmount, expenseRequests } = useFinance();
+  const { totals, totalDueAmount, expenseRequests, entries } = useFinance();
   const activeMembers = members.filter((m) => m.status === MemberStatus.ACTIVE);
   const committeeCount = activeMembers.filter((m) =>
     COMMITTEE_ROLES.includes(m.role),
   ).length;
   const pendingExpenseCount = expenseRequests.filter((r) => r.status === 'pending').length;
   const totalApprovals = pendingCount + pendingExpenseCount;
+  const currentMonth = getCurrentMonth();
+  const thisMonthChanda = entries
+    .filter(
+      (e) =>
+        e.status === 'active' &&
+        e.type === MoneyEntryType.CHANDA &&
+        (e.chandaMonth === currentMonth || e.date.startsWith(currentMonth)),
+    )
+    .reduce((sum, e) => sum + e.amount, 0);
 
   return (
     <div className="space-y-5">
-      <SharedHeaderCard
-        profile={profile}
-        role={ClubRole.PRESIDENT}
-        clubProfile={clubProfile}
-        clubLogoUrl={clubLogoUrl}
-      />
+      {/* Mobile Header + 4 Summary Cards (unchanged ≤1023px) */}
+      <div className="space-y-5 lg:hidden">
+        <SharedHeaderCard
+          profile={profile}
+          role={ClubRole.PRESIDENT}
+          clubProfile={clubProfile}
+          clubLogoUrl={clubLogoUrl}
+        />
 
-      {/* 4 Tappable Summary Cards */}
-      <section className="grid grid-cols-2 gap-3" aria-label="সারাংশ">
-        <Link
-          to="/members"
-          className="list-card tap-scale rounded-[22px] p-4 hover:bg-white"
-        >
-          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-100 text-blue-700">
-            <Users className="h-5 w-5" />
-          </div>
-          <p className="mt-2.5 text-2xl font-bold tabular-nums text-[#10231C]">
-            {activeMembers.length}
-          </p>
-          <p className="text-xs font-semibold text-[#47635A]">মোট সদস্য</p>
-        </Link>
+        <section className="grid grid-cols-2 gap-3" aria-label="সারাংশ">
+          <Link
+            to="/members"
+            className="list-card tap-scale rounded-[22px] p-4 hover:bg-white"
+          >
+            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-100 text-blue-700">
+              <Users className="h-5 w-5" />
+            </div>
+            <p className="mt-2.5 text-2xl font-bold tabular-nums text-[#10231C]">
+              {activeMembers.length}
+            </p>
+            <p className="text-xs font-semibold text-[#47635A]">মোট সদস্য</p>
+          </Link>
 
-        <Link
-          to="/members"
-          className="list-card tap-scale rounded-[22px] p-4 hover:bg-white"
-        >
-          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
-            <ShieldCheck className="h-5 w-5" />
-          </div>
-          <p className="mt-2.5 text-2xl font-bold tabular-nums text-[#10231C]">
-            {committeeCount}
-          </p>
-          <p className="text-xs font-semibold text-[#47635A]">কমিটি সদস্য</p>
-        </Link>
+          <Link
+            to="/members"
+            className="list-card tap-scale rounded-[22px] p-4 hover:bg-white"
+          >
+            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+              <ShieldCheck className="h-5 w-5" />
+            </div>
+            <p className="mt-2.5 text-2xl font-bold tabular-nums text-[#10231C]">
+              {committeeCount}
+            </p>
+            <p className="text-xs font-semibold text-[#47635A]">কমিটি সদস্য</p>
+          </Link>
 
-        <Link
-          to="/finance"
-          className="list-card tap-scale rounded-[22px] p-4 hover:bg-white"
-        >
-          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
-            <Wallet className="h-5 w-5" />
-          </div>
-          <p className="mt-2.5 text-xl font-bold tabular-nums text-[#065F46] break-all">
-            {formatMoney(totals.totalBalance)}
-          </p>
-          <p className="text-xs font-semibold text-[#47635A]">মোট ব্যালান্স</p>
-        </Link>
+          <Link
+            to="/finance"
+            className="list-card tap-scale rounded-[22px] p-4 hover:bg-white"
+          >
+            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+              <Wallet className="h-5 w-5" />
+            </div>
+            <p className="mt-2.5 break-all text-xl font-bold tabular-nums text-[#065F46]">
+              {formatMoney(totals.totalBalance)}
+            </p>
+            <p className="text-xs font-semibold text-[#47635A]">মোট ব্যালান্স</p>
+          </Link>
 
-        <Link
-          to="/finance/dues"
-          className="list-card tap-scale rounded-[22px] p-4 hover:bg-white"
-        >
-          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-amber-100 text-amber-700">
-            <Clock className="h-5 w-5" />
+          <Link
+            to="/finance/dues"
+            className="list-card tap-scale rounded-[22px] p-4 hover:bg-white"
+          >
+            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-amber-100 text-amber-700">
+              <Clock className="h-5 w-5" />
+            </div>
+            <p className="mt-2.5 break-all text-xl font-bold tabular-nums text-amber-700">
+              {formatMoney(totalDueAmount)}
+            </p>
+            <p className="text-xs font-semibold text-[#47635A]">মোট বকেয়া</p>
+          </Link>
+        </section>
+      </div>
+
+      {/* Desktop 2:1 Hero Row (≥1024px) */}
+      <section className="hidden lg:grid lg:grid-cols-3 lg:gap-5" aria-label="ড্যাশবোর্ড সারাংশ">
+        <div className="col-span-2 flex flex-col justify-between rounded-[26px] bg-gradient-to-br from-[#064E3B] via-[#065F46] to-[#0D9488] p-7 text-white shadow-xl shadow-[#065F46]/18">
+          <div className="flex items-start justify-between gap-4">
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-emerald-100">
+                স্বাগতম, {profile.name}
+              </p>
+              <p className="mt-2 text-xs font-semibold uppercase tracking-wide text-emerald-200">
+                ক্লাবের মোট তহবিল ব্যালেন্স
+              </p>
+              <p className="mt-1 text-5xl font-bold tracking-tight tabular-nums text-white">
+                {formatMoney(totals.totalBalance)}
+              </p>
+            </div>
+            <BrandMark logoUrl={clubLogoUrl} size="md" className="shrink-0 bg-white/95" />
           </div>
-          <p className="mt-2.5 text-xl font-bold tabular-nums text-amber-700 break-all">
-            {formatMoney(totalDueAmount)}
-          </p>
-          <p className="text-xs font-semibold text-[#47635A]">মোট বকেয়া</p>
-        </Link>
+
+          <div className="mt-6 grid grid-cols-3 gap-3">
+            <div className="rounded-2xl bg-white/14 px-4 py-3">
+              <p className="text-xs font-medium text-emerald-100">এই মাসের আয়</p>
+              <p className="mt-1 text-lg font-bold tabular-nums text-white">
+                {formatMoney(totals.monthIncome)}
+              </p>
+            </div>
+            <div className="rounded-2xl bg-white/14 px-4 py-3">
+              <p className="text-xs font-medium text-emerald-100">এই মাসের ব্যয়</p>
+              <p className="mt-1 text-lg font-bold tabular-nums text-white">
+                {formatMoney(totals.monthExpense)}
+              </p>
+            </div>
+            <div className="rounded-2xl bg-white/14 px-4 py-3">
+              <p className="text-xs font-medium text-emerald-100">মোট বকেয়া</p>
+              <p className="mt-1 text-lg font-bold tabular-nums text-white">
+                {formatMoney(totalDueAmount)}
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-5 flex items-center justify-between border-t border-white/15 pt-4">
+            <span className="text-sm font-medium text-emerald-100">
+              {clubProfile?.nameBn || OFFICIAL_CLUB_NAME_BN} · কমিটি সদস্য {committeeCount} জন
+            </span>
+            <Link
+              to="/finance"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-white/18 px-3.5 py-2 text-xs font-bold text-white hover:bg-white/25"
+            >
+              <span>বিস্তারিত হিসাব</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3.5">
+          <Link
+            to="/members"
+            className="list-card card-hover flex flex-col justify-between rounded-[22px] p-4"
+          >
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-100 text-blue-700">
+              <Users className="h-5 w-5" />
+            </div>
+            <div className="mt-3">
+              <p className="text-3xl font-bold tabular-nums text-[#10231C]">
+                {activeMembers.length}
+              </p>
+              <p className="mt-0.5 text-xs font-semibold text-[#47635A]">মোট সদস্য</p>
+            </div>
+          </Link>
+
+          <Link
+            to="/finance/chanda"
+            className="list-card card-hover flex flex-col justify-between rounded-[22px] p-4"
+          >
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
+              <Wallet className="h-5 w-5" />
+            </div>
+            <div className="mt-3">
+              <p className="break-all text-xl font-bold tabular-nums text-[#065F46]">
+                {formatMoney(thisMonthChanda)}
+              </p>
+              <p className="mt-0.5 text-xs font-semibold text-[#47635A]">এই মাসের চাঁদা আদায়</p>
+            </div>
+          </Link>
+
+          <Link
+            to="/finance/dues"
+            className="list-card card-hover flex flex-col justify-between rounded-[22px] p-4"
+          >
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
+              <Clock className="h-5 w-5" />
+            </div>
+            <div className="mt-3">
+              <p className="break-all text-xl font-bold tabular-nums text-amber-700">
+                {formatMoney(totalDueAmount)}
+              </p>
+              <p className="mt-0.5 text-xs font-semibold text-[#47635A]">বকেয়া</p>
+            </div>
+          </Link>
+
+          <Link
+            to="/approvals"
+            className="list-card card-hover flex flex-col justify-between rounded-[22px] p-4"
+          >
+            <div
+              className={`flex h-10 w-10 items-center justify-center rounded-xl ${
+                totalApprovals > 0
+                  ? 'bg-rose-100 text-rose-700'
+                  : 'bg-emerald-100 text-emerald-700'
+              }`}
+            >
+              <ShieldCheck className="h-5 w-5" />
+            </div>
+            <div className="mt-3">
+              <p
+                className={`text-3xl font-bold tabular-nums ${
+                  totalApprovals > 0 ? 'text-amber-700' : 'text-[#065F46]'
+                }`}
+              >
+                {totalApprovals}
+              </p>
+              <p className="mt-0.5 text-xs font-semibold text-[#47635A]">অপেক্ষমাণ অনুমোদন</p>
+            </div>
+          </Link>
+        </div>
       </section>
 
       {/* Consolidated Approval Queue Card */}
       <section className="glass-surface rounded-[22px] p-4 space-y-3">
         <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
+          <div className="flex min-w-0 items-center gap-3">
             <div
               className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${
                 totalApprovals > 0
@@ -1006,31 +1219,44 @@ export function PresidentDashboard({
           </span>
         </div>
 
-        <div className="grid grid-cols-2 gap-2.5">
+        <div className="grid grid-cols-2 gap-2.5 lg:max-w-lg">
           <Link
             to="/approvals"
             className="tap-scale flex min-h-[48px] items-center justify-between rounded-2xl border border-[#065F46]/12 bg-white px-3.5 text-sm font-semibold text-[#10231C] hover:bg-emerald-50"
           >
             <span>সদস্য প্রবেশ</span>
-            <span className="tabular-nums font-bold text-amber-700">{pendingCount}</span>
+            <span className="font-bold tabular-nums text-amber-700">{pendingCount}</span>
           </Link>
           <Link
             to="/finance/approvals"
             className="tap-scale flex min-h-[48px] items-center justify-between rounded-2xl border border-[#065F46]/12 bg-white px-3.5 text-sm font-semibold text-[#10231C] hover:bg-emerald-50"
           >
             <span>খরচ অনুমোদন</span>
-            <span className="tabular-nums font-bold text-amber-700">{pendingExpenseCount}</span>
+            <span className="font-bold tabular-nums text-amber-700">{pendingExpenseCount}</span>
           </Link>
         </div>
       </section>
 
-      <MyCardShortcutCard />
-      <OpenVotingShortcutCard />
-      <PendingApplicationsShortcutCard />
-      <LatestNoticeAndMeetingCards />
-      <UpcomingEventDashboardCard />
-      <SportsDashboardCard />
-      <SocialShortcutCard />
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3 empty:hidden">
+        <MyCardShortcutCard />
+        <OpenVotingShortcutCard />
+        <PendingApplicationsShortcutCard />
+      </div>
+
+      {/* Activity Row: Notice + Meeting + Recent Transactions (3 columns on desktop) */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <div className="lg:col-span-2">
+          <LatestNoticeAndMeetingCards />
+        </div>
+        <RecentTransactionsCard />
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3 empty:hidden">
+        <UpcomingEventDashboardCard />
+        <SportsDashboardCard />
+        <SocialShortcutCard />
+      </div>
+
       <RecentGalleryStrip />
       <DutySection role={ClubRole.PRESIDENT} />
     </div>
@@ -1040,15 +1266,26 @@ export function PresidentDashboard({
 export function GeneralSecretaryDashboard(props: DashboardProps) {
   return (
     <div className="space-y-5">
-      <SharedHeaderCard {...props} role={ClubRole.GENERAL_SECRETARY} />
-      <MyCardShortcutCard />
-      <OpenVotingShortcutCard />
-      <PendingApplicationsShortcutCard />
-      <MoneyDashboardCard profile={props.profile} isFinanceManager={false} />
-      <LatestNoticeAndMeetingCards />
-      <UpcomingEventDashboardCard />
-      <SportsDashboardCard />
-      <SocialShortcutCard />
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <SharedHeaderCard {...props} role={ClubRole.GENERAL_SECRETARY} />
+        <MoneyDashboardCard profile={props.profile} isFinanceManager={false} />
+      </div>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3 empty:hidden">
+        <MyCardShortcutCard />
+        <OpenVotingShortcutCard />
+        <PendingApplicationsShortcutCard />
+      </div>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <div className="lg:col-span-2">
+          <LatestNoticeAndMeetingCards />
+        </div>
+        <RecentTransactionsCard />
+      </div>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3 empty:hidden">
+        <UpcomingEventDashboardCard />
+        <SportsDashboardCard />
+        <SocialShortcutCard />
+      </div>
       <ExpenseApprovalDashboardCard mode="requester" />
       <RecentGalleryStrip />
       <DutySection role={ClubRole.GENERAL_SECRETARY} />
@@ -1059,15 +1296,26 @@ export function GeneralSecretaryDashboard(props: DashboardProps) {
 export function CashierDashboard(props: DashboardProps) {
   return (
     <div className="space-y-5">
-      <SharedHeaderCard {...props} role={ClubRole.CASHIER} />
-      <MyCardShortcutCard />
-      <OpenVotingShortcutCard />
-      <MoneyDashboardCard profile={props.profile} isFinanceManager />
-      <LatestNoticeAndMeetingCards />
-      <UpcomingEventDashboardCard />
-      <SportsDashboardCard />
-      <SocialShortcutCard />
-      <ExpenseApprovalDashboardCard mode="cashier" />
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <SharedHeaderCard {...props} role={ClubRole.CASHIER} />
+        <MoneyDashboardCard profile={props.profile} isFinanceManager />
+      </div>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3 empty:hidden">
+        <MyCardShortcutCard />
+        <OpenVotingShortcutCard />
+        <ExpenseApprovalDashboardCard mode="cashier" />
+      </div>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <div className="lg:col-span-2">
+          <LatestNoticeAndMeetingCards />
+        </div>
+        <RecentTransactionsCard />
+      </div>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3 empty:hidden">
+        <UpcomingEventDashboardCard />
+        <SportsDashboardCard />
+        <SocialShortcutCard />
+      </div>
       <RecentGalleryStrip />
       <DutySection role={ClubRole.CASHIER} />
     </div>
@@ -1077,15 +1325,21 @@ export function CashierDashboard(props: DashboardProps) {
 export function SportsSecretaryDashboard(props: DashboardProps) {
   return (
     <div className="space-y-5">
-      <SharedHeaderCard {...props} role={ClubRole.SPORTS_SECRETARY} />
-      <MyCardShortcutCard />
-      <OpenVotingShortcutCard />
-      <SportsDashboardCard />
-      <MoneyDashboardCard profile={props.profile} isFinanceManager={false} />
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <SharedHeaderCard {...props} role={ClubRole.SPORTS_SECRETARY} />
+        <MoneyDashboardCard profile={props.profile} isFinanceManager={false} />
+      </div>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3 empty:hidden">
+        <MyCardShortcutCard />
+        <OpenVotingShortcutCard />
+        <ExpenseApprovalDashboardCard mode="requester" />
+      </div>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <SportsDashboardCard />
+        <UpcomingEventDashboardCard />
+        <SocialShortcutCard />
+      </div>
       <LatestNoticeAndMeetingCards />
-      <UpcomingEventDashboardCard />
-      <SocialShortcutCard />
-      <ExpenseApprovalDashboardCard mode="requester" />
       <RecentGalleryStrip />
       <DutySection role={ClubRole.SPORTS_SECRETARY} />
     </div>
@@ -1095,15 +1349,21 @@ export function SportsSecretaryDashboard(props: DashboardProps) {
 export function SocialWelfareSecretaryDashboard(props: DashboardProps) {
   return (
     <div className="space-y-5">
-      <SharedHeaderCard {...props} role={ClubRole.SOCIAL_WELFARE_SECRETARY} />
-      <MyCardShortcutCard />
-      <OpenVotingShortcutCard />
-      <SocialShortcutCard />
-      <MoneyDashboardCard profile={props.profile} isFinanceManager={false} />
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <SharedHeaderCard {...props} role={ClubRole.SOCIAL_WELFARE_SECRETARY} />
+        <MoneyDashboardCard profile={props.profile} isFinanceManager={false} />
+      </div>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3 empty:hidden">
+        <MyCardShortcutCard />
+        <OpenVotingShortcutCard />
+        <ExpenseApprovalDashboardCard mode="requester" />
+      </div>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <SocialShortcutCard />
+        <UpcomingEventDashboardCard />
+        <SportsDashboardCard />
+      </div>
       <LatestNoticeAndMeetingCards />
-      <UpcomingEventDashboardCard />
-      <SportsDashboardCard />
-      <ExpenseApprovalDashboardCard mode="requester" />
       <RecentGalleryStrip />
       <DutySection role={ClubRole.SOCIAL_WELFARE_SECRETARY} />
     </div>
@@ -1113,14 +1373,20 @@ export function SocialWelfareSecretaryDashboard(props: DashboardProps) {
 export function MemberDashboard(props: DashboardProps) {
   return (
     <div className="space-y-5">
-      <SharedHeaderCard {...props} role={ClubRole.MEMBER} />
-      <MyCardShortcutCard />
-      <OpenVotingShortcutCard />
-      <MoneyDashboardCard profile={props.profile} isFinanceManager={false} />
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <SharedHeaderCard {...props} role={ClubRole.MEMBER} />
+        <MoneyDashboardCard profile={props.profile} isFinanceManager={false} />
+      </div>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 empty:hidden">
+        <MyCardShortcutCard />
+        <OpenVotingShortcutCard />
+      </div>
       <LatestNoticeAndMeetingCards />
-      <UpcomingEventDashboardCard />
-      <SportsDashboardCard />
-      <SocialShortcutCard />
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3 empty:hidden">
+        <UpcomingEventDashboardCard />
+        <SportsDashboardCard />
+        <SocialShortcutCard />
+      </div>
       <RecentGalleryStrip />
       <DutySection role={ClubRole.MEMBER} />
     </div>

@@ -177,7 +177,7 @@ export function EventsPage({ onToast }: EventsPageProps) {
           </p>
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-3 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0 xl:grid-cols-3">
           {sorted.map((ev) => {
             const effStatus = getEffectiveEventStatus(ev);
             const statusMeta = EVENT_STATUS_META[effStatus];
@@ -191,7 +191,7 @@ export function EventsPage({ onToast }: EventsPageProps) {
               <Link
                 key={ev.id}
                 to={`/events/${ev.id}`}
-                className="list-card tap-scale flex gap-3.5 overflow-hidden rounded-[22px] p-3.5 hover:bg-white"
+                className="list-card card-hover tap-scale flex h-full gap-3.5 overflow-hidden rounded-[22px] p-3.5 hover:bg-white"
               >
                 {/* Thumb */}
                 {cover ? (

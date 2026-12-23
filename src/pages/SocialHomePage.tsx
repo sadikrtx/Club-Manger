@@ -180,7 +180,7 @@ export function SocialHomePage({ tab }: { tab: SocialTab }) {
           )}
         </div>
 
-        <div className="mt-4 grid grid-cols-2 gap-2.5">
+        <div className="mt-4 grid grid-cols-2 gap-2.5 lg:grid-cols-4 lg:gap-3">
           <div className="rounded-2xl bg-white/15 px-3 py-2.5">
             <p className="text-[11px] text-rose-100">মোট রক্তদাতা</p>
             <p className="text-[20px] font-bold leading-tight">{activeDonors.length}</p>
@@ -276,6 +276,7 @@ export function SocialHomePage({ tab }: { tab: SocialTab }) {
                 <AlertCircle className="h-4 w-4" />
                 <span>জরুরি রক্ত দরকার ({activeBloodNeeds.length})</span>
               </h3>
+              <div className="space-y-2.5 lg:grid lg:grid-cols-2 lg:gap-3 lg:space-y-0">
               {activeBloodNeeds.map((need) => (
                 <div
                   key={need.id}
@@ -352,6 +353,7 @@ export function SocialHomePage({ tab }: { tab: SocialTab }) {
                   </div>
                 </div>
               ))}
+              </div>
             </section>
           )}
 
@@ -370,7 +372,7 @@ export function SocialHomePage({ tab }: { tab: SocialTab }) {
               )}
             </div>
 
-            <div className="grid grid-cols-4 gap-2">
+            <div className="grid grid-cols-4 gap-2 lg:grid-cols-8">
               {SOCIAL_BLOOD_GROUPS.map((bg) => {
                 const active = selectedGroup === bg;
                 return (
@@ -446,11 +448,11 @@ export function SocialHomePage({ tab }: { tab: SocialTab }) {
               )}
             </div>
           ) : (
-            <div className="space-y-2.5">
+            <div className="space-y-2.5 lg:grid lg:grid-cols-2 lg:gap-3.5 lg:space-y-0 xl:grid-cols-3">
               {filteredDonors.map(({ donor, stats, eligibility }) => (
                 <div
                   key={donor.id}
-                  className="rounded-[22px] border border-[#10231C]/8 bg-white/95 p-3.5 shadow-sm"
+                  className="card-hover flex h-full flex-col justify-between rounded-[22px] border border-[#10231C]/8 bg-white/95 p-3.5 shadow-sm"
                 >
                   <div className="flex items-start gap-3">
                     <Link
@@ -614,7 +616,7 @@ export function SocialHomePage({ tab }: { tab: SocialTab }) {
               )}
             </div>
           ) : (
-            <div className="space-y-3">
+            <div className="space-y-3 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0 xl:grid-cols-3">
               {filteredAidCases.map((c) => {
                 const money = getAidCaseMoneySummary(c.id);
                 const typeMeta = AID_CASE_TYPE_META[c.type];
@@ -624,7 +626,7 @@ export function SocialHomePage({ tab }: { tab: SocialTab }) {
                   <Link
                     key={c.id}
                     to={`/social/aid/${c.id}`}
-                    className="block rounded-[22px] border border-[#10231C]/8 bg-white/95 p-3.5 shadow-sm transition active:scale-[0.99]"
+                    className="card-hover flex h-full flex-col justify-between rounded-[22px] border border-[#10231C]/8 bg-white/95 p-3.5 shadow-sm transition active:scale-[0.99]"
                   >
                     <div className="flex items-start gap-3">
                       {thumb ? (
@@ -804,7 +806,7 @@ export function SocialHomePage({ tab }: { tab: SocialTab }) {
               )}
             </div>
           ) : (
-            <div className="space-y-3">
+            <div className="space-y-3 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0 xl:grid-cols-3">
               {filteredActivities.map((act) => {
                 const typeMeta = SOCIAL_ACTIVITY_TYPE_META[act.type];
                 const photos = getActivityPhotos(act.id);
@@ -814,7 +816,7 @@ export function SocialHomePage({ tab }: { tab: SocialTab }) {
                   <Link
                     key={act.id}
                     to={`/social/activities/${act.id}`}
-                    className="block rounded-[22px] border border-[#10231C]/8 bg-white/95 p-3.5 shadow-sm transition active:scale-[0.99]"
+                    className="card-hover flex h-full flex-col rounded-[22px] border border-[#10231C]/8 bg-white/95 p-3.5 shadow-sm transition active:scale-[0.99]"
                   >
                     <div className="flex items-start gap-3">
                       {thumb ? (

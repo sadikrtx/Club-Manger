@@ -1,16 +1,24 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { AlertCircle, Eye, EyeOff, LogIn, UserPlus } from 'lucide-react';
+import { AlertCircle, Eye, EyeOff, LogIn, ShieldCheck, UserPlus } from 'lucide-react';
+import { AuthDesktopShell } from '../components/AuthDesktopShell';
 import { BrandMark } from '../components/BrandMark';
+import { PendingGoogleLinkPrompt } from '../components/PendingGoogleLinkPrompt';
 import { useAuth } from '../context/AuthContext';
 import { getAuthErrorMessage } from '../lib/errors';
 import { OFFICIAL_CLUB_NAME_BN, OFFICIAL_CLUB_NAME_EN } from '../types/club';
 
 export function LoginPage() {
-  const { loginWithEmail, loginWithGoogle } = useAuth();
+  const { loginWithEmail, loginWithGoogle, pendingGoogleLink } = useAuth();
   const [searchParams] = useSearchParams();
   const nextPath = searchParams.get('next');
-  const fromProtected = searchParams.get('reason') === 'auth' || Boolean(nextPath);
+  const reason = searchParams.get('reason');
+  const noticeMessage =
+    reason === 'expired'
+      ? 'সেশন শেষ হয়ে গেছে। আবার লগইন করুন'
+      : reason === 'auth' || nextPath
+        ? 'আগে লগইন করুন'
+        : null;
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -44,7 +52,7 @@ export function LoginPage() {
 
     setSubmitting(true);
     try {
-      await loginWithEmail(cleanEmail, password);
+      await loginWithEmail(cleanEmail, password, 'member');
     } catch (err) {
       setError(getAuthErrorMessage(err));
     } finally {
@@ -56,18 +64,24 @@ export function LoginPage() {
     setError(null);
     setGoogleSubmitting(true);
     try {
-      await loginWithGoogle();
+      await loginWithGoogle('member');
     } catch (err) {
-      const msg = getAuthErrorMessage(err);
-      if (msg) setError(msg);
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code ?? '')
+          : '';
+      if (code !== 'auth/account-exists-with-different-credential') {
+        const msg = getAuthErrorMessage(err);
+        if (msg) setError(msg);
+      }
     } finally {
       setGoogleSubmitting(false);
     }
   };
 
   return (
-    <div className="relative z-10 min-h-dvh overflow-y-auto px-4 py-6 sm:flex sm:items-center sm:justify-center">
-      <div className="glass-surface mx-auto w-full max-w-md rounded-[24px] p-5 sm:p-8">
+    <AuthDesktopShell>
+      <div className="glass-surface mx-auto w-full max-w-md rounded-[24px] p-5 sm:p-8 lg:shadow-xl">
         <div className="flex flex-col items-center text-center">
           <BrandMark size="lg" />
           <h1 className="mt-4 text-balance text-xl font-bold leading-snug text-[#065F46] sm:text-2xl">
@@ -78,14 +92,16 @@ export function LoginPage() {
           </p>
         </div>
 
-        {fromProtected && (
+        {noticeMessage && (
           <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-center text-sm font-semibold text-amber-900">
-            আগে লগইন করুন
+            {noticeMessage}
           </div>
         )}
 
+        <PendingGoogleLinkPrompt />
+
         <form onSubmit={handleSubmit} className="mt-5 space-y-4" noValidate>
-          {error && (
+          {error && !pendingGoogleLink && (
             <div
               role="alert"
               className="flex items-start gap-2.5 rounded-2xl border border-rose-200 bg-rose-50/90 px-4 py-3 text-sm leading-relaxed text-rose-800"
@@ -239,8 +255,15 @@ export function LoginPage() {
             <UserPlus className="h-4 w-4 text-[#059669]" />
             <span>সদস্য হতে আবেদন করুন</span>
           </Link>
+          <Link
+            to="/committee-login"
+            className="tap-scale flex min-h-[46px] w-full items-center justify-center gap-1.5 rounded-2xl border border-[#064E3B]/15 bg-[#064E3B]/5 px-4 text-xs font-bold text-[#064E3B] hover:bg-[#064E3B]/10"
+          >
+            <ShieldCheck className="h-4 w-4" />
+            <span>কমিটি লগইন</span>
+          </Link>
         </div>
       </div>
-    </div>
+    </AuthDesktopShell>
   );
 }

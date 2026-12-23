@@ -417,11 +417,12 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
               </p>
             </div>
           ) : (
-            pendingUsers.map((user) => {
+            <div className="space-y-3 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0">
+            {pendingUsers.map((user) => {
               const selected = getSelectedRole(user.uid, ClubRole.MEMBER);
               const busy = busyUid === user.uid;
               return (
-                <article key={user.uid} className="list-card rounded-[22px] p-4 space-y-3">
+                <article key={user.uid} className="list-card card-hover flex h-full flex-col justify-between rounded-[22px] p-4 space-y-3">
                   <div className="flex items-start gap-3">
                     <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700">
                       <Clock className="h-5 w-5" />
@@ -481,7 +482,8 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
                   </div>
                 </article>
               );
-            })
+            })}
+            </div>
           )}
         </section>
       )}
@@ -496,7 +498,8 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
               </p>
             </div>
           ) : (
-            approvedUsers.map((user) => {
+            <div className="space-y-3 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0">
+            {approvedUsers.map((user) => {
               const currentRole = isClubRole(user.role) ? user.role : ClubRole.MEMBER;
               const meta = ROLE_META[currentRole];
               const RoleIcon = meta.icon;
@@ -508,7 +511,7 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
               const busy = busyUid === user.uid;
 
               return (
-                <article key={user.uid} className="list-card rounded-[22px] p-4 space-y-3">
+                <article key={user.uid} className="list-card card-hover flex h-full flex-col justify-between rounded-[22px] p-4 space-y-3">
                   <div className="flex items-start gap-3">
                     <div
                       className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${meta.circleBg} ${meta.circleText}`}
@@ -576,12 +579,13 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
                   )}
                 </article>
               );
-            })
+            })}
+            </div>
           )}
           {/* Per-role permissions guide */}
           <div className="glass-surface rounded-[22px] p-4 space-y-2.5">
             <h2 className="text-sm font-bold text-[#10231C]">ভূমিকা ও অনুমতি নির্দেশিকা</h2>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
               {ROLE_GUIDE.map((item) => {
                 const rMeta = ROLE_META[item.role];
                 const Icon = rMeta.icon;
@@ -623,13 +627,14 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
               </p>
             </div>
           ) : (
-            preApprovedList.map((invite) => {
+            <div className="space-y-3 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0">
+            {preApprovedList.map((invite) => {
               const meta = ROLE_META[invite.role] || ROLE_META[ClubRole.MEMBER];
               const RoleIcon = meta.icon;
               return (
                 <article
                   key={invite.id}
-                  className="list-card flex items-center justify-between gap-3 rounded-[22px] p-4"
+                  className="list-card card-hover flex items-center justify-between gap-3 rounded-[22px] p-4"
                 >
                   <div className="flex min-w-0 items-center gap-3">
                     <div
@@ -662,7 +667,8 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
                   </button>
                 </article>
               );
-            })
+            })}
+            </div>
           )}
         </section>
       )}
@@ -677,11 +683,12 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
               </p>
             </div>
           ) : (
-            rejectedUsers.map((user) => {
+            <div className="space-y-3 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0">
+            {rejectedUsers.map((user) => {
               const selected = getSelectedRole(user.uid, ClubRole.MEMBER);
               const busy = busyUid === user.uid;
               return (
-                <article key={user.uid} className="list-card rounded-[22px] p-4 space-y-3">
+                <article key={user.uid} className="list-card card-hover rounded-[22px] p-4 space-y-3">
                   <div className="flex items-start gap-3">
                     <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-rose-100 text-rose-700">
                       <UserX className="h-5 w-5" />
@@ -727,7 +734,8 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
                   </div>
                 </article>
               );
-            })
+            })}
+            </div>
           )}
         </section>
       )}
@@ -735,6 +743,7 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
       {/* Pre-Add Invite Bottom Sheet */}
       <BottomSheet
         open={inviteOpen}
+        size="lg"
         onClose={() => {
           if (!inviteSaving) setInviteOpen(false);
         }}
