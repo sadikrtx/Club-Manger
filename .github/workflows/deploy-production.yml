@@ -48,8 +48,10 @@ jobs:
           ruleset = r.json()["name"]
           rel = f"projects/{project}/releases/cloud.firestore"
           r2 = requests.patch(
-              f"https://firebaserules.googleapis.com/v1/{rel}?updateMask=ruleset_name",
-              headers=h, json={"name": rel, "ruleset_name": ruleset})
+              f"https://firebaserules.googleapis.com/v1/{rel}",
+              headers=h,
+              json={"release": {"name": rel, "rulesetName": ruleset},
+                    "updateMask": "rulesetName"})
           print(r2.status_code, r2.text[:500])
           r2.raise_for_status()
           print("Rules deployed:", ruleset)
