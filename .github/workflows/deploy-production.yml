@@ -23,9 +23,34 @@ jobs:
           echo "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/sa.json"
           export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
           npx -y firebase-tools deploy --only hosting --project clubmanager-bd --non-interactive
-      - name: Deploy firestore to clubmanager-bd
+      - name: Deploy firestore rules via API
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_CLUBMANAGER_BD }}
         run: |
-          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
-          npx -y firebase-tools@13 deploy --only firestore --project clubmanager-bd --non-interactive --force
+          pip install -q google-auth requests
+          python3 - <<'PY'
+          import json, os, requests
+          from google.oauth2 import service_account
+          from google.auth.transport.requests import Request
+          sa = json.loads(os.environ["FIREBASE_SERVICE_ACCOUNT"])
+          creds = service_account.Credentials.from_service_account_info(
+              sa, scopes=["https://www.googleapis.com/auth/firebase"])
+          creds.refresh(Request())
+          h = {"Authorization": f"Bearer {creds.token}", "Content-Type": "application/json"}
+          project = "clubmanager-bd"
+          rules = open("firestore.rules").read()
+          r = requests.post(
+              f"https://firebaserules.googleapis.com/v1/projects/{project}/rulesets",
+              headers=h,
+              json={"source": {"files": [{"name": "firestore.rules", "content": rules}]}})
+          print(r.status_code, r.text[:500])
+          r.raise_for_status()
+          ruleset = r.json()["name"]
+          rel = f"projects/{project}/releases/cloud.firestore"
+          r2 = requests.patch(
+              f"https://firebaserules.googleapis.com/v1/{rel}?updateMask=rulesetName",
+              headers=h, json={"name": rel, "rulesetName": ruleset})
+          print(r2.status_code, r2.text[:500])
+          r2.raise_for_status()
+          print("Rules deployed:", ruleset)
+          PY
