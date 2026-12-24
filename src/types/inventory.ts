@@ -4,11 +4,16 @@ import type { PaymentMethod } from './finance';
 export const DEFAULT_INVENTORY_CATEGORIES = [
   'ক্রিকেট',
   'ফুটবল',
+  'চেয়ার/টেবিল',
+  'সাউন্ড সিস্টেম',
+  'আসবাবপত্র',
+  'লাইট/ডেকোরেশন',
+  'ইলেকট্রনিক্স',
   'সাধারণ',
   'অন্যান্য',
 ] as const;
 
-export const INVENTORY_EXPENSE_CATEGORY = 'খেলার জিনিস';
+export const INVENTORY_EXPENSE_CATEGORY = 'খেলার জিনিস ও সম্পদ';
 export const INVENTORY_REPAIR_CATEGORY = 'মেরামত';
 
 export const INVENTORY_LIMITS = {

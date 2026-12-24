@@ -45,6 +45,7 @@ export function ChandaPage({ onToast }: ChandaPageProps) {
   const [collectOpen, setCollectOpen] = useState(false);
   const [collectMember, setCollectMember] = useState<MemberRecord | null>(null);
   const [collectAmount, setCollectAmount] = useState<number>(0);
+  const [statusFilter, setStatusFilter] = useState<'all' | 'due' | 'partial' | 'paid'>('all');
 
   const monthlyFee = chandaSettings?.amount ?? 0;
 
@@ -73,19 +74,29 @@ export function ChandaPage({ onToast }: ChandaPageProps) {
 
   const filteredMembers = useMemo(() => {
     const q = chandaSearch.trim().toLowerCase();
-    if (!q) return activeMembers;
     const qDigits = normalizeMobile(q);
-    return activeMembers.filter(
-      (m) =>
-        m.name.toLowerCase().includes(q) ||
-        m.memberNumber.toLowerCase().includes(q) ||
-        m.mobile.toLowerCase().includes(q) ||
-        (qDigits.length > 0 && m.mobileNormalized.includes(qDigits)),
-    );
-  }, [activeMembers, chandaSearch]);
+    return activeMembers.filter((m) => {
+      if (q) {
+        const matches =
+          m.name.toLowerCase().includes(q) ||
+          m.memberNumber.toLowerCase().includes(q) ||
+          m.mobile.toLowerCase().includes(q) ||
+          (qDigits.length > 0 && m.mobileNormalized.includes(qDigits));
+        if (!matches) return false;
+      }
+      if (statusFilter === 'all') return true;
+      const ledger = chandaLedgers[m.id];
+      if (!ledger || monthlyFee <= 0) return false;
+      const st = getChandaStatusForMonth(ledger, chandaMonth, monthlyFee);
+      if (statusFilter === 'due') return st.status === 'due' || st.status === 'partial';
+      if (statusFilter === 'partial') return st.status === 'partial';
+      if (statusFilter === 'paid') return st.status === 'paid' || st.status === 'advance';
+      return true;
+    });
+  }, [activeMembers, chandaSearch, statusFilter, chandaLedgers, chandaMonth, monthlyFee]);
 
   const handleOpenCollect = (member: MemberRecord, prefillAmount: number) => {
-    if (!canManageFinance) return;
+    if (!canManageFinance || monthlyFee <= 0) return;
     setCollectMember(member);
     setCollectAmount(prefillAmount > 0 ? prefillAmount : monthlyFee);
     setCollectOpen(true);
@@ -153,7 +164,7 @@ export function ChandaPage({ onToast }: ChandaPageProps) {
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
           <Link
             to="/finance/dues"
-            className="tap-scale inline-flex min-h-[44px] items-center justify-center rounded-xl bg-amber-100 px-3.5 text-xs font-bold text-amber-800"
+            className="tap-scale inline-flex min-h-[48px] items-center justify-center rounded-xl bg-amber-100 px-4 text-xs font-bold text-amber-800"
           >
             বকেয়া তালিকা দেখুন
           </Link>
@@ -161,7 +172,7 @@ export function ChandaPage({ onToast }: ChandaPageProps) {
             <button
               type="button"
               onClick={() => setSettingsOpen(true)}
-              className="tap-scale inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-white px-3.5 text-xs font-bold text-[#065F46] shadow-sm"
+              className="tap-scale inline-flex min-h-[48px] items-center gap-1.5 rounded-xl bg-white px-4 text-xs font-bold text-[#065F46] shadow-sm"
             >
               <Settings className="h-4 w-4" />
               <span>চাঁদা সেটিং</span>
@@ -169,6 +180,55 @@ export function ChandaPage({ onToast }: ChandaPageProps) {
           )}
         </div>
       </section>
+
+      {/* Inline set-amount prompt when monthly fee is unset */}
+      {monthlyFee <= 0 && (
+        <section className="flex flex-wrap items-center justify-between gap-3 rounded-[22px] border border-amber-300 bg-amber-50 p-4">
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-bold text-amber-950">
+              মাসিক চাঁদার পরিমাণ নির্ধারণ করা হয়নি
+            </p>
+            <p className="mt-0.5 text-xs text-amber-900">
+              আদায় শুরু করার আগে প্রতি মাসের চাঁদার পরিমাণ ও তহবিল নির্ধারণ করুন।
+            </p>
+          </div>
+          {canManageFinance && (
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              className="tap-scale inline-flex min-h-[48px] shrink-0 items-center gap-1.5 rounded-2xl bg-[#059669] px-4 text-sm font-bold text-white hover:bg-[#065F46]"
+            >
+              <Settings className="h-4 w-4" />
+              <span>পরিমাণ সেট করুন</span>
+            </button>
+          )}
+        </section>
+      )}
+
+      {/* Status Filter Chips */}
+      <div className="flex gap-2 overflow-x-auto no-scrollbar pb-0.5">
+        {(
+          [
+            { key: 'all', label: 'সবাই' },
+            { key: 'due', label: 'বকেয়া' },
+            { key: 'partial', label: 'আংশিক' },
+            { key: 'paid', label: 'পরিশোধিত' },
+          ] as const
+        ).map((opt) => (
+          <button
+            key={opt.key}
+            type="button"
+            onClick={() => setStatusFilter(opt.key)}
+            className={`tap-scale min-h-[48px] shrink-0 whitespace-nowrap rounded-full px-4 text-sm font-bold transition-colors ${
+              statusFilter === opt.key
+                ? 'bg-[#059669] text-white shadow-sm'
+                : 'border border-white bg-white/85 text-[#47635A] hover:text-[#10231C]'
+            }`}
+          >
+            {opt.label}
+          </button>
+        ))}
+      </div>
 
       {/* Search */}
       <div className="relative">
@@ -252,9 +312,9 @@ export function ChandaPage({ onToast }: ChandaPageProps) {
                     key={member.id}
                     type="button"
                     onClick={() => handleOpenCollect(member, st?.due ?? monthlyFee)}
-                    disabled={!canManageFinance}
+                    disabled={!canManageFinance || monthlyFee <= 0}
                     className={`list-card flex w-full items-center gap-3 rounded-[20px] p-3.5 text-left ${
-                      canManageFinance ? 'tap-scale hover:bg-white' : ''
+                      canManageFinance && monthlyFee > 0 ? 'tap-scale hover:bg-white' : 'opacity-80'
                     }`}
                   >
                     <MemberAvatar
@@ -358,8 +418,9 @@ export function ChandaPage({ onToast }: ChandaPageProps) {
                             <td className="whitespace-nowrap px-4 py-3 text-right">
                               <button
                                 type="button"
+                                disabled={monthlyFee <= 0}
                                 onClick={() => handleOpenCollect(member, st?.due ?? monthlyFee)}
-                                className="tap-scale inline-flex min-h-[34px] items-center rounded-xl bg-[#059669] px-3 text-xs font-bold text-white hover:bg-[#065F46]"
+                                className="tap-scale inline-flex min-h-[48px] items-center rounded-xl bg-[#059669] px-4 text-xs font-bold text-white hover:bg-[#065F46] disabled:cursor-not-allowed disabled:opacity-45"
                               >
                                 {st?.status === 'paid' || st?.status === 'advance' ? 'অগ্রিম নিন' : 'আদায় করুন'}
                               </button>

@@ -10,7 +10,7 @@ import { formatMoney } from '../lib/finance';
 import { compressImageToDataUrl } from '../lib/image';
 import { toEnglishDigits } from '../lib/members';
 import { MemberStatus } from '../types/club';
-import { PAYMENT_METHODS, type PaymentMethod } from '../types/finance';
+import { PAYMENT_METHODS, getPaymentMethodLabel, type PaymentMethod } from '../types/finance';
 import {
   DEFAULT_INVENTORY_CATEGORIES,
   INVENTORY_LIMITS,
@@ -1294,7 +1294,7 @@ export function PurchaseFormSheet({
         {!isDonation && (
           <>
             <div>
-              <p className="mb-2 text-sm font-semibold text-[#10231C]">কোন Fund</p>
+              <p className="mb-2 text-sm font-semibold text-[#10231C]">কোন তহবিল</p>
               <div className="flex flex-wrap gap-2">
                 {funds.map((f) => {
                   const active = fundId === f.id;
@@ -1335,7 +1335,7 @@ export function PurchaseFormSheet({
                           : 'border-[#10231C]/12 bg-white text-[#10231C]'
                       }`}
                     >
-                      {pm}
+                      {getPaymentMethodLabel(pm)}
                     </button>
                   ))}
                 </div>
@@ -1580,7 +1580,7 @@ export function RepairFormSheet({
         {(parseNonNegNumber(costStr) || 0) > 0 && (
           <>
             <div>
-              <p className="mb-2 text-sm font-semibold text-[#10231C]">কোন Fund</p>
+              <p className="mb-2 text-sm font-semibold text-[#10231C]">কোন তহবিল</p>
               <div className="flex flex-wrap gap-2">
                 {funds.map((f) => {
                   const active = fundId === f.id;
@@ -1621,7 +1621,7 @@ export function RepairFormSheet({
                           : 'border-[#10231C]/12 bg-white text-[#10231C]'
                       }`}
                     >
-                      {pm}
+                      {getPaymentMethodLabel(pm)}
                     </button>
                   ))}
                 </div>

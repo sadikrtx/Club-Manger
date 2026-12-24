@@ -329,7 +329,7 @@ export function EventFormSheet({
           </div>
           <div>
             <label htmlFor="event-fund" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
-              কোন Fund থেকে খরচ হবে
+              কোন তহবিল থেকে খরচ হবে
             </label>
             <select
               id="event-fund"

@@ -8,6 +8,7 @@ import {
   ShoppingBag,
 } from 'lucide-react';
 import { PurchaseFormSheet } from '../components/InventoryFormSheets';
+import { SkeletonCards } from '../components/SkeletonCards';
 import { useInventory } from '../context/InventoryContext';
 import type { InventoryItemRecord } from '../types/inventory';
 
@@ -47,9 +48,7 @@ export function InventoryBuyListPage({ onToast }: InventoryBuyListPageProps) {
       </div>
 
       {loading ? (
-        <div className="list-card rounded-[22px] p-8 text-center text-sm text-[#47635A]">
-          লোড হচ্ছে…
-        </div>
+        <SkeletonCards count={3} />
       ) : lowStockItems.length === 0 ? (
         <div className="list-card rounded-[22px] p-8 text-center">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">

@@ -29,6 +29,7 @@ import {
   HistoryFormSheet,
   LostFoundFormSheet,
 } from '../components/GalleryFormSheets';
+import { SkeletonCards } from '../components/SkeletonCards';
 import { useAuth } from '../context/AuthContext';
 import { useElection } from '../context/ElectionContext';
 import { useGallery } from '../context/GalleryContext';
@@ -315,18 +316,18 @@ export function GalleryHistoryPage({
 
   return (
     <div className="space-y-4">
-      {/* Amber/Gold Header Card */}
-      <section className="overflow-hidden rounded-[24px] bg-gradient-to-br from-amber-700 via-amber-600 to-yellow-500 p-5 text-white shadow-lg shadow-amber-600/20">
+      {/* Emerald Header Card */}
+      <section className="overflow-hidden rounded-[24px] bg-gradient-to-br from-[#065F46] via-[#059669] to-[#047857] p-5 text-white shadow-lg shadow-[#065F46]/20">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h1 className="text-2xl font-bold leading-snug">গ্যালারি ও ইতিহাস</h1>
-            <p className="mt-1 text-xs font-medium text-amber-50">
+            <p className="mt-1 text-xs font-medium text-emerald-100">
               ছবির অ্যালবাম, ক্লাবের ইতিহাস, পুরস্কার, হারানো-পাওয়া ও অভিযোগ বক্স
             </p>
           </div>
           <Link
             to="/club/summary"
-            className="tap-scale inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-2xl bg-white/20 px-3 text-xs font-bold text-white hover:bg-white/30"
+            className="tap-scale inline-flex min-h-[48px] shrink-0 items-center gap-1.5 rounded-2xl bg-white/20 px-3 text-xs font-bold text-white hover:bg-white/30"
           >
             <Sparkles className="h-3.5 w-3.5" />
             <span>আমাদের ক্লাব</span>
@@ -350,7 +351,7 @@ export function GalleryHistoryPage({
                 onClick={() => switchTab(t.key)}
                 className={`tap-scale inline-flex min-h-[48px] shrink-0 items-center gap-1.5 rounded-full px-4 text-xs font-bold whitespace-nowrap transition-colors ${
                   active
-                    ? 'bg-white text-amber-800 shadow-sm'
+                    ? 'bg-white text-[#065F46] shadow-sm'
                     : 'bg-white/18 text-white hover:bg-white/28'
                 }`}
               >
@@ -358,7 +359,7 @@ export function GalleryHistoryPage({
                 {badge > 0 && (
                   <span
                     className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums leading-none ${
-                      active ? 'bg-amber-600 text-white' : 'bg-black/25 text-white'
+                      active ? 'bg-[#059669] text-white' : 'bg-black/25 text-white'
                     }`}
                   >
                     {badge}
@@ -375,19 +376,18 @@ export function GalleryHistoryPage({
         <div className="space-y-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             {isCommittee ? (
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
                 {[
                   { key: 'albums' as const, label: `অ্যালবাম (${albums.length})` },
                   { key: 'pending' as const, label: `সদস্যদের ছবি (${pendingPhotos.length})` },
-                  { key: 'trash' as const, label: `মুছে ফেলা (${trashPhotos.length})` },
                 ].map((s) => (
                   <button
                     key={s.key}
                     type="button"
                     onClick={() => setGallerySub(s.key)}
-                    className={`tap-scale min-h-[44px] shrink-0 rounded-full border px-3.5 text-xs font-bold whitespace-nowrap ${
+                    className={`tap-scale min-h-[48px] shrink-0 rounded-full border px-3.5 text-xs font-bold whitespace-nowrap ${
                       gallerySub === s.key
-                        ? 'border-amber-600 bg-amber-600 text-white'
+                        ? 'border-[#059669] bg-[#059669] text-white'
                         : 'border-[#10231C]/12 bg-white text-[#47635A]'
                     }`}
                   >
@@ -401,24 +401,41 @@ export function GalleryHistoryPage({
               </p>
             )}
 
-            {isManager && gallerySub === 'albums' && (
-              <button
-                type="button"
-                onClick={() => setAlbumSheetOpen(true)}
-                className="tap-scale inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-amber-600 px-4 text-xs font-bold text-white shadow-sm hover:bg-amber-700"
-              >
-                <Plus className="h-4 w-4" />
-                <span>নতুন অ্যালবাম</span>
-              </button>
-            )}
+            <div className="flex items-center gap-2">
+              {isCommittee && (
+                <button
+                  type="button"
+                  onClick={() => setGallerySub(gallerySub === 'trash' ? 'albums' : 'trash')}
+                  title="মুছে ফেলা ছবি"
+                  aria-label={`মুছে ফেলা ছবি (${trashPhotos.length})`}
+                  className={`tap-scale inline-flex min-h-[48px] items-center gap-1.5 rounded-full border px-3.5 text-xs font-bold whitespace-nowrap ${
+                    gallerySub === 'trash'
+                      ? 'border-slate-700 bg-slate-700 text-white'
+                      : 'border-[#10231C]/12 bg-white text-[#47635A] hover:bg-slate-50'
+                  }`}
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>ট্র্যাশ ({trashPhotos.length})</span>
+                </button>
+              )}
+
+              {isManager && gallerySub === 'albums' && (
+                <button
+                  type="button"
+                  onClick={() => setAlbumSheetOpen(true)}
+                  className="tap-scale inline-flex min-h-[48px] items-center gap-1.5 rounded-full bg-[#059669] px-4 text-xs font-bold text-white shadow-sm hover:bg-[#065F46]"
+                >
+                  <Plus className="h-4 w-4" />
+                  <span>নতুন অ্যালবাম</span>
+                </button>
+              )}
+            </div>
           </div>
 
           {gallerySub === 'albums' && (
             <>
               {loading && albums.length === 0 ? (
-                <div className="list-card rounded-[22px] p-8 text-center">
-                  <div className="mx-auto h-7 w-7 rounded-full border-3 border-amber-200 border-t-amber-600 animate-spin" />
-                </div>
+                <SkeletonCards count={3} />
               ) : albums.length === 0 ? (
                 <div className="list-card rounded-[22px] p-8 text-center">
                   <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-amber-100 text-amber-700">

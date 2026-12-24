@@ -20,15 +20,17 @@ interface MemberFormSheetProps {
   open: boolean;
   onClose: () => void;
   editingMember?: MemberRecord | null;
+  defaultRole?: ClubRole;
   initialPhotoUrl?: string | null;
   initialNote?: string;
-  onSaved: (message: string, savedMemberId?: string) => void;
+  onSaved: (message: string, savedMemberId?: string, createdMember?: { name: string; mobile: string; memberNumber: string }) => void;
 }
 
 export function MemberFormSheet({
   open,
   onClose,
   editingMember = null,
+  defaultRole,
   initialPhotoUrl = null,
   initialNote = '',
   onSaved,
@@ -82,7 +84,7 @@ export function MemberFormSheet({
       setAddress('');
       setDateOfBirth('');
       setJoinedDate(getTodayIso());
-      setRole(ClubRole.MEMBER);
+      setRole(defaultRole || ClubRole.MEMBER);
       setNote('');
       setPhotoDataUrl(null);
     }
@@ -93,7 +95,7 @@ export function MemberFormSheet({
     setFormError(null);
     setFieldErrors({});
     setDuplicateMatch(null);
-  }, [open, editingMember, initialPhotoUrl, initialNote]);
+  }, [open, editingMember, defaultRole, initialPhotoUrl, initialNote]);
 
   const handleClose = () => {
     if (saving || photoBusy) return;
@@ -150,6 +152,7 @@ export function MemberFormSheet({
         onSaved(
           `${created.name} যুক্ত হয়েছেন (${created.memberNumber})।`,
           created.id,
+          { name: created.name, mobile: created.mobile, memberNumber: created.memberNumber },
         );
       }
       onClose();
@@ -302,12 +305,12 @@ export function MemberFormSheet({
         )}
 
         {/* Photo Upload */}
-        <div className="flex items-center gap-4 rounded-2xl border border-blue-200/70 bg-white/90 p-3.5">
+        <div className="flex items-center gap-4 rounded-2xl border border-[#065F46]/15 bg-white/90 p-3.5">
           <MemberAvatar
             photoUrl={previewPhoto}
             name={name || 'স'}
             size="lg"
-            tintClass="bg-blue-100 text-blue-700"
+            tintClass="bg-emerald-100 text-[#065F46]"
           />
           <div className="min-w-0 flex-1">
             <p className="text-sm font-semibold text-[#10231C]">
@@ -325,7 +328,7 @@ export function MemberFormSheet({
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
                 disabled={photoBusy || saving}
-                className="tap-scale inline-flex min-h-[48px] items-center gap-1.5 rounded-xl bg-blue-100 px-3.5 text-xs font-semibold text-blue-800 hover:bg-blue-200"
+                className="tap-scale inline-flex min-h-[48px] items-center gap-1.5 rounded-xl bg-emerald-100 px-3.5 text-xs font-semibold text-[#065F46] hover:bg-emerald-200"
               >
                 <Camera className="h-4 w-4" />
                 <span>

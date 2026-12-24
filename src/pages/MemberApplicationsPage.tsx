@@ -1,14 +1,18 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
+import QRCode from 'qrcode';
 import {
   CheckCircle2,
   Copy,
   CreditCard,
+  Download,
   Droplet,
   ExternalLink,
   MapPin,
   Pencil,
   Phone,
+  QrCode,
+  Share2,
   ShieldAlert,
   UserPlus,
   XCircle,
@@ -67,7 +71,27 @@ export function MemberApplicationsPage() {
   const [introOpen, setIntroOpen] = useState(false);
   const [introDraft, setIntroDraft] = useState('');
   const [introBusy, setIntroBusy] = useState(false);
+  const [qrOpen, setQrOpen] = useState(false);
+  const [qrDataUrl, setQrDataUrl] = useState('');
   const [toast, setToast] = useState<ToastMessage | null>(null);
+
+  const publicApplyUrl =
+    typeof window !== 'undefined' ? `${window.location.origin}/apply` : '/apply';
+
+  useEffect(() => {
+    if (!qrOpen || qrDataUrl) return;
+    let active = true;
+    void QRCode.toDataURL(publicApplyUrl, {
+      width: 360,
+      margin: 2,
+      color: { dark: '#065F46', light: '#FFFFFF' },
+    }).then((url) => {
+      if (active) setQrDataUrl(url);
+    });
+    return () => {
+      active = false;
+    };
+  }, [qrOpen, qrDataUrl, publicApplyUrl]);
 
   const showToast = (type: 'success' | 'error', text: string) => {
     setToast({ id: Date.now(), type, text });
@@ -89,9 +113,6 @@ export function MemberApplicationsPage() {
       </div>
     );
   }
-
-  const publicApplyUrl =
-    typeof window !== 'undefined' ? `${window.location.origin}/apply` : '/apply';
 
   const filtered = applications.filter((a) =>
     filter === 'all' ? true : a.status === filter,
@@ -181,7 +202,7 @@ export function MemberApplicationsPage() {
           <div>
             <h1 className="text-xl font-bold text-[#10231C]">সদস্য আবেদন</h1>
             <p className="text-sm text-[#47635A]">
-              অপেক্ষমাণ আবেদন: <span className="font-bold text-blue-800">{pendingApplicationsCount}</span>
+              অপেক্ষমাণ আবেদন: <span className="font-bold text-[#065F46]">{pendingApplicationsCount}</span>
             </p>
           </div>
           <button
@@ -192,30 +213,47 @@ export function MemberApplicationsPage() {
               );
               setIntroOpen(true);
             }}
-            className="inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-xl border border-blue-200 bg-white px-3 text-xs font-bold text-blue-800"
+            className="inline-flex min-h-[48px] shrink-0 items-center gap-1.5 rounded-xl border border-[#059669]/25 bg-white px-3 text-xs font-bold text-[#065F46]"
           >
             <Pencil className="h-3.5 w-3.5" />
             <span>পরিচিতি</span>
           </button>
         </div>
 
-        <div className="flex gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => void handleCopyLink()}
-            className="flex min-h-[46px] flex-1 items-center justify-center gap-1.5 rounded-2xl bg-blue-700 px-3 text-xs font-bold text-white shadow-sm"
+            className="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-1.5 rounded-2xl bg-[#059669] px-4 text-xs font-bold text-white shadow-sm hover:bg-[#065F46]"
           >
             <Copy className="h-4 w-4" />
-            <span>আবেদন লিংক কপি করুন</span>
+            <span>লিংক কপি</span>
           </button>
+          <button
+            type="button"
+            onClick={() => setQrOpen(true)}
+            className="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-1.5 rounded-2xl border border-[#059669]/25 bg-emerald-50 px-4 text-xs font-bold text-[#065F46] hover:bg-emerald-100"
+          >
+            <QrCode className="h-4 w-4" />
+            <span>QR পোস্টার</span>
+          </button>
+          <a
+            href={`https://wa.me/?text=${encodeURIComponent(`আমাদের ক্লাবে সদস্য হতে আবেদন করুন: ${publicApplyUrl}`)}`}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-1.5 rounded-2xl border border-[#059669]/25 bg-white px-4 text-xs font-bold text-[#065F46] hover:bg-emerald-50"
+          >
+            <Share2 className="h-4 w-4" />
+            <span>WhatsApp শেয়ার</span>
+          </a>
           <a
             href="/apply"
             target="_blank"
             rel="noreferrer"
-            className="inline-flex min-h-[46px] shrink-0 items-center justify-center gap-1 rounded-2xl border border-blue-200 bg-white px-3.5 text-xs font-bold text-blue-800"
+            className="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-1 rounded-2xl border border-[#10231C]/12 bg-white px-3.5 text-xs font-bold text-[#47635A] hover:bg-slate-50"
           >
             <ExternalLink className="h-4 w-4" />
-            <span>দেখুন</span>
+            <span>ফর্ম দেখুন</span>
           </a>
         </div>
       </section>
@@ -234,8 +272,8 @@ export function MemberApplicationsPage() {
             onClick={() => setFilter(item.key as 'all' | ApplicationStatus)}
             className={`min-h-[48px] shrink-0 whitespace-nowrap rounded-xl px-3.5 text-xs font-bold transition ${
               filter === item.key
-                ? 'bg-blue-700 text-white'
-                : 'bg-blue-50/70 text-blue-900'
+                ? 'bg-[#059669] text-white'
+                : 'bg-emerald-50/70 text-[#065F46]'
             }`}
           >
             {item.label}
@@ -246,14 +284,14 @@ export function MemberApplicationsPage() {
       {/* Applications List */}
       {filtered.length === 0 ? (
         <div className="rounded-[24px] border border-[#10231C]/8 bg-white/95 p-8 text-center shadow-sm">
-          <UserPlus className="mx-auto h-10 w-10 text-blue-300" />
+          <UserPlus className="mx-auto h-10 w-10 text-emerald-300" />
           <p className="mt-3 text-base font-bold text-[#10231C]">
             {applications.length === 0
               ? 'এখনো কোনো সদস্য আবেদন আসেনি'
               : 'এই তালিকায় কোনো আবেদন নেই'}
           </p>
           <p className="mt-1 text-sm text-[#47635A]">
-            উপরের আবেদন লিংক কপি করে আগ্রহী নতুন সদস্যদের সাথে শেয়ার করুন।
+            উপরের লিংক কপি বা QR পোস্টার শেয়ার করে আগ্রহী নতুন সদস্যদের আবেদন নিন।
           </p>
         </div>
       ) : (
@@ -269,7 +307,7 @@ export function MemberApplicationsPage() {
                 className="card-hover flex h-full flex-col justify-between rounded-[22px] border border-[#10231C]/8 bg-white/95 p-4 shadow-sm"
               >
                 <div className="flex items-start gap-3">
-                  <div className="h-14 w-14 shrink-0 overflow-hidden rounded-full bg-blue-100 ring-2 ring-blue-200">
+                  <div className="h-14 w-14 shrink-0 overflow-hidden rounded-full bg-emerald-100 ring-2 ring-emerald-200">
                     {app.hasPhoto && app.photoDataUrl ? (
                       <img
                         src={app.photoDataUrl}
@@ -277,7 +315,7 @@ export function MemberApplicationsPage() {
                         className="h-full w-full object-cover"
                       />
                     ) : (
-                      <div className="flex h-full w-full items-center justify-center text-xl font-bold text-blue-800">
+                      <div className="flex h-full w-full items-center justify-center text-xl font-bold text-[#065F46]">
                         {(app.name.trim()[0] || '?').toUpperCase()}
                       </div>
                     )}
@@ -302,7 +340,7 @@ export function MemberApplicationsPage() {
                       {app.name}
                     </h3>
                     <p className="mt-0.5 flex items-center gap-1 text-xs text-[#47635A]">
-                      <MapPin className="h-3.5 w-3.5 shrink-0 text-blue-600" />
+                      <MapPin className="h-3.5 w-3.5 shrink-0 text-[#059669]" />
                       <span className="truncate">{app.address}</span>
                     </p>
                     {dateStr && (
@@ -316,7 +354,7 @@ export function MemberApplicationsPage() {
                 <div className="mt-3 flex gap-2">
                   <a
                     href={`tel:${app.mobile}`}
-                    className="inline-flex min-h-[46px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-blue-50 px-3 text-sm font-bold text-blue-800 border border-blue-200"
+                    className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#059669]/25 bg-emerald-50 px-3 text-sm font-bold text-[#065F46]"
                   >
                     <Phone className="h-4 w-4" />
                     <span>{app.mobile}</span>
@@ -324,7 +362,7 @@ export function MemberApplicationsPage() {
                   <button
                     type="button"
                     onClick={() => openDetail(app)}
-                    className="min-h-[46px] shrink-0 rounded-xl bg-blue-700 px-4 text-sm font-bold text-white"
+                    className="min-h-[48px] shrink-0 rounded-xl bg-[#059669] px-4 text-sm font-bold text-white hover:bg-[#065F46]"
                   >
                     বিস্তারিত
                   </button>
@@ -350,7 +388,7 @@ export function MemberApplicationsPage() {
         {selected && (
           <div className="space-y-4">
             <div className="flex items-center gap-3.5">
-              <div className="h-16 w-16 shrink-0 overflow-hidden rounded-full bg-blue-100 ring-2 ring-blue-200">
+              <div className="h-16 w-16 shrink-0 overflow-hidden rounded-full bg-emerald-100 ring-2 ring-emerald-200">
                 {selected.hasPhoto && selected.photoDataUrl ? (
                   <img
                     src={selected.photoDataUrl}
@@ -358,7 +396,7 @@ export function MemberApplicationsPage() {
                     className="h-full w-full object-cover"
                   />
                 ) : (
-                  <div className="flex h-full w-full items-center justify-center text-2xl font-bold text-blue-800">
+                  <div className="flex h-full w-full items-center justify-center text-2xl font-bold text-[#065F46]">
                     {(selected.name.trim()[0] || '?').toUpperCase()}
                   </div>
                 )}
@@ -367,7 +405,7 @@ export function MemberApplicationsPage() {
                 <p className="text-base font-bold text-[#10231C]">{selected.name}</p>
                 <a
                   href={`tel:${selected.mobile}`}
-                  className="mt-0.5 inline-flex items-center gap-1 text-sm font-semibold text-blue-700"
+                  className="mt-0.5 inline-flex items-center gap-1 text-sm font-semibold text-[#065F46]"
                 >
                   <Phone className="h-3.5 w-3.5" />
                   <span>{selected.mobile}</span>
@@ -538,7 +576,7 @@ export function MemberApplicationsPage() {
                     <Link
                       to={`/members/${selected.createdMemberId}/card`}
                       onClick={() => setSelected(null)}
-                      className="flex min-h-[46px] w-full items-center justify-center gap-1.5 rounded-xl bg-blue-700 text-sm font-bold text-white"
+                      className="flex min-h-[48px] w-full items-center justify-center gap-1.5 rounded-xl bg-[#059669] text-sm font-bold text-white hover:bg-[#065F46]"
                     >
                       <CreditCard className="h-4 w-4" />
                       <span>QR সদস্য কার্ড দেখুন</span>
@@ -554,6 +592,50 @@ export function MemberApplicationsPage() {
             )}
           </div>
         )}
+      </BottomSheet>
+
+      {/* QR Poster Sheet */}
+      <BottomSheet
+        open={qrOpen}
+        onClose={() => setQrOpen(false)}
+        title="আবেদন QR পোস্টার"
+        subtitle="স্ক্যান করে সরাসরি নতুন সদস্য আবেদন ফর্ম খুলবে"
+      >
+        <div className="space-y-4 text-center">
+          <div className="mx-auto inline-flex flex-col items-center rounded-3xl border border-[#059669]/20 bg-white p-5 shadow-sm">
+            {qrDataUrl ? (
+              <img src={qrDataUrl} alt="সদস্য আবেদন QR কোড" className="h-56 w-56 rounded-xl" />
+            ) : (
+              <div className="flex h-56 w-56 items-center justify-center rounded-xl bg-emerald-50 text-xs text-[#47635A]">
+                QR তৈরি হচ্ছে…
+              </div>
+            )}
+            <p className="mt-3 text-sm font-bold text-[#065F46]">সদস্য হতে স্ক্যান করুন</p>
+            <p className="mt-0.5 max-w-[240px] truncate text-[11px] text-[#47635A]">{publicApplyUrl}</p>
+          </div>
+
+          <div className="flex flex-wrap justify-center gap-2">
+            {qrDataUrl && (
+              <a
+                href={qrDataUrl}
+                download="club-application-qr.png"
+                className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl bg-[#059669] px-5 text-sm font-bold text-white hover:bg-[#065F46]"
+              >
+                <Download className="h-4 w-4" />
+                <span>QR ডাউনলোড করুন</span>
+              </a>
+            )}
+            <a
+              href={`https://wa.me/?text=${encodeURIComponent(`আমাদের ক্লাবে সদস্য হতে আবেদন করুন: ${publicApplyUrl}`)}`}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl border border-[#059669]/25 bg-emerald-50 px-5 text-sm font-bold text-[#065F46]"
+            >
+              <Share2 className="h-4 w-4" />
+              <span>WhatsApp-এ পাঠান</span>
+            </a>
+          </div>
+        </div>
       </BottomSheet>
 
       {/* Edit Intro Sheet */}
@@ -575,7 +657,7 @@ export function MemberApplicationsPage() {
           <button
             type="submit"
             disabled={introBusy}
-            className="min-h-[50px] w-full rounded-2xl bg-blue-700 text-sm font-bold text-white disabled:opacity-60"
+            className="min-h-[50px] w-full rounded-2xl bg-[#059669] text-sm font-bold text-white hover:bg-[#065F46] disabled:opacity-60"
           >
             {introBusy ? 'সংরক্ষণ হচ্ছে…' : 'সংরক্ষণ করুন'}
           </button>

@@ -366,7 +366,7 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
             <div>
               <h1 className="text-2xl font-bold leading-snug text-[#10231C]">অনুমোদন</h1>
               <p className="text-sm text-[#47635A]">
-                নতুন অনুরোধ যাচাই ও ভূমিকা নির্ধারণ করুন।
+                সদস্য অ্যাকাউন্ট অনুমোদন, পদবি পরিবর্তন ও পূর্ব-অনুমোদিত ইমেইল পরিচালনা করুন।
               </p>
             </div>
           </div>
@@ -616,7 +616,7 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
         <section className="space-y-3">
           {preApprovedList.length === 0 ? (
             <div className="list-card rounded-[22px] p-8 text-center">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-sky-100 text-sky-700">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-[#065F46]">
                 <MailPlus className="h-6 w-6" />
               </div>
               <p className="mt-3 text-base font-bold text-[#10231C]">

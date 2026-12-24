@@ -2,9 +2,11 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
+  Bell,
   CalendarClock,
   CalendarHeart,
   CheckCircle2,
+  ChevronRight,
   Clock,
   CreditCard,
   HandHelping,
@@ -78,12 +80,7 @@ function SharedHeaderCard({
   const nameEn = clubProfile?.nameEn || OFFICIAL_CLUB_NAME_EN;
   const nameBn = clubProfile?.nameBn || OFFICIAL_CLUB_NAME_BN;
 
-  const todayLabel = new Intl.DateTimeFormat('bn-BD', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  }).format(new Date());
+  const todayLabel = formatDateBnEn(new Date().toISOString().slice(0, 10));
 
   return (
     <section className="glass-surface overflow-hidden rounded-[24px]">
@@ -355,7 +352,7 @@ function LatestNoticeAndMeetingCards() {
         to={latestHomeNotice ? `/notices/${latestHomeNotice.id}` : '/notices'}
         className={`glass-surface tap-scale flex flex-col justify-between rounded-[22px] p-4 hover:bg-white/85 ${
           latestHomeNotice?.pinned && latestHomeNotice.category !== NoticeCategory.JANAZA
-            ? 'border-l-4 border-l-amber-500'
+            ? 'ring-2 ring-amber-400/60'
             : ''
         }`}
       >
@@ -738,10 +735,10 @@ function PendingApplicationsShortcutCard() {
   return (
     <Link
       to="/applications"
-      className="glass-surface tap-scale flex min-h-[72px] items-center justify-between gap-4 rounded-[22px] border-l-4 border-l-blue-700 p-4 hover:bg-white/90"
+      className="glass-surface tap-scale flex min-h-[72px] items-center justify-between gap-4 rounded-[22px] ring-1 ring-emerald-500/25 p-4 hover:bg-white/90"
     >
       <div className="flex min-w-0 items-center gap-3.5">
-        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-blue-100 text-blue-700">
+        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-[#065F46]">
           <UserPlus className="h-5 w-5" />
         </div>
         <div className="min-w-0">
@@ -752,10 +749,10 @@ function PendingApplicationsShortcutCard() {
         </div>
       </div>
       <div className="flex shrink-0 items-center gap-2">
-        <span className="text-2xl font-bold tabular-nums text-blue-700">
+        <span className="text-2xl font-bold tabular-nums text-[#065F46]">
           {pendingApplicationsCount}
         </span>
-        <ArrowRight className="h-5 w-5 text-[#47635A]" />
+        <ChevronRight className="h-5 w-5 text-[#47635A]" />
       </div>
     </Link>
   );
@@ -968,6 +965,192 @@ function DutySection({ role }: { role: ClubRole }) {
   );
 }
 
+function NeedsAttentionCard({ pendingMemberApprovals }: { pendingMemberApprovals: number }) {
+  const { pendingRequestCount, totalDueAmount, dueMemberCount } = useFinance();
+  const { nextUpcomingMeeting } = useNoticeMeeting();
+  const { nextUpcomingEvent } = useEvents();
+
+  const items: Array<{ key: string; title: string; subtitle: string; badge: string; to: string; iconTone: string }> = [];
+  if (pendingMemberApprovals > 0) {
+    items.push({
+      key: 'member_approvals',
+      title: 'সদস্য অনুমোদন অপেক্ষমাণ',
+      subtitle: 'নতুন একাউন্ট যাচাই ও ভূমিকা নির্ধারণ করুন',
+      badge: `${pendingMemberApprovals}`,
+      to: '/approvals',
+      iconTone: 'bg-amber-100 text-amber-700',
+    });
+  }
+  if (pendingRequestCount > 0) {
+    items.push({
+      key: 'expense_approvals',
+      title: 'খরচের আবেদন অপেক্ষমাণ',
+      subtitle: 'অনুমোদন বা বাতিল করতে ট্যাপ করুন',
+      badge: `${pendingRequestCount}`,
+      to: '/finance/approvals',
+      iconTone: 'bg-amber-100 text-amber-700',
+    });
+  }
+  if (dueMemberCount > 0 && totalDueAmount > 0) {
+    items.push({
+      key: 'dues',
+      title: `${dueMemberCount} জনের চাঁদা বকেয়া`,
+      subtitle: `মোট বাকি ${formatMoney(totalDueAmount)}`,
+      badge: 'দেখুন',
+      to: '/finance/dues',
+      iconTone: 'bg-rose-100 text-rose-700',
+    });
+  }
+  if (nextUpcomingMeeting) {
+    items.push({
+      key: 'meeting',
+      title: nextUpcomingMeeting.title,
+      subtitle: formatMeetingDateTimeBnEn(nextUpcomingMeeting.dateTime),
+      badge: 'সভা',
+      to: `/meetings/${nextUpcomingMeeting.id}`,
+      iconTone: 'bg-violet-100 text-violet-700',
+    });
+  }
+  if (nextUpcomingEvent) {
+    items.push({
+      key: 'event',
+      title: nextUpcomingEvent.name,
+      subtitle: formatMeetingDateTimeBnEn(nextUpcomingEvent.dateTime),
+      badge: 'অনুষ্ঠান',
+      to: `/events/${nextUpcomingEvent.id}`,
+      iconTone: 'bg-emerald-100 text-[#065F46]',
+    });
+  }
+
+  return (
+    <section className="glass-surface rounded-[22px] p-4 space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700">
+            <Bell className="h-4 w-4" />
+          </div>
+          <h2 className="text-base font-bold text-[#10231C]">মনোযোগ দরকার</h2>
+        </div>
+        <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-bold tabular-nums text-[#065F46]">
+          {items.length}
+        </span>
+      </div>
+
+      {items.length === 0 ? (
+        <p className="rounded-2xl bg-emerald-50/70 px-4 py-3 text-sm font-medium text-[#065F46]">
+          সবকিছু হালনাগাদ আছে — কোনো জরুরি কাজ বাকি নেই।
+        </p>
+      ) : (
+        <ul className="divide-y divide-[#10231C]/8">
+          {items.map((item) => (
+            <li key={item.key}>
+              <Link
+                to={item.to}
+                className="tap-scale flex min-h-[52px] items-center justify-between gap-3 py-2.5 hover:bg-white/60 rounded-xl px-1.5 transition-colors"
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-bold text-[#10231C]">{item.title}</p>
+                  <p className="truncate text-xs tabular-nums text-[#47635A]">{item.subtitle}</p>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold tabular-nums ${item.iconTone}`}>
+                    {item.badge}
+                  </span>
+                  <ChevronRight className="h-4 w-4 text-[#47635A]" />
+                </div>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function RecentActivityFeed() {
+  const { entries } = useFinance();
+  const { latestHomeNotice } = useNoticeMeeting();
+  const { members } = useMembers();
+
+  const activities: Array<{ id: string; title: string; subtitle: string; amount?: string; amountTone?: string; to: string }> = [];
+
+  for (const e of entries.filter((x) => x.status === 'active').slice(0, 3)) {
+    const isOut = e.type === MoneyEntryType.EXPENSE;
+    const isTransfer = e.type === MoneyEntryType.TRANSFER;
+    activities.push({
+      id: `tx_${e.id}`,
+      title: e.note || e.category || (e.type === MoneyEntryType.CHANDA ? 'মাসিক চাঁদা' : 'লেনদেন'),
+      subtitle: formatDateBnEn(e.date),
+      amount: `${isTransfer ? '' : isOut ? '-' : '+'}${formatMoney(e.amount)}`,
+      amountTone: isTransfer ? 'text-slate-600' : isOut ? 'text-rose-700' : 'text-emerald-700',
+      to: '/finance/entries',
+    });
+  }
+  if (latestHomeNotice) {
+    activities.push({
+      id: `notice_${latestHomeNotice.id}`,
+      title: latestHomeNotice.title,
+      subtitle: 'নতুন নোটিশ',
+      to: `/notices/${latestHomeNotice.id}`,
+    });
+  }
+  const latestMember = members
+    .filter((m) => m.status === MemberStatus.ACTIVE)
+    .sort((a, b) => (b.joinedDate || '').localeCompare(a.joinedDate || ''))[0];
+  if (latestMember) {
+    activities.push({
+      id: `mem_${latestMember.id}`,
+      title: `সর্বশেষ সদস্য: ${latestMember.name}`,
+      subtitle: `যোগদান: ${formatDateBnEn(latestMember.joinedDate)}`,
+      to: `/members/${latestMember.id}`,
+    });
+  }
+
+  return (
+    <section className="glass-surface rounded-[22px] p-4 space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-[#065F46]">
+            <Clock className="h-4 w-4" />
+          </div>
+          <h2 className="text-base font-bold text-[#10231C]">সাম্প্রতিক কার্যক্রম</h2>
+        </div>
+        <Link to="/finance/entries" className="text-xs font-bold text-[#065F46] hover:underline">
+          সব লেনদেন
+        </Link>
+      </div>
+
+      {activities.length === 0 ? (
+        <p className="text-sm text-[#47635A]">এখনো কোনো সাম্প্রতিক কার্যক্রম নেই।</p>
+      ) : (
+        <ul className="divide-y divide-[#10231C]/8">
+          {activities.slice(0, 5).map((act) => (
+            <li key={act.id}>
+              <Link
+                to={act.to}
+                className="tap-scale flex min-h-[48px] items-center justify-between gap-3 py-2 px-1.5 rounded-xl hover:bg-white/60 transition-colors"
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-[#10231C]">{act.title}</p>
+                  <p className="truncate text-[11px] tabular-nums text-[#47635A]">{act.subtitle}</p>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  {act.amount && (
+                    <span className={`text-sm font-bold tabular-nums ${act.amountTone || 'text-[#10231C]'}`}>
+                      {act.amount}
+                    </span>
+                  )}
+                  <ChevronRight className="h-4 w-4 text-[#47635A]" />
+                </div>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 export function PresidentDashboard({
   profile,
   clubProfile,
@@ -976,6 +1159,7 @@ export function PresidentDashboard({
 }: PresidentDashboardProps) {
   const { members } = useMembers();
   const { totals, totalDueAmount, expenseRequests, entries } = useFinance();
+  const { pendingApplicationsCount } = useCardApplication();
   const activeMembers = members.filter((m) => m.status === MemberStatus.ACTIVE);
   const committeeCount = activeMembers.filter((m) =>
     COMMITTEE_ROLES.includes(m.role),
@@ -994,8 +1178,8 @@ export function PresidentDashboard({
 
   return (
     <div className="space-y-5">
-      {/* Mobile Header + 4 Summary Cards (unchanged ≤1023px) */}
-      <div className="space-y-5 lg:hidden">
+      {/* Mobile Header + Compact Non-Duplicated Summary Cards */}
+      <div className="space-y-4 lg:hidden">
         <SharedHeaderCard
           profile={profile}
           role={ClubRole.PRESIDENT}
@@ -1006,49 +1190,61 @@ export function PresidentDashboard({
         <section className="grid grid-cols-2 gap-3" aria-label="সারাংশ">
           <Link
             to="/members"
-            className="list-card tap-scale rounded-[22px] p-4 hover:bg-white"
+            className="list-card tap-scale flex flex-col justify-between rounded-[22px] p-4 hover:bg-white"
           >
-            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-100 text-blue-700">
-              <Users className="h-5 w-5" />
+            <div className="flex items-center justify-between">
+              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-100 text-blue-700">
+                <Users className="h-5 w-5" />
+              </div>
+              <ChevronRight className="h-4 w-4 text-[#47635A]" />
             </div>
             <p className="mt-2.5 text-2xl font-bold tabular-nums text-[#10231C]">
               {activeMembers.length}
             </p>
-            <p className="text-xs font-semibold text-[#47635A]">মোট সদস্য</p>
-          </Link>
-
-          <Link
-            to="/members"
-            className="list-card tap-scale rounded-[22px] p-4 hover:bg-white"
-          >
-            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
-              <ShieldCheck className="h-5 w-5" />
-            </div>
-            <p className="mt-2.5 text-2xl font-bold tabular-nums text-[#10231C]">
-              {committeeCount}
-            </p>
-            <p className="text-xs font-semibold text-[#47635A]">কমিটি সদস্য</p>
+            <p className="text-xs font-semibold text-[#47635A]">মোট সদস্য ({committeeCount} কমিটি)</p>
           </Link>
 
           <Link
             to="/finance"
-            className="list-card tap-scale rounded-[22px] p-4 hover:bg-white"
+            className="list-card tap-scale flex flex-col justify-between rounded-[22px] p-4 hover:bg-white"
           >
-            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
-              <Wallet className="h-5 w-5" />
+            <div className="flex items-center justify-between">
+              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-100 text-[#065F46]">
+                <Wallet className="h-5 w-5" />
+              </div>
+              <ChevronRight className="h-4 w-4 text-[#47635A]" />
             </div>
             <p className="mt-2.5 break-all text-xl font-bold tabular-nums text-[#065F46]">
               {formatMoney(totals.totalBalance)}
             </p>
-            <p className="text-xs font-semibold text-[#47635A]">মোট ব্যালান্স</p>
+            <p className="text-xs font-semibold text-[#47635A]">মোট ব্যালেন্স</p>
+          </Link>
+
+          <Link
+            to="/finance/chanda"
+            className="list-card tap-scale flex flex-col justify-between rounded-[22px] p-4 hover:bg-white"
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-100 text-[#065F46]">
+                <CheckCircle2 className="h-5 w-5" />
+              </div>
+              <ChevronRight className="h-4 w-4 text-[#47635A]" />
+            </div>
+            <p className="mt-2.5 break-all text-xl font-bold tabular-nums text-[#065F46]">
+              {formatMoney(thisMonthChanda)}
+            </p>
+            <p className="text-xs font-semibold text-[#47635A]">এই মাসের চাঁদা</p>
           </Link>
 
           <Link
             to="/finance/dues"
-            className="list-card tap-scale rounded-[22px] p-4 hover:bg-white"
+            className="list-card tap-scale flex flex-col justify-between rounded-[22px] p-4 hover:bg-white"
           >
-            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-amber-100 text-amber-700">
-              <Clock className="h-5 w-5" />
+            <div className="flex items-center justify-between">
+              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-amber-100 text-amber-700">
+                <Clock className="h-5 w-5" />
+              </div>
+              <ChevronRight className="h-4 w-4 text-[#47635A]" />
             </div>
             <p className="mt-2.5 break-all text-xl font-bold tabular-nums text-amber-700">
               {formatMoney(totalDueAmount)}
@@ -1058,7 +1254,7 @@ export function PresidentDashboard({
         </section>
       </div>
 
-      {/* Desktop 2:1 Hero Row (≥1024px) */}
+      {/* Desktop 2:1 Hero Row (unique non-duplicated stats + chevrons) */}
       <section className="hidden lg:grid lg:grid-cols-3 lg:gap-5" aria-label="ড্যাশবোর্ড সারাংশ">
         <div className="col-span-2 flex flex-col justify-between rounded-[26px] bg-gradient-to-br from-[#064E3B] via-[#065F46] to-[#0D9488] p-7 text-white shadow-xl shadow-[#065F46]/18">
           <div className="flex items-start justify-between gap-4">
@@ -1077,24 +1273,24 @@ export function PresidentDashboard({
           </div>
 
           <div className="mt-6 grid grid-cols-3 gap-3">
-            <div className="rounded-2xl bg-white/14 px-4 py-3">
+            <Link to="/finance/entries" className="rounded-2xl bg-white/14 px-4 py-3 hover:bg-white/22 transition-colors">
               <p className="text-xs font-medium text-emerald-100">এই মাসের আয়</p>
               <p className="mt-1 text-lg font-bold tabular-nums text-white">
                 {formatMoney(totals.monthIncome)}
               </p>
-            </div>
-            <div className="rounded-2xl bg-white/14 px-4 py-3">
+            </Link>
+            <Link to="/finance/entries" className="rounded-2xl bg-white/14 px-4 py-3 hover:bg-white/22 transition-colors">
               <p className="text-xs font-medium text-emerald-100">এই মাসের ব্যয়</p>
               <p className="mt-1 text-lg font-bold tabular-nums text-white">
                 {formatMoney(totals.monthExpense)}
               </p>
-            </div>
-            <div className="rounded-2xl bg-white/14 px-4 py-3">
+            </Link>
+            <Link to="/finance/dues" className="rounded-2xl bg-white/14 px-4 py-3 hover:bg-white/22 transition-colors">
               <p className="text-xs font-medium text-emerald-100">মোট বকেয়া</p>
               <p className="mt-1 text-lg font-bold tabular-nums text-white">
                 {formatMoney(totalDueAmount)}
               </p>
-            </div>
+            </Link>
           </div>
 
           <div className="mt-5 flex items-center justify-between border-t border-white/15 pt-4">
@@ -1103,7 +1299,7 @@ export function PresidentDashboard({
             </span>
             <Link
               to="/finance"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-white/18 px-3.5 py-2 text-xs font-bold text-white hover:bg-white/25"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-white/18 px-3.5 py-2 text-xs font-bold text-white hover:bg-white/25"
             >
               <span>বিস্তারিত হিসাব</span>
               <ArrowRight className="h-3.5 w-3.5" />
@@ -1116,8 +1312,11 @@ export function PresidentDashboard({
             to="/members"
             className="list-card card-hover flex flex-col justify-between rounded-[22px] p-4"
           >
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-100 text-blue-700">
-              <Users className="h-5 w-5" />
+            <div className="flex items-center justify-between">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-100 text-blue-700">
+                <Users className="h-5 w-5" />
+              </div>
+              <ChevronRight className="h-4 w-4 text-[#47635A]" />
             </div>
             <div className="mt-3">
               <p className="text-3xl font-bold tabular-nums text-[#10231C]">
@@ -1131,29 +1330,35 @@ export function PresidentDashboard({
             to="/finance/chanda"
             className="list-card card-hover flex flex-col justify-between rounded-[22px] p-4"
           >
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
-              <Wallet className="h-5 w-5" />
+            <div className="flex items-center justify-between">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-100 text-[#065F46]">
+                <Wallet className="h-5 w-5" />
+              </div>
+              <ChevronRight className="h-4 w-4 text-[#47635A]" />
             </div>
             <div className="mt-3">
               <p className="break-all text-xl font-bold tabular-nums text-[#065F46]">
                 {formatMoney(thisMonthChanda)}
               </p>
-              <p className="mt-0.5 text-xs font-semibold text-[#47635A]">এই মাসের চাঁদা আদায়</p>
+              <p className="mt-0.5 text-xs font-semibold text-[#47635A]">এই মাসের চাঁদা</p>
             </div>
           </Link>
 
           <Link
-            to="/finance/dues"
+            to="/applications"
             className="list-card card-hover flex flex-col justify-between rounded-[22px] p-4"
           >
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
-              <Clock className="h-5 w-5" />
+            <div className="flex items-center justify-between">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-100 text-[#065F46]">
+                <UserPlus className="h-5 w-5" />
+              </div>
+              <ChevronRight className="h-4 w-4 text-[#47635A]" />
             </div>
             <div className="mt-3">
-              <p className="break-all text-xl font-bold tabular-nums text-amber-700">
-                {formatMoney(totalDueAmount)}
+              <p className="text-3xl font-bold tabular-nums text-[#10231C]">
+                {pendingApplicationsCount}
               </p>
-              <p className="mt-0.5 text-xs font-semibold text-[#47635A]">বকেয়া</p>
+              <p className="mt-0.5 text-xs font-semibold text-[#47635A]">সদস্য আবেদন</p>
             </div>
           </Link>
 
@@ -1161,14 +1366,17 @@ export function PresidentDashboard({
             to="/approvals"
             className="list-card card-hover flex flex-col justify-between rounded-[22px] p-4"
           >
-            <div
-              className={`flex h-10 w-10 items-center justify-center rounded-xl ${
-                totalApprovals > 0
-                  ? 'bg-rose-100 text-rose-700'
-                  : 'bg-emerald-100 text-emerald-700'
-              }`}
-            >
-              <ShieldCheck className="h-5 w-5" />
+            <div className="flex items-center justify-between">
+              <div
+                className={`flex h-10 w-10 items-center justify-center rounded-xl ${
+                  totalApprovals > 0
+                    ? 'bg-amber-100 text-amber-700'
+                    : 'bg-emerald-100 text-[#065F46]'
+                }`}
+              >
+                <ShieldCheck className="h-5 w-5" />
+              </div>
+              <ChevronRight className="h-4 w-4 text-[#47635A]" />
             </div>
             <div className="mt-3">
               <p
@@ -1178,85 +1386,57 @@ export function PresidentDashboard({
               >
                 {totalApprovals}
               </p>
-              <p className="mt-0.5 text-xs font-semibold text-[#47635A]">অপেক্ষমাণ অনুমোদন</p>
+              <p className="mt-0.5 text-xs font-semibold text-[#47635A]">মোট অনুমোদন</p>
             </div>
           </Link>
         </div>
       </section>
 
-      {/* Consolidated Approval Queue Card */}
-      <section className="glass-surface rounded-[22px] p-4 space-y-3">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-3">
-            <div
-              className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${
-                totalApprovals > 0
-                  ? 'bg-amber-100 text-amber-700'
-                  : 'bg-emerald-100 text-emerald-700'
-              }`}
-            >
-              {totalApprovals > 0 ? (
-                <Clock className="h-5 w-5" />
-              ) : (
-                <ShieldCheck className="h-5 w-5" />
-              )}
-            </div>
-            <div className="min-w-0">
-              <h2 className="text-base font-bold text-[#10231C]">অনুমোদন তালিকা</h2>
-              <p className="text-xs text-[#47635A]">
-                {totalApprovals > 0
-                  ? `মোট ${totalApprovals}টি বিষয় যাচাইয়ের অপেক্ষায় আছে।`
-                  : 'এই মুহূর্তে কোনো অপেক্ষমাণ অনুমোদন নেই।'}
-              </p>
-            </div>
-          </div>
-          <span
-            className={`shrink-0 text-2xl font-bold tabular-nums ${
-              totalApprovals > 0 ? 'text-amber-700' : 'text-[#065F46]'
-            }`}
-          >
-            {totalApprovals}
-          </span>
+      {/* Compact Consolidated Approval Bar */}
+      <section className="glass-surface flex flex-wrap items-center justify-between gap-2.5 rounded-[22px] px-4 py-3">
+        <div className="flex items-center gap-2.5">
+          <ShieldCheck className={`h-5 w-5 shrink-0 ${totalApprovals > 0 ? 'text-amber-600' : 'text-[#065F46]'}`} />
+          <span className="text-sm font-bold text-[#10231C]">অনুমোদন তালিকা</span>
         </div>
-
-        <div className="grid grid-cols-2 gap-2.5 lg:max-w-lg">
+        <div className="flex flex-wrap items-center gap-2">
           <Link
             to="/approvals"
-            className="tap-scale flex min-h-[48px] items-center justify-between rounded-2xl border border-[#065F46]/12 bg-white px-3.5 text-sm font-semibold text-[#10231C] hover:bg-emerald-50"
+            className="tap-scale inline-flex min-h-[48px] items-center gap-2 rounded-2xl border border-[#065F46]/15 bg-white px-3.5 text-xs font-bold text-[#10231C] hover:bg-emerald-50"
           >
             <span>সদস্য প্রবেশ</span>
-            <span className="font-bold tabular-nums text-amber-700">{pendingCount}</span>
+            <span className="rounded-full bg-amber-100 px-2 py-0.5 tabular-nums text-amber-800">
+              {pendingCount}
+            </span>
           </Link>
           <Link
             to="/finance/approvals"
-            className="tap-scale flex min-h-[48px] items-center justify-between rounded-2xl border border-[#065F46]/12 bg-white px-3.5 text-sm font-semibold text-[#10231C] hover:bg-emerald-50"
+            className="tap-scale inline-flex min-h-[48px] items-center gap-2 rounded-2xl border border-[#065F46]/15 bg-white px-3.5 text-xs font-bold text-[#10231C] hover:bg-emerald-50"
           >
             <span>খরচ অনুমোদন</span>
-            <span className="font-bold tabular-nums text-amber-700">{pendingExpenseCount}</span>
+            <span className="rounded-full bg-amber-100 px-2 py-0.5 tabular-nums text-amber-800">
+              {pendingExpenseCount}
+            </span>
           </Link>
         </div>
       </section>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3 empty:hidden">
+      {/* Needs Attention + Recent Activity Feed */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <NeedsAttentionCard pendingMemberApprovals={pendingCount} />
+        <RecentActivityFeed />
+      </div>
+
+      {/* Shortcuts Grid (auto-fills cleanly with no orphans) */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 empty:hidden">
         <MyCardShortcutCard />
+        <SportsDashboardCard />
         <OpenVotingShortcutCard />
         <PendingApplicationsShortcutCard />
-      </div>
-
-      {/* Activity Row: Notice + Meeting + Recent Transactions (3 columns on desktop) */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <div className="lg:col-span-2">
-          <LatestNoticeAndMeetingCards />
-        </div>
-        <RecentTransactionsCard />
-      </div>
-
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3 empty:hidden">
         <UpcomingEventDashboardCard />
-        <SportsDashboardCard />
         <SocialShortcutCard />
       </div>
 
+      <LatestNoticeAndMeetingCards />
       <RecentGalleryStrip />
       <DutySection role={ClubRole.PRESIDENT} />
     </div>

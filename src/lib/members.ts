@@ -1,4 +1,5 @@
 import { type MemberBloodGroup, MEMBER_BLOOD_GROUPS } from '../types/club';
+import { formatDateUnified } from './format';
 
 const BANGLA_DIGITS: Record<string, string> = {
   '০': '0',
@@ -41,13 +42,12 @@ export function getTodayIso(): string {
   return `${y}-${m}-${d}`;
 }
 
+
 /**
- * Formats YYYY-MM-DD in readable English digits (e.g. 15 Jan 2025).
+ * Formats YYYY-MM-DD in unified DD Bangla-month YYYY format (e.g. 24 ডিসেম্বর 2026).
  */
 export function formatDateEn(isoDate: string): string {
-  if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return '';
-  const [y, m, d] = isoDate.split('-');
-  return `${d}-${m}-${y}`;
+  return formatDateUnified(isoDate);
 }
 
 export function isJoinedThisMonth(joinedDate: string): boolean {

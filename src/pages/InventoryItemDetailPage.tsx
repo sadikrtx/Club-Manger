@@ -25,6 +25,7 @@ import {
   ReturnIssueSheet,
   StockAdjustSheet,
 } from '../components/InventoryFormSheets';
+import { SkeletonCards } from '../components/SkeletonCards';
 import { useFinance } from '../context/FinanceContext';
 import { useInventory } from '../context/InventoryContext';
 import {
@@ -138,11 +139,7 @@ export function InventoryItemDetailPage({ onToast }: InventoryItemDetailPageProp
   }, [itemPurchases, itemRepairs, entryMap]);
 
   if (loading && !item) {
-    return (
-      <div className="list-card rounded-[22px] p-8 text-center text-sm text-[#47635A]">
-        লোড হচ্ছে…
-      </div>
-    );
+    return <SkeletonCards count={4} />;
   }
 
   if (!item) {

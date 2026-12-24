@@ -23,6 +23,7 @@ import {
 import { BottomSheet } from '../components/BottomSheet';
 import { MemberAvatar } from '../components/MemberAvatar';
 import { MemberFormSheet } from '../components/MemberFormSheet';
+import { SkeletonCards } from '../components/SkeletonCards';
 import { useAuth } from '../context/AuthContext';
 import { useCardApplication } from '../context/CardApplicationContext';
 import { useFinance } from '../context/FinanceContext';
@@ -51,7 +52,11 @@ import {
   ClubRole,
   MemberStatus,
 } from '../types/club';
-import { MoneyEntryStatus, MoneyEntryType } from '../types/finance';
+import {
+  MoneyEntryStatus,
+  MoneyEntryType,
+  getPaymentMethodLabel,
+} from '../types/finance';
 
 interface MemberProfilePageProps {
   onToast: (type: 'success' | 'error', text: string) => void;
@@ -116,12 +121,7 @@ export function MemberProfilePage({ onToast }: MemberProfilePageProps) {
   }, [member, profile, allUsers]);
 
   if (loading && !member) {
-    return (
-      <div className="list-card rounded-[22px] p-8 text-center">
-        <div className="mx-auto h-8 w-8 rounded-full border-3 border-blue-200 border-t-blue-600 animate-spin" />
-        <p className="mt-3 text-sm font-medium text-[#47635A]">তথ্য লোড হচ্ছে…</p>
-      </div>
-    );
+    return <SkeletonCards count={4} />;
   }
 
   if (!member) {
@@ -238,7 +238,7 @@ export function MemberProfilePage({ onToast }: MemberProfilePageProps) {
         {(isCommittee || myMemberRecord?.id === member.id) && (
           <Link
             to={`/members/${member.id}/card`}
-            className="tap-scale inline-flex min-h-[48px] items-center gap-2 rounded-2xl bg-gradient-to-r from-[#0f2964] to-[#057a55] px-4 text-sm font-bold text-white shadow-sm"
+            className="tap-scale inline-flex min-h-[48px] items-center gap-2 rounded-2xl bg-[#059669] px-4 text-sm font-bold text-white shadow-sm hover:bg-[#065F46]"
           >
             <CreditCard className="h-4 w-4 shrink-0" />
             <span>সদস্য কার্ড</span>
@@ -246,9 +246,9 @@ export function MemberProfilePage({ onToast }: MemberProfilePageProps) {
         )}
       </div>
 
-      {/* Header Glass Card (blue accent) */}
+      {/* Header Glass Card */}
       <section className="glass-surface overflow-hidden rounded-[24px]">
-        <div className="bg-gradient-to-br from-blue-800 to-blue-600 px-5 pb-6 pt-7 text-center text-white">
+        <div className="bg-gradient-to-br from-[#065F46] to-[#059669] px-5 pb-6 pt-7 text-center text-white">
           <div className="flex flex-col items-center">
             <MemberAvatar
               photoUrl={photoUrl}
@@ -292,7 +292,7 @@ export function MemberProfilePage({ onToast }: MemberProfilePageProps) {
                 <button
                   type="button"
                   onClick={() => setEditOpen(true)}
-                  className="tap-scale inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-white px-4 text-sm font-bold text-blue-800 shadow-sm hover:bg-blue-50"
+                  className="tap-scale inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-white px-4 text-sm font-bold text-[#065F46] shadow-sm hover:bg-emerald-50"
                 >
                   <Pencil className="h-4 w-4" />
                   <span>সম্পাদনা করুন</span>
@@ -497,7 +497,9 @@ export function MemberProfilePage({ onToast }: MemberProfilePageProps) {
                       </div>
                       <p className="mt-0.5 text-xs text-[#47635A] tabular-nums">
                         {formatDateBnEn(item.date)}
-                        {item.paymentMethod ? ` • ${item.paymentMethod}` : ''}
+                        {item.paymentMethod
+                          ? ` • ${getPaymentMethodLabel(item.paymentMethod)}`
+                          : ''}
                       </p>
                     </div>
                     <span

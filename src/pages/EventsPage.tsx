@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { CalendarHeart, MapPin, Plus, Search, X } from 'lucide-react';
 import { EventFormSheet } from '../components/EventFormSheet';
+import { SkeletonCards } from '../components/SkeletonCards';
 import { useEvents } from '../context/EventsContext';
 import { formatMeetingDateTimeBnEn } from '../lib/datetime';
 import { formatMoney } from '../lib/finance';
@@ -99,7 +100,7 @@ export function EventsPage({ onToast }: EventsPageProps) {
               type="button"
               onClick={() => setFormOpen(true)}
               aria-label="নতুন অনুষ্ঠান যোগ করুন"
-              className="tap-scale inline-flex min-h-[48px] shrink-0 items-center gap-1.5 rounded-2xl bg-rose-600 px-4 text-sm font-bold text-white shadow-sm hover:bg-rose-700"
+              className="tap-scale inline-flex min-h-[48px] shrink-0 items-center gap-1.5 rounded-2xl bg-[#059669] px-4 text-sm font-bold text-white shadow-sm hover:bg-[#065F46]"
             >
               <Plus className="h-5 w-5" />
               <span>নতুন</span>
@@ -116,9 +117,9 @@ export function EventsPage({ onToast }: EventsPageProps) {
                 key={s.key}
                 type="button"
                 onClick={() => setSegment(s.key)}
-                className={`tap-scale min-h-[44px] rounded-xl text-sm font-bold transition-colors ${
+                className={`tap-scale min-h-[48px] rounded-xl text-sm font-bold transition-colors ${
                   active
-                    ? 'bg-rose-600 text-white shadow-sm'
+                    ? 'bg-[#059669] text-white shadow-sm'
                     : 'border border-white bg-white/80 text-[#47635A]'
                 }`}
               >
@@ -159,9 +160,7 @@ export function EventsPage({ onToast }: EventsPageProps) {
 
       {/* Event List */}
       {loading ? (
-        <div className="list-card rounded-[22px] p-10 text-center">
-          <div className="mx-auto h-8 w-8 rounded-full border-3 border-rose-200 border-t-rose-600 animate-spin" />
-        </div>
+        <SkeletonCards count={4} />
       ) : sorted.length === 0 ? (
         <div className="list-card rounded-[22px] p-8 text-center">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-rose-50 text-rose-500">
@@ -175,6 +174,16 @@ export function EventsPage({ onToast }: EventsPageProps) {
                 ? 'এই মুহূর্তে কোনো আসন্ন অনুষ্ঠান নির্ধারিত নেই।'
                 : 'এখনো কোনো অনুষ্ঠানের তথ্য যুক্ত করা হয়নি।'}
           </p>
+          {canManageEvents && !searchQuery && (
+            <button
+              type="button"
+              onClick={() => setFormOpen(true)}
+              className="tap-scale mt-4 inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl bg-[#059669] px-5 text-sm font-bold text-white shadow-sm hover:bg-[#065F46]"
+            >
+              <Plus className="h-4 w-4" />
+              <span>নতুন অনুষ্ঠান তৈরি করুন</span>
+            </button>
+          )}
         </div>
       ) : (
         <div className="space-y-3 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0 xl:grid-cols-3">

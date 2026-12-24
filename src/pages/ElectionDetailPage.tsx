@@ -26,6 +26,7 @@ import {
   ReasonConfirmSheet,
 } from '../components/ElectionFormSheets';
 import { MemberAvatar } from '../components/MemberAvatar';
+import { SkeletonCards } from '../components/SkeletonCards';
 import { useAuth } from '../context/AuthContext';
 import {
   useElection,
@@ -193,11 +194,7 @@ export function ElectionDetailPage({
   );
 
   if (loading) {
-    return (
-      <div className="list-card rounded-[22px] p-8 text-center text-sm text-[#47635A]">
-        তথ্য লোড হচ্ছে...
-      </div>
-    );
+    return <SkeletonCards count={4} />;
   }
 
   if (!election || !effStatus) {
@@ -881,7 +878,7 @@ export function ElectionDetailPage({
             isPresident &&
             !election.parentElectionId &&
             mappedCommitteeWinners.length > 0 && (
-              <div className="list-card rounded-[22px] p-4 space-y-3 border-l-4 border-l-emerald-600">
+              <div className="list-card rounded-[22px] p-4 space-y-3 ring-1 ring-[#059669]/35">
                 <div>
                   <h3 className="text-base font-bold text-[#10231C]">
                     দায়িত্ব হস্তান্তর

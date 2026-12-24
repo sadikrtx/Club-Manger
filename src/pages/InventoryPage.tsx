@@ -12,6 +12,7 @@ import {
   Trophy,
 } from 'lucide-react';
 import { ItemFormSheet } from '../components/InventoryFormSheets';
+import { SkeletonCards } from '../components/SkeletonCards';
 import { useInventory } from '../context/InventoryContext';
 import {
   calculateOutQty,
@@ -127,7 +128,7 @@ export function InventoryPage({ onToast }: InventoryPageProps) {
           <button
             type="button"
             onClick={() => setAddOpen(true)}
-            className="tap-scale inline-flex min-h-[48px] shrink-0 items-center gap-1.5 rounded-full bg-orange-600 px-4 text-sm font-bold text-white shadow-md shadow-orange-600/20 hover:bg-orange-700"
+            className="tap-scale inline-flex min-h-[48px] shrink-0 items-center gap-1.5 rounded-full bg-[#059669] px-4 text-sm font-bold text-white shadow-md shadow-[#059669]/20 hover:bg-[#065F46]"
           >
             <Plus className="h-4 w-4" />
             <span>জিনিস</span>
@@ -141,9 +142,9 @@ export function InventoryPage({ onToast }: InventoryPageProps) {
           <Link
             key={t.to}
             to={t.to}
-            className={`tap-scale inline-flex min-h-[42px] items-center rounded-full px-3.5 text-sm font-bold transition-colors ${
+            className={`tap-scale inline-flex min-h-[48px] items-center rounded-full px-4 text-sm font-bold transition-colors ${
               t.active
-                ? 'bg-orange-600 text-white shadow-sm shadow-orange-600/20'
+                ? 'bg-[#059669] text-white shadow-sm shadow-[#059669]/20'
                 : 'border border-white bg-white/85 text-[#47635A] hover:text-[#10231C]'
             }`}
           >
@@ -154,30 +155,30 @@ export function InventoryPage({ onToast }: InventoryPageProps) {
 
       {/* Top Glass Summary Card (real numbers only) */}
       <section className="glass-surface overflow-hidden rounded-[24px]">
-        <div className="bg-gradient-to-br from-orange-600 via-orange-600 to-amber-600 p-4 text-white sm:p-5">
+        <div className="bg-gradient-to-br from-[#065F46] via-[#059669] to-[#0D9488] p-4 text-white sm:p-5">
           <div className="grid grid-cols-3 gap-2">
             <div className="rounded-2xl bg-white/15 px-3 py-2.5 text-center">
-              <p className="text-[11px] font-medium text-orange-100">মোট জিনিস</p>
+              <p className="text-[11px] font-medium text-emerald-100">মোট জিনিস</p>
               <p className="mt-0.5 text-xl font-bold tabular-nums">{summary.itemTypes}</p>
             </div>
             <div className="rounded-2xl bg-white/15 px-3 py-2.5 text-center">
-              <p className="text-[11px] font-medium text-orange-100">মোট সংখ্যা</p>
+              <p className="text-[11px] font-medium text-emerald-100">মোট সংখ্যা</p>
               <p className="mt-0.5 text-xl font-bold tabular-nums">{summary.totalQty}</p>
             </div>
             <div className="rounded-2xl bg-white/15 px-3 py-2.5 text-center">
-              <p className="text-[11px] font-medium text-orange-100">বাইরে গেছে</p>
+              <p className="text-[11px] font-medium text-emerald-100">বাইরে গেছে</p>
               <p className="mt-0.5 text-xl font-bold tabular-nums">{summary.outQty}</p>
             </div>
           </div>
 
           <div className="mt-2 grid grid-cols-2 gap-2">
             <div className="flex items-center justify-between rounded-2xl bg-white/15 px-3 py-2 text-xs font-semibold">
-              <span className="text-orange-50">মেরামত দরকার</span>
+              <span className="text-emerald-50">মেরামত দরকার</span>
               <span className="text-sm font-bold tabular-nums">{summary.repairQty}</span>
             </div>
             <div
               className={`flex items-center justify-between rounded-2xl px-3 py-2 text-xs font-semibold ${
-                summary.overdueCount > 0 ? 'bg-rose-700/80 text-white' : 'bg-white/15 text-orange-50'
+                summary.overdueCount > 0 ? 'bg-rose-700/80 text-white' : 'bg-white/15 text-emerald-50'
               }`}
             >
               <span>মেয়াদ পেরিয়েছে</span>
@@ -236,9 +237,9 @@ export function InventoryPage({ onToast }: InventoryPageProps) {
               key={c.key}
               type="button"
               onClick={() => updateParam('cat', c.key)}
-              className={`tap-scale min-h-[40px] rounded-full px-3.5 text-xs font-bold transition-colors ${
+              className={`tap-scale min-h-[48px] rounded-full px-4 text-xs font-bold transition-colors ${
                 active
-                  ? 'bg-orange-600 text-white'
+                  ? 'bg-[#065F46] text-white'
                   : 'border border-white bg-white/90 text-[#47635A] hover:text-[#10231C]'
               }`}
             >
@@ -284,9 +285,7 @@ export function InventoryPage({ onToast }: InventoryPageProps) {
 
       {/* List */}
       {loading ? (
-        <div className="list-card rounded-[22px] p-8 text-center text-sm text-[#47635A]">
-          লোড হচ্ছে…
-        </div>
+        <SkeletonCards count={4} />
       ) : filteredItems.length === 0 ? (
         <div className="list-card rounded-[22px] p-8 text-center">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-orange-100 text-orange-600">

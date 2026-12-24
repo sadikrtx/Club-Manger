@@ -16,6 +16,7 @@ import { EntryFormSheet } from '../components/EntryFormSheet';
 import { EntryRowCard } from '../components/EntryRowCard';
 import { ApprovalThresholdSheet } from '../components/ExpenseRequestModals';
 import { FundFormSheet, QuickAddActionSheet } from '../components/FundModals';
+import { SkeletonCards } from '../components/SkeletonCards';
 import { useFinance } from '../context/FinanceContext';
 import { formatDateBnEn, formatMoney } from '../lib/finance';
 import {
@@ -348,18 +349,25 @@ export function FinancePage({ onToast }: FinancePageProps) {
         </div>
 
         {loading ? (
-          <div className="list-card rounded-[22px] p-8 text-center">
-            <div className="mx-auto h-8 w-8 rounded-full border-3 border-emerald-200 border-t-[#059669] animate-spin" />
-            <p className="mt-3 text-sm text-[#47635A]">হিসাব লোড হচ্ছে…</p>
-          </div>
+          <SkeletonCards count={3} />
         ) : recentEntries.length === 0 ? (
           <div className="list-card rounded-[22px] p-8 text-center">
             <p className="text-base font-bold text-[#10231C]">এখনো কোনো লেনদেন নেই</p>
             <p className="mt-1 text-sm text-[#47635A]">
               {canManageFinance
-                ? 'নিচের + বাটনে ট্যাপ করে প্রথম আয়, ব্যয় বা শুরুর ব্যালেন্স যোগ করুন।'
+                ? 'প্রথম আয়, ব্যয় বা শুরুর ব্যালেন্স যোগ করে হিসাব শুরু করুন।'
                 : 'সভাপতি বা ক্যাশিয়ার লেনদেন যোগ করলে এখানে দেখা যাবে।'}
             </p>
+            {canManageFinance && (
+              <button
+                type="button"
+                onClick={() => setQuickAddOpen(true)}
+                className="tap-scale mt-4 inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#059669] px-5 text-sm font-bold text-white shadow-sm hover:bg-[#065F46]"
+              >
+                <Plus className="h-4 w-4" />
+                <span>নতুন লেনদেন যোগ করুন</span>
+              </button>
+            )}
           </div>
         ) : (
           <>

@@ -39,6 +39,7 @@ import {
   DonorFormSheet,
   SocialActivityFormSheet,
 } from '../components/SocialFormSheets';
+import { SkeletonCards } from '../components/SkeletonCards';
 import { Toast, type ToastMessage } from '../components/Toast';
 
 export type SocialTab = 'donors' | 'aid' | 'activities';
@@ -161,8 +162,8 @@ export function SocialHomePage({ tab }: { tab: SocialTab }) {
     <div className="space-y-4 pb-6">
       <Toast toast={toast} onDismiss={() => setToast(null)} />
 
-      {/* Glass rose top summary card */}
-      <section className="rounded-[24px] border border-rose-200/70 bg-gradient-to-br from-rose-500/90 via-rose-600/90 to-pink-600/90 p-4 text-white shadow-[0_14px_34px_-12px_rgba(225,29,72,0.45)] backdrop-blur-md">
+      {/* Glass emerald top summary card */}
+      <section className="rounded-[24px] border border-[#059669]/25 bg-gradient-to-br from-[#065F46] via-[#059669] to-[#047857] p-4 text-white shadow-[0_14px_34px_-12px_rgba(6,95,70,0.45)] backdrop-blur-md">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
             <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-white/20">
@@ -170,11 +171,11 @@ export function SocialHomePage({ tab }: { tab: SocialTab }) {
             </span>
             <div>
               <h2 className="text-[17px] font-bold leading-tight">সামাজিক কাজ</h2>
-              <p className="text-[12px] text-rose-100">রক্তদাতা, সাহায্য ও এলাকার কার্যক্রম</p>
+              <p className="text-[12px] text-emerald-100">রক্তদাতা, সাহায্য ও এলাকার কার্যক্রম</p>
             </div>
           </div>
           {activeBloodNeeds.length > 0 && (
-            <span className="rounded-xl bg-white/20 px-2.5 py-1 text-[11px] font-bold text-white">
+            <span className="rounded-xl bg-rose-500 px-2.5 py-1 text-[11px] font-bold text-white shadow-sm">
               {activeBloodNeeds.length}টি জরুরি রক্ত
             </span>
           )}
@@ -182,19 +183,19 @@ export function SocialHomePage({ tab }: { tab: SocialTab }) {
 
         <div className="mt-4 grid grid-cols-2 gap-2.5 lg:grid-cols-4 lg:gap-3">
           <div className="rounded-2xl bg-white/15 px-3 py-2.5">
-            <p className="text-[11px] text-rose-100">মোট রক্তদাতা</p>
+            <p className="text-[11px] text-emerald-100">মোট রক্তদাতা</p>
             <p className="text-[20px] font-bold leading-tight">{activeDonors.length}</p>
           </div>
           <div className="rounded-2xl bg-white/15 px-3 py-2.5">
-            <p className="text-[11px] text-rose-100">এখন দিতে পারবেন</p>
+            <p className="text-[11px] text-emerald-100">এখন দিতে পারবেন</p>
             <p className="text-[20px] font-bold leading-tight">{eligibleDonorCount}</p>
           </div>
           <div className="rounded-2xl bg-white/15 px-3 py-2.5">
-            <p className="text-[11px] text-rose-100">চলমান সাহায্যের কেস</p>
+            <p className="text-[11px] text-emerald-100">চলমান সাহায্যের কেস</p>
             <p className="text-[20px] font-bold leading-tight">{openAidCases.length}</p>
           </div>
           <div className="rounded-2xl bg-white/15 px-3 py-2.5">
-            <p className="text-[11px] text-rose-100">এই বছর সামাজিক খরচ</p>
+            <p className="text-[11px] text-emerald-100">এই বছর সামাজিক খরচ</p>
             <p className="text-[18px] font-bold leading-tight">
               {formatMoney(yearlySummary.socialFundSpent)}
             </p>
@@ -210,10 +211,10 @@ export function SocialHomePage({ tab }: { tab: SocialTab }) {
         <button
           type="button"
           onClick={() => navigate('/social')}
-          className={`flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl text-[13px] font-bold transition ${
+          className={`flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl text-[13px] font-bold transition ${
             tab === 'donors'
-              ? 'bg-rose-600 text-white shadow-sm'
-              : 'text-[#10231C]/80 active:bg-rose-50'
+              ? 'bg-[#059669] text-white shadow-sm'
+              : 'text-[#10231C]/80 active:bg-emerald-50'
           }`}
         >
           <Droplets className="h-4 w-4" />
@@ -222,10 +223,10 @@ export function SocialHomePage({ tab }: { tab: SocialTab }) {
         <button
           type="button"
           onClick={() => navigate('/social/aid')}
-          className={`flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl text-[13px] font-bold transition ${
+          className={`flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl text-[13px] font-bold transition ${
             tab === 'aid'
-              ? 'bg-rose-600 text-white shadow-sm'
-              : 'text-[#10231C]/80 active:bg-rose-50'
+              ? 'bg-[#059669] text-white shadow-sm'
+              : 'text-[#10231C]/80 active:bg-emerald-50'
           }`}
         >
           <HandHeart className="h-4 w-4" />
@@ -234,10 +235,10 @@ export function SocialHomePage({ tab }: { tab: SocialTab }) {
         <button
           type="button"
           onClick={() => navigate('/social/activities')}
-          className={`flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl text-[13px] font-bold transition ${
+          className={`flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl text-[13px] font-bold transition ${
             tab === 'activities'
-              ? 'bg-rose-600 text-white shadow-sm'
-              : 'text-[#10231C]/80 active:bg-rose-50'
+              ? 'bg-[#059669] text-white shadow-sm'
+              : 'text-[#10231C]/80 active:bg-emerald-50'
           }`}
         >
           <Sparkles className="h-4 w-4" />
@@ -253,7 +254,7 @@ export function SocialHomePage({ tab }: { tab: SocialTab }) {
               <button
                 type="button"
                 onClick={() => setDonorSheetOpen(true)}
-                className="flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl bg-rose-600 px-3 text-[13px] font-bold text-white shadow-sm active:scale-[0.98]"
+                className="flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl bg-[#059669] px-3 text-[13px] font-bold text-white shadow-sm hover:bg-[#065F46] active:scale-[0.98]"
               >
                 <Plus className="h-4 w-4" />
                 <span>নতুন রক্তদাতা</span>
@@ -333,7 +334,7 @@ export function SocialHomePage({ tab }: { tab: SocialTab }) {
                           });
                           navigate('/sms');
                         }}
-                        className="flex min-h-[46px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-sky-300 bg-sky-50 px-3 text-[13px] font-bold text-sky-800 hover:bg-sky-100"
+                        className="flex min-h-[48px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#059669]/30 bg-emerald-50 px-3 text-[13px] font-bold text-[#065F46] hover:bg-emerald-100"
                       >
                         <MessageSquareText className="h-4 w-4" />
                         <span>রক্তদাতাদের SMS করুন</span>
@@ -420,9 +421,7 @@ export function SocialHomePage({ tab }: { tab: SocialTab }) {
 
           {/* Donor list */}
           {loading ? (
-            <div className="rounded-[22px] bg-white/90 p-6 text-center text-[14px] text-[#5B7068] shadow-sm">
-              রক্তদাতার তালিকা লোড হচ্ছে...
-            </div>
+            <SkeletonCards count={4} />
           ) : filteredDonors.length === 0 ? (
             <div className="rounded-[22px] border border-[#10231C]/8 bg-white/95 p-6 text-center shadow-sm">
               <Droplets className="mx-auto h-10 w-10 text-rose-300" />
@@ -440,7 +439,7 @@ export function SocialHomePage({ tab }: { tab: SocialTab }) {
                 <button
                   type="button"
                   onClick={() => setDonorSheetOpen(true)}
-                  className="mt-4 inline-flex min-h-[48px] items-center gap-1.5 rounded-2xl bg-rose-600 px-5 text-[14px] font-bold text-white"
+                  className="mt-4 inline-flex min-h-[48px] items-center gap-1.5 rounded-2xl bg-[#059669] px-5 text-[14px] font-bold text-white hover:bg-[#065F46]"
                 >
                   <Plus className="h-4 w-4" />
                   <span>প্রথম রক্তদাতা যুক্ত করুন</span>
@@ -489,11 +488,9 @@ export function SocialHomePage({ tab }: { tab: SocialTab }) {
                             {eligibility.shortLabel}
                           </span>
                         )}
-                        {stats.lastDonationDate && (
-                          <span className="text-[11px] text-[#5B7068]">
-                            শেষ: {formatDateBnEn(stats.lastDonationDate)}
-                          </span>
-                        )}
+                        <span className="text-[11px] text-[#5B7068]">
+                          শেষ রক্তদান: {stats.lastDonationDate ? formatDateBnEn(stats.lastDonationDate) : 'তথ্য নেই'}
+                        </span>
                       </div>
                     </div>
                   </div>
@@ -501,14 +498,14 @@ export function SocialHomePage({ tab }: { tab: SocialTab }) {
                   <div className="mt-3 flex gap-2">
                     <a
                       href={`tel:${donor.mobile}`}
-                      className="flex min-h-[46px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-rose-600 px-4 text-[14px] font-bold text-white active:scale-[0.99]"
+                      className="flex min-h-[48px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#059669] px-4 text-[14px] font-bold text-white hover:bg-[#065F46] active:scale-[0.99]"
                     >
                       <Phone className="h-4 w-4" />
                       <span>কল করুন</span>
                     </a>
                     <Link
                       to={`/social/donors/${donor.id}`}
-                      className="flex min-h-[46px] items-center justify-center rounded-xl border border-[#10231C]/12 bg-white px-4 text-[13px] font-bold text-[#10231C]"
+                      className="flex min-h-[48px] items-center justify-center rounded-xl border border-[#10231C]/12 bg-white px-4 text-[13px] font-bold text-[#10231C]"
                     >
                       বিস্তারিত
                     </Link>
@@ -527,7 +524,7 @@ export function SocialHomePage({ tab }: { tab: SocialTab }) {
             <button
               type="button"
               onClick={() => setAidSheetOpen(true)}
-              className="flex min-h-[48px] w-full items-center justify-center gap-1.5 rounded-2xl bg-rose-600 px-4 text-[14px] font-bold text-white shadow-sm active:scale-[0.99]"
+              className="flex min-h-[48px] w-full items-center justify-center gap-1.5 rounded-2xl bg-[#059669] px-4 text-[14px] font-bold text-white shadow-sm hover:bg-[#065F46] active:scale-[0.99]"
             >
               <Plus className="h-4 w-4" />
               <span>নতুন সাহায্যের কেস</span>
@@ -547,10 +544,10 @@ export function SocialHomePage({ tab }: { tab: SocialTab }) {
                   key={opt.key}
                   type="button"
                   onClick={() => updateParam('status', opt.key === AidCaseStatus.OPEN ? '' : opt.key)}
-                  className={`min-h-[40px] rounded-xl px-3.5 text-[13px] font-bold transition ${
+                  className={`min-h-[44px] rounded-xl px-3.5 text-[13px] font-bold transition ${
                     aidStatusFilter === opt.key
-                      ? 'bg-rose-600 text-white'
-                      : 'bg-rose-50/70 text-rose-900'
+                      ? 'bg-[#059669] text-white'
+                      : 'bg-emerald-50/70 text-[#065F46]'
                   }`}
                 >
                   {opt.label}
@@ -562,9 +559,9 @@ export function SocialHomePage({ tab }: { tab: SocialTab }) {
               <button
                 type="button"
                 onClick={() => updateParam('type', '')}
-                className={`min-h-[36px] shrink-0 rounded-xl border px-3 text-[12px] font-semibold ${
+                className={`min-h-[40px] shrink-0 rounded-xl border px-3 text-[12px] font-semibold ${
                   !aidTypeFilter
-                    ? 'border-[#10231C] bg-[#10231C] text-white'
+                    ? 'border-[#059669] bg-[#059669] text-white'
                     : 'border-[#10231C]/12 bg-white text-[#10231C]'
                 }`}
               >
@@ -575,9 +572,9 @@ export function SocialHomePage({ tab }: { tab: SocialTab }) {
                   key={t}
                   type="button"
                   onClick={() => updateParam('type', aidTypeFilter === t ? '' : t)}
-                  className={`min-h-[36px] shrink-0 rounded-xl border px-3 text-[12px] font-semibold ${
+                  className={`min-h-[40px] shrink-0 rounded-xl border px-3 text-[12px] font-semibold ${
                     aidTypeFilter === t
-                      ? 'border-rose-600 bg-rose-600 text-white'
+                      ? 'border-[#059669] bg-[#059669] text-white'
                       : 'border-[#10231C]/12 bg-white text-[#10231C]'
                   }`}
                 >
@@ -588,12 +585,10 @@ export function SocialHomePage({ tab }: { tab: SocialTab }) {
           </section>
 
           {loading ? (
-            <div className="rounded-[22px] bg-white/90 p-6 text-center text-[14px] text-[#5B7068] shadow-sm">
-              সাহায্যের তালিকা লোড হচ্ছে...
-            </div>
+            <SkeletonCards count={4} />
           ) : filteredAidCases.length === 0 ? (
             <div className="rounded-[22px] border border-[#10231C]/8 bg-white/95 p-6 text-center shadow-sm">
-              <HandHeart className="mx-auto h-10 w-10 text-rose-300" />
+              <HandHeart className="mx-auto h-10 w-10 text-emerald-300" />
               <p className="mt-3 text-[15px] font-bold text-[#10231C]">
                 {aidCases.length === 0
                   ? 'এখনো কোনো সাহায্যের কেস নেই'
@@ -608,7 +603,7 @@ export function SocialHomePage({ tab }: { tab: SocialTab }) {
                 <button
                   type="button"
                   onClick={() => setAidSheetOpen(true)}
-                  className="mt-4 inline-flex min-h-[48px] items-center gap-1.5 rounded-2xl bg-rose-600 px-5 text-[14px] font-bold text-white"
+                  className="mt-4 inline-flex min-h-[48px] items-center gap-1.5 rounded-2xl bg-[#059669] px-5 text-[14px] font-bold text-white hover:bg-[#065F46]"
                 >
                   <Plus className="h-4 w-4" />
                   <span>প্রথম সাহায্যের কেস</span>
@@ -695,7 +690,7 @@ export function SocialHomePage({ tab }: { tab: SocialTab }) {
             <button
               type="button"
               onClick={() => setActivitySheetOpen(true)}
-              className="flex min-h-[48px] w-full items-center justify-center gap-1.5 rounded-2xl bg-rose-600 px-4 text-[14px] font-bold text-white shadow-sm active:scale-[0.99]"
+              className="flex min-h-[48px] w-full items-center justify-center gap-1.5 rounded-2xl bg-[#059669] px-4 text-[14px] font-bold text-white shadow-sm hover:bg-[#065F46] active:scale-[0.99]"
             >
               <Plus className="h-4 w-4" />
               <span>নতুন কার্যক্রম</span>
@@ -703,7 +698,7 @@ export function SocialHomePage({ tab }: { tab: SocialTab }) {
           )}
 
           {/* Yearly Summary Card */}
-          <section className="rounded-[22px] border border-rose-200 bg-white/95 p-4 shadow-sm">
+          <section className="rounded-[22px] border border-[#059669]/20 bg-white/95 p-4 shadow-sm">
             <div className="flex items-start justify-between gap-2">
               <div>
                 <h3 className="text-[15px] font-bold text-[#10231C]">
@@ -714,7 +709,7 @@ export function SocialHomePage({ tab }: { tab: SocialTab }) {
               <button
                 type="button"
                 onClick={handleCopySummary}
-                className="flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-xl bg-rose-50 px-3 text-[12px] font-bold text-rose-800 border border-rose-200"
+                className="flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl border border-[#059669]/25 bg-emerald-50 px-3 text-[12px] font-bold text-[#065F46]"
               >
                 <Copy className="h-3.5 w-3.5" />
                 <span>কপি</span>
@@ -740,7 +735,7 @@ export function SocialHomePage({ tab }: { tab: SocialTab }) {
                 </p>
               </div>
               <div className="col-span-2 flex items-center justify-between rounded-xl bg-[#10231C]/5 px-3 py-2">
-                <span className="text-[12px] text-[#5B7068]">সামাজিক Fund থেকে মোট খরচ</span>
+                <span className="text-[12px] text-[#5B7068]">সামাজিক তহবিল থেকে মোট খরচ</span>
                 <span className="font-bold text-[#10231C]">
                   {formatMoney(yearlySummary.socialFundSpent)}
                 </span>
@@ -753,9 +748,9 @@ export function SocialHomePage({ tab }: { tab: SocialTab }) {
             <button
               type="button"
               onClick={() => updateParam('type', '')}
-              className={`min-h-[40px] shrink-0 rounded-xl border px-3 text-[12px] font-bold ${
+              className={`min-h-[44px] shrink-0 rounded-xl border px-3 text-[12px] font-bold ${
                 !activityTypeFilter
-                  ? 'border-rose-600 bg-rose-600 text-white'
+                  ? 'border-[#059669] bg-[#059669] text-white'
                   : 'border-[#10231C]/12 bg-white text-[#10231C]'
               }`}
             >
@@ -766,9 +761,9 @@ export function SocialHomePage({ tab }: { tab: SocialTab }) {
                 key={t}
                 type="button"
                 onClick={() => updateParam('type', activityTypeFilter === t ? '' : t)}
-                className={`min-h-[40px] shrink-0 rounded-xl border px-3 text-[12px] font-bold ${
+                className={`min-h-[44px] shrink-0 rounded-xl border px-3 text-[12px] font-bold ${
                   activityTypeFilter === t
-                    ? 'border-rose-600 bg-rose-600 text-white'
+                    ? 'border-[#059669] bg-[#059669] text-white'
                     : 'border-[#10231C]/12 bg-white text-[#10231C]'
                 }`}
               >
@@ -778,12 +773,10 @@ export function SocialHomePage({ tab }: { tab: SocialTab }) {
           </div>
 
           {loading ? (
-            <div className="rounded-[22px] bg-white/90 p-6 text-center text-[14px] text-[#5B7068] shadow-sm">
-              কার্যক্রম লোড হচ্ছে...
-            </div>
+            <SkeletonCards count={4} />
           ) : filteredActivities.length === 0 ? (
             <div className="rounded-[22px] border border-[#10231C]/8 bg-white/95 p-6 text-center shadow-sm">
-              <Sparkles className="mx-auto h-10 w-10 text-rose-300" />
+              <Sparkles className="mx-auto h-10 w-10 text-emerald-300" />
               <p className="mt-3 text-[15px] font-bold text-[#10231C]">
                 {activities.length === 0
                   ? 'এখনো কোনো সামাজিক কার্যক্রম নেই'
@@ -798,7 +791,7 @@ export function SocialHomePage({ tab }: { tab: SocialTab }) {
                 <button
                   type="button"
                   onClick={() => setActivitySheetOpen(true)}
-                  className="mt-4 inline-flex min-h-[48px] items-center gap-1.5 rounded-2xl bg-rose-600 px-5 text-[14px] font-bold text-white"
+                  className="mt-4 inline-flex min-h-[48px] items-center gap-1.5 rounded-2xl bg-[#059669] px-5 text-[14px] font-bold text-white hover:bg-[#065F46]"
                 >
                   <Plus className="h-4 w-4" />
                   <span>প্রথম কার্যক্রম যোগ করুন</span>

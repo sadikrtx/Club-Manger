@@ -19,6 +19,7 @@ import {
   PollSuggestionSheet,
   ReasonConfirmSheet,
 } from '../components/ElectionFormSheets';
+import { SkeletonCards } from '../components/SkeletonCards';
 import { useElection } from '../context/ElectionContext';
 import { formatDateShortBnEn, formatMeetingDateTimeBnEn } from '../lib/datetime';
 import {
@@ -106,20 +107,20 @@ export function ElectionsPollsPage({
     <div className="space-y-4">
       {/* Header */}
       <section className="glass-surface overflow-hidden rounded-[24px]">
-        <div className="bg-gradient-to-br from-violet-700 via-violet-600 to-indigo-600 p-5 text-white">
+        <div className="bg-gradient-to-br from-[#065F46] via-[#059669] to-[#047857] p-5 text-white">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <div className="inline-flex items-center gap-1.5 rounded-full bg-white/18 px-3 py-1 text-xs font-bold text-violet-50">
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-white/18 px-3 py-1 text-xs font-bold text-emerald-50">
                 <Vote className="h-3.5 w-3.5" />
                 <span>গোপন ব্যালট ও মতামত</span>
               </div>
               <h1 className="mt-2 text-2xl font-bold leading-snug">নির্বাচন ও ভোট</h1>
-              <p className="mt-1 text-sm text-violet-100">
+              <p className="mt-1 text-sm text-emerald-100">
                 কমিটি নির্বাচন, মতামত ভোট এবং পূর্ববর্তী কমিটির ইতিহাস
               </p>
             </div>
             {(openElections.length > 0 || openPollsList.length > 0) && (
-              <span className="shrink-0 rounded-full bg-emerald-400 px-3 py-1 text-xs font-bold text-emerald-950">
+              <span className="shrink-0 rounded-full bg-white px-3 py-1 text-xs font-bold text-[#065F46]">
                 ভোট চলছে
               </span>
             )}
@@ -155,8 +156,8 @@ export function ElectionsPollsPage({
                 onClick={() => setTab(t.key)}
                 className={`tap-scale relative flex min-h-[48px] min-w-0 flex-col items-center justify-center rounded-2xl px-1 py-1.5 text-center transition-colors ${
                   active
-                    ? 'bg-violet-600 text-white shadow-sm'
-                    : 'text-[#47635A] hover:bg-violet-50'
+                    ? 'bg-[#059669] text-white shadow-sm'
+                    : 'text-[#47635A] hover:bg-emerald-50'
                 }`}
               >
                 <Icon className="h-4 w-4 shrink-0" />
@@ -166,7 +167,7 @@ export function ElectionsPollsPage({
                 {t.badge && t.badge > 0 ? (
                   <span
                     className={`absolute right-1.5 top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 text-[9px] font-bold tabular-nums ${
-                      active ? 'bg-white text-violet-700' : 'bg-amber-500 text-white'
+                      active ? 'bg-white text-[#065F46]' : 'bg-amber-500 text-white'
                     }`}
                   >
                     {t.badge}
@@ -178,11 +179,16 @@ export function ElectionsPollsPage({
         </div>
       </section>
 
-      {loading ? (
-        <div className="list-card rounded-[22px] p-8 text-center text-sm text-[#47635A]">
-          তথ্য লোড হচ্ছে...
-        </div>
-      ) : null}
+      {/* Voting & Anonymity Explanation */}
+      <div className="flex items-start gap-2.5 rounded-2xl border border-[#059669]/20 bg-emerald-50/75 px-4 py-3 text-xs leading-relaxed text-[#065F46]">
+        <Lock className="mt-0.5 h-4 w-4 shrink-0" />
+        <p>
+          <strong>গোপন ব্যালট:</strong> কমিটি নির্বাচন ও গোপন ভোটে কে কাকে ভোট দিয়েছেন তা সভাপতি বা কেউই দেখতে পারেন না।{' '}
+          <strong>প্রকাশ্য ভোট:</strong> মতামতে সবার নাম ও পছন্দ দৃশ্যমান থাকে।
+        </p>
+      </div>
+
+      {loading ? <SkeletonCards count={4} /> : null}
 
       {/* TAB: ELECTIONS */}
       {!loading && activeTab === 'elections' && (
@@ -191,7 +197,7 @@ export function ElectionsPollsPage({
             <button
               type="button"
               onClick={() => setElectionSheetOpen(true)}
-              className="tap-scale flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl bg-violet-600 px-5 text-base font-bold text-white shadow-md shadow-violet-600/20"
+              className="tap-scale flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl bg-[#059669] px-5 text-base font-bold text-white shadow-md shadow-[#059669]/20 hover:bg-[#065F46]"
             >
               <Plus className="h-5 w-5" />
               <span>নতুন কমিটি নির্বাচন</span>
@@ -230,7 +236,7 @@ export function ElectionsPollsPage({
                     to={`/elections/${election.id}`}
                     className={`list-card card-hover tap-scale flex h-full flex-col rounded-[22px] p-4 hover:bg-white ${
                       effStatus === ElectionStatus.VOTING
-                        ? 'border-l-4 border-l-violet-600'
+                        ? 'ring-1 ring-[#059669]/35'
                         : ''
                     }`}
                   >
@@ -266,8 +272,8 @@ export function ElectionsPollsPage({
                     {(effStatus === ElectionStatus.VOTING ||
                       effStatus === ElectionStatus.PUBLISHED) &&
                       election.voterCount > 0 && (
-                        <div className="mt-3 rounded-2xl bg-violet-50/80 px-3 py-2.5">
-                          <div className="flex items-center justify-between text-xs font-bold text-violet-900">
+                        <div className="mt-3 rounded-2xl bg-emerald-50/80 px-3 py-2.5">
+                          <div className="flex items-center justify-between text-xs font-bold text-[#065F46]">
                             <span>
                               ভোট পড়েছে: {turnout} / {election.voterCount} জন ({pct}%)
                             </span>
@@ -278,9 +284,9 @@ export function ElectionsPollsPage({
                               </span>
                             )}
                           </div>
-                          <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-violet-200/70">
+                          <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-emerald-200/70">
                             <div
-                              className="h-full rounded-full bg-violet-600 transition-all"
+                              className="h-full rounded-full bg-[#059669] transition-all"
                               style={{ width: `${pct}%` }}
                             />
                           </div>
@@ -311,7 +317,7 @@ export function ElectionsPollsPage({
                   setConvertingSuggestion(null);
                   setPollSheetOpen(true);
                 }}
-                className="tap-scale flex min-h-[50px] flex-1 items-center justify-center gap-2 rounded-2xl bg-violet-600 px-4 text-sm font-bold text-white shadow-md shadow-violet-600/20"
+                className="tap-scale flex min-h-[50px] flex-1 items-center justify-center gap-2 rounded-2xl bg-[#059669] px-4 text-sm font-bold text-white shadow-md shadow-[#059669]/20 hover:bg-[#065F46]"
               >
                 <Plus className="h-5 w-5" />
                 <span>নতুন মতামত ভোট</span>
@@ -320,7 +326,7 @@ export function ElectionsPollsPage({
             <button
               type="button"
               onClick={() => setSuggestionSheetOpen(true)}
-              className="tap-scale flex min-h-[50px] items-center justify-center gap-2 rounded-2xl border border-violet-200 bg-white px-4 text-sm font-bold text-violet-700"
+              className="tap-scale flex min-h-[50px] items-center justify-center gap-2 rounded-2xl border border-[#059669]/25 bg-white px-4 text-sm font-bold text-[#065F46]"
             >
               <MessageSquarePlus className="h-4 w-4" />
               <span>বিষয় প্রস্তাব</span>
@@ -355,7 +361,7 @@ export function ElectionsPollsPage({
                       <Link
                         key={poll.id}
                         to={`/polls/${poll.id}`}
-                        className="list-card card-hover tap-scale flex h-full flex-col rounded-[22px] border-l-4 border-l-violet-600 p-4 hover:bg-white"
+                        className="list-card card-hover tap-scale flex h-full flex-col rounded-[22px] p-4 ring-1 ring-[#059669]/30 hover:bg-white"
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-1.5">
@@ -508,7 +514,7 @@ export function ElectionsPollsPage({
           <button
             type="button"
             onClick={() => setSuggestionSheetOpen(true)}
-            className="tap-scale flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl bg-violet-600 px-5 text-base font-bold text-white shadow-md shadow-violet-600/20"
+            className="tap-scale flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl bg-[#059669] px-5 text-base font-bold text-white shadow-md shadow-[#059669]/20 hover:bg-[#065F46]"
           >
             <MessageSquarePlus className="h-5 w-5" />
             <span>নতুন বিষয় প্রস্তাব করুন</span>
@@ -577,7 +583,7 @@ export function ElectionsPollsPage({
                           setConvertingSuggestion(s);
                           setPollSheetOpen(true);
                         }}
-                        className="tap-scale flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-violet-600 px-3 text-xs font-bold text-white"
+                        className="tap-scale flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl bg-[#059669] px-3 text-xs font-bold text-white hover:bg-[#065F46]"
                       >
                         <CheckCircle2 className="h-4 w-4" />
                         <span>ভোট তৈরি করুন</span>

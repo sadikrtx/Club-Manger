@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
   --font-sans: "Hind Siliguri", ui-sans-serif, system-ui, -apple-system, sans-serif;
@@ -16,12 +17,23 @@
     -webkit-tap-highlight-color: transparent;
   }
 
+  html.dark {
+    color: #ECFDF5;
+    background-color: #071410;
+    color-scheme: dark;
+  }
+
   body {
     margin: 0;
     min-height: 100dvh;
     overflow-x: hidden;
     background: linear-gradient(160deg, #ECFDF5 0%, #F0FDFA 52%, #EFF6FF 100%);
     color: #10231C;
+  }
+
+  html.dark body {
+    background: linear-gradient(160deg, #071410 0%, #0A1D17 52%, #0B1922 100%);
+    color: #ECFDF5;
   }
 
   /* Hide native browser clear icon on search inputs so custom Bangla clear button is never duplicated */
@@ -147,6 +159,72 @@
   background-color: rgba(255, 255, 255, 0.88);
   border: 1px solid rgba(255, 255, 255, 0.96);
   box-shadow: 0 6px 18px -10px rgba(6, 95, 70, 0.1), 0 1px 4px -1px rgba(16, 35, 28, 0.04);
+}
+
+html.dark .glass-surface {
+  background-color: rgba(11, 31, 25, 0.86);
+  border-color: rgba(167, 243, 208, 0.14);
+  box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.5), 0 2px 8px -2px rgba(0, 0, 0, 0.35);
+}
+
+html.dark .glass-nav {
+  background-color: rgba(11, 31, 25, 0.92);
+  border-color: rgba(167, 243, 208, 0.16);
+  box-shadow: 0 16px 36px -10px rgba(0, 0, 0, 0.6);
+}
+
+html.dark .list-card {
+  background-color: rgba(12, 34, 27, 0.84);
+  border-color: rgba(167, 243, 208, 0.12);
+  box-shadow: 0 6px 20px -10px rgba(0, 0, 0, 0.45);
+}
+
+html.dark .bg-glow-emerald {
+  background: radial-gradient(circle, rgba(16, 185, 129, 0.16) 0%, rgba(16, 185, 129, 0) 70%);
+}
+
+html.dark .bg-glow-sky {
+  background: radial-gradient(circle, rgba(14, 165, 233, 0.12) 0%, rgba(14, 165, 233, 0) 70%);
+}
+
+/* Smooth readable text/surface adaptation when dark class is toggled on html */
+html.dark .text-\[\#10231C\] {
+  color: #ECFDF5;
+}
+html.dark .text-\[\#47635A\] {
+  color: #A7F3D0;
+}
+html.dark .text-\[\#065F46\] {
+  color: #6EE7B7;
+}
+html.dark .bg-white\/75,
+html.dark .bg-white\/80,
+html.dark .bg-white\/85,
+html.dark .bg-white\/90,
+html.dark .bg-white\/95,
+html.dark .bg-white\/98,
+html.dark .bg-white {
+  background-color: rgba(13, 38, 30, 0.92);
+}
+html.dark input:not([type="checkbox"]):not([type="radio"]),
+html.dark select,
+html.dark textarea {
+  background-color: rgba(9, 26, 21, 0.9);
+  color: #ECFDF5;
+  border-color: rgba(167, 243, 208, 0.22);
+}
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: rgba(167, 243, 208, 0.52);
+}
+html.dark .border-\[\#10231C\]\/8,
+html.dark .border-\[\#10231C\]\/10,
+html.dark .border-\[\#10231C\]\/12,
+html.dark .border-white {
+  border-color: rgba(167, 243, 208, 0.15);
+}
+html.dark .divide-\[\#10231C\]\/8 > :not([hidden]) ~ :not([hidden]) {
+  border-color: rgba(167, 243, 208, 0.12);
 }
 
 /* Bottom sheet slide-up & desktop drawer slide-in animations */

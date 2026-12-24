@@ -201,20 +201,25 @@ export async function renderMemberCardPngBlob(
   ctx.fillText(opts.member.memberNumber, infoX, 364);
 
   const bgLabel = getBloodGroupLabel(opts.member.bloodGroup);
-  const chipText = `রক্ত: ${opts.member.bloodGroup === 'unknown' ? bgLabel : opts.member.bloodGroup}`;
-  ctx.font = `700 24px ${fontStack}`;
-  const chipW = Math.max(132, ctx.measureText(chipText).width + 36);
-  roundRect(ctx, infoX + 220, 352, chipW, 48, 16);
-  ctx.fillStyle = '#E11D48';
+  const isUnknownBg = !opts.member.bloodGroup || opts.member.bloodGroup === 'unknown';
+  const chipText = isUnknownBg ? bgLabel : `রক্ত: ${opts.member.bloodGroup}`;
+  ctx.font = `700 22px ${fontStack}`;
+  const chipMaxX = 732;
+  const chipX = Math.min(infoX + 216, chipMaxX - 132);
+  const chipW = Math.min(chipMaxX - chipX, Math.max(128, ctx.measureText(chipText).width + 32));
+  roundRect(ctx, chipX, 354, chipW, 46, 16);
+  ctx.fillStyle = isUnknownBg ? '#64748B' : '#E11D48';
   ctx.fill();
   ctx.fillStyle = '#FFFFFF';
+  ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(chipText, infoX + 238, 377);
+  ctx.fillText(chipText, chipX + chipW / 2, 378, chipW - 18);
+  ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
 
-  // Bottom left: joined date + status badge
+  // Bottom left: joined date + status badge (strictly left of QR with 32px gap)
   ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
-  roundRect(ctx, 56, 466, 680, 156, 28);
+  roundRect(ctx, 56, 466, 676, 156, 28);
   ctx.fill();
 
   ctx.fillStyle = '#BFDBFE';
@@ -222,7 +227,7 @@ export async function renderMemberCardPngBlob(
   ctx.fillText('যোগদানের তারিখ', 88, 496);
   ctx.fillStyle = '#FFFFFF';
   ctx.font = `700 30px ${fontStack}`;
-  ctx.fillText(formatDateEn(opts.member.joinedDate), 88, 530);
+  ctx.fillText(formatDateEn(opts.member.joinedDate), 88, 530, 300);
 
   ctx.fillStyle = '#BFDBFE';
   ctx.font = `600 21px ${fontStack}`;
@@ -239,22 +244,29 @@ export async function renderMemberCardPngBlob(
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
 
-  // Large white QR square bottom-right
+  // Large white QR square bottom-right with generous quiet zone
   const qrBoxSize = 264;
   const qrBoxX = width - qrBoxSize - 52;
   const qrBoxY = height - qrBoxSize - 52;
+  const qrPad = 20;
   roundRect(ctx, qrBoxX, qrBoxY, qrBoxSize, qrBoxSize, 28);
   ctx.fillStyle = '#FFFFFF';
   ctx.fill();
 
   const qrCanvas = document.createElement('canvas');
   await QRCode.toCanvas(qrCanvas, opts.verifyUrl, {
-    width: qrBoxSize - 28,
-    margin: 1,
+    width: qrBoxSize - qrPad * 2,
+    margin: 2,
     errorCorrectionLevel: 'M',
     color: { dark: '#0F172A', light: '#FFFFFF' },
   });
-  ctx.drawImage(qrCanvas, qrBoxX + 14, qrBoxY + 14, qrBoxSize - 28, qrBoxSize - 28);
+  ctx.drawImage(
+    qrCanvas,
+    qrBoxX + qrPad,
+    qrBoxY + qrPad,
+    qrBoxSize - qrPad * 2,
+    qrBoxSize - qrPad * 2,
+  );
 
   // Label above QR
   ctx.fillStyle = '#D1FAE5';

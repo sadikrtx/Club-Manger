@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { BottomSheet } from '../components/BottomSheet';
 import { MeetingFormSheet } from '../components/MeetingFormSheet';
+import { SkeletonCards } from '../components/SkeletonCards';
 import { useAuth } from '../context/AuthContext';
 import { useMembers } from '../context/MembersContext';
 import { useNoticeMeeting } from '../context/NoticeMeetingContext';
@@ -127,12 +128,7 @@ export function MeetingDetailPage({ onToast }: MeetingDetailPageProps) {
   );
 
   if (loading && !meeting) {
-    return (
-      <div className="list-card rounded-[22px] p-8 text-center">
-        <div className="mx-auto h-8 w-8 animate-spin rounded-full border-3 border-violet-200 border-t-violet-600" />
-        <p className="mt-3 text-sm font-medium text-[#47635A]">সভার তথ্য লোড হচ্ছে…</p>
-      </div>
-    );
+    return <SkeletonCards count={4} />;
   }
 
   if (!meeting) {
@@ -283,15 +279,24 @@ export function MeetingDetailPage({ onToast }: MeetingDetailPageProps) {
           <span>নোটিশ ও সভা</span>
         </Link>
 
-        {meeting.linkedNoticeId && (
+        <div className="flex flex-wrap items-center gap-2">
           <Link
-            to={`/notices/${meeting.linkedNoticeId}`}
-            className="tap-scale inline-flex min-h-[48px] items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 text-sm font-bold text-amber-900 hover:bg-amber-100"
+            to={`/attendance?type=meeting&meetingId=${meeting.id}`}
+            className="tap-scale inline-flex min-h-[48px] items-center gap-2 rounded-2xl bg-[#059669] px-4 text-sm font-bold text-white shadow-sm hover:bg-[#047857]"
           >
-            <FileText className="h-4 w-4 shrink-0" />
-            <span>সংযুক্ত নোটিশ</span>
+            <UserCheck className="h-4 w-4 shrink-0" />
+            <span>QR হাজিরা</span>
           </Link>
-        )}
+          {meeting.linkedNoticeId && (
+            <Link
+              to={`/notices/${meeting.linkedNoticeId}`}
+              className="tap-scale inline-flex min-h-[48px] items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 text-sm font-bold text-amber-900 hover:bg-amber-100"
+            >
+              <FileText className="h-4 w-4 shrink-0" />
+              <span>সংযুক্ত নোটিশ</span>
+            </Link>
+          )}
+        </div>
       </div>
 
       {/* Hero Card with Solid Violet-to-Indigo Header */}

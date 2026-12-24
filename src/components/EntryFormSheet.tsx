@@ -14,6 +14,7 @@ import {
   FINANCE_LIMITS,
   MoneyEntryType,
   PAYMENT_METHODS,
+  getPaymentMethodLabel,
   type MoneyEntryFormInput,
   type MoneyEntryRecord,
   type PaymentMethod,
@@ -448,13 +449,13 @@ export function EntryFormSheet({
     }
     if (type === MoneyEntryType.TRANSFER) {
       if (!toFundId || toFundId === fundId) {
-        setError('দুটি আলাদা Fund নির্বাচন করুন।');
+        setError('দুটি আলাদা তহবিল নির্বাচন করুন।');
         return;
       }
       const available = getEffectiveFundBalance(fundId);
       if (parsed > available) {
         setError(
-          `এই Fund-এ পর্যাপ্ত ব্যালেন্স নেই। বর্তমান ব্যালেন্স: ${formatMoney(available)}।`,
+          `এই তহবিলে পর্যাপ্ত ব্যালেন্স নেই। বর্তমান ব্যালেন্স: ${formatMoney(available)}।`,
         );
         return;
       }
@@ -650,7 +651,7 @@ export function EntryFormSheet({
           >
             <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
             <div>
-              <p className="font-bold">Fund ব্যালেন্সের চেয়ে বেশি খরচ!</p>
+              <p className="font-bold">তহবিল ব্যালেন্সের চেয়ে বেশি খরচ!</p>
               <p className="mt-0.5">
                 বর্তমান ব্যালেন্স <strong className="tabular-nums">{formatMoney(overdraftWarning)}</strong>।
                 আপনি কি তবুও এই ব্যয়টি সংরক্ষণ করতে চান?
@@ -727,7 +728,7 @@ export function EntryFormSheet({
         {/* Fund Picker */}
         <div>
           <p className="mb-2 text-sm font-semibold text-[#10231C]">
-            {type === MoneyEntryType.TRANSFER ? 'কোন Fund থেকে' : 'কোন Fund'}
+            {type === MoneyEntryType.TRANSFER ? 'কোন তহবিল থেকে' : 'কোন তহবিল'}
           </p>
           <div className="flex flex-wrap gap-2">
             {funds.map((f) => {
@@ -764,7 +765,7 @@ export function EntryFormSheet({
         {/* Destination Fund for Transfer */}
         {type === MoneyEntryType.TRANSFER && (
           <div>
-            <p className="mb-2 text-sm font-semibold text-[#10231C]">কোন Fund-এ</p>
+            <p className="mb-2 text-sm font-semibold text-[#10231C]">কোন তহবিলে</p>
             <div className="flex flex-wrap gap-2">
               {funds
                 .filter((f) => f.id !== fundId)
@@ -986,7 +987,7 @@ export function EntryFormSheet({
                         : 'border-[#10231C]/12 bg-white text-[#10231C]'
                     }`}
                   >
-                    {pm}
+                    {getPaymentMethodLabel(pm)}
                   </button>
                 );
               })}

@@ -149,7 +149,7 @@ export function FundFormSheet({
         )}
         <div>
           <label htmlFor="fund-name" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
-            Fund-এর নাম
+            তহবিলের নাম
           </label>
           <input
             id="fund-name"
@@ -157,7 +157,7 @@ export function FundFormSheet({
             maxLength={FINANCE_LIMITS.FUND_NAME_MAX}
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="যেমন: শিক্ষা সহায়তা Fund"
+            placeholder="যেমন: শিক্ষা সহায়তা তহবিল"
             className="min-h-[50px] w-full rounded-2xl border border-[#065F46]/15 bg-white px-4 text-base"
           />
         </div>
@@ -348,7 +348,7 @@ export function ChandaSettingsSheet({
       open={open}
       onClose={() => !saving && onClose()}
       title="মাসিক চাঁদার সেটিং"
-      subtitle="প্রতি মাসে নির্ধারিত চাঁদার পরিমাণ এবং কোন Fund-এ জমা হবে তা ঠিক করুন।"
+      subtitle="প্রতি মাসে নির্ধারিত চাঁদার পরিমাণ এবং কোন তহবিলে জমা হবে তা ঠিক করুন।"
       footer={
         <div className="grid grid-cols-2 gap-3">
           <button
@@ -391,7 +391,7 @@ export function ChandaSettingsSheet({
           />
         </div>
         <div>
-          <p className="mb-2 text-sm font-semibold text-[#10231C]">চাঁদা কোন Fund-এ জমা হবে</p>
+          <p className="mb-2 text-sm font-semibold text-[#10231C]">চাঁদা কোন তহবিলে জমা হবে</p>
           <div className="flex flex-wrap gap-2">
             {funds.map((f) => {
               const active = fundId === f.id;

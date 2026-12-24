@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Ban, History, Pencil } from 'lucide-react';
+import { Ban, History, Pencil, Printer } from 'lucide-react';
 import { BottomSheet } from './BottomSheet';
+import { PrintableReceiptSheet } from './PrintableReceiptSheet';
+import { useAuth } from '../context/AuthContext';
 import { useFinance } from '../context/FinanceContext';
 import { getSaveErrorMessage } from '../lib/errors';
 import {
@@ -15,6 +17,7 @@ import {
   FINANCE_LIMITS,
   MoneyEntryStatus,
   MoneyEntryType,
+  getPaymentMethodLabel,
   type MoneyEntryRecord,
 } from '../types/finance';
 
@@ -33,6 +36,7 @@ export function EntryDetailSheet({
   onEdit,
   onToast,
 }: EntryDetailSheetProps) {
+  const { clubProfile } = useAuth();
   const { audits, receiptMap, getFundName, canManageFinance, isPresident, isCommittee, voidEntry } =
     useFinance();
 
@@ -40,6 +44,7 @@ export function EntryDetailSheet({
   const [voidReason, setVoidReason] = useState('');
   const [voidBusy, setVoidBusy] = useState(false);
   const [voidError, setVoidError] = useState<string | null>(null);
+  const [printOpen, setPrintOpen] = useState(false);
 
   const entryAudits = useMemo(
     () => (entry ? audits.filter((a) => a.entryId === entry.id) : []),
@@ -81,6 +86,7 @@ export function EntryDetailSheet({
   };
 
   return (
+    <>
     <BottomSheet
       open={open}
       onClose={handleClose}
@@ -109,30 +115,42 @@ export function EntryDetailSheet({
               {voidBusy ? 'বাতিল হচ্ছে…' : 'বাতিল নিশ্চিত করুন'}
             </button>
           </div>
-        ) : !isVoided && (canManageFinance || isPresident) ? (
-          <div className={`grid gap-3 ${isPresident ? 'grid-cols-2' : 'grid-cols-1'}`}>
-            {canManageFinance && (
-              <button
-                type="button"
-                onClick={() => onEdit(entry, receiptUrl)}
-                className="tap-scale flex min-h-[50px] items-center justify-center gap-2 rounded-2xl bg-[#059669] px-4 text-sm font-bold text-white hover:bg-[#065F46]"
-              >
-                <Pencil className="h-4 w-4" />
-                <span>সম্পাদনা করুন</span>
-              </button>
-            )}
-            {isPresident && (
-              <button
-                type="button"
-                onClick={() => setVoidMode(true)}
-                className="tap-scale flex min-h-[50px] items-center justify-center gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 text-sm font-bold text-rose-700 hover:bg-rose-100"
-              >
-                <Ban className="h-4 w-4" />
-                <span>বাতিল করুন</span>
-              </button>
+        ) : (
+          <div className="space-y-2.5">
+            <button
+              type="button"
+              onClick={() => setPrintOpen(true)}
+              className="tap-scale flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl border border-[#059669]/25 bg-emerald-50 px-4 text-sm font-bold text-[#065F46] hover:bg-emerald-100"
+            >
+              <Printer className="h-4 w-4" />
+              <span>রসিদ প্রিন্ট / PDF</span>
+            </button>
+            {!isVoided && (canManageFinance || isPresident) && (
+              <div className={`grid gap-3 ${isPresident ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                {canManageFinance && (
+                  <button
+                    type="button"
+                    onClick={() => onEdit(entry, receiptUrl)}
+                    className="tap-scale flex min-h-[50px] items-center justify-center gap-2 rounded-2xl bg-[#059669] px-4 text-sm font-bold text-white hover:bg-[#065F46]"
+                  >
+                    <Pencil className="h-4 w-4" />
+                    <span>সম্পাদনা করুন</span>
+                  </button>
+                )}
+                {isPresident && (
+                  <button
+                    type="button"
+                    onClick={() => setVoidMode(true)}
+                    className="tap-scale flex min-h-[50px] items-center justify-center gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 text-sm font-bold text-rose-700 hover:bg-rose-100"
+                  >
+                    <Ban className="h-4 w-4" />
+                    <span>বাতিল করুন</span>
+                  </button>
+                )}
+              </div>
             )}
           </div>
-        ) : undefined
+        )
       }
     >
       <div className="space-y-4 pb-2">
@@ -257,7 +275,7 @@ export function EntryDetailSheet({
             <span className="font-semibold text-[#10231C]">{formatDateBnEn(entry.date)}</span>
           </div>
           <div className="flex justify-between gap-3 py-3 text-sm">
-            <span className="text-[#47635A]">Fund</span>
+            <span className="text-[#47635A]">তহবিল</span>
             <span className="text-right font-semibold text-[#10231C]">
               {entry.type === MoneyEntryType.TRANSFER
                 ? `${getFundName(entry.fundId)} → ${getFundName(entry.toFundId)}`
@@ -295,7 +313,9 @@ export function EntryDetailSheet({
           )}
           <div className="flex justify-between gap-3 py-3 text-sm">
             <span className="text-[#47635A]">পেমেন্ট মাধ্যম</span>
-            <span className="font-semibold text-[#10231C]">{entry.paymentMethod}</span>
+            <span className="font-semibold text-[#10231C]">
+              {getPaymentMethodLabel(entry.paymentMethod)}
+            </span>
           </div>
           <div className="flex justify-between gap-3 py-3 text-sm">
             <span className="text-[#47635A]">এন্ট্রি করেছেন</span>
@@ -353,5 +373,29 @@ export function EntryDetailSheet({
         )}
       </div>
     </BottomSheet>
+    <PrintableReceiptSheet
+      receipt={
+        printOpen
+          ? {
+              receiptNumber: entry.id.slice(0, 10).toUpperCase(),
+              title: entry.category || meta.label,
+              memberName: entry.personName || undefined,
+              amount: entry.amount,
+              date: entry.date,
+              paymentMethod: entry.paymentMethod,
+              category: entry.chandaMonth
+                ? `${meta.label} (${formatMonthLabel(entry.chandaMonth)})`
+                : meta.label,
+              fundName: getFundName(entry.fundId),
+              note: entry.note || undefined,
+              collectedBy: entry.createdByName || undefined,
+              clubNameBn: clubProfile?.nameBn,
+              clubNameEn: clubProfile?.nameEn,
+            }
+          : null
+      }
+      onClose={() => setPrintOpen(false)}
+    />
+    </>
   );
 }

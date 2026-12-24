@@ -12,6 +12,7 @@ import {
   UserCircle2,
 } from 'lucide-react';
 import { BottomSheet } from '../components/BottomSheet';
+import { SkeletonCards } from '../components/SkeletonCards';
 import { Toast, type ToastMessage } from '../components/Toast';
 import { useAuth } from '../context/AuthContext';
 import { useCardApplication } from '../context/CardApplicationContext';
@@ -105,24 +106,19 @@ export function MemberCardPage({ ownOnly = false }: { ownOnly?: boolean }) {
 
   const verifyUrl = token ? buildVerifyUrl(token) : '';
 
-  // Render crisp QR on screen
+  // Render crisp QR on screen with quiet zone
   useEffect(() => {
     if (!verifyUrl || !qrCanvasRef.current) return;
     void QRCode.toCanvas(qrCanvasRef.current, verifyUrl, {
-      width: 220,
-      margin: 1,
+      width: 240,
+      margin: 2,
       errorCorrectionLevel: 'M',
       color: { dark: '#0F172A', light: '#FFFFFF' },
     });
   }, [verifyUrl]);
 
   if (loading && !targetMember) {
-    return (
-      <div className="rounded-[22px] bg-white/95 p-8 text-center shadow-sm">
-        <div className="mx-auto h-8 w-8 animate-spin rounded-full border-3 border-blue-200 border-t-blue-600" />
-        <p className="mt-3 text-sm font-medium text-[#47635A]">সদস্য কার্ড লোড হচ্ছে…</p>
-      </div>
-    );
+    return <SkeletonCards count={2} />;
   }
 
   if (!targetMember) {
@@ -309,7 +305,7 @@ export function MemberCardPage({ ownOnly = false }: { ownOnly?: boolean }) {
             href={verifyUrl}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl border border-blue-200 bg-blue-50 px-3.5 text-xs font-bold text-blue-800"
+            className="inline-flex min-h-[48px] items-center gap-1.5 rounded-2xl border border-[#065F46]/20 bg-emerald-50 px-4 text-xs font-bold text-[#065F46] hover:bg-emerald-100"
           >
             <ExternalLink className="h-3.5 w-3.5" />
             <span>যাচাই পেজ</span>
@@ -387,8 +383,14 @@ export function MemberCardPage({ ownOnly = false }: { ownOnly?: boolean }) {
                   <span className="rounded-lg bg-white/18 px-2.5 py-0.5 text-[13px] font-bold tracking-wide tabular-nums text-white">
                     {targetMember.memberNumber}
                   </span>
-                  <span className="rounded-lg bg-rose-600 px-2.5 py-0.5 text-[12px] font-bold text-white">
-                    {targetMember.bloodGroup === 'unknown'
+                  <span
+                    className={`rounded-lg px-2.5 py-0.5 text-[12px] font-bold text-white ${
+                      !targetMember.bloodGroup || targetMember.bloodGroup === 'unknown'
+                        ? 'bg-slate-500/90'
+                        : 'bg-rose-600'
+                    }`}
+                  >
+                    {!targetMember.bloodGroup || targetMember.bloodGroup === 'unknown'
                       ? getBloodGroupLabel(targetMember.bloodGroup)
                       : `রক্ত: ${targetMember.bloodGroup}`}
                   </span>
@@ -396,16 +398,16 @@ export function MemberCardPage({ ownOnly = false }: { ownOnly?: boolean }) {
               </div>
             </div>
 
-            {/* Bottom Row: Meta left + White QR square right */}
-            <div className="mt-4 flex items-end justify-between gap-3">
-              <div className="min-w-0 flex-1 rounded-2xl bg-white/12 px-3.5 py-3">
-                <p className="text-[11px] font-medium text-blue-100">যোগদানের তারিখ</p>
+            {/* Bottom Row: Meta left + White QR square safely padded inside card */}
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
+              <div className="min-w-0 rounded-2xl bg-white/12 px-3.5 py-3">
+                <p className="text-[11px] font-medium text-emerald-100">যোগদানের তারিখ</p>
                 <p className="text-[14px] font-bold tabular-nums text-white">
                   {formatDateEn(targetMember.joinedDate)}
                 </p>
 
                 <div className="mt-2.5 flex items-center gap-2">
-                  <span className="text-[11px] font-medium text-blue-100">অবস্থা:</span>
+                  <span className="text-[11px] font-medium text-emerald-100">অবস্থা:</span>
                   <span
                     className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold text-white ${
                       isActive ? 'bg-emerald-500' : 'bg-rose-500'
@@ -416,22 +418,22 @@ export function MemberCardPage({ ownOnly = false }: { ownOnly?: boolean }) {
                 </div>
               </div>
 
-              {/* Large crisp white QR square */}
-              <div className="shrink-0">
-                <p className="mb-1 text-center text-[10px] font-semibold text-emerald-100">
-                  যাচাই করতে স্ক্যান
+              {/* Large crisp white QR square with full quiet zone inside card */}
+              <div className="flex flex-col items-center sm:shrink-0">
+                <p className="mb-1.5 text-center text-[10px] font-semibold text-emerald-100">
+                  যাচাই করতে স্ক্যান করুন
                 </p>
-                <div className="flex h-[116px] w-[116px] items-center justify-center rounded-2xl bg-white p-1.5 shadow-lg">
+                <div className="flex h-[132px] w-[132px] items-center justify-center rounded-2xl bg-white p-2.5 shadow-lg">
                   {tokenLoading ? (
-                    <div className="h-6 w-6 animate-spin rounded-full border-2 border-blue-200 border-t-blue-700" />
+                    <div className="h-6 w-6 animate-spin rounded-full border-2 border-emerald-200 border-t-[#059669]" />
                   ) : verifyUrl ? (
                     <canvas
                       ref={qrCanvasRef}
-                      className="h-[104px] w-[104px]"
+                      className="h-full w-full"
                       aria-label="সদস্য যাচাই QR কোড"
                     />
                   ) : (
-                    <span className="px-1 text-center text-[10px] font-semibold text-rose-700">
+                    <span className="px-1 text-center text-[10px] font-semibold text-slate-600">
                       QR নেই
                     </span>
                   )}
@@ -455,7 +457,7 @@ export function MemberCardPage({ ownOnly = false }: { ownOnly?: boolean }) {
             type="button"
             disabled={busyAction !== null}
             onClick={() => void handleDownloadPng()}
-            className="tap-scale flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl bg-blue-700 px-5 text-[15px] font-bold text-white shadow-sm disabled:opacity-60"
+            className="tap-scale flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl bg-[#059669] px-5 text-[15px] font-bold text-white shadow-sm hover:bg-[#065F46] disabled:opacity-60"
           >
             <Download className="h-5 w-5" />
             <span>
@@ -468,7 +470,7 @@ export function MemberCardPage({ ownOnly = false }: { ownOnly?: boolean }) {
               type="button"
               disabled={busyAction !== null}
               onClick={() => void handleShare()}
-              className="tap-scale flex min-h-[48px] items-center justify-center gap-2 rounded-2xl border border-blue-200 bg-white px-4 text-[14px] font-bold text-blue-800 shadow-sm disabled:opacity-60"
+              className="tap-scale flex min-h-[48px] items-center justify-center gap-2 rounded-2xl border border-[#065F46]/20 bg-white px-4 text-[14px] font-bold text-[#065F46] shadow-sm hover:bg-emerald-50 disabled:opacity-60"
             >
               <Share2 className="h-4 w-4" />
               <span>শেয়ার করুন</span>
@@ -488,7 +490,7 @@ export function MemberCardPage({ ownOnly = false }: { ownOnly?: boolean }) {
               type="button"
               disabled={busyAction !== null}
               onClick={() => setRegenConfirmOpen(true)}
-              className="tap-scale flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 text-[14px] font-bold text-rose-800 disabled:opacity-60"
+              className="tap-scale flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl border border-amber-300 bg-amber-50 px-4 text-[14px] font-bold text-amber-900 hover:bg-amber-100 disabled:opacity-60"
             >
               <RefreshCw className="h-4 w-4" />
               <span>নতুন QR তৈরি করুন</span>
@@ -519,7 +521,7 @@ export function MemberCardPage({ ownOnly = false }: { ownOnly?: boolean }) {
               type="button"
               disabled={busyAction === 'regen'}
               onClick={() => void handleRegenerate()}
-              className="min-h-[48px] rounded-2xl bg-rose-600 text-sm font-bold text-white disabled:opacity-60"
+              className="min-h-[48px] rounded-2xl bg-[#059669] text-sm font-bold text-white hover:bg-[#065F46] disabled:opacity-60"
             >
               {busyAction === 'regen' ? 'তৈরি হচ্ছে…' : 'হ্যাঁ, নতুন QR বানান'}
             </button>

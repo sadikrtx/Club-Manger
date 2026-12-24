@@ -10,6 +10,7 @@ import {
   Users,
 } from 'lucide-react';
 import { ReasonConfirmSheet } from '../components/ElectionFormSheets';
+import { SkeletonCards } from '../components/SkeletonCards';
 import { useElection } from '../context/ElectionContext';
 import { formatDateShortBnEn } from '../lib/datetime';
 import {
@@ -141,11 +142,7 @@ export function PollDetailPage({
   }, [poll, publicVotes, secretBallots]);
 
   if (loading) {
-    return (
-      <div className="list-card rounded-[22px] p-8 text-center text-sm text-[#47635A]">
-        তথ্য লোড হচ্ছে...
-      </div>
-    );
+    return <SkeletonCards count={4} />;
   }
 
   if (!poll) {

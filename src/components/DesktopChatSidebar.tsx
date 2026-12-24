@@ -33,7 +33,7 @@ export function DesktopChatSidebar({
       aria-label="চ্যাট রুমের তালিকা"
     >
       <div className="flex items-center gap-2.5 border-b border-[#10231C]/8 px-2 pb-3">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-sky-100 text-sky-700">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-emerald-100 text-[#065F46]">
           <MessageCircle className="h-5 w-5" />
         </div>
         <div className="min-w-0">
@@ -99,7 +99,7 @@ export function DesktopChatSidebar({
                   {timeText && (
                     <span
                       className={`shrink-0 text-[10px] font-medium tabular-nums ${
-                        unread > 0 && !isMuted ? 'text-sky-700' : 'text-[#47635A]'
+                        unread > 0 && !isMuted ? 'text-[#065F46]' : 'text-[#47635A]'
                       }`}
                     >
                       {timeText}
@@ -114,7 +114,7 @@ export function DesktopChatSidebar({
                       className={`min-w-[20px] shrink-0 rounded-full px-1.5 py-0.5 text-center text-[10px] font-bold leading-none tabular-nums ${
                         isMuted
                           ? 'bg-slate-200 text-[#47635A]'
-                          : 'bg-sky-600 text-white'
+                          : 'bg-[#059669] text-white'
                       }`}
                     >
                       {unread > 99 ? '99+' : unread}

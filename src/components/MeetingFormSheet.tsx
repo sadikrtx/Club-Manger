@@ -206,13 +206,42 @@ export function MeetingFormSheet({
           <label className="mb-1.5 block text-sm font-bold text-[#10231C]">
             আলোচ্য বিষয় (এজেন্ডা)
           </label>
+          <div className="mb-2 flex flex-wrap gap-1.5">
+            {[
+              {
+                label: 'সাধারণ সভা',
+                text: '1. বিগত সভার কার্যবিবরণী অনুমোদন\n2. মাসিক চাঁদা ও তহবিল পর্যালোচনা\n3. আসন্ন কার্যক্রম ও অনুষ্ঠান পরিকল্পনা\n4. বিবিধ আলোচনা',
+              },
+              {
+                label: 'জরুরি সভা',
+                text: '1. জরুরি বিষয়ের বিবরণ\n2. তাৎক্ষণিক সিদ্ধান্ত গ্রহণ\n3. দায়িত্ব বণ্টন ও সময়সীমা',
+              },
+              {
+                label: 'বার্ষিক সাধারণ সভা',
+                text: '1. বার্ষিক কার্যক্রম প্রতিবেদন\n2. বার্ষিক আয়-ব্যয় ও অডিট রিপোর্ট\n3. নতুন কমিটি নির্বাচন / দায়িত্ব হস্তান্তর\n4. আগামী বছরের পরিকল্পনা',
+              },
+              {
+                label: 'বাজেট সভা',
+                text: '1. বর্তমান তহবিল স্থিতি\n2. প্রস্তাবিত আয় ও ব্যয় বাজেট\n3. অনুমোদন ও তদারকি কমিটি',
+              },
+            ].map((tpl) => (
+              <button
+                key={tpl.label}
+                type="button"
+                onClick={() => setAgenda((prev) => (prev.trim() ? `${prev.trim()}\n\n${tpl.text}` : tpl.text))}
+                className="tap-scale min-h-[38px] rounded-xl border border-emerald-200 bg-emerald-50 px-3 text-xs font-bold text-[#065F46] hover:bg-emerald-100"
+              >
+                + {tpl.label}
+              </button>
+            ))}
+          </div>
           <textarea
             value={agenda}
             onChange={(e) => setAgenda(e.target.value)}
             maxLength={NOTICE_FIELD_LIMITS.AGENDA_MAX}
             rows={4}
             placeholder="যেমন: 1. বিগত সভার সিদ্ধান্ত পর্যালোচনা&#10;2. চাঁদা ও হিসাব বিবরণী"
-            className="w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 py-3 text-base leading-relaxed text-[#10231C] placeholder:text-[#47635A]/60 focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-200"
+            className="w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 py-3 text-base leading-relaxed text-[#10231C] placeholder:text-[#47635A]/60 focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-emerald-200"
           />
         </div>
 

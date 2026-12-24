@@ -6,6 +6,7 @@ import { AppShell } from './components/AppShell';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Toast, type ToastMessage } from './components/Toast';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { SettingsProvider } from './context/SettingsContext';
 import { PlatformProvider, usePlatform } from './context/PlatformContext';
 import { CardApplicationProvider } from './context/CardApplicationContext';
 import { ChatProvider } from './context/ChatContext';
@@ -84,6 +85,16 @@ import { ClubSlugPublicPage } from './pages/ClubSlugPublicPage';
 import { TenantClubWorkspacePage } from './pages/TenantClubWorkspacePage';
 import { SuperAdminLoginPage } from './pages/SuperAdminLoginPage';
 import { SuperAdminDashboardPage } from './pages/SuperAdminDashboardPage';
+import { SettingsPage } from './pages/SettingsPage';
+import { AttendanceCheckInPage } from './pages/AttendanceCheckInPage';
+import { MemberDirectoryPrintPage } from './pages/MemberDirectoryPrintPage';
+import { DocumentVaultPage } from './pages/DocumentVaultPage';
+import { CommitteeHistoryPage } from './pages/CommitteeHistoryPage';
+import { NotificationsPage } from './pages/NotificationsPage';
+import { PermissionsMatrixPage } from './pages/PermissionsMatrixPage';
+import { AuditLogPage } from './pages/AuditLogPage';
+import { BackupExportPage } from './pages/BackupExportPage';
+import { PublicPageSettingsPage } from './pages/PublicPageSettingsPage';
 import { AccountStatus, COMMITTEE_ROLES, ClubRole } from './types/club';
 
 const KNOWN_PROTECTED_PREFIXES = [
@@ -111,6 +122,16 @@ const KNOWN_PROTECTED_PREFIXES = [
   '/gallery',
   '/sms',
   '/more',
+  '/settings',
+  '/attendance',
+  '/vault',
+  '/committee-history',
+  '/notifications',
+  '/permissions',
+  '/audit-log',
+  '/backup',
+  '/assets',
+  '/public-page',
 ];
 
 function isSafeInternalPath(path: string | null): path is string {
@@ -583,6 +604,17 @@ function AppRoutes() {
                 element={<SmsPage tab="settings" onToast={showToast} />}
               />
               <Route path="/more" element={<MorePage />} />
+              <Route path="/settings" element={<SettingsPage onToast={showToast} />} />
+              <Route path="/attendance" element={<AttendanceCheckInPage onToast={showToast} />} />
+              <Route path="/members/directory-print" element={<MemberDirectoryPrintPage />} />
+              <Route path="/vault" element={<DocumentVaultPage onToast={showToast} />} />
+              <Route path="/committee-history" element={<CommitteeHistoryPage onToast={showToast} />} />
+              <Route path="/notifications" element={<NotificationsPage onToast={showToast} />} />
+              <Route path="/permissions" element={<PermissionsMatrixPage />} />
+              <Route path="/audit-log" element={<AuditLogPage />} />
+              <Route path="/backup" element={<BackupExportPage onToast={showToast} />} />
+              <Route path="/assets" element={<InventoryPage onToast={showToast} />} />
+              <Route path="/public-page" element={<PublicPageSettingsPage onToast={showToast} />} />
               <Route path="*" element={<NotFoundPage />} />
             </Routes>
             <Toast toast={toast} onDismiss={() => setToast(null)} />
@@ -610,9 +642,11 @@ export default function App() {
       <div className="bg-glow-sky" aria-hidden="true" />
       <BrowserRouter>
         <AuthProvider>
-          <PlatformProvider>
-            <AppRoutes />
-          </PlatformProvider>
+          <SettingsProvider>
+            <PlatformProvider>
+              <AppRoutes />
+            </PlatformProvider>
+          </SettingsProvider>
         </AuthProvider>
       </BrowserRouter>
     </ErrorBoundary>

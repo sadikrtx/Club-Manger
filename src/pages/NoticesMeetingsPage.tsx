@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { MeetingFormSheet } from '../components/MeetingFormSheet';
 import { NoticeFormSheet } from '../components/NoticeFormSheet';
+import { SkeletonCards } from '../components/SkeletonCards';
 import {
   type NoticeFilter,
   useNoticeMeeting,
@@ -123,27 +124,27 @@ export function NoticesMeetingsPage({ onToast }: NoticesMeetingsPageProps) {
           </div>
 
           {unreadNoticeCount > 0 && (
-            <span className="shrink-0 whitespace-nowrap rounded-full bg-amber-500 px-3 py-1 text-xs font-bold tabular-nums text-white shadow-sm">
+            <span className="shrink-0 whitespace-nowrap rounded-full bg-[#059669] px-3 py-1 text-xs font-bold tabular-nums text-white shadow-sm">
               {unreadNoticeCount}টি অপঠিত
             </span>
           )}
         </div>
 
         {/* Segment switcher */}
-        <div className="mt-4 grid grid-cols-2 gap-1.5 rounded-2xl bg-[#10231C]/6 p-1">
+        <div className="mt-4 grid grid-cols-2 gap-1.5 rounded-2xl bg-[#065F46]/8 p-1">
           <button
             type="button"
             onClick={() => setSegment('notices')}
             className={`tap-scale flex min-h-[48px] items-center justify-center gap-2 rounded-xl text-sm font-bold transition-colors ${
               segment === 'notices'
-                ? 'bg-white text-amber-800 shadow-sm'
+                ? 'bg-white text-[#065F46] shadow-sm'
                 : 'text-[#47635A] hover:text-[#10231C]'
             }`}
           >
             <Megaphone className="h-4 w-4 shrink-0" />
             <span>নোটিশ</span>
             {unreadNoticeCount > 0 && (
-              <span className="min-w-[20px] rounded-full bg-amber-500 px-1.5 py-0.5 text-[11px] font-bold leading-none tabular-nums text-white">
+              <span className="min-w-[20px] rounded-full bg-[#059669] px-1.5 py-0.5 text-[11px] font-bold leading-none tabular-nums text-white">
                 {unreadNoticeCount > 99 ? '99+' : unreadNoticeCount}
               </span>
             )}
@@ -154,7 +155,7 @@ export function NoticesMeetingsPage({ onToast }: NoticesMeetingsPageProps) {
             onClick={() => setSegment('meetings')}
             className={`tap-scale flex min-h-[48px] items-center justify-center gap-2 rounded-xl text-sm font-bold transition-colors ${
               segment === 'meetings'
-                ? 'bg-white text-violet-800 shadow-sm'
+                ? 'bg-white text-[#065F46] shadow-sm'
                 : 'text-[#47635A] hover:text-[#10231C]'
             }`}
           >
@@ -170,12 +171,12 @@ export function NoticesMeetingsPage({ onToast }: NoticesMeetingsPageProps) {
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <Link
             to="/notices/decisions"
-            className="tap-scale inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-2xl border border-amber-200 bg-amber-50/90 px-3 text-sm font-bold text-amber-900 hover:bg-amber-100"
+            className="tap-scale inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-2xl border border-[#059669]/25 bg-emerald-50/90 px-3 text-sm font-bold text-[#065F46] hover:bg-emerald-100"
           >
-            <ClipboardList className="h-4 w-4 shrink-0 text-amber-700" />
+            <ClipboardList className="h-4 w-4 shrink-0 text-[#059669]" />
             <span className="whitespace-nowrap">বাকি সিদ্ধান্ত</span>
             {pendingDecisions.length > 0 && (
-              <span className="min-w-[22px] rounded-full bg-amber-600 px-1.5 py-0.5 text-center text-[11px] font-bold leading-none tabular-nums text-white">
+              <span className="min-w-[22px] rounded-full bg-[#059669] px-1.5 py-0.5 text-center text-[11px] font-bold leading-none tabular-nums text-white">
                 {pendingDecisions.length}
               </span>
             )}
@@ -185,7 +186,7 @@ export function NoticesMeetingsPage({ onToast }: NoticesMeetingsPageProps) {
             <button
               type="button"
               onClick={() => setNoticeSheetOpen(true)}
-              className="tap-scale inline-flex min-h-[48px] flex-1 items-center justify-center gap-1.5 rounded-2xl bg-amber-600 px-4 text-sm font-bold text-white shadow-sm hover:bg-amber-700"
+              className="tap-scale inline-flex min-h-[48px] flex-1 items-center justify-center gap-1.5 rounded-2xl bg-[#059669] px-4 text-sm font-bold text-white shadow-sm hover:bg-[#065F46]"
             >
               <Plus className="h-4 w-4 shrink-0" />
               <span className="whitespace-nowrap">নতুন নোটিশ</span>
@@ -196,7 +197,7 @@ export function NoticesMeetingsPage({ onToast }: NoticesMeetingsPageProps) {
             <button
               type="button"
               onClick={() => setMeetingSheetOpen(true)}
-              className="tap-scale inline-flex min-h-[48px] flex-1 items-center justify-center gap-1.5 rounded-2xl bg-gradient-to-r from-violet-600 to-indigo-600 px-4 text-sm font-bold text-white shadow-sm hover:from-violet-700 hover:to-indigo-700"
+              className="tap-scale inline-flex min-h-[48px] flex-1 items-center justify-center gap-1.5 rounded-2xl bg-[#059669] px-4 text-sm font-bold text-white shadow-sm hover:bg-[#065F46]"
             >
               <Plus className="h-4 w-4 shrink-0" />
               <span className="whitespace-nowrap">নতুন সভা</span>
@@ -247,11 +248,11 @@ export function NoticesMeetingsPage({ onToast }: NoticesMeetingsPageProps) {
                   key={chip.value}
                   type="button"
                   onClick={() => setNoticeFilter(chip.value)}
-                  className={`tap-scale min-h-[42px] whitespace-nowrap rounded-full px-3.5 text-sm font-bold transition-colors ${
+                  className={`tap-scale min-h-[48px] whitespace-nowrap rounded-full px-3.5 text-sm font-bold transition-colors ${
                     selected
                       ? catMeta
                         ? `${catMeta.chipActiveBg} ${catMeta.chipActiveText} shadow-sm`
-                        : 'bg-[#10231C] text-white shadow-sm'
+                        : 'bg-[#059669] text-white shadow-sm'
                       : 'border border-white bg-white/80 text-[#47635A] hover:bg-white'
                   }`}
                 >
@@ -264,7 +265,7 @@ export function NoticesMeetingsPage({ onToast }: NoticesMeetingsPageProps) {
               <button
                 type="button"
                 onClick={() => setShowArchive(!showArchive)}
-                className={`tap-scale ml-auto inline-flex min-h-[42px] items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-xs font-bold transition-colors ${
+                className={`tap-scale ml-auto inline-flex min-h-[48px] items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-xs font-bold transition-colors ${
                   showArchive
                     ? 'bg-slate-700 text-white shadow-sm'
                     : 'border border-white bg-white/80 text-[#47635A] hover:bg-white'
@@ -277,10 +278,7 @@ export function NoticesMeetingsPage({ onToast }: NoticesMeetingsPageProps) {
           </div>
 
           {loading ? (
-            <div className="list-card rounded-[22px] p-8 text-center">
-              <div className="mx-auto h-8 w-8 animate-spin rounded-full border-3 border-amber-200 border-t-amber-600" />
-              <p className="mt-3 text-sm font-medium text-[#47635A]">নোটিশ লোড হচ্ছে…</p>
-            </div>
+            <SkeletonCards count={4} />
           ) : visibleNotices.length === 0 ? (
             <div className="list-card rounded-[22px] p-8 text-center">
               <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-amber-100 text-amber-700">
@@ -293,9 +291,19 @@ export function NoticesMeetingsPage({ onToast }: NoticesMeetingsPageProps) {
                 {searchQuery || noticeFilter !== 'all'
                   ? 'ফিল্টার বা খোঁজার লেখা বদলে আবার চেষ্টা করুন।'
                   : canManage
-                    ? 'উপরের "নতুন নোটিশ" বাটন থেকে প্রথম নোটিশ প্রকাশ করুন।'
+                    ? 'ক্লাবের সদস্যদের জানাতে প্রথম নোটিশ প্রকাশ করুন।'
                     : 'নতুন কোনো নোটিশ প্রকাশিত হলে এখানে দেখা যাবে।'}
               </p>
+              {canManage && !showArchive && !searchQuery && noticeFilter === 'all' && (
+                <button
+                  type="button"
+                  onClick={() => setNoticeSheetOpen(true)}
+                  className="tap-scale mt-4 inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl bg-[#059669] px-5 text-sm font-bold text-white shadow-sm hover:bg-[#065F46]"
+                >
+                  <Plus className="h-4 w-4" />
+                  <span>নতুন নোটিশ প্রকাশ করুন</span>
+                </button>
+              )}
             </div>
           ) : (
             <div className="space-y-3 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0 xl:grid-cols-3">
@@ -317,7 +325,7 @@ export function NoticesMeetingsPage({ onToast }: NoticesMeetingsPageProps) {
                     to={`/notices/${notice.id}`}
                     className={`list-card card-hover tap-scale flex h-full flex-col overflow-hidden rounded-[22px] p-4 transition-colors hover:bg-white ${
                       notice.pinned && !isJanaza
-                        ? 'border-l-4 border-l-amber-500'
+                        ? 'ring-1 ring-amber-300/80'
                         : isJanaza
                           ? 'border border-slate-200 bg-white/95'
                           : ''
@@ -438,10 +446,7 @@ export function NoticesMeetingsPage({ onToast }: NoticesMeetingsPageProps) {
       {segment === 'meetings' && (
         <section className="space-y-3">
           {loading ? (
-            <div className="list-card rounded-[22px] p-8 text-center">
-              <div className="mx-auto h-8 w-8 animate-spin rounded-full border-3 border-violet-200 border-t-violet-600" />
-              <p className="mt-3 text-sm font-medium text-[#47635A]">সভার তালিকা লোড হচ্ছে…</p>
-            </div>
+            <SkeletonCards count={4} />
           ) : visibleMeetings.length === 0 ? (
             <div className="list-card rounded-[22px] p-8 text-center">
               <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-violet-100 text-violet-700">
@@ -454,9 +459,19 @@ export function NoticesMeetingsPage({ onToast }: NoticesMeetingsPageProps) {
                 {searchQuery
                   ? 'খোঁজার লেখা বদলে আবার চেষ্টা করুন।'
                   : canManage
-                    ? 'উপরের "নতুন সভা" বাটন থেকে প্রথম সভা নির্ধারণ করুন।'
+                    ? 'ক্লাবের আলোচনার জন্য প্রথম সভা নির্ধারণ করুন।'
                     : 'নতুন কোনো সভা ঘোষণা হলে এখানে দেখা যাবে।'}
               </p>
+              {canManage && !searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setMeetingSheetOpen(true)}
+                  className="tap-scale mt-4 inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl bg-[#059669] px-5 text-sm font-bold text-white shadow-sm hover:bg-[#065F46]"
+                >
+                  <Plus className="h-4 w-4" />
+                  <span>নতুন সভা নির্ধারণ করুন</span>
+                </button>
+              )}
             </div>
           ) : (
             <div className="space-y-3 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0 xl:grid-cols-3">

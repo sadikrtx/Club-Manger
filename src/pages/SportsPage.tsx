@@ -12,6 +12,7 @@ import {
   UserRound,
   Users,
 } from 'lucide-react';
+import { SkeletonCards } from '../components/SkeletonCards';
 import {
   MatchFormSheet,
   PlayerFormSheet,
@@ -169,7 +170,7 @@ export function SportsPage({ tab, onToast }: SportsPageProps) {
           <button
             type="button"
             onClick={handleAddClick}
-            className="tap-scale inline-flex min-h-[48px] shrink-0 items-center gap-1.5 rounded-full bg-orange-600 px-4 text-sm font-bold text-white shadow-md shadow-orange-600/20 hover:bg-orange-700"
+            className="tap-scale inline-flex min-h-[48px] shrink-0 items-center gap-1.5 rounded-full bg-[#059669] px-4 text-sm font-bold text-white shadow-md shadow-emerald-600/20 hover:bg-[#065F46]"
           >
             <Plus className="h-4 w-4" />
             <span>{addButtonLabel}</span>
@@ -177,59 +178,17 @@ export function SportsPage({ tab, onToast }: SportsPageProps) {
         )}
       </div>
 
-      {/* Hero Card: Next Upcoming Match */}
-      {nextUpcomingMatch ? (
-        <Link
-          to={`/sports/matches/${nextUpcomingMatch.id}`}
-          className="tap-scale block overflow-hidden rounded-[24px] bg-gradient-to-br from-orange-600 via-orange-600 to-amber-600 p-5 text-white shadow-lg shadow-orange-600/20"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-1 text-xs font-bold">
-              <CalendarClock className="h-3.5 w-3.5" />
-              <span>পরবর্তী ম্যাচ · {nextUpcomingMatch.sport}</span>
-            </span>
-            <span className="rounded-full bg-white/20 px-2.5 py-0.5 text-[11px] font-bold">
-              {MATCH_STATUS_META[getEffectiveMatchStatus(nextUpcomingMatch)].label}
-            </span>
-          </div>
-
-          <p className="mt-3 text-xl font-bold leading-snug sm:text-2xl">
-            {nextUpcomingMatch.teamName} <span className="text-orange-200">বনাম</span>{' '}
-            {nextUpcomingMatch.opponent}
-          </p>
-
-          <div className="mt-3 space-y-1 text-sm text-orange-50">
-            <p className="font-semibold tabular-nums">
-              {formatMeetingDateTimeBnEn(nextUpcomingMatch.dateTime)}
-            </p>
-            <p className="flex items-center gap-1.5">
-              <MapPin className="h-4 w-4 shrink-0" />
-              <span className="truncate">{nextUpcomingMatch.venue}</span>
-            </p>
-          </div>
-        </Link>
-      ) : (
-        <div className="glass-surface rounded-[22px] p-5 text-center">
-          <p className="text-sm font-bold text-[#10231C]">কোনো আসন্ন ম্যাচ নির্ধারিত নেই</p>
-          <p className="mt-1 text-xs text-[#47635A]">
-            {canEditSports
-              ? 'নতুন ম্যাচ যোগ করতে উপরের "+ ম্যাচ" বাটনে ট্যাপ করুন।'
-              : 'নতুন ম্যাচ নির্ধারিত হলে এখানে দেখা যাবে।'}
-          </p>
-        </div>
-      )}
-
-      {/* Filter Chips (URL-backed) */}
-      <div className="flex gap-2 overflow-x-auto no-scrollbar pb-0.5">
+      {/* Filter Chips (URL-backed, scrollable row on mobile so labels never clip) */}
+      <div className="-mx-1 flex gap-2 overflow-x-auto no-scrollbar px-1 pb-1">
         {TAB_ITEMS.map((item) => {
           const active = tab === item.key;
           return (
             <Link
               key={item.key}
               to={item.to}
-              className={`tap-scale inline-flex min-h-[48px] shrink-0 items-center rounded-full px-4 text-sm font-bold whitespace-nowrap transition-colors ${
+              className={`tap-scale inline-flex min-h-[48px] shrink-0 items-center justify-center rounded-full px-4 text-sm font-bold whitespace-nowrap transition-colors ${
                 active
-                  ? 'bg-orange-600 text-white shadow-sm shadow-orange-600/20'
+                  ? 'bg-[#059669] text-white shadow-sm shadow-emerald-600/20'
                   : 'border border-white bg-white/85 text-[#47635A] hover:text-[#10231C]'
               }`}
             >
@@ -239,9 +198,52 @@ export function SportsPage({ tab, onToast }: SportsPageProps) {
         })}
       </div>
 
+      {/* Hero Card: Next Upcoming Match (ONLY on upcoming tab) */}
+      {tab === 'upcoming' &&
+        (nextUpcomingMatch ? (
+          <Link
+            to={`/sports/matches/${nextUpcomingMatch.id}`}
+            className="tap-scale block overflow-hidden rounded-[24px] bg-gradient-to-br from-[#065F46] via-[#059669] to-[#0D9488] p-5 text-white shadow-lg shadow-emerald-700/20"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-1 text-xs font-bold">
+                <CalendarClock className="h-3.5 w-3.5" />
+                <span>পরবর্তী ম্যাচ · {nextUpcomingMatch.sport}</span>
+              </span>
+              <span className="rounded-full bg-white/20 px-2.5 py-0.5 text-[11px] font-bold">
+                {MATCH_STATUS_META[getEffectiveMatchStatus(nextUpcomingMatch)].label}
+              </span>
+            </div>
+
+            <p className="mt-3 text-xl font-bold leading-snug sm:text-2xl">
+              {nextUpcomingMatch.teamName} <span className="text-emerald-200">বনাম</span>{' '}
+              {nextUpcomingMatch.opponent}
+            </p>
+
+            <div className="mt-3 space-y-1 text-sm text-emerald-50">
+              <p className="font-semibold tabular-nums">
+                {formatMeetingDateTimeBnEn(nextUpcomingMatch.dateTime)}
+              </p>
+              <p className="flex items-center gap-1.5">
+                <MapPin className="h-4 w-4 shrink-0" />
+                <span className="truncate">{nextUpcomingMatch.venue}</span>
+              </p>
+            </div>
+          </Link>
+        ) : (
+          <div className="glass-surface rounded-[22px] p-5 text-center">
+            <p className="text-sm font-bold text-[#10231C]">কোনো আসন্ন ম্যাচ নির্ধারিত নেই</p>
+            <p className="mt-1 text-xs text-[#47635A]">
+              {canEditSports
+                ? 'নতুন ম্যাচ যোগ করতে উপরের "+ ম্যাচ" বাটনে ট্যাপ করুন।'
+                : 'নতুন ম্যাচ নির্ধারিত হলে এখানে দেখা যাবে।'}
+            </p>
+          </div>
+        ))}
+
       {/* Search */}
       <div className="list-card flex min-h-[48px] items-center gap-2.5 rounded-full px-4">
-        <Search className="h-4 w-4 shrink-0 text-orange-600" />
+        <Search className="h-4 w-4 shrink-0 text-[#059669]" />
         <input
           type="search"
           value={search}
@@ -257,7 +259,7 @@ export function SportsPage({ tab, onToast }: SportsPageProps) {
           <button
             type="button"
             onClick={() => setShowArchivedTeams((v) => !v)}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-white bg-white/85 px-3 text-xs font-semibold text-[#47635A]"
+            className="inline-flex min-h-[48px] items-center gap-1.5 rounded-full border border-white bg-white/85 px-4 text-xs font-semibold text-[#47635A]"
           >
             <Archive className="h-3.5 w-3.5" />
             <span>{showArchivedTeams ? 'সংরক্ষিত লুকান' : 'সংরক্ষিত দল দেখুন'}</span>
@@ -269,7 +271,7 @@ export function SportsPage({ tab, onToast }: SportsPageProps) {
           <button
             type="button"
             onClick={() => setShowRemovedPlayers((v) => !v)}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-white bg-white/85 px-3 text-xs font-semibold text-[#47635A]"
+            className="inline-flex min-h-[48px] items-center gap-1.5 rounded-full border border-white bg-white/85 px-4 text-xs font-semibold text-[#47635A]"
           >
             <span>{showRemovedPlayers ? 'বাদ দেওয়া খেলোয়াড় লুকান' : 'বাদ দেওয়া খেলোয়াড় দেখুন'}</span>
           </button>
@@ -278,9 +280,7 @@ export function SportsPage({ tab, onToast }: SportsPageProps) {
 
       {/* Loading */}
       {loading ? (
-        <div className="list-card rounded-[22px] p-8 text-center text-sm text-[#47635A]">
-          লোড হচ্ছে…
-        </div>
+        <SkeletonCards count={3} />
       ) : tab === 'upcoming' ? (
         upcomingMatches.length === 0 ? (
           <div className="list-card rounded-[22px] p-8 text-center">
@@ -464,7 +464,7 @@ export function SportsPage({ tab, onToast }: SportsPageProps) {
                     )}
                   </div>
 
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-orange-600 text-sm font-bold tabular-nums text-white shadow-xs">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#059669] text-sm font-bold tabular-nums text-white shadow-xs">
                     {p.jerseyNumber}
                   </div>
                 </Link>

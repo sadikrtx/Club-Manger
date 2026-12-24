@@ -325,7 +325,7 @@ export function EventDetailPage({ onToast }: EventDetailPageProps) {
     const clubNameBn = clubProfile?.nameBn || OFFICIAL_CLUB_NAME_BN;
     const netText =
       fin.net >= 0
-        ? `উদ্বৃত্ত: ${formatMoney(fin.net)} (ক্লাব Fund-এ সংরক্ষিত)`
+        ? `উদ্বৃত্ত: ${formatMoney(fin.net)} (ক্লাব তহবিলে সংরক্ষিত)`
         : `ঘাটতি: ${formatMoney(Math.abs(fin.net))}`;
     const lines = [
       clubNameEn,
@@ -335,7 +335,7 @@ export function EventDetailPage({ onToast }: EventDetailPageProps) {
       `অনুষ্ঠান: ${event.name}`,
       `তারিখ: ${formatMeetingDateTimeBnEn(event.dateTime)}`,
       `স্থান: ${event.place}`,
-      `Fund: ${getFundName(event.fundId)}`,
+      `তহবিল: ${getFundName(event.fundId)}`,
       ...(event.budget > 0 ? [`বাজেট: ${formatMoney(event.budget)}`] : []),
       `মোট আয়: ${formatMoney(fin.income)}`,
       `মোট ব্যয়: ${formatMoney(fin.expense)}`,
@@ -445,7 +445,7 @@ export function EventDetailPage({ onToast }: EventDetailPageProps) {
             <span className="font-semibold text-[#10231C]">{event.place}</span>
           </div>
           <div className="flex flex-wrap justify-between gap-2 py-3">
-            <span className="text-[#47635A]">খরচের Fund</span>
+            <span className="text-[#47635A]">খরচের তহবিল</span>
             <span className="font-bold text-[#10231C]">{getFundName(event.fundId)}</span>
           </div>
           {event.inChargeName && (

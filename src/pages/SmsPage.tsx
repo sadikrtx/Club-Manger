@@ -656,25 +656,29 @@ export function SmsPage({
   const pendingDrafts = drafts.filter((d) => d.status === SmsDraftStatus.PENDING);
   const serverUnavailable = Boolean(serverStatus && !serverStatus.serverAvailable);
 
+  const smsConfiguredAndActive = Boolean(
+    !serverUnavailable && settings?.enabled && serverStatus?.serverKeyPresent,
+  );
+
   return (
     <div className="space-y-4">
-      {/* Glass Sky-Blue Header */}
-      <section className="overflow-hidden rounded-[24px] bg-gradient-to-br from-sky-700 via-sky-600 to-cyan-600 p-5 text-white shadow-lg shadow-sky-600/20">
+      {/* Glass Emerald Header */}
+      <section className="overflow-hidden rounded-[24px] bg-gradient-to-br from-[#065F46] via-[#059669] to-[#0D9488] p-5 text-white shadow-lg shadow-emerald-700/20">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h1 className="text-2xl font-bold leading-snug">SMS পাঠান</h1>
-            <p className="mt-0.5 text-xs font-medium text-sky-100">
+            <p className="mt-0.5 text-xs font-medium text-emerald-100">
               SendX BD গেটওয়ে • বাংলা ও ইংরেজি SMS
             </p>
           </div>
-          {canSendDirect && settings?.enabled && serverStatus?.serverKeyPresent && !serverUnavailable && (
+          {canSendDirect && smsConfiguredAndActive && (
             <button
               type="button"
               onClick={() => void checkBalance()}
               disabled={balanceLoading}
-              className="tap-scale shrink-0 rounded-2xl bg-white/18 px-3 py-2 text-right hover:bg-white/25"
+              className="tap-scale min-h-[48px] shrink-0 rounded-2xl bg-white/18 px-3.5 py-2 text-right hover:bg-white/25"
             >
-              <p className="text-[10px] font-semibold text-sky-100 flex items-center justify-end gap-1">
+              <p className="flex items-center justify-end gap-1 text-[10px] font-semibold text-emerald-100">
                 <RefreshCw className={`h-3 w-3 ${balanceLoading ? 'animate-spin' : ''}`} />
                 <span>ব্যালেন্স</span>
               </p>
@@ -686,7 +690,7 @@ export function SmsPage({
                     : 'যাচাই হয়নি'}
               </p>
               {balance?.checkedAtIso && (
-                <p className="text-[9px] text-sky-100/90 tabular-nums">
+                <p className="text-[9px] tabular-nums text-emerald-100/90">
                   {new Date(balance.checkedAtIso).toLocaleTimeString('bn-BD', {
                     hour: '2-digit',
                     minute: '2-digit',
@@ -701,9 +705,9 @@ export function SmsPage({
         <div className={`mt-4 grid gap-1.5 ${isPresident ? 'grid-cols-3' : 'grid-cols-2'}`}>
           <Link
             to="/sms"
-            className={`tap-scale flex min-h-[42px] items-center justify-center gap-1.5 rounded-full text-xs font-bold ${
+            className={`tap-scale flex min-h-[48px] items-center justify-center gap-1.5 rounded-full text-xs font-bold ${
               tab === 'send'
-                ? 'bg-white text-sky-800 shadow-sm'
+                ? 'bg-white text-[#065F46] shadow-sm'
                 : 'bg-white/18 text-white hover:bg-white/28'
             }`}
           >
@@ -712,9 +716,9 @@ export function SmsPage({
           </Link>
           <Link
             to="/sms/history"
-            className={`tap-scale flex min-h-[42px] items-center justify-center gap-1.5 rounded-full text-xs font-bold ${
+            className={`tap-scale flex min-h-[48px] items-center justify-center gap-1.5 rounded-full text-xs font-bold ${
               tab === 'history'
-                ? 'bg-white text-sky-800 shadow-sm'
+                ? 'bg-white text-[#065F46] shadow-sm'
                 : 'bg-white/18 text-white hover:bg-white/28'
             }`}
           >
@@ -724,9 +728,9 @@ export function SmsPage({
           {isPresident && (
             <Link
               to="/sms/settings"
-              className={`tap-scale flex min-h-[42px] items-center justify-center gap-1.5 rounded-full text-xs font-bold ${
+              className={`tap-scale flex min-h-[48px] items-center justify-center gap-1.5 rounded-full text-xs font-bold ${
                 tab === 'settings'
-                  ? 'bg-white text-sky-800 shadow-sm'
+                  ? 'bg-white text-[#065F46] shadow-sm'
                   : 'bg-white/18 text-white hover:bg-white/28'
               }`}
             >
@@ -747,25 +751,68 @@ export function SmsPage({
         </div>
       )}
 
-      {/* Honest notice when SMS service is not active yet */}
-      {serverUnavailable && (
-        <div className="rounded-[22px] border border-amber-200 bg-amber-50 p-4 text-amber-950">
-          <div className="flex items-start gap-2.5">
-            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
-            <div>
-              <p className="text-sm font-bold">SMS সেবা এখনো চালু হয়নি</p>
-              <p className="mt-1 text-xs leading-relaxed text-amber-900">
-                এই মুহূর্তে SMS পাঠানোর সার্ভার সংযোগ চালু নেই। সেবা চালু হলে এখান থেকেই সরাসরি সদস্যদের SMS পাঠানো যাবে এবং ব্যালেন্স দেখা যাবে।
-              </p>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* TAB: SEND / COMPOSE */}
       {tab === 'send' && (
         <div className="space-y-4">
-          {!canSendDirect && !canDraftOnly ? (
+          {!smsConfiguredAndActive ? (
+            <section className="glass-surface rounded-[24px] p-6 space-y-4">
+              <div className="flex items-start gap-3.5">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-amber-100 text-amber-700">
+                  <MessageSquareText className="h-6 w-6" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <h2 className="text-lg font-bold text-[#10231C]">SMS সেবা এখনো সক্রিয় নয়</h2>
+                  <p className="mt-1 text-sm leading-relaxed text-[#47635A]">
+                    {serverUnavailable
+                      ? 'এই মুহূর্তে SMS পাঠানোর সার্ভার গেটওয়ে সংযোগ চালু নেই। গেটওয়ে চালু হলে এক ক্লিকেই সদস্যদের বকেয়া তাগাদা, সভার নোটিশ ও জরুরি রক্তদানের SMS পাঠাতে পারবেন।'
+                      : !serverStatus?.serverKeyPresent
+                        ? 'SendX BD API Key এখনো যুক্ত করা হয়নি। সভাপতি সেটিংস থেকে API Key যুক্ত ও চালু করলে এখানেই সরাসরি SMS কম্পোজ ও পাঠানো যাবে।'
+                        : 'SMS সংযোগ বর্তমানে বন্ধ আছে। সভাপতি সেটিংস থেকে এটি চালু করলে পাঠানো শুরু করতে পারবেন।'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                <div className="rounded-2xl bg-white/85 p-3.5">
+                  <p className="text-xs font-bold text-[#065F46]">কীভাবে কাজ করে</p>
+                  <p className="mt-1 text-xs text-[#47635A]">
+                    সদস্য, কমিটি, বকেয়া তালিকা বা রক্তদাতাদের একসাথে SMS পাঠান।
+                  </p>
+                </div>
+                <div className="rounded-2xl bg-white/85 p-3.5">
+                  <p className="text-xs font-bold text-[#065F46]">বাংলা SMS হিসাব</p>
+                  <p className="mt-1 text-xs text-[#47635A]">
+                    বাংলায় প্রতিটি SMS ৭০ অক্ষর (ইংরেজি ১৬০ অক্ষর)। বড় বার্তায় একাধিক অংশ কাটে।
+                  </p>
+                </div>
+                <div className="rounded-2xl bg-white/85 p-3.5">
+                  <p className="text-xs font-bold text-[#065F46]">খরচ ও নিয়ন্ত্রণ</p>
+                  <p className="mt-1 text-xs text-[#47635A]">
+                    ক্লাবের নিজস্ব SendX BD ব্যালেন্স থেকে খরচ হয়; পাঠানোর আগে মোট হিসাব দেখায়।
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-2.5 pt-1">
+                {isPresident && (
+                  <Link
+                    to="/sms/settings"
+                    className="tap-scale inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#059669] px-5 text-sm font-bold text-white shadow-sm hover:bg-[#065F46]"
+                  >
+                    <Settings className="h-4 w-4" />
+                    <span>SMS সেটিংস ও সক্রিয়করণ</span>
+                  </Link>
+                )}
+                <Link
+                  to="/sms/history"
+                  className="tap-scale inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl border border-[#065F46]/20 bg-white px-5 text-sm font-bold text-[#065F46] hover:bg-emerald-50"
+                >
+                  <History className="h-4 w-4" />
+                  <span>আগের ইতিহাস দেখুন</span>
+                </Link>
+              </div>
+            </section>
+          ) : !canSendDirect && !canDraftOnly ? (
             <div className="list-card rounded-[22px] p-6 text-center">
               <p className="text-base font-bold text-[#10231C]">SMS পাঠানোর অনুমতি বন্ধ আছে</p>
               <p className="mt-1 text-xs text-[#47635A]">
@@ -1071,8 +1118,13 @@ export function SmsPage({
                       setComposeDraft((prev) => ({ ...prev, message: e.target.value }));
                     }}
                     placeholder="যেমন: আগামী শুক্রবার বিকাল ৪টায় ক্লাবের জরুরি সভা অনুষ্ঠিত হবে।"
-                    className="w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 py-3 text-sm leading-relaxed text-[#10231C] focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20"
+                    className="w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 py-3 text-sm leading-relaxed text-[#10231C] focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
                   />
+                  {rawMsgStats.isUnicode && (
+                    <p className="mt-1.5 rounded-xl bg-amber-50 px-3 py-1.5 text-[11px] font-semibold text-amber-900">
+                      মনে রাখুন: বাংলা SMS-এ ৭০ অক্ষরে ১টি SMS গণনা হয় ({rawMsgStats.parts}টি অংশ কাটবে)।
+                    </p>
+                  )}
                   {composeDraft.templateKey === SmsTemplateKey.CHANDA_REMINDER && (
                     <div className="mt-1.5 flex flex-wrap gap-1.5">
                       {['{নাম}', '{মাস}', '{বকেয়া}'].map((ph) => (
@@ -1140,7 +1192,7 @@ export function SmsPage({
                   onClick={() =>
                     canSendDirect ? handleOpenPreview() : void handleSendDraftRequest()
                   }
-                  className="tap-scale flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-sky-600 px-5 text-base font-bold text-white shadow-md shadow-sky-600/20 hover:bg-sky-700 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="tap-scale flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-[#059669] px-5 text-base font-bold text-white shadow-md shadow-emerald-600/20 hover:bg-[#065F46] disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <Send className="h-5 w-5" />
                   <span>
@@ -1373,7 +1425,7 @@ export function SmsPage({
                   type="button"
                   disabled={keyBusy || serverUnavailable || !apiKeyInput.trim()}
                   onClick={() => void handleSaveApiKey()}
-                  className="tap-scale min-h-[48px] rounded-2xl bg-sky-600 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-50"
+                  className="tap-scale min-h-[48px] rounded-2xl bg-[#059669] text-sm font-bold text-white hover:bg-[#065F46] disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {keyBusy ? 'সংরক্ষণ হচ্ছে…' : 'Key সংরক্ষণ করুন'}
                 </button>
@@ -1381,7 +1433,7 @@ export function SmsPage({
                   type="button"
                   disabled={balanceLoading || serverUnavailable || !serverStatus?.serverKeyPresent}
                   onClick={() => void handleTestConnection()}
-                  className="tap-scale inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl border border-sky-300 bg-sky-50 text-sm font-bold text-sky-800 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="tap-scale inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl border border-[#065F46]/25 bg-emerald-50 text-sm font-bold text-[#065F46] disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <ShieldCheck className="h-4 w-4" />
                   <span>{balanceLoading ? 'পরীক্ষা হচ্ছে…' : 'সংযোগ পরীক্ষা'}</span>
@@ -1481,7 +1533,7 @@ export function SmsPage({
             <button
               type="submit"
               disabled={settingsSaving}
-              className="tap-scale min-h-[50px] w-full rounded-2xl bg-sky-600 text-sm font-bold text-white hover:bg-sky-700 disabled:opacity-60"
+              className="tap-scale min-h-[50px] w-full rounded-2xl bg-[#059669] text-sm font-bold text-white hover:bg-[#065F46] disabled:opacity-60"
             >
               {settingsSaving ? 'সংরক্ষণ হচ্ছে…' : 'সেটিংস সংরক্ষণ করুন'}
             </button>
@@ -1519,7 +1571,7 @@ export function SmsPage({
                 (Boolean(duplicateBatch) && !dupConfirmed)
               }
               onClick={() => void handleConfirmSend()}
-              className="tap-scale inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl bg-sky-600 text-sm font-bold text-white disabled:opacity-50"
+              className="tap-scale inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl bg-[#059669] text-sm font-bold text-white hover:bg-[#065F46] disabled:opacity-50"
             >
               {sending ? (
                 <>

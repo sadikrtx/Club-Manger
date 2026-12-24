@@ -16,6 +16,7 @@ import {
   Plus,
   QrCode,
   Search,
+  Settings,
   ShieldCheck,
   Trophy,
   User,
@@ -100,6 +101,17 @@ const ROUTE_TITLES: Record<string, string> = {
   '/sms/history': 'SMS ইতিহাস',
   '/sms/settings': 'SMS সেটিংস',
   '/more': 'সব টুলস',
+  '/settings': 'সেটিংস',
+  '/attendance': 'হাজিরা ও QR চেক-ইন',
+  '/members/directory-print': 'সদস্য ডিরেক্টরি প্রিন্ট',
+  '/vault': 'ডকুমেন্ট ভল্ট',
+  '/committee-history': 'কমিটির ইতিহাস',
+  '/notifications': 'বিজ্ঞপ্তি ও রক্তের ডাক',
+  '/permissions': 'অনুমতি ম্যাট্রিক্স',
+  '/audit-log': 'অডিট লগ',
+  '/backup': 'ব্যাকআপ ও এক্সপোর্ট',
+  '/assets': 'সম্পদ ও জিনিসপত্র',
+  '/public-page': 'পাবলিক ক্লাব পেজ',
 };
 
 function isNavActive(pathname: string, item: NavItem): boolean {
@@ -114,7 +126,7 @@ function isNavActive(pathname: string, item: NavItem): boolean {
 
 function getBadgeToneClasses(tone: NavItem['badgeTone'], active: boolean): string {
   if (active) {
-    return tone === 'sky' ? 'bg-white text-sky-700' : 'bg-white text-[#065F46]';
+    return 'bg-white text-[#065F46]';
   }
   switch (tone) {
     case 'sky':
@@ -132,7 +144,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { profile, clubProfile, clubLogoUrl, pendingCount, logout } = useAuth();
   const { visibleBroadcasts, dismissBroadcast, memberships } = usePlatform();
   const { members } = useMembers();
-  const { notices, unreadNoticeCount } = useNoticeMeeting();
+  const { notices, unreadNoticeCount, readNoticeIds, markNoticeRead } = useNoticeMeeting();
   const { events } = useEvents();
   const { isCommittee, totalUnreadBadge } = useChat();
   const {
@@ -227,6 +239,16 @@ export function AppShell({ children }: { children: ReactNode }) {
         '/elections',
         '/polls',
         '/sms',
+        '/settings',
+        '/attendance',
+        '/vault',
+        '/committee-history',
+        '/notifications',
+        '/permissions',
+        '/audit-log',
+        '/backup',
+        '/assets',
+        '/public-page',
       ],
     },
   ];
@@ -338,6 +360,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       items: [
         { to: '/club', label: 'ক্লাব প্রোফাইল', icon: Building2, matchPrefixes: ['/club'] },
         { to: '/profile', label: 'আমার প্রোফাইল', icon: User, matchPrefixes: ['/profile'] },
+        { to: '/settings', label: 'সেটিংস', icon: Settings, matchPrefixes: ['/settings'] },
       ],
     },
   ];
@@ -457,63 +480,66 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         )}
 
-        <nav
-          className="mt-3 flex-1 space-y-4 overflow-y-auto pr-0.5"
-          aria-label="প্রধান মেনু"
-        >
-          {sidebarGroups.map((group) => (
-            <div key={group.label}>
-              <p className="mb-1.5 px-3 text-[11px] font-bold tracking-wide text-[#47635A]/80">
-                {group.label}
-              </p>
-              <div className="space-y-0.5">
-                {group.items.map((item) => {
-                  const Icon = item.icon;
-                  const active = isNavActive(location.pathname, item);
-                  const isChatNav = item.to === '/chat';
-                  const badgeCount = item.badge ?? 0;
-                  return (
-                    <NavLink
-                      key={item.to}
-                      to={item.to}
-                      className={`tap-scale flex min-h-[40px] items-center justify-between gap-2.5 rounded-xl px-3 text-[13.5px] font-semibold transition-colors ${
-                        active
-                          ? isChatNav
-                            ? 'bg-sky-600 text-white shadow-sm shadow-sky-600/20'
-                            : 'bg-[#059669] text-white shadow-sm shadow-[#059669]/20'
-                          : 'text-[#47635A] hover:bg-white/85 hover:text-[#10231C]'
-                      }`}
-                    >
-                      <span className="flex min-w-0 items-center gap-2.5">
-                        <Icon className="h-[18px] w-[18px] shrink-0" />
-                        <span className="truncate">{item.label}</span>
-                      </span>
-                      {badgeCount > 0 && (
-                        <span
-                          className={`min-w-[20px] rounded-full px-1.5 py-0.5 text-center text-[11px] font-bold tabular-nums leading-none ${getBadgeToneClasses(
-                            item.badgeTone,
-                            active,
-                          )}`}
-                        >
-                          {badgeCount > 99 ? '99+' : badgeCount}
+        <div className="relative mt-3 flex min-h-0 flex-1 flex-col">
+          <nav
+            className="flex-1 space-y-4 overflow-y-auto pb-6 pr-0.5"
+            aria-label="প্রধান মেনু"
+          >
+            {sidebarGroups.map((group) => (
+              <div key={group.label}>
+                <p className="mb-1.5 px-3 text-[11px] font-bold tracking-wide text-[#47635A]/80">
+                  {group.label}
+                </p>
+                <div className="space-y-0.5">
+                  {group.items.map((item) => {
+                    const Icon = item.icon;
+                    const active = isNavActive(location.pathname, item);
+                    const badgeCount = item.badge ?? 0;
+                    return (
+                      <NavLink
+                        key={item.to}
+                        to={item.to}
+                        className={`tap-scale flex min-h-[48px] items-center justify-between gap-2.5 rounded-xl px-3 text-[13.5px] font-semibold transition-colors ${
+                          active
+                            ? 'bg-[#059669] text-white shadow-sm shadow-[#059669]/20'
+                            : 'text-[#47635A] hover:bg-white/85 hover:text-[#10231C]'
+                        }`}
+                      >
+                        <span className="flex min-w-0 items-center gap-2.5">
+                          <Icon className="h-[18px] w-[18px] shrink-0" />
+                          <span className="truncate">{item.label}</span>
                         </span>
-                      )}
-                    </NavLink>
-                  );
-                })}
+                        {badgeCount > 0 && (
+                          <span
+                            className={`min-w-[20px] rounded-full px-1.5 py-0.5 text-center text-[11px] font-bold tabular-nums leading-none ${getBadgeToneClasses(
+                              item.badgeTone,
+                              active,
+                            )}`}
+                          >
+                            {badgeCount > 99 ? '99+' : badgeCount}
+                          </span>
+                        )}
+                      </NavLink>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
-          ))}
-        </nav>
+            ))}
+          </nav>
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-white/90 via-white/40 to-transparent"
+          />
+        </div>
 
-        <div className="mt-3 flex items-center justify-between gap-2 rounded-2xl border border-white bg-white/70 p-2.5">
-          <Link to="/profile" className="flex min-w-0 flex-1 items-center gap-2.5">
+        <div className="mt-2 space-y-2 rounded-2xl border border-white bg-white/75 p-2.5">
+          <Link to="/profile" className="flex min-w-0 items-center gap-2.5 rounded-xl p-1 hover:bg-white/80">
             <div
               className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${roleMeta.circleBg} ${roleMeta.circleText}`}
             >
               <roleMeta.icon className="h-[18px] w-[18px]" />
             </div>
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <p className="truncate text-[13px] font-semibold leading-tight text-[#10231C]">
                 {profile?.name || 'সদস্য'}
               </p>
@@ -523,11 +549,11 @@ export function AppShell({ children }: { children: ReactNode }) {
           <button
             type="button"
             onClick={() => void logout()}
-            title="লগআউট"
             aria-label="লগআউট"
-            className="tap-scale flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-rose-600 hover:bg-rose-50"
+            className="tap-scale flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-rose-200/80 bg-rose-50/80 px-3 text-sm font-semibold text-rose-700 hover:bg-rose-100"
           >
-            <LogOut className="h-4 w-4" />
+            <LogOut className="h-4 w-4 shrink-0" />
+            <span>লগআউট</span>
           </button>
         </div>
       </aside>
@@ -719,10 +745,22 @@ export function AppShell({ children }: { children: ReactNode }) {
                   )}
                 </button>
                 {notifOpen && (
-                  <div className="absolute right-0 top-12 z-40 w-72 overflow-hidden rounded-2xl border border-[#10231C]/10 bg-white/98 p-2 shadow-xl">
-                    <p className="border-b border-[#10231C]/8 px-3 pb-2 pt-1 text-xs font-bold text-[#47635A]">
-                      বিজ্ঞপ্তি
-                    </p>
+                  <div className="absolute right-0 top-12 z-40 w-80 overflow-hidden rounded-2xl border border-[#10231C]/10 bg-white/98 p-2 shadow-xl">
+                    <div className="flex items-center justify-between gap-2 border-b border-[#10231C]/8 px-3 pb-2 pt-1">
+                      <p className="text-xs font-bold text-[#47635A]">বিজ্ঞপ্তি</p>
+                      {unreadNoticeCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const unread = notices.filter((n) => !readNoticeIds.has(n.id));
+                            void Promise.all(unread.map((n) => markNoticeRead(n)));
+                          }}
+                          className="min-h-[32px] rounded-lg px-2 text-[11px] font-bold text-[#059669] hover:bg-emerald-50"
+                        >
+                          সব পঠিত করুন
+                        </button>
+                      )}
+                    </div>
                     {totalNotificationCount === 0 ? (
                       <p className="px-3 py-5 text-center text-sm text-[#47635A]">
                         নতুন কোনো বিজ্ঞপ্তি নেই
@@ -732,7 +770,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                         {isPresident && pendingCount > 0 && (
                           <Link
                             to="/approvals"
-                            className="flex items-center justify-between rounded-xl px-3 py-2.5 text-sm hover:bg-amber-50"
+                            className="flex min-h-[48px] items-center justify-between rounded-xl px-3 py-2 text-sm hover:bg-emerald-50"
                           >
                             <span className="font-semibold text-[#10231C]">
                               অপেক্ষমাণ প্রবেশ অনুরোধ
@@ -745,7 +783,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                         {isManager && pendingApplicationsCount > 0 && (
                           <Link
                             to="/applications"
-                            className="flex items-center justify-between rounded-xl px-3 py-2.5 text-sm hover:bg-blue-50"
+                            className="flex min-h-[48px] items-center justify-between rounded-xl px-3 py-2 text-sm hover:bg-emerald-50"
                           >
                             <span className="font-semibold text-[#10231C]">
                               নতুন সদস্য আবেদন
@@ -758,7 +796,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                         {unreadNoticeCount > 0 && (
                           <Link
                             to="/notices"
-                            className="flex items-center justify-between rounded-xl px-3 py-2.5 text-sm hover:bg-[#ECFDF5]"
+                            className="flex min-h-[48px] items-center justify-between rounded-xl px-3 py-2 text-sm hover:bg-[#ECFDF5]"
                           >
                             <span className="font-semibold text-[#10231C]">
                               অপঠিত নোটিশ
@@ -770,6 +808,22 @@ export function AppShell({ children }: { children: ReactNode }) {
                         )}
                       </div>
                     )}
+                    <div className="mt-1 space-y-0.5 border-t border-[#10231C]/8 pt-1">
+                      <Link
+                        to="/notifications"
+                        className="flex min-h-[44px] items-center justify-between rounded-xl px-3 text-xs font-bold text-[#065F46] hover:bg-emerald-50"
+                      >
+                        <span>সব বিজ্ঞপ্তি ও রক্তের ডাক</span>
+                        <Bell className="h-3.5 w-3.5" />
+                      </Link>
+                      <Link
+                        to="/settings"
+                        className="flex min-h-[44px] items-center justify-between rounded-xl px-3 text-xs font-semibold text-[#47635A] hover:bg-emerald-50 hover:text-[#065F46]"
+                      >
+                        <span>বিজ্ঞপ্তি ও ডার্ক মোড সেটিংস</span>
+                        <Settings className="h-3.5 w-3.5" />
+                      </Link>
+                    </div>
                   </div>
                 )}
               </div>
@@ -845,9 +899,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 to={item.to}
                 className={`tap-scale relative flex min-h-[48px] min-w-0 flex-col items-center justify-center rounded-full px-0.5 py-1 text-center transition-colors ${
                   active
-                    ? isChatNav
-                      ? 'bg-sky-600 text-white shadow-sm'
-                      : 'bg-[#059669] text-white shadow-sm'
+                    ? 'bg-[#059669] text-white shadow-sm'
                     : 'text-[#47635A] hover:text-[#10231C]'
                 }`}
               >
@@ -855,9 +907,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   <Icon className="h-[19px] w-[19px]" />
                   {showBadge && (
                     <span
-                      className={`absolute -right-2.5 -top-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 text-[9px] font-bold leading-none text-white tabular-nums ${
-                        isChatNav ? 'bg-sky-600 ring-1 ring-white' : 'bg-amber-500'
-                      }`}
+                      className="absolute -right-2.5 -top-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-amber-500 px-1 text-[9px] font-bold leading-none text-white tabular-nums"
                     >
                       {badgeCount > 9 ? '9+' : badgeCount}
                     </span>

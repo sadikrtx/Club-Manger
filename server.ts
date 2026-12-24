@@ -1176,6 +1176,157 @@ async function startServer() {
     res.json({ ok: true, sessionId, status: session.status });
   });
 
+  const pendingDuesSessions = new Map<
+    string,
+    {
+      sessionId: string;
+      ownerUid: string;
+      memberId: string;
+      memberName: string;
+      month: string;
+      amount: number;
+      fundId: string;
+      status: 'pending' | 'confirmed' | 'cancelled';
+      createdAt: number;
+    }
+  >();
+
+  app.post('/api/dues/checkout', async (req: Request, res: Response) => {
+    const caller = await verifyCaller(req);
+    if (!caller || caller.status !== 'approved') {
+      res.status(401).json({ error: 'অনলাইনে চাঁদা দিতে অনুমোদিত অ্যাকাউন্টে লগইন করুন।' });
+      return;
+    }
+    const memberId = typeof req.body?.memberId === 'string' ? req.body.memberId.trim() : '';
+    const memberName = typeof req.body?.memberName === 'string' ? req.body.memberName.trim().slice(0, 120) : caller.name;
+    const month = typeof req.body?.month === 'string' ? req.body.month.trim() : '';
+    const fundId = typeof req.body?.fundId === 'string' && /^[a-zA-Z0-9_-]{1,64}$/.test(req.body.fundId.trim())
+      ? req.body.fundId.trim()
+      : 'main';
+    const amount = Number(req.body?.amount);
+
+    if (!memberId || !/^\d{4}-\d{2}$/.test(month) || !Number.isFinite(amount) || amount <= 0 || amount > 1000000) {
+      res.status(400).json({ error: 'চাঁদার তথ্য সঠিক নয়।' });
+      return;
+    }
+
+    const payverifyBase = (process.env.PAYVERIFY_API_BASE || '').trim().replace(/\/+$/, '');
+    const payverifyKey = (process.env.PAYVERIFY_STORE_KEY || '').trim();
+    const sessionId = `dues_${crypto.randomBytes(12).toString('hex')}`;
+
+    pendingDuesSessions.set(sessionId, {
+      sessionId,
+      ownerUid: caller.uid,
+      memberId,
+      memberName,
+      month,
+      amount: Math.round(amount),
+      fundId,
+      status: 'pending',
+      createdAt: Date.now(),
+    });
+
+    if (!payverifyBase || !payverifyKey) {
+      res.status(200).json({
+        ok: true,
+        configured: false,
+        sessionId,
+        amount: Math.round(amount),
+        currency: 'BDT',
+        month,
+        message:
+          'PayVerify অনলাইন গেটওয়ে এখনো সার্ভারে কনফিগার করা হয়নি। আপাতত বিকাশ/নগদ/ক্যাশ-এ ক্যাশিয়ারের মাধ্যমে পরিশোধ করুন।',
+      });
+      return;
+    }
+
+    try {
+      const origin = (process.env.APP_URL || '').replace(/\/+$/, '');
+      const pvRes = await fetch(`${payverifyBase}/api/v1/checkout`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${payverifyKey}`,
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({
+          reference_id: sessionId,
+          amount: Math.round(amount),
+          currency: 'BDT',
+          description: `মাসিক চাঁদা (${month}) — ${memberName}`,
+          metadata: { kind: 'dues', memberId, month, fundId, payerUid: caller.uid },
+          success_url: origin ? `${origin}/finance/dues?dues=return&session=${sessionId}` : undefined,
+          cancel_url: origin ? `${origin}/finance/dues?dues=cancel&session=${sessionId}` : undefined,
+          webhook_url: origin ? `${origin}/api/webhooks/payverify` : undefined,
+        }),
+      });
+      const pvData = (await pvRes.json().catch(() => ({}))) as {
+        checkout_url?: string;
+        payment_url?: string;
+        url?: string;
+        message?: string;
+      };
+      const checkoutUrl = pvData.checkout_url || pvData.payment_url || pvData.url || '';
+      if (!pvRes.ok || !checkoutUrl) {
+        pendingDuesSessions.delete(sessionId);
+        res.status(502).json({
+          error: pvData.message || 'PayVerify পেমেন্ট সেশন তৈরি করা যায়নি।',
+        });
+        return;
+      }
+      res.json({
+        ok: true,
+        configured: true,
+        sessionId,
+        checkoutUrl,
+        amount: Math.round(amount),
+        currency: 'BDT',
+        month,
+      });
+    } catch {
+      pendingDuesSessions.delete(sessionId);
+      res.status(502).json({ error: 'PayVerify সার্ভারের সাথে সংযোগ ব্যর্থ হয়েছে।' });
+    }
+  });
+
+  app.post('/api/dues/cancel', async (req: Request, res: Response) => {
+    const caller = await verifyCaller(req);
+    if (!caller) {
+      res.status(401).json({ error: 'লগইন প্রয়োজন।' });
+      return;
+    }
+    const sessionId = typeof req.body?.sessionId === 'string' ? req.body.sessionId.trim() : '';
+    const session = pendingDuesSessions.get(sessionId);
+    if (session && session.ownerUid !== caller.uid) {
+      res.status(403).json({ error: 'অনুমতি নেই।' });
+      return;
+    }
+    if (session && session.status === 'pending') {
+      session.status = 'cancelled';
+      pendingDuesSessions.set(sessionId, session);
+    }
+    res.json({ ok: true, sessionId, status: session?.status || 'cancelled' });
+  });
+
+  app.get('/api/dues/session/:sessionId', async (req: Request, res: Response) => {
+    const caller = await verifyCaller(req);
+    if (!caller) {
+      res.status(401).json({ error: 'লগইন প্রয়োজন।' });
+      return;
+    }
+    const sessionId = String(req.params.sessionId || '').trim();
+    const session = pendingDuesSessions.get(sessionId);
+    if (!session) {
+      res.status(404).json({ error: 'পেমেন্ট সেশন পাওয়া যায়নি।' });
+      return;
+    }
+    if (session.ownerUid !== caller.uid && !COMMITTEE_ROLES.has(caller.role)) {
+      res.status(403).json({ error: 'অনুমতি নেই।' });
+      return;
+    }
+    res.json({ ok: true, session });
+  });
+
   app.post('/api/webhooks/payverify', (req: Request, res: Response) => {
     const secret = (process.env.PAYVERIFY_WEBHOOK_SECRET || '').trim();
     if (!secret) {
@@ -1212,20 +1363,30 @@ async function startServer() {
       return;
     }
     if (!eventId || processedPayVerifyEvents.has(eventId)) {
-      // Idempotent ACK — never activate twice!
+      // Idempotent ACK — never activate or credit twice!
       res.json({ received: true, deduplicated: true });
       return;
     }
     processedPayVerifyEvents.add(eventId);
 
     const refId = String(req.body?.reference_id || req.body?.data?.reference_id || '').trim();
-    const session = pendingBillingSessions.get(refId);
-    if (session && session.status === 'pending') {
-      session.status = 'confirmed';
-      pendingBillingSessions.set(refId, session);
+    const billingSession = pendingBillingSessions.get(refId);
+    if (billingSession && billingSession.status === 'pending') {
+      billingSession.status = 'confirmed';
+      pendingBillingSessions.set(refId, billingSession);
+    }
+    const duesSession = pendingDuesSessions.get(refId);
+    if (duesSession && duesSession.status === 'pending') {
+      duesSession.status = 'confirmed';
+      pendingDuesSessions.set(refId, duesSession);
     }
 
-    res.json({ received: true, activated: Boolean(session), eventId });
+    res.json({
+      received: true,
+      activated: Boolean(billingSession || duesSession),
+      kind: duesSession ? 'dues' : billingSession ? 'billing' : 'unknown',
+      eventId,
+    });
   });
 
   // Mount Vite middleware in development; serve static dist/ in production

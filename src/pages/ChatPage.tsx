@@ -37,7 +37,7 @@ export function ChatPage() {
       <div className="space-y-4 lg:hidden">
         <div className="glass-surface rounded-[22px] p-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-sky-100 text-sky-700">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-100 text-[#065F46]">
               <MessageCircle className="h-5 w-5" />
             </div>
             <div className="min-w-0">
@@ -95,7 +95,7 @@ export function ChatPage() {
                     {timeText && (
                       <span
                         className={`shrink-0 text-[11px] font-medium tabular-nums ${
-                          unread > 0 && !isMuted ? 'text-sky-700' : 'text-[#47635A]'
+                          unread > 0 && !isMuted ? 'text-[#065F46]' : 'text-[#47635A]'
                         }`}
                       >
                         {timeText}
@@ -110,7 +110,7 @@ export function ChatPage() {
                         className={`min-w-[22px] shrink-0 rounded-full px-1.5 py-0.5 text-center text-[11px] font-bold leading-none tabular-nums ${
                           isMuted
                             ? 'bg-slate-200 text-[#47635A]'
-                            : 'bg-sky-600 text-white'
+                            : 'bg-[#059669] text-white'
                         }`}
                       >
                         {unread > 99 ? '99+' : unread}
@@ -142,14 +142,14 @@ export function ChatPage() {
           <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
             <Link
               to="/chat/general"
-              className="tap-scale inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-[#065F46] px-5 text-sm font-semibold text-white hover:bg-[#047857]"
+              className="tap-scale inline-flex min-h-[48px] items-center gap-2 rounded-2xl bg-[#059669] px-5 text-sm font-semibold text-white hover:bg-[#065F46]"
             >
               <Users className="h-4 w-4" />
               <span>সবার চ্যাট খুলুন</span>
             </Link>
             <Link
               to="/chat/committee"
-              className="tap-scale inline-flex min-h-[44px] items-center gap-2 rounded-2xl border border-[#065F46]/20 bg-white px-5 text-sm font-semibold text-[#065F46] hover:bg-emerald-50"
+              className="tap-scale inline-flex min-h-[48px] items-center gap-2 rounded-2xl border border-[#065F46]/20 bg-white px-5 text-sm font-semibold text-[#065F46] hover:bg-emerald-50"
             >
               <Lock className="h-4 w-4" />
               <span>কমিটি চ্যাট</span>

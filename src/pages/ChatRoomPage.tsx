@@ -41,8 +41,10 @@ import {
 } from 'lucide-react';
 import { ChatBubble, PendingChatBubble } from '../components/ChatBubble';
 import { DesktopChatSidebar } from '../components/DesktopChatSidebar';
+import { SkeletonCards } from '../components/SkeletonCards';
 import { useAuth } from '../context/AuthContext';
 import { useChat } from '../context/ChatContext';
+import { useMembers } from '../context/MembersContext';
 import { db } from '../lib/firebase';
 import {
   dateFromTimestamp,
@@ -51,6 +53,7 @@ import {
   formatChatDateLabel,
 } from '../lib/chatTime';
 import { formatTimestampBnEn } from '../lib/datetime';
+import { formatCountBn } from '../lib/format';
 import {
   CHAT_COMMITTEE_ROOM,
   CHAT_GENERAL_ROOM,
@@ -62,6 +65,7 @@ import {
   type PendingChatMessage,
   type ReplyDraft,
 } from '../types/chat';
+import { ClubRole, MemberStatus } from '../types/club';
 
 interface ChatRoomPageProps {
   onToast: (type: 'success' | 'error', text: string) => void;
@@ -71,6 +75,11 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
   const { roomId: rawRoomId } = useParams<{ roomId: string }>();
   const navigate = useNavigate();
   const { firebaseUser } = useAuth();
+  const { members } = useMembers();
+  const activeMembers = useMemo(
+    () => members.filter((m) => m.status === MemberStatus.ACTIVE),
+    [members],
+  );
   const {
     isCommittee,
     isManager,
@@ -669,7 +678,7 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
                   type="button"
                   onClick={() => navigate('/chat')}
                   aria-label="রুমের তালিকায় ফিরুন"
-                  className="tap-scale flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/80 text-[#10231C] border border-white lg:hidden"
+                  className="tap-scale flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-white bg-white/80 text-[#10231C] lg:hidden"
                 >
                   <ArrowLeft className="h-5 w-5" />
                 </button>
@@ -678,7 +687,7 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
               className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl ${
                 roomId === ChatRoomId.COMMITTEE
                   ? 'bg-emerald-100 text-[#065F46]'
-                  : 'bg-sky-100 text-sky-700'
+                  : 'bg-emerald-50 text-[#059669]'
               }`}
             >
               {roomId === ChatRoomId.COMMITTEE ? (
@@ -692,7 +701,13 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
                 {meta.name}
               </h1>
               <p className="truncate text-[11px] text-[#47635A]">
-                {isMuted ? 'শব্দ বন্ধ আছে' : meta.subtitle}
+                {isMuted
+                  ? 'শব্দ বন্ধ আছে'
+                  : `${formatCountBn(
+                      roomId === ChatRoomId.COMMITTEE
+                        ? activeMembers.filter((m) => m.role !== ClubRole.MEMBER).length
+                        : activeMembers.length,
+                    )} জন সদস্য · ${meta.subtitle}`}
               </p>
             </div>
           </div>
@@ -705,9 +720,10 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
                 if (searchOpen) setSearchQuery('');
               }}
               aria-label="বার্তা খুঁজুন"
-              className={`tap-scale flex h-10 w-10 items-center justify-center rounded-full border transition-colors ${
+              title="বার্তা খুঁজুন"
+              className={`tap-scale flex h-12 w-12 items-center justify-center rounded-full border transition-colors ${
                 searchOpen
-                  ? 'border-sky-300 bg-sky-100 text-sky-800'
+                  ? 'border-[#059669]/40 bg-emerald-100 text-[#065F46]'
                   : 'border-white bg-white/80 text-[#47635A]'
               }`}
             >
@@ -717,15 +733,16 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
             <button
               type="button"
               onClick={handleToggleMute}
-              aria-label={isMuted ? 'শব্দ চালু করুন' : 'শব্দ বন্ধ'}
-              title={isMuted ? 'শব্দ চালু করুন' : 'শব্দ বন্ধ'}
-              className={`tap-scale flex h-10 w-10 items-center justify-center rounded-full border transition-colors ${
+              aria-label={isMuted ? 'শব্দ চালু করুন' : 'শব্দ বন্ধ করুন'}
+              title={isMuted ? 'শব্দ চালু করুন' : 'শব্দ বন্ধ করুন'}
+              className={`tap-scale inline-flex h-12 min-w-[48px] items-center justify-center gap-1 rounded-full border px-2.5 text-xs font-semibold transition-colors ${
                 isMuted
                   ? 'border-amber-200 bg-amber-100 text-amber-800'
                   : 'border-white bg-white/80 text-[#47635A]'
               }`}
             >
-              {isMuted ? <BellOff className="h-4.5 w-4.5" /> : <Bell className="h-4.5 w-4.5" />}
+              {isMuted ? <BellOff className="h-4 w-4 shrink-0" /> : <Bell className="h-4 w-4 shrink-0" />}
+              <span className="hidden sm:inline">{isMuted ? 'চালু' : 'নীরব'}</span>
             </button>
 
             {isManager && (
@@ -734,9 +751,10 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
                 onClick={() => setShowModLogs(true)}
                 aria-label="মুছে ফেলা বার্তার তালিকা"
                 title="মুছে ফেলা বার্তার তালিকা"
-                className="tap-scale relative flex h-10 w-10 items-center justify-center rounded-full border border-white bg-white/80 text-[#47635A]"
+                className="tap-scale relative inline-flex h-12 min-w-[48px] items-center justify-center gap-1 rounded-full border border-white bg-white/80 px-2.5 text-xs font-semibold text-[#47635A]"
               >
-                <ShieldAlert className="h-4.5 w-4.5" />
+                <ShieldAlert className="h-4 w-4 shrink-0" />
+                <span className="hidden sm:inline">মুছে ফেলা</span>
               </button>
             )}
           </div>
@@ -745,8 +763,8 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
         {/* In-room search panel */}
         {searchOpen && (
           <div className="mt-2 border-t border-[#10231C]/8 pt-2">
-            <div className="flex items-center gap-2 rounded-full border border-sky-200 bg-white/95 px-3 py-1.5">
-              <Search className="h-4 w-4 shrink-0 text-sky-600" />
+            <div className="flex items-center gap-2 rounded-full border border-[#059669]/30 bg-white/95 px-3 py-1.5">
+              <Search className="h-4 w-4 shrink-0 text-[#059669]" />
               <input
                 type="search"
                 value={searchQuery}
@@ -785,10 +803,10 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
                           handleJumpToMessage(item.id);
                           setSearchOpen(false);
                         }}
-                        className="block w-full rounded-xl px-3 py-2 text-left transition-colors hover:bg-sky-50"
+                        className="block w-full rounded-xl px-3 py-2 text-left transition-colors hover:bg-emerald-50"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="truncate text-xs font-bold text-sky-800">
+                          <span className="truncate text-xs font-bold text-[#065F46]">
                             {item.senderName}
                           </span>
                           <span className="shrink-0 text-[10px] text-[#47635A] tabular-nums">
@@ -812,14 +830,14 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
 
       {/* Slim Pinned Message Bar */}
       {currentRoomInfo?.pinnedMessageId && (
-        <div className="z-10 mx-3 mt-1.5 flex shrink-0 items-center gap-2 rounded-2xl border border-sky-200 bg-white/90 px-3 py-2 shadow-xs md:mx-0">
-          <Pin className="h-4 w-4 shrink-0 text-sky-600" />
+        <div className="z-10 mx-3 mt-1.5 flex shrink-0 items-center gap-2 rounded-2xl border border-[#059669]/25 bg-white/90 px-3 py-2 shadow-xs md:mx-0">
+          <Pin className="h-4 w-4 shrink-0 text-[#059669]" />
           <button
             type="button"
             onClick={() => handleJumpToMessage(currentRoomInfo.pinnedMessageId)}
             className="min-w-0 flex-1 text-left"
           >
-            <p className="truncate text-[11px] font-bold text-sky-800">
+            <p className="truncate text-[11px] font-bold text-[#065F46]">
               পিন করা · {currentRoomInfo.pinnedSenderName}
             </p>
             <p className="truncate text-xs text-[#10231C]">{currentRoomInfo.pinnedText}</p>
@@ -834,7 +852,7 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
                 );
               }}
               aria-label="পিন সরান"
-              className="tap-scale flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-sky-50 text-sky-700"
+              className="tap-scale flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-[#065F46]"
             >
               <PinOff className="h-3.5 w-3.5" />
             </button>
@@ -856,7 +874,7 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
                 type="button"
                 onClick={handleLoadOlder}
                 disabled={loadingOlder}
-                className="tap-scale inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-white bg-white/90 px-4 text-xs font-semibold text-sky-700 shadow-xs disabled:opacity-60"
+                className="tap-scale inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-white bg-white/90 px-4 text-xs font-semibold text-[#065F46] shadow-xs disabled:opacity-60"
               >
                 {loadingOlder && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 <span>{loadingOlder ? 'লোড হচ্ছে…' : 'আগের বার্তা দেখুন'}</span>
@@ -866,13 +884,12 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
 
           {/* Initial loading */}
           {loadingInitial ? (
-            <div className="flex h-40 items-center justify-center text-sm text-[#47635A]">
-              <Loader2 className="mr-2 h-4 w-4 animate-spin text-sky-600" />
-              <span>বার্তা লোড হচ্ছে…</span>
+            <div className="py-2">
+              <SkeletonCards count={4} />
             </div>
           ) : messages.length === 0 && pendingMessages.length === 0 ? (
             <div className="flex h-full min-h-[240px] flex-col items-center justify-center px-6 text-center">
-              <div className="flex h-14 w-14 items-center justify-center rounded-3xl bg-sky-100 text-sky-700">
+              <div className="flex h-14 w-14 items-center justify-center rounded-3xl bg-emerald-100 text-[#065F46]">
                 <MessageCircle className="h-7 w-7" />
               </div>
               <p className="mt-3 text-[15px] font-bold text-[#10231C]">
@@ -963,7 +980,7 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
           <button
             type="button"
             onClick={() => scrollToBottom('smooth')}
-            className="tap-scale absolute bottom-3 left-1/2 z-20 inline-flex min-h-[38px] -translate-x-1/2 items-center gap-1.5 rounded-full bg-sky-600 px-4 text-xs font-bold text-white shadow-lg shadow-sky-600/30"
+            className="tap-scale absolute bottom-3 left-1/2 z-20 inline-flex min-h-[44px] -translate-x-1/2 items-center gap-1.5 rounded-full bg-[#059669] px-4 text-xs font-bold text-white shadow-lg shadow-[#059669]/30"
           >
             <span>নতুন বার্তা</span>
             <ArrowDown className="h-3.5 w-3.5" />
@@ -977,9 +994,9 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
         {(replyDraft || editingMessage || selectedFilePreview) && (
           <div className="glass-surface mb-1.5 rounded-[18px] px-3 py-2">
             {replyDraft && (
-              <div className="flex items-center justify-between gap-2 border-l-2 border-sky-500 pl-2.5">
+              <div className="flex items-center justify-between gap-2 border-l-2 border-[#059669] pl-2.5">
                 <div className="min-w-0">
-                  <p className="truncate text-[11px] font-bold text-sky-700">
+                  <p className="truncate text-[11px] font-bold text-[#065F46]">
                     উত্তর: {replyDraft.senderName}
                   </p>
                   <p className="truncate text-xs text-[#47635A]">
@@ -1066,7 +1083,7 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
               type="button"
               onClick={() => fileInputRef.current?.click()}
               aria-label="ছবি যোগ করুন"
-              className="tap-scale flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-sky-700 transition-colors hover:bg-sky-50"
+              className="tap-scale flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-[#065F46] transition-colors hover:bg-emerald-50"
             >
               <ImagePlus className="h-5 w-5" />
             </button>
@@ -1150,9 +1167,9 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
               <button
                 type="button"
                 onClick={() => handleStartReply(actionMessage)}
-                className="tap-scale flex min-h-[48px] w-full items-center gap-3 rounded-2xl px-3.5 text-sm font-semibold text-[#10231C] hover:bg-sky-50"
+                className="tap-scale flex min-h-[48px] w-full items-center gap-3 rounded-2xl px-3.5 text-sm font-semibold text-[#10231C] hover:bg-emerald-50"
               >
-                <CornerUpLeft className="h-4.5 w-4.5 text-sky-600" />
+                <CornerUpLeft className="h-4.5 w-4.5 text-[#059669]" />
                 <span>উত্তর দিন</span>
               </button>
 
@@ -1171,16 +1188,16 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
                 <button
                   type="button"
                   onClick={() => void handlePinToggle(actionMessage)}
-                  className="tap-scale flex min-h-[48px] w-full items-center gap-3 rounded-2xl px-3.5 text-sm font-semibold text-[#10231C] hover:bg-sky-50"
+                  className="tap-scale flex min-h-[48px] w-full items-center gap-3 rounded-2xl px-3.5 text-sm font-semibold text-[#10231C] hover:bg-emerald-50"
                 >
                   {currentRoomInfo?.pinnedMessageId === actionMessage.id ? (
                     <>
-                      <PinOff className="h-4.5 w-4.5 text-sky-600" />
+                      <PinOff className="h-4.5 w-4.5 text-[#059669]" />
                       <span>পিন সরান</span>
                     </>
                   ) : (
                     <>
-                      <Pin className="h-4.5 w-4.5 text-sky-600" />
+                      <Pin className="h-4.5 w-4.5 text-[#059669]" />
                       <span>পিন করুন</span>
                     </>
                   )}
@@ -1262,7 +1279,7 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
           >
             <div className="flex items-center justify-between gap-2 border-b border-[#10231C]/8 pb-3">
               <div className="flex items-center gap-2">
-                <ShieldAlert className="h-5 w-5 text-sky-700" />
+                <ShieldAlert className="h-5 w-5 text-[#065F46]" />
                 <h2 className="text-base font-bold text-[#10231C]">মুছে ফেলা বার্তার তালিকা</h2>
               </div>
               <button

@@ -13,6 +13,7 @@ import {
   Pencil,
   Pin,
 } from 'lucide-react';
+import { SkeletonCards } from '../components/SkeletonCards';
 import { BottomSheet } from '../components/BottomSheet';
 import { NoticeFormSheet } from '../components/NoticeFormSheet';
 import { useAuth } from '../context/AuthContext';
@@ -133,12 +134,7 @@ export function NoticeDetailPage({ onToast }: NoticeDetailPageProps) {
   }, [canManage, isPresident, allUsers, members, notice, readers]);
 
   if (loading && !notice) {
-    return (
-      <div className="list-card rounded-[22px] p-8 text-center">
-        <div className="mx-auto h-8 w-8 animate-spin rounded-full border-3 border-amber-200 border-t-amber-600" />
-        <p className="mt-3 text-sm font-medium text-[#47635A]">নোটিশ লোড হচ্ছে…</p>
-      </div>
-    );
+    return <SkeletonCards count={3} />;
   }
 
   if (!notice) {
@@ -213,21 +209,31 @@ export function NoticeDetailPage({ onToast }: NoticeDetailPageProps) {
           <span>নোটিশ বোর্ড</span>
         </Link>
 
-        <button
-          type="button"
-          onClick={() => void handleCopy()}
-          className="tap-scale inline-flex min-h-[48px] items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 text-sm font-bold text-amber-900 shadow-sm hover:bg-amber-100"
-        >
-          {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-          <span>{copied ? 'কপি হয়েছে' : 'লেখা কপি করুন'}</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <a
+            href={`https://wa.me/?text=${encodeURIComponent(buildNoticeShareText(notice))}`}
+            target="_blank"
+            rel="noreferrer"
+            className="tap-scale inline-flex min-h-[48px] items-center gap-1.5 rounded-2xl bg-[#059669] px-3.5 text-sm font-bold text-white shadow-sm hover:bg-[#047857]"
+          >
+            <span>WhatsApp</span>
+          </a>
+          <button
+            type="button"
+            onClick={() => void handleCopy()}
+            className="tap-scale inline-flex min-h-[48px] items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 text-sm font-bold text-amber-900 shadow-sm hover:bg-amber-100"
+          >
+            {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+            <span>{copied ? 'কপি হয়েছে' : 'কপি'}</span>
+          </button>
+        </div>
       </div>
 
       {/* Main Notice Card */}
       <article
         className={`glass-surface overflow-hidden rounded-[24px] p-5 sm:p-6 ${
           notice.pinned && !isJanaza
-            ? 'border-l-4 border-l-amber-500'
+            ? 'ring-1 ring-amber-300/80'
             : isJanaza
               ? 'bg-white/95 border border-slate-200'
               : ''

@@ -76,6 +76,7 @@ export interface UserProfile {
   phone: string;
   bloodGroup: BloodGroup;
   address: string;
+  dateOfBirth?: string;
   role: ClubRole | '';
   status: AccountStatus;
   hasPhoto: boolean;

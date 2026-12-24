@@ -6,6 +6,7 @@ import {
   Check,
   ClipboardList,
 } from 'lucide-react';
+import { SkeletonCards } from '../components/SkeletonCards';
 import { useNoticeMeeting } from '../context/NoticeMeetingContext';
 import {
   formatDateShortBnEn,
@@ -49,10 +50,7 @@ export function PendingDecisionsPage({ onToast }: PendingDecisionsPageProps) {
       </section>
 
       {loading ? (
-        <div className="list-card rounded-[22px] p-8 text-center">
-          <div className="mx-auto h-8 w-8 animate-spin rounded-full border-3 border-amber-200 border-t-amber-600" />
-          <p className="mt-3 text-sm font-medium text-[#47635A]">সিদ্ধান্ত লোড হচ্ছে…</p>
-        </div>
+        <SkeletonCards count={4} />
       ) : pendingDecisions.length === 0 ? (
         <div className="list-card rounded-[22px] p-8 text-center">
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
@@ -75,7 +73,7 @@ export function PendingDecisionsPage({ onToast }: PendingDecisionsPageProps) {
               <article
                 key={d.id}
                 className={`list-card rounded-[22px] p-4 ${
-                  overdue ? 'border-l-4 border-l-amber-500 bg-amber-50/85' : ''
+                  overdue ? 'ring-1 ring-amber-300/80 bg-amber-50/85' : ''
                 }`}
               >
                 <div className="flex flex-wrap items-center gap-2">

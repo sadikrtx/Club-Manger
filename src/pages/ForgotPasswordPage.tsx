@@ -11,6 +11,7 @@ import {
   Send,
 } from 'lucide-react';
 import { confirmPasswordReset, verifyPasswordResetCode } from 'firebase/auth';
+import { AuthDesktopShell } from '../components/AuthDesktopShell';
 import { BrandMark } from '../components/BrandMark';
 import { useAuth } from '../context/AuthContext';
 import { auth } from '../lib/firebase';
@@ -127,9 +128,9 @@ export function ForgotPasswordPage() {
   };
 
   return (
-    <div className="relative z-10 min-h-dvh overflow-y-auto px-4 py-6 sm:flex sm:items-center sm:justify-center">
-      <div className="glass-surface mx-auto w-full max-w-md rounded-[24px] p-5 sm:p-8">
-        <div className="flex flex-col items-center text-center">
+    <AuthDesktopShell>
+      <div className="glass-surface mx-auto w-full max-w-md rounded-[24px] p-5 sm:p-8 lg:shadow-xl">
+        <div className="flex flex-col items-center text-center lg:hidden">
           <BrandMark size="lg" />
           <h1 className="mt-4 text-balance text-xl font-bold leading-snug text-[#065F46] sm:text-2xl">
             {OFFICIAL_CLUB_NAME_BN}
@@ -352,6 +353,6 @@ export function ForgotPasswordPage() {
           </form>
         )}
       </div>
-    </div>
+    </AuthDesktopShell>
   );
 }

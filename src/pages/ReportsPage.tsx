@@ -23,7 +23,7 @@ import {
   getCurrentMonth,
   shiftMonth,
 } from '../lib/finance';
-import { MoneyEntryType } from '../types/finance';
+import { MoneyEntryType, getPaymentMethodLabel } from '../types/finance';
 import {
   buildEntriesCsv,
   buildFinancialReport,
@@ -341,7 +341,7 @@ export function ReportsPage({ onToast }: ReportsPageProps) {
         <div className="list-card rounded-[22px] p-6 text-center">
           <p className="text-base font-bold text-[#10231C]">এই সময়ে কোনো লেনদেন নেই</p>
           <p className="mt-1 text-sm text-[#47635A]">
-            নিচের সব হিসাব বাস্তব তথ্য থেকে দেখানো হয়েছে (0 মান মানে কোনো এন্ট্রি নেই)।
+            অন্য সময়সীমা নির্বাচন করে রিপোর্ট দেখুন অথবা নতুন লেনদেন যুক্ত করুন।
           </p>
         </div>
       )}
@@ -409,14 +409,11 @@ export function ReportsPage({ onToast }: ReportsPageProps) {
         </div>
       </section>
 
-      {/* Desktop Real-Data 6-Month Comparison Chart */}
-      <section className="list-card hidden rounded-[22px] p-5 space-y-4 lg:block">
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <h2 className="text-base font-bold text-[#10231C]">গত ৬ মাসের আয় বনাম ব্যয়</h2>
-            <p className="text-xs text-[#47635A]">সম্পূর্ণ বাস্তব লেনদেন থেকে হিসাবকৃত</p>
-          </div>
-          <div className="flex items-center gap-4 text-xs font-semibold text-[#47635A]">
+      {/* Real-Data 6-Month Comparison Chart (mobile + desktop) */}
+      <section className="list-card rounded-[22px] p-4 space-y-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-bold text-[#10231C]">গত ৬ মাসের আয় বনাম ব্যয়</h2>
+          <div className="flex items-center gap-3 text-xs font-semibold text-[#47635A]">
             <span className="inline-flex items-center gap-1.5">
               <span className="h-2.5 w-2.5 rounded-sm bg-emerald-600" /> আয়
             </span>
@@ -427,17 +424,17 @@ export function ReportsPage({ onToast }: ReportsPageProps) {
         </div>
 
         {!hasSixMonthData ? (
-          <div className="rounded-2xl border border-dashed border-[#10231C]/15 py-10 text-center text-sm text-[#47635A]">
+          <div className="rounded-2xl border border-dashed border-[#10231C]/15 py-8 text-center text-sm text-[#47635A]">
             তুলনা চার্ট দেখানোর মতো পর্যাপ্ত লেনদেন এখনো নেই।
           </div>
         ) : (
-          <div className="grid h-56 grid-cols-6 items-end gap-4 pt-4">
+          <div className="grid h-44 grid-cols-6 items-end gap-2 pt-3 sm:h-56 sm:gap-4">
             {sixMonthBars.map((b) => {
               const incH = b.income > 0 ? Math.max(6, Math.round((b.income / sixMonthMax) * 100)) : 2;
               const expH = b.expense > 0 ? Math.max(6, Math.round((b.expense / sixMonthMax) * 100)) : 2;
               return (
-                <div key={b.month} className="flex h-full flex-col items-center justify-end gap-2">
-                  <div className="flex w-full flex-1 items-end justify-center gap-1.5 px-2">
+                <div key={b.month} className="flex h-full flex-col items-center justify-end gap-1.5">
+                  <div className="flex w-full flex-1 items-end justify-center gap-1 px-0.5 sm:gap-1.5 sm:px-2">
                     <div
                       title={`আয়: ${formatMoney(b.income)}`}
                       className={`w-full max-w-[26px] rounded-t-lg transition-all ${b.income > 0 ? 'bg-emerald-600' : 'bg-emerald-100'}`}
@@ -450,10 +447,7 @@ export function ReportsPage({ onToast }: ReportsPageProps) {
                     />
                   </div>
                   <div className="text-center">
-                    <p className="text-xs font-bold text-[#10231C]">{b.label}</p>
-                    <p className="text-[10.5px] tabular-nums text-[#47635A]">
-                      {formatMoney(b.income)}
-                    </p>
+                    <p className="truncate text-[10px] font-bold text-[#10231C] sm:text-xs">{b.label}</p>
                   </div>
                 </div>
               );
@@ -462,76 +456,74 @@ export function ReportsPage({ onToast }: ReportsPageProps) {
         )}
       </section>
 
-      {/* 3. Category-wise Horizontal Bars */}
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <div className="list-card rounded-[22px] p-4 space-y-3">
-          <div className="flex items-center gap-2">
-            <TrendingUp className="h-5 w-5 text-emerald-700" />
-            <h2 className="text-base font-bold text-[#10231C]">খাত অনুযায়ী আয়</h2>
-          </div>
-          {report.incomeCategories.length === 0 ? (
-            <p className="text-sm text-[#47635A]">এই সময়ে কোনো আয় নেই ({formatMoney(0)})।</p>
-          ) : (
-            <div className="space-y-3">
-              {report.incomeCategories.map((item) => {
-                const pct = Math.max(4, Math.round((item.amount / maxIncomeCat) * 100));
-                return (
-                  <div key={item.category} className="space-y-1">
-                    <div className="flex items-center justify-between gap-2 text-sm">
-                      <span className="truncate font-semibold text-[#10231C]">
-                        {item.category}
-                      </span>
-                      <span className="shrink-0 font-bold tabular-nums text-emerald-700">
-                        {formatMoney(item.amount)}
-                      </span>
+      {/* 3. Category-wise Horizontal Bars (collapse zero sections) */}
+      {(report.incomeCategories.length > 0 || report.expenseCategories.length > 0) && (
+        <section className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          {report.incomeCategories.length > 0 && (
+            <div className="list-card rounded-[22px] p-4 space-y-3">
+              <div className="flex items-center gap-2">
+                <TrendingUp className="h-5 w-5 text-emerald-700" />
+                <h2 className="text-base font-bold text-[#10231C]">খাত অনুযায়ী আয়</h2>
+              </div>
+              <div className="space-y-3">
+                {report.incomeCategories.map((item) => {
+                  const pct = Math.max(4, Math.round((item.amount / maxIncomeCat) * 100));
+                  return (
+                    <div key={item.category} className="space-y-1">
+                      <div className="flex items-center justify-between gap-2 text-sm">
+                        <span className="truncate font-semibold text-[#10231C]">
+                          {item.category}
+                        </span>
+                        <span className="shrink-0 font-bold tabular-nums text-emerald-700">
+                          {formatMoney(item.amount)}
+                        </span>
+                      </div>
+                      <div className="h-2.5 w-full overflow-hidden rounded-full bg-emerald-100">
+                        <div
+                          className="h-full rounded-full bg-emerald-600"
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
                     </div>
-                    <div className="h-2.5 w-full overflow-hidden rounded-full bg-emerald-100">
-                      <div
-                        className="h-full rounded-full bg-emerald-600"
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
             </div>
           )}
-        </div>
 
-        <div className="list-card rounded-[22px] p-4 space-y-3">
-          <div className="flex items-center gap-2">
-            <TrendingDown className="h-5 w-5 text-rose-700" />
-            <h2 className="text-base font-bold text-[#10231C]">খাত অনুযায়ী ব্যয়</h2>
-          </div>
-          {report.expenseCategories.length === 0 ? (
-            <p className="text-sm text-[#47635A]">এই সময়ে কোনো ব্যয় নেই ({formatMoney(0)})।</p>
-          ) : (
-            <div className="space-y-3">
-              {report.expenseCategories.map((item) => {
-                const pct = Math.max(4, Math.round((item.amount / maxExpenseCat) * 100));
-                return (
-                  <div key={item.category} className="space-y-1">
-                    <div className="flex items-center justify-between gap-2 text-sm">
-                      <span className="truncate font-semibold text-[#10231C]">
-                        {item.category}
-                      </span>
-                      <span className="shrink-0 font-bold tabular-nums text-rose-700">
-                        {formatMoney(item.amount)}
-                      </span>
+          {report.expenseCategories.length > 0 && (
+            <div className="list-card rounded-[22px] p-4 space-y-3">
+              <div className="flex items-center gap-2">
+                <TrendingDown className="h-5 w-5 text-rose-700" />
+                <h2 className="text-base font-bold text-[#10231C]">খাত অনুযায়ী ব্যয়</h2>
+              </div>
+              <div className="space-y-3">
+                {report.expenseCategories.map((item) => {
+                  const pct = Math.max(4, Math.round((item.amount / maxExpenseCat) * 100));
+                  return (
+                    <div key={item.category} className="space-y-1">
+                      <div className="flex items-center justify-between gap-2 text-sm">
+                        <span className="truncate font-semibold text-[#10231C]">
+                          {item.category}
+                        </span>
+                        <span className="shrink-0 font-bold tabular-nums text-rose-700">
+                          {formatMoney(item.amount)}
+                        </span>
+                      </div>
+                      <div className="h-2.5 w-full overflow-hidden rounded-full bg-rose-100">
+                        <div
+                          className="h-full rounded-full bg-rose-500"
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
                     </div>
-                    <div className="h-2.5 w-full overflow-hidden rounded-full bg-rose-100">
-                      <div
-                        className="h-full rounded-full bg-rose-500"
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
             </div>
           )}
-        </div>
-      </section>
+        </section>
+      )}
 
       {/* 4. Payment Method Totals */}
       <section className="list-card rounded-[22px] p-4 space-y-3">
@@ -542,7 +534,7 @@ export function ReportsPage({ onToast }: ReportsPageProps) {
               key={pm.method}
               className="rounded-2xl border border-[#10231C]/8 bg-white/80 p-3 space-y-1"
             >
-              <p className="text-sm font-bold text-[#10231C]">{pm.method}</p>
+              <p className="text-sm font-bold text-[#10231C]">{getPaymentMethodLabel(pm.method)}</p>
               <p className="text-xs font-semibold tabular-nums text-emerald-700">
                 আয়: {formatMoney(pm.income)}
               </p>
@@ -669,24 +661,22 @@ export function ReportsPage({ onToast }: ReportsPageProps) {
         )}
       </section>
 
-      {/* 6. Donation Report */}
-      <section className="list-card rounded-[22px] p-4 space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-base font-bold text-[#10231C]">অনুদান রিপোর্ট</h2>
-          <span className="text-sm font-bold tabular-nums text-teal-800">
-            মোট: {formatMoney(report.donationTotal)}
-          </span>
-        </div>
-        {report.donations.length === 0 ? (
-          <p className="text-sm text-[#47635A]">এই সময়ে কোনো অনুদান নেই ({formatMoney(0)})।</p>
-        ) : (
+      {/* 6. Donation Report (collapsed when zero) */}
+      {report.donations.length > 0 && (
+        <section className="list-card rounded-[22px] p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-base font-bold text-[#10231C]">অনুদান রিপোর্ট</h2>
+            <span className="text-sm font-bold tabular-nums text-teal-800">
+              মোট: {formatMoney(report.donationTotal)}
+            </span>
+          </div>
           <div className="divide-y divide-[#10231C]/8 rounded-2xl border border-[#10231C]/8 bg-white/80">
             {report.donations.map((d) => (
               <div key={d.id} className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-sm">
                 <div className="min-w-0">
                   <p className="truncate font-semibold text-[#10231C]">{d.donorName}</p>
                   <p className="text-xs text-[#47635A]">
-                    {getFundName(d.fundId)} · {formatDateBnEn(d.date)} · {d.paymentMethod}
+                    {getFundName(d.fundId)} · {formatDateBnEn(d.date)} · {getPaymentMethodLabel(d.paymentMethod)}
                   </p>
                 </div>
                 <span className="shrink-0 font-bold tabular-nums text-teal-700">
@@ -695,10 +685,10 @@ export function ReportsPage({ onToast }: ReportsPageProps) {
               </div>
             ))}
           </div>
-        )}
-      </section>
+        </section>
+      )}
 
-      {/* 6b. Event-wise Summary (calculated from already-counted periodEntries — zero double counting) */}
+      {/* 6b. Event-wise Summary */}
       {report.eventSummaries.length > 0 && (
         <section className="list-card rounded-[22px] p-4 space-y-3">
           <div className="flex items-center justify-between gap-2">
@@ -707,9 +697,6 @@ export function ReportsPage({ onToast }: ReportsPageProps) {
               <h2 className="text-base font-bold text-[#10231C]">অনুষ্ঠান অনুযায়ী সারসংক্ষেপ</h2>
             </div>
           </div>
-          <p className="text-xs text-[#47635A]">
-            এই আয় ও ব্যয় উপরের মোট হিসাবের মধ্যেই অন্তর্ভুক্ত (আলাদা করে যোগ করা হয়নি)।
-          </p>
           <div className="divide-y divide-[#10231C]/8 rounded-2xl border border-[#10231C]/8 bg-white/80">
             {report.eventSummaries.map((ev) => (
               <Link

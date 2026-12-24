@@ -25,6 +25,7 @@ import {
   ExpenseRequestStatus,
   FINANCE_LIMITS,
   PAYMENT_METHODS,
+  getPaymentMethodLabel,
   type ExpenseRequestRecord,
   type PaymentMethod,
 } from '../types/finance';
@@ -412,7 +413,7 @@ export function ExpenseRequestFormSheet({
         </div>
 
         <div>
-          <p className="mb-2 text-sm font-semibold text-[#10231C]">কোন Fund থেকে</p>
+          <p className="mb-2 text-sm font-semibold text-[#10231C]">কোন তহবিল থেকে</p>
           <div className="flex flex-wrap gap-2">
             {funds.map((f) => {
               const active = fundId === f.id;
@@ -932,7 +933,7 @@ export function ExpenseRequestDetailSheet({
               <div className="flex items-start gap-2.5 rounded-2xl border border-amber-300 bg-amber-50 px-3.5 py-3 text-sm text-amber-900">
                 <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
                 <div>
-                  <p className="font-bold">Fund ব্যালেন্সের চেয়ে বেশি খরচ!</p>
+                  <p className="font-bold">তহবিল ব্যালেন্সের চেয়ে বেশি খরচ!</p>
                   <p className="mt-0.5">
                     {getFundName(request.fundId)}-এর বর্তমান ব্যালেন্স{' '}
                     <strong className="tabular-nums">{formatMoney(overdraftWarning)}</strong>।
@@ -956,7 +957,7 @@ export function ExpenseRequestDetailSheet({
                         : 'border-[#10231C]/12 bg-white text-[#10231C]'
                     }`}
                   >
-                    {pm}
+                    {getPaymentMethodLabel(pm)}
                   </button>
                 ))}
               </div>
@@ -1031,7 +1032,7 @@ export function ExpenseRequestDetailSheet({
             <span className="font-semibold text-[#10231C]">{formatDateBnEn(request.date)}</span>
           </div>
           <div className="flex justify-between gap-3 py-3 text-sm">
-            <span className="text-[#47635A]">Fund (বর্তমান ব্যালেন্স)</span>
+            <span className="text-[#47635A]">তহবিল (বর্তমান ব্যালেন্স)</span>
             <span className="text-right font-semibold text-[#10231C] tabular-nums">
               {getFundName(request.fundId)} ({formatMoney(currentFundBal)})
             </span>
@@ -1137,7 +1138,7 @@ export function ExpenseRequestDetailSheet({
                 <Banknote className="mt-0.5 h-4 w-4 shrink-0 text-sky-600" />
                 <div className="min-w-0">
                   <p className="font-semibold text-sky-800">
-                    পরিশোধ করেছেন: {request.paidByName} ({request.paymentMethod})
+                    পরিশোধ করেছেন: {request.paidByName} ({getPaymentMethodLabel(request.paymentMethod)})
                   </p>
                   {request.paidAt && (
                     <p className="text-xs text-[#47635A] tabular-nums">

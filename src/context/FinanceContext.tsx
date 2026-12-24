@@ -539,7 +539,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   }, [expenseRequests, firebaseUser?.uid]);
 
   const getFundName = useCallback(
-    (fundId: string) => funds.find((f) => f.id === fundId)?.name || 'অজানা Fund',
+    (fundId: string) => funds.find((f) => f.id === fundId)?.name || 'অজানা তহবিল',
     [funds],
   );
 

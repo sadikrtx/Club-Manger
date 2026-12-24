@@ -1,15 +1,24 @@
 import { Link } from 'react-router-dom';
 import {
+  Award,
+  Bell,
   Building2,
   Cake,
   CalendarHeart,
   ChevronRight,
+  ClipboardCheck,
+  DatabaseBackup,
+  FolderOpen,
+  Globe,
   HeartHandshake,
+  History,
   Images,
   LogOut,
   Megaphone,
   MessageSquareText,
+  Package,
   QrCode,
+  Settings,
   ShieldCheck,
   Trophy,
   User,
@@ -184,6 +193,51 @@ export function MorePage() {
           badge: todayBirthdaysCount,
           badgeBg: 'bg-amber-500',
         },
+        {
+          to: '/attendance',
+          title: 'হাজিরা ও QR চেক-ইন',
+          subtitle: 'সভা, অনুষ্ঠান ও অনুশীলনে QR হাজিরা এবং উপস্থিতির হার',
+          icon: ClipboardCheck,
+          iconBg: 'bg-emerald-100',
+          iconText: 'text-[#065F46]',
+          hoverBg: 'hover:bg-emerald-50/70',
+        },
+        {
+          to: '/notifications',
+          title: 'বিজ্ঞপ্তি ও রক্তের ডাক',
+          subtitle: 'নোটিফিকেশন সেন্টার ও জরুরি রক্তদাতা ব্রডকাস্ট',
+          icon: Bell,
+          iconBg: 'bg-emerald-100',
+          iconText: 'text-[#065F46]',
+          hoverBg: 'hover:bg-emerald-50/70',
+        },
+        {
+          to: '/vault',
+          title: 'ডকুমেন্ট ভল্ট',
+          subtitle: 'গঠনতন্ত্র, নিবন্ধন, কার্যবিবরণী ও অডিট PDF',
+          icon: FolderOpen,
+          iconBg: 'bg-emerald-100',
+          iconText: 'text-[#065F46]',
+          hoverBg: 'hover:bg-emerald-50/70',
+        },
+        {
+          to: '/committee-history',
+          title: 'কমিটির ইতিহাস',
+          subtitle: 'পূর্ববর্তী কমিটি, হস্তান্তর রেকর্ড ও প্রতিষ্ঠাবার্ষিকী',
+          icon: Award,
+          iconBg: 'bg-emerald-100',
+          iconText: 'text-[#065F46]',
+          hoverBg: 'hover:bg-emerald-50/70',
+        },
+        {
+          to: '/assets',
+          title: 'সম্পদ ও জিনিসপত্র',
+          subtitle: 'চেয়ার, সাউন্ড সিস্টেম, আসবাব ও খেলার সামগ্রী',
+          icon: Package,
+          iconBg: 'bg-emerald-100',
+          iconText: 'text-[#065F46]',
+          hoverBg: 'hover:bg-emerald-50/70',
+        },
       ],
     },
     {
@@ -204,6 +258,54 @@ export function MorePage() {
               },
             ]
           : []),
+        ...(isManager
+          ? [
+              {
+                to: '/public-page',
+                title: 'পাবলিক ক্লাব পেজ',
+                subtitle: 'শেয়ারযোগ্য পাবলিক পেজ (/c/:slug) প্রকাশ ও QR',
+                icon: Globe,
+                iconBg: 'bg-emerald-100',
+                iconText: 'text-[#065F46]',
+                hoverBg: 'hover:bg-emerald-50/70',
+              },
+            ]
+          : []),
+        ...(isCommittee
+          ? [
+              {
+                to: '/audit-log',
+                title: 'অডিট লগ',
+                subtitle: 'কমিটির সব গুরুত্বপূর্ণ কাজের অপরিবর্তনীয় ইতিহাস',
+                icon: History,
+                iconBg: 'bg-emerald-100',
+                iconText: 'text-[#065F46]',
+                hoverBg: 'hover:bg-emerald-50/70',
+              },
+            ]
+          : []),
+        ...(isPresident
+          ? [
+              {
+                to: '/backup',
+                title: 'ব্যাকআপ ও এক্সপোর্ট',
+                subtitle: 'সম্পূর্ণ ক্লাব ডেটা JSON ও CSV ডাউনলোড',
+                icon: DatabaseBackup,
+                iconBg: 'bg-emerald-100',
+                iconText: 'text-[#065F46]',
+                hoverBg: 'hover:bg-emerald-50/70',
+              },
+            ]
+          : []),
+        {
+          to: '/permissions',
+          title: 'অনুমতি ম্যাট্রিক্স',
+          subtitle: 'কোন পদবির সদস্য কী করতে পারবেন',
+          icon: ShieldCheck,
+          iconBg: 'bg-emerald-100',
+          iconText: 'text-[#065F46]',
+          hoverBg: 'hover:bg-emerald-50/70',
+        },
         {
           to: '/club',
           title: 'ক্লাব প্রোফাইল',
@@ -221,6 +323,15 @@ export function MorePage() {
           iconBg: 'bg-sky-100',
           iconText: 'text-sky-700',
           hoverBg: 'hover:bg-[#059669]/5',
+        },
+        {
+          to: '/settings',
+          title: 'সেটিংস (ভাষা ও ডার্ক মোড)',
+          subtitle: 'বাংলা/English, ডার্ক মোড ও বিজ্ঞপ্তি পছন্দ',
+          icon: Settings,
+          iconBg: 'bg-emerald-100',
+          iconText: 'text-[#065F46]',
+          hoverBg: 'hover:bg-emerald-50/70',
         },
         {
           onClick: () => void logout(),

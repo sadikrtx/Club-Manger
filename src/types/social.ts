@@ -392,7 +392,7 @@ export function buildYearlySocialSummaryCopyText(
     `• মোট সামাজিক কার্যক্রম: ${summary.totalActivities}টি`,
     `• মোট রক্তদান: ${summary.totalDonations} বার`,
     `• সম্পন্ন সাহায্যের কেস: ${summary.completedAidCases}টি`,
-    `• সামাজিক Fund থেকে মোট খরচ: ${formatMoney(summary.socialFundSpent)}`,
+    `• সামাজিক তহবিল থেকে মোট খরচ: ${formatMoney(summary.socialFundSpent)}`,
     `• মোট অনুদান সংগ্রহ: ${formatMoney(summary.totalDonationCollected)}`,
   ].join('\n');
 }

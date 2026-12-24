@@ -1,6 +1,7 @@
 import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { doc, serverTimestamp, writeBatch } from 'firebase/firestore';
 import {
+  Cake,
   Camera,
   CheckCircle2,
   Droplet,
@@ -13,6 +14,7 @@ import {
   Trash2,
   User as UserIcon,
 } from 'lucide-react';
+import { formatDateUnified } from '../lib/format';
 import { BottomSheet } from '../components/BottomSheet';
 import { LoginSecuritySection } from '../components/LoginSecuritySection';
 import { useAuth } from '../context/AuthContext';
@@ -40,6 +42,7 @@ export function UserProfilePage({ onToast }: UserProfilePageProps) {
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [bloodGroup, setBloodGroup] = useState<BloodGroup>('');
+  const [dateOfBirth, setDateOfBirth] = useState('');
   const [address, setAddress] = useState('');
   const [draftAvatarUrl, setDraftAvatarUrl] = useState<string | null>(null);
   const [avatarChanged, setAvatarChanged] = useState(false);
@@ -79,6 +82,7 @@ export function UserProfilePage({ onToast }: UserProfilePageProps) {
     setName(profile.name || '');
     setPhone(profile.phone || '');
     setBloodGroup(profile.bloodGroup || '');
+    setDateOfBirth(profile.dateOfBirth || linkedMember?.dateOfBirth || '');
     setAddress(profile.address || '');
     setDraftAvatarUrl(avatarUrl);
     setAvatarChanged(false);
@@ -176,10 +180,12 @@ export function UserProfilePage({ onToast }: UserProfilePageProps) {
           ? Boolean(draftAvatarUrl)
           : Boolean(profile.hasPhoto);
 
+      const cleanDob = dateOfBirth.trim();
       const userUpdate: Record<string, unknown> = {
         name: cleanName.slice(0, FIELD_LIMITS.NAME_MAX),
         phone: cleanPhone.slice(0, FIELD_LIMITS.PHONE_MAX),
         bloodGroup,
+        dateOfBirth: cleanDob,
         address: cleanAddress.slice(0, FIELD_LIMITS.ADDRESS_MAX),
         hasPhoto: finalHasPhoto,
         updatedAt: serverTimestamp(),
@@ -198,6 +204,15 @@ export function UserProfilePage({ onToast }: UserProfilePageProps) {
       }
 
       batch.update(doc(db, 'users', firebaseUser.uid), userUpdate);
+      // Sync DOB & blood group to linked member record so Birthdays & Donor directory stay updated
+      if (linkedMember) {
+        batch.update(doc(db, 'members', linkedMember.id), {
+          dateOfBirth: cleanDob,
+          bloodGroup: bloodGroup || 'unknown',
+          updatedBy: firebaseUser.uid,
+          updatedAt: serverTimestamp(),
+        });
+      }
       await batch.commit();
       setImgBroken(false);
       setEditOpen(false);
@@ -297,6 +312,28 @@ export function UserProfilePage({ onToast }: UserProfilePageProps) {
 
       {/* Info & Actions Column */}
       <div className="space-y-4">
+      {(!profile.dateOfBirth && !linkedMember?.dateOfBirth) || !profile.bloodGroup ? (
+        <section className="flex flex-wrap items-center justify-between gap-3 rounded-[22px] border border-emerald-200 bg-emerald-50/90 p-4">
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-bold text-[#065F46]">প্রোফাইল সম্পূর্ণ করুন</p>
+            <p className="mt-0.5 text-xs text-[#47635A]">
+              {!profile.dateOfBirth && !linkedMember?.dateOfBirth && !profile.bloodGroup
+                ? 'জন্মতারিখ ও রক্তের গ্রুপ যুক্ত করলে জন্মদিন তালিকা ও রক্তদান ডিরেক্টরিতে আপনার তথ্য দেখা যাবে।'
+                : !profile.dateOfBirth && !linkedMember?.dateOfBirth
+                  ? 'জন্মতারিখ যুক্ত করলে ক্লাবের জন্মদিন তালিকায় আপনার শুভেচ্ছা দেখা যাবে।'
+                  : 'রক্তের গ্রুপ যুক্ত করলে জরুরি প্রয়োজনে রক্তদান ডিরেক্টরিতে সাহায্য পাওয়া যাবে।'}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={openEditor}
+            className="tap-scale min-h-[48px] shrink-0 rounded-2xl bg-[#059669] px-4 text-sm font-bold text-white hover:bg-[#065F46]"
+          >
+            যুক্ত করুন
+          </button>
+        </section>
+      ) : null}
+
       <section className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <article className="list-card rounded-[22px] p-4">
           <div className="flex items-start gap-3.5">
@@ -348,7 +385,23 @@ export function UserProfilePage({ onToast }: UserProfilePageProps) {
             <div className="min-w-0">
               <h2 className="text-xs font-semibold text-[#47635A]">রক্তের গ্রুপ</h2>
               <p className="mt-0.5 text-base font-semibold text-[#10231C]">
-                {profile.bloodGroup ? profile.bloodGroup : 'এখনো যুক্ত করা হয়নি'}
+                {profile.bloodGroup ? profile.bloodGroup : 'জানা নেই'}
+              </p>
+            </div>
+          </div>
+        </article>
+
+        <article className="list-card rounded-[22px] p-4">
+          <div className="flex items-start gap-3.5">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700">
+              <Cake className="h-5 w-5" />
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-xs font-semibold text-[#47635A]">জন্মতারিখ</h2>
+              <p className="mt-0.5 text-base font-semibold tabular-nums text-[#10231C]">
+                {profile.dateOfBirth || linkedMember?.dateOfBirth
+                  ? formatDateUnified(profile.dateOfBirth || linkedMember?.dateOfBirth || '')
+                  : 'এখনো যুক্ত করা হয়নি'}
               </p>
             </div>
           </div>
@@ -541,13 +594,26 @@ export function UserProfilePage({ onToast }: UserProfilePageProps) {
                 onChange={(e) => setBloodGroup(e.target.value as BloodGroup)}
                 className="min-h-[50px] w-full rounded-2xl border border-[#065F46]/15 bg-white px-4 text-base text-[#10231C] focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
               >
-                <option value="">নির্বাচন করুন</option>
+                <option value="">জানা নেই</option>
                 {BLOOD_GROUPS.map((bg) => (
                   <option key={bg} value={bg}>
                     {bg}
                   </option>
                 ))}
               </select>
+            </div>
+
+            <div>
+              <label htmlFor="profile-dob" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
+                জন্মতারিখ
+              </label>
+              <input
+                id="profile-dob"
+                type="date"
+                value={dateOfBirth}
+                onChange={(e) => setDateOfBirth(e.target.value)}
+                className="min-h-[50px] w-full rounded-2xl border border-[#065F46]/15 bg-white px-4 text-base tabular-nums text-[#10231C] focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
+              />
             </div>
 
             <div>

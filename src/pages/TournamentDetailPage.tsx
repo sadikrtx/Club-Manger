@@ -893,7 +893,7 @@ export function TournamentDetailPage({
                   <div
                     key={row.entryId}
                     className={`list-card flex items-center gap-3 rounded-[20px] px-3.5 py-3 ${
-                      row.qualified ? 'border-l-4 border-l-emerald-500' : ''
+                      row.qualified ? 'ring-1 ring-[#059669]/35' : ''
                     }`}
                   >
                     <div

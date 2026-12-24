@@ -1,6 +1,6 @@
-import { useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertCircle, Eye, EyeOff, Info, UserPlus } from 'lucide-react';
+import { AlertCircle, ArrowLeft, ArrowRight, Eye, EyeOff, Info, UserPlus } from 'lucide-react';
 import { AuthDesktopShell } from '../components/AuthDesktopShell';
 import { BrandMark } from '../components/BrandMark';
 import { useAuth } from '../context/AuthContext';
@@ -22,6 +22,7 @@ interface SignupFieldErrors {
 
 export function SignupPage() {
   const { signupWithEmail, loginWithGoogle } = useAuth();
+  const [step, setStep] = useState<1 | 2>(1);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
@@ -32,6 +33,18 @@ export function SignupPage() {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [googleSubmitting, setGoogleSubmitting] = useState(false);
+
+  const passwordStrength = useMemo(() => {
+    if (!password) return { score: 0, label: '', barClass: 'bg-slate-200' };
+    let score = 0;
+    if (password.length >= 6) score += 1;
+    if (password.length >= 8) score += 1;
+    if (/[A-Z]/.test(password) && /[a-z]/.test(password)) score += 1;
+    if (/\d/.test(password) || /[^A-Za-z0-9]/.test(password)) score += 1;
+    if (score <= 1) return { score: 1, label: 'দুর্বল', barClass: 'bg-rose-500' };
+    if (score === 2) return { score: 2, label: 'মাঝারি', barClass: 'bg-amber-500' };
+    return { score: Math.min(score, 4), label: score >= 4 ? 'অনেক শক্তিশালী' : 'ভালো', barClass: 'bg-[#059669]' };
+  }, [password]);
 
   const validateField = (key: keyof SignupFieldErrors, val: string): string | undefined => {
     const clean = val.trim();
@@ -63,8 +76,26 @@ export function SignupPage() {
     setFieldErrors((prev) => ({ ...prev, [key]: validateField(key, val) }));
   };
 
+  const handleNextStep = () => {
+    setError(null);
+    const errs: SignupFieldErrors = {
+      name: validateField('name', name),
+      phone: validateField('phone', phone),
+    };
+    const cleanErrs = Object.fromEntries(
+      Object.entries(errs).filter(([, v]) => Boolean(v)),
+    ) as SignupFieldErrors;
+    setFieldErrors((prev) => ({ ...prev, name: undefined, phone: undefined, ...cleanErrs }));
+    if (Object.keys(cleanErrs).length > 0) return;
+    setStep(2);
+  };
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (step === 1) {
+      handleNextStep();
+      return;
+    }
     setError(null);
 
     const errs: SignupFieldErrors = {
@@ -81,6 +112,7 @@ export function SignupPage() {
 
     const firstKey = Object.keys(cleanErrs)[0];
     if (firstKey) {
+      if (firstKey === 'name' || firstKey === 'phone') setStep(1);
       document.getElementById(`signup-${firstKey}`)?.scrollIntoView({
         behavior: 'smooth',
         block: 'center',
@@ -127,14 +159,27 @@ export function SignupPage() {
     <AuthDesktopShell>
       <div className="glass-surface mx-auto w-full max-w-md rounded-[24px] p-5 sm:p-8 lg:shadow-xl">
         <div className="flex flex-col items-center text-center">
-          <BrandMark size="md" />
-          <h1 className="mt-3 text-balance text-xl font-bold leading-snug text-[#065F46] sm:text-2xl">
-            {OFFICIAL_CLUB_NAME_BN}
-          </h1>
-          <p className="mt-0.5 text-xs font-medium text-[#47635A] sm:text-sm">
-            {OFFICIAL_CLUB_NAME_EN}
+          <div className="flex flex-col items-center lg:hidden">
+            <BrandMark size="md" />
+            <h1 className="mt-3 text-balance text-xl font-bold leading-snug text-[#065F46] sm:text-2xl">
+              {OFFICIAL_CLUB_NAME_BN}
+            </h1>
+            <p className="mt-0.5 text-xs font-medium text-[#47635A] sm:text-sm">
+              {OFFICIAL_CLUB_NAME_EN}
+            </p>
+          </div>
+          <p className="mt-2 text-lg font-bold text-[#065F46] lg:mt-0 lg:text-2xl">
+            নতুন অ্যাকাউন্ট খুলুন
           </p>
-          <p className="mt-2 text-sm font-semibold text-[#10231C]">নতুন অ্যাকাউন্ট খুলুন</p>
+          <p className="mt-0.5 text-xs font-medium text-[#47635A]">
+            ধাপ {step === 1 ? '১' : '২'} / ২ — {step === 1 ? 'ব্যক্তিগত তথ্য' : 'লগইন তথ্য'}
+          </p>
+        </div>
+
+        {/* 2-Step Progress Bar */}
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          <div className="h-1.5 rounded-full bg-[#059669]" />
+          <div className={`h-1.5 rounded-full transition-colors ${step === 2 ? 'bg-[#059669]' : 'bg-emerald-100'}`} />
         </div>
 
         <div className="mt-4 flex items-start gap-2 rounded-2xl border border-emerald-200 bg-emerald-50/80 px-3.5 py-2.5 text-xs leading-relaxed text-[#065F46]">
@@ -155,6 +200,8 @@ export function SignupPage() {
             </div>
           )}
 
+          {step === 1 && (
+          <>
           <div>
             <label htmlFor="signup-name" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
               পূর্ণ নাম <span className="text-rose-600">*</span>
@@ -206,6 +253,19 @@ export function SignupPage() {
             )}
           </div>
 
+          <button
+            type="button"
+            onClick={handleNextStep}
+            className="tap-scale flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-[#059669] px-5 text-base font-bold text-white shadow-md shadow-[#059669]/25 hover:bg-[#065F46]"
+          >
+            <span>পরবর্তী ধাপ</span>
+            <ArrowRight className="h-5 w-5" />
+          </button>
+          </>
+          )}
+
+          {step === 2 && (
+          <>
           <div>
             <label htmlFor="signup-email" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
               ইমেইল <span className="text-rose-600">*</span>
@@ -260,7 +320,25 @@ export function SignupPage() {
                 {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
               </button>
             </div>
-            <p className="mt-1 text-xs text-[#47635A]">কমপক্ষে 6 অক্ষরের পাসওয়ার্ড দিন।</p>
+            {password ? (
+              <div className="mt-1.5 space-y-1">
+                <div className="grid grid-cols-4 gap-1">
+                  {[1, 2, 3, 4].map((lvl) => (
+                    <div
+                      key={lvl}
+                      className={`h-1 rounded-full transition-colors ${
+                        passwordStrength.score >= lvl ? passwordStrength.barClass : 'bg-slate-200'
+                      }`}
+                    />
+                  ))}
+                </div>
+                <p className="text-[11px] font-medium text-[#47635A]">
+                  পাসওয়ার্ডের শক্তি: <span className="font-bold text-[#10231C]">{passwordStrength.label}</span>
+                </p>
+              </div>
+            ) : (
+              <p className="mt-1 text-xs text-[#47635A]">কমপক্ষে 6 অক্ষরের পাসওয়ার্ড দিন।</p>
+            )}
             {fieldErrors.password && (
               <p className="mt-1 text-xs font-medium text-rose-700">{fieldErrors.password}</p>
             )}
@@ -291,18 +369,31 @@ export function SignupPage() {
             )}
           </div>
 
-          <button
-            type="submit"
-            disabled={submitting || googleSubmitting}
-            className="tap-scale flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-[#059669] px-5 text-base font-bold text-white shadow-md shadow-[#059669]/25 hover:bg-[#065F46] disabled:opacity-60"
-          >
-            {submitting ? (
-              <span className="h-5 w-5 rounded-full border-2 border-white/40 border-t-white animate-spin" />
-            ) : (
-              <UserPlus className="h-5 w-5" />
-            )}
-            <span>{submitting ? 'অ্যাকাউন্ট তৈরি হচ্ছে…' : 'অ্যাকাউন্ট খুলুন'}</span>
-          </button>
+          <div className="grid grid-cols-[auto_1fr] gap-2.5">
+            <button
+              type="button"
+              onClick={() => setStep(1)}
+              disabled={submitting || googleSubmitting}
+              className="tap-scale inline-flex min-h-[52px] items-center justify-center gap-1 rounded-2xl border border-[#10231C]/15 bg-white px-4 text-sm font-semibold text-[#47635A] disabled:opacity-60"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              <span>পিছনে</span>
+            </button>
+            <button
+              type="submit"
+              disabled={submitting || googleSubmitting}
+              className="tap-scale flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-[#059669] px-5 text-base font-bold text-white shadow-md shadow-[#059669]/25 hover:bg-[#065F46] disabled:opacity-60"
+            >
+              {submitting ? (
+                <span className="h-5 w-5 rounded-full border-2 border-white/40 border-t-white animate-spin" />
+              ) : (
+                <UserPlus className="h-5 w-5" />
+              )}
+              <span>{submitting ? 'অ্যাকাউন্ট তৈরি হচ্ছে…' : 'অ্যাকাউন্ট খুলুন'}</span>
+            </button>
+          </div>
+          </>
+          )}
         </form>
 
         <div className="my-4 flex items-center gap-3">

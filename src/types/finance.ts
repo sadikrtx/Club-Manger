@@ -27,6 +27,21 @@ export type FundColor =
 
 export const PAYMENT_METHODS: PaymentMethod[] = ['Cash', 'bKash', 'Nagad', 'Bank'];
 
+export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
+  Cash: 'নগদ',
+  bKash: 'bKash',
+  Nagad: 'Nagad',
+  Bank: 'ব্যাংক',
+};
+
+export function getPaymentMethodLabel(method?: string): string {
+  if (!method) return '';
+  if (method in PAYMENT_METHOD_LABELS) {
+    return PAYMENT_METHOD_LABELS[method as PaymentMethod];
+  }
+  return method;
+}
+
 export const FUND_COLORS: Record<
   FundColor,
   { label: string; circleBg: string; circleText: string; dot: string }
@@ -163,7 +178,7 @@ export interface FundRecord {
 export const DEFAULT_FUNDS: FundRecord[] = [
   {
     id: 'main',
-    name: 'মূল Fund',
+    name: 'মূল তহবিল',
     color: 'emerald',
     isDefault: true,
     hasOpeningBalance: false,
@@ -173,7 +188,7 @@ export const DEFAULT_FUNDS: FundRecord[] = [
   },
   {
     id: 'emergency',
-    name: 'জরুরি Fund',
+    name: 'জরুরি তহবিল',
     color: 'amber',
     isDefault: true,
     hasOpeningBalance: false,
@@ -183,7 +198,7 @@ export const DEFAULT_FUNDS: FundRecord[] = [
   },
   {
     id: 'sports',
-    name: 'খেলার Fund',
+    name: 'খেলার তহবিল',
     color: 'orange',
     isDefault: true,
     hasOpeningBalance: false,
@@ -193,7 +208,7 @@ export const DEFAULT_FUNDS: FundRecord[] = [
   },
   {
     id: 'social',
-    name: 'সামাজিক Fund',
+    name: 'সামাজিক তহবিল',
     color: 'rose',
     isDefault: true,
     hasOpeningBalance: false,

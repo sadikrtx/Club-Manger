@@ -7,7 +7,12 @@ import { SkeletonCards } from '../components/SkeletonCards';
 import { FinanceSegments } from './FinancePage';
 import { type EntryFilterType, useFinance } from '../context/FinanceContext';
 import { formatDateBnEn, formatMoney, formatMonthLabel, shiftMonth } from '../lib/finance';
-import { ENTRY_TYPE_META, MoneyEntryType, type MoneyEntryRecord } from '../types/finance';
+import {
+  ENTRY_TYPE_META,
+  MoneyEntryType,
+  getPaymentMethodLabel,
+  type MoneyEntryRecord,
+} from '../types/finance';
 
 interface AllEntriesPageProps {
   onToast: (type: 'success' | 'error', text: string) => void;
@@ -227,7 +232,7 @@ export function AllEntriesPage({ onToast }: AllEntriesPageProps) {
                             )}
                           </td>
                           <td className="whitespace-nowrap px-4 py-3 text-xs font-semibold text-[#47635A]">
-                            {entry.paymentMethod}
+                            {getPaymentMethodLabel(entry.paymentMethod)}
                           </td>
                           <td
                             className={`whitespace-nowrap px-4 py-3 text-right font-bold tabular-nums ${

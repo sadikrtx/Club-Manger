@@ -14,6 +14,7 @@ import {
   MultiPhotoUploadSheet,
   PhotoViewerModal,
 } from '../components/GalleryFormSheets';
+import { SkeletonCards } from '../components/SkeletonCards';
 import { useAuth } from '../context/AuthContext';
 import { useGallery } from '../context/GalleryContext';
 import {
@@ -69,12 +70,7 @@ export function GalleryAlbumDetailPage({
   );
 
   if (loading && !album) {
-    return (
-      <div className="list-card rounded-[22px] p-8 text-center">
-        <div className="mx-auto h-8 w-8 rounded-full border-3 border-amber-200 border-t-amber-600 animate-spin" />
-        <p className="mt-3 text-sm font-medium text-[#47635A]">অ্যালবাম লোড হচ্ছে…</p>
-      </div>
-    );
+    return <SkeletonCards count={4} />;
   }
 
   if (!album) {

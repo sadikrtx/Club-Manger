@@ -234,8 +234,8 @@ export function PublicApplicationPage() {
           </Link>
         </div>
 
-        {/* Glassy Emerald Club Branding Header */}
-        <header className="glass-surface overflow-hidden rounded-[26px]">
+        {/* Glassy Emerald Club Branding Header (mobile only — desktop uses AuthDesktopShell left panel) */}
+        <header className="glass-surface overflow-hidden rounded-[26px] lg:hidden">
           <div className="bg-gradient-to-br from-[#065F46] via-[#059669] to-[#0D9488] p-5 text-center text-white">
             <div className="mx-auto flex justify-center">
               <BrandMark logoUrl={logoUrl} size="md" />
@@ -248,6 +248,11 @@ export function PublicApplicationPage() {
             <p className="mt-1.5 text-xs leading-relaxed text-emerald-50">{introText}</p>
           </div>
         </header>
+
+        <div className="hidden lg:block">
+          <h1 className="text-2xl font-bold text-[#065F46]">নতুন সদস্য আবেদন</h1>
+          <p className="mt-1 text-sm text-[#47635A]">{introText}</p>
+        </div>
 
         {submitted ? (
           <section className="glass-surface rounded-[26px] p-6 text-center">
@@ -328,7 +333,9 @@ export function PublicApplicationPage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <div className="border-t border-[#10231C]/8 pt-3">
+              <p className="mb-3 text-xs font-bold text-[#065F46]">১. ব্যক্তিগত তথ্য</p>
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <div>
               <label htmlFor="apply-name" className={labelCls}>
                 পূর্ণ নাম <span className="text-rose-600">*</span>
@@ -404,7 +411,7 @@ export function PublicApplicationPage() {
               <label className={labelCls}>
                 রক্তের গ্রুপ <span className="text-rose-600">*</span>
               </label>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="flex flex-wrap gap-2">
                 {MEMBER_BLOOD_GROUPS.map((bg) => {
                   const active = bloodGroup === bg.value;
                   const isUnknown = bg.value === 'unknown';
@@ -418,7 +425,7 @@ export function PublicApplicationPage() {
                           setFieldErrors((p) => ({ ...p, bloodGroup: undefined }));
                         }
                       }}
-                      className={`tap-scale min-h-[48px] rounded-2xl border px-2 text-sm font-bold transition ${
+                      className={`tap-scale min-h-[48px] min-w-[56px] rounded-xl border px-3 text-xs font-bold transition ${
                         active
                           ? isUnknown
                             ? 'border-slate-600 bg-slate-600 text-white shadow-sm'
@@ -436,6 +443,10 @@ export function PublicApplicationPage() {
               {fieldErrors.bloodGroup && (
                 <p className="mt-1 text-xs font-medium text-rose-700">{fieldErrors.bloodGroup}</p>
               )}
+            </div>
+
+            <div className="border-t border-[#10231C]/8 pt-3 lg:col-span-2">
+              <p className="text-xs font-bold text-[#065F46]">২. ঠিকানা ও অতিরিক্ত তথ্য</p>
             </div>
 
             <div>
@@ -490,6 +501,7 @@ export function PublicApplicationPage() {
               />
             </div>
 
+            </div>
             </div>
 
             {error && (

@@ -83,12 +83,18 @@ export function LoginPage() {
     <AuthDesktopShell>
       <div className="glass-surface mx-auto w-full max-w-md rounded-[24px] p-5 sm:p-8 lg:shadow-xl">
         <div className="flex flex-col items-center text-center">
-          <BrandMark size="lg" />
-          <h1 className="mt-4 text-balance text-xl font-bold leading-snug text-[#065F46] sm:text-2xl">
-            {OFFICIAL_CLUB_NAME_BN}
-          </h1>
-          <p className="mt-0.5 text-xs font-medium text-[#47635A] sm:text-sm">
-            {OFFICIAL_CLUB_NAME_EN}
+          <div className="flex flex-col items-center lg:hidden">
+            <BrandMark size="lg" />
+            <h1 className="mt-4 text-balance text-xl font-bold leading-snug text-[#065F46] sm:text-2xl">
+              {OFFICIAL_CLUB_NAME_BN}
+            </h1>
+            <p className="mt-0.5 text-xs font-medium text-[#47635A] sm:text-sm">
+              {OFFICIAL_CLUB_NAME_EN}
+            </p>
+          </div>
+          <h2 className="hidden text-2xl font-bold text-[#065F46] lg:block">সদস্য লগইন</h2>
+          <p className="mt-1 text-xs font-medium text-[#47635A]">
+            আপনার সদস্য অ্যাকাউন্টে প্রবেশ করুন
           </p>
         </div>
 
@@ -255,13 +261,18 @@ export function LoginPage() {
             <UserPlus className="h-4 w-4 text-[#059669]" />
             <span>সদস্য হতে আবেদন করুন</span>
           </Link>
-          <Link
-            to="/committee-login"
-            className="tap-scale flex min-h-[46px] w-full items-center justify-center gap-1.5 rounded-2xl border border-[#064E3B]/15 bg-[#064E3B]/5 px-4 text-xs font-bold text-[#064E3B] hover:bg-[#064E3B]/10"
-          >
-            <ShieldCheck className="h-4 w-4" />
-            <span>কমিটি লগইন</span>
-          </Link>
+          <div className="pt-1">
+            <p className="mb-1.5 text-[11px] text-[#47635A]">
+              সভাপতি ও কমিটির সদস্যরা নিচের আলাদা প্যানেল দিয়ে লগইন করুন:
+            </p>
+            <Link
+              to="/committee-login"
+              className="tap-scale flex min-h-[48px] w-full items-center justify-center gap-1.5 rounded-2xl border border-[#064E3B]/15 bg-[#064E3B]/5 px-4 text-xs font-bold text-[#064E3B] hover:bg-[#064E3B]/10"
+            >
+              <ShieldCheck className="h-4 w-4" />
+              <span>কমিটি লগইন</span>
+            </Link>
+          </div>
         </div>
       </div>
     </AuthDesktopShell>

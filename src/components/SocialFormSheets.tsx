@@ -901,7 +901,7 @@ export function AidCaseFormSheet({
             />
           </div>
           <div>
-            <label className={labelCls}>তহবিল (Fund)</label>
+            <label className={labelCls}>তহবিল</label>
             <select
               value={fundId}
               onChange={(e) => setFundId(e.target.value)}
@@ -1490,7 +1490,7 @@ export function SocialActivityFormSheet({
             />
           </div>
           <div>
-            <label className={labelCls}>তহবিল (Fund)</label>
+            <label className={labelCls}>তহবিল</label>
             <select
               value={fundId}
               onChange={(e) => setFundId(e.target.value)}

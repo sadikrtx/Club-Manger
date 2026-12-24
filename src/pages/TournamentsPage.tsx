@@ -8,6 +8,7 @@ import {
   Trophy,
   Users,
 } from 'lucide-react';
+import { SkeletonCards } from '../components/SkeletonCards';
 import { TournamentFormSheet } from '../components/TournamentFormSheets';
 import { useTournament } from '../context/TournamentContext';
 import { formatDateBnEn } from '../lib/finance';
@@ -69,7 +70,7 @@ export function TournamentsPage({
           <button
             type="button"
             onClick={() => setCreateOpen(true)}
-            className="tap-scale inline-flex min-h-[48px] shrink-0 items-center gap-1.5 rounded-full bg-orange-600 px-4 text-sm font-bold text-white shadow-md shadow-orange-600/20 hover:bg-orange-700"
+            className="tap-scale inline-flex min-h-[48px] shrink-0 items-center gap-1.5 rounded-full bg-[#059669] px-4 text-sm font-bold text-white shadow-md shadow-[#059669]/20 hover:bg-[#065F46]"
           >
             <Plus className="h-4 w-4" />
             <span>নতুন</span>
@@ -85,9 +86,9 @@ export function TournamentsPage({
             <Link
               key={item.key}
               to={item.to}
-              className={`tap-scale inline-flex min-h-[44px] items-center rounded-full px-4 text-sm font-bold transition-colors ${
+              className={`tap-scale inline-flex min-h-[48px] items-center rounded-full px-4 text-sm font-bold transition-colors ${
                 active
-                  ? 'bg-orange-600 text-white shadow-sm shadow-orange-600/20'
+                  ? 'bg-[#059669] text-white shadow-sm shadow-[#059669]/20'
                   : 'border border-white bg-white/85 text-[#47635A] hover:text-[#10231C]'
               }`}
             >
@@ -112,9 +113,9 @@ export function TournamentsPage({
               key={chip.key}
               type="button"
               onClick={() => setStatusFilter(chip.key)}
-              className={`tap-scale min-h-[40px] rounded-full px-3.5 text-xs font-bold ${
+              className={`tap-scale min-h-[48px] rounded-full px-4 text-xs font-bold ${
                 active
-                  ? 'bg-[#10231C] text-white'
+                  ? 'bg-[#065F46] text-white'
                   : 'border border-white bg-white/80 text-[#47635A]'
               }`}
             >
@@ -125,9 +126,7 @@ export function TournamentsPage({
       </div>
 
       {loading ? (
-        <div className="list-card rounded-[22px] p-8 text-center text-sm text-[#47635A]">
-          লোড হচ্ছে…
-        </div>
+        <SkeletonCards count={4} />
       ) : filtered.length === 0 ? (
         <div className="list-card rounded-[22px] p-8 text-center">
           <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-orange-100 text-orange-600">

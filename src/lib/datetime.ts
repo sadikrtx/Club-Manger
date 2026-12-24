@@ -11,30 +11,7 @@ import {
   type NoticeRecord,
 } from '../types/noticeMeeting';
 
-const BANGLA_MONTHS = [
-  'জানুয়ারি',
-  'ফেব্রুয়ারি',
-  'মার্চ',
-  'এপ্রিল',
-  'মে',
-  'জুন',
-  'জুলাই',
-  'আগস্ট',
-  'সেপ্টেম্বর',
-  'অক্টোবর',
-  'নভেম্বর',
-  'ডিসেম্বর',
-];
-
-const BANGLA_WEEKDAYS = [
-  'রবিবার',
-  'সোমবার',
-  'মঙ্গলবার',
-  'বুধবার',
-  'বৃহস্পতিবার',
-  'শুক্রবার',
-  'শনিবার',
-];
+import { BANGLA_MONTHS, BANGLA_WEEKDAYS, formatDateUnified, formatJsDateUnified } from './format';
 
 function pad2(n: number): string {
   return String(n).padStart(2, '0');
@@ -69,14 +46,7 @@ export function formatTimeBnEn(hh: number, mm: number): string {
  * Formats YYYY-MM-DD as "19 ডিসেম্বর 2026"
  */
 export function formatDateShortBnEn(dateStr: string): string {
-  if (!dateStr) return '';
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr.trim());
-  if (!match) return dateStr;
-  const year = Number(match[1]);
-  const monthIdx = Number(match[2]) - 1;
-  const day = Number(match[3]);
-  if (monthIdx < 0 || monthIdx > 11) return dateStr;
-  return `${day} ${BANGLA_MONTHS[monthIdx]} ${year}`;
+  return formatDateUnified(dateStr);
 }
 
 /**
@@ -95,7 +65,7 @@ export function formatMeetingDateTimeBnEn(dateTimeStr: string): string {
 
   const dt = new Date(year, monthIdx, day, hh, mm);
   const weekday = BANGLA_WEEKDAYS[dt.getDay()];
-  return `${weekday}, ${day} ${BANGLA_MONTHS[monthIdx]} ${year}, ${formatTimeBnEn(hh, mm)}`;
+  return `${weekday}, ${pad2(day)} ${BANGLA_MONTHS[monthIdx]} ${year}, ${formatTimeBnEn(hh, mm)}`;
 }
 
 /**
@@ -106,7 +76,7 @@ export function formatTimestampBnEn(ts?: Timestamp | null): string {
   try {
     const dt = ts.toDate();
     const weekday = BANGLA_WEEKDAYS[dt.getDay()];
-    return `${weekday}, ${dt.getDate()} ${BANGLA_MONTHS[dt.getMonth()]} ${dt.getFullYear()}, ${formatTimeBnEn(dt.getHours(), dt.getMinutes())}`;
+    return `${weekday}, ${formatJsDateUnified(dt)}, ${formatTimeBnEn(dt.getHours(), dt.getMinutes())}`;
   } catch {
     return '';
   }

@@ -75,7 +75,7 @@ export function FundDetailPage({ onToast }: FundDetailPageProps) {
           <span>হিসাবে ফিরুন</span>
         </Link>
         <div className="list-card rounded-[22px] p-8 text-center">
-          <p className="text-lg font-bold text-[#10231C]">Fund পাওয়া যায়নি</p>
+          <p className="text-lg font-bold text-[#10231C]">তহবিল পাওয়া যায়নি</p>
         </div>
       </div>
     );
@@ -189,7 +189,7 @@ export function FundDetailPage({ onToast }: FundDetailPageProps) {
       <section className="space-y-2.5">
         {fundEntries.length === 0 ? (
           <div className="list-card rounded-[22px] p-8 text-center">
-            <p className="text-base font-bold text-[#10231C]">এই Fund-এ কোনো লেনদেন নেই</p>
+            <p className="text-base font-bold text-[#10231C]">এই তহবিলে কোনো লেনদেন নেই</p>
           </div>
         ) : (
           fundEntries.map((entry) => (

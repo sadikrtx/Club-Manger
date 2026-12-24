@@ -9,43 +9,10 @@ import {
   type MoneyEntryRecord,
 } from '../types/finance';
 
-const BANGLA_MONTHS = [
-  'জানুয়ারি',
-  'ফেব্রুয়ারি',
-  'মার্চ',
-  'এপ্রিল',
-  'মে',
-  'জুন',
-  'জুলাই',
-  'আগস্ট',
-  'সেপ্টেম্বর',
-  'অক্টোবর',
-  'নভেম্বর',
-  'ডিসেম্বর',
-];
-
-const BANGLA_SHORT_MONTHS = [
-  'জানু',
-  'ফেব্রু',
-  'মার্চ',
-  'এপ্রিল',
-  'মে',
-  'জুন',
-  'জুলাই',
-  'আগস্ট',
-  'সেপ্টে',
-  'অক্টো',
-  'নভে',
-  'ডিসে',
-];
+import { formatDateUnified, formatJsDateUnified, formatMoneyEn, formatMonthUnified } from './format';
 
 export function formatMoney(amount: number): string {
-  const safe = Number.isFinite(amount) ? Math.round(amount * 100) / 100 : 0;
-  const abs = Math.abs(safe);
-  const formatted = abs.toLocaleString('en-US', {
-    maximumFractionDigits: 2,
-  });
-  return safe < 0 ? `-৳ ${formatted}` : `৳ ${formatted}`;
+  return formatMoneyEn(amount);
 }
 
 export function formatSignedMoney(amount: number, direction: 'in' | 'out' | 'neutral'): string {
@@ -67,28 +34,19 @@ export function shiftMonth(month: string, delta: number): string {
 }
 
 export function formatMonthLabel(month: string): string {
-  if (!month || !/^\d{4}-\d{2}$/.test(month)) return month;
-  const [yStr, mStr] = month.split('-');
-  const idx = Number(mStr) - 1;
-  return `${BANGLA_MONTHS[idx] || mStr} ${yStr}`;
+  return formatMonthUnified(month);
 }
 
 export function formatDateBnEn(isoDate: string): string {
-  if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return isoDate;
-  const [yStr, mStr, dStr] = isoDate.split('-');
-  const idx = Number(mStr) - 1;
-  return `${Number(dStr)} ${BANGLA_SHORT_MONTHS[idx] || mStr} ${yStr}`;
+  return formatDateUnified(isoDate);
 }
 
 export function formatTimestampBnEn(ts?: { toDate?: () => Date } | null): string {
   if (!ts || typeof ts.toDate !== 'function') return '';
   const d = ts.toDate();
-  const day = d.getDate();
-  const mon = BANGLA_SHORT_MONTHS[d.getMonth()] || '';
-  const yr = d.getFullYear();
   const hr = String(d.getHours()).padStart(2, '0');
   const min = String(d.getMinutes()).padStart(2, '0');
-  return `${day} ${mon} ${yr}, ${hr}:${min}`;
+  return `${formatJsDateUnified(d)}, ${hr}:${min}`;
 }
 
 export interface FundSummary {

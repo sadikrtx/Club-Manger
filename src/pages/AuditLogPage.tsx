@@ -1,0 +1,205 @@
+import { useEffect, useMemo, useState } from 'react';
+import { History, Search, ShieldAlert } from 'lucide-react';
+import {
+  collection,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+  type Timestamp,
+} from 'firebase/firestore';
+import { db } from '../lib/firebase';
+import { useAuth } from '../context/AuthContext';
+import { useFinance } from '../context/FinanceContext';
+import { formatTimestampBnEn } from '../lib/finance';
+import { ROLE_META } from '../lib/roles';
+import { COMMITTEE_ROLES, ClubRole } from '../types/club';
+
+interface AuditRow {
+  id: string;
+  source: 'club' | 'finance';
+  category: string;
+  summary: string;
+  actorName: string;
+  actorRole: string;
+  createdAt?: Timestamp | null;
+}
+
+const CAT_LABELS: Record<string, string> = {
+  all: 'সব',
+  member: 'সদস্য',
+  finance: 'হিসাব',
+  document: 'নথি',
+  attendance: 'হাজিরা',
+  committee: 'কমিটি',
+  inventory: 'সম্পদ',
+  public_page: 'পাবলিক পেজ',
+  backup: 'ব্যাকআপ',
+  notification: 'বিজ্ঞপ্তি',
+  settings: 'সেটিংস',
+};
+
+export function AuditLogPage() {
+  const { profile } = useAuth();
+  const { audits: financeAudits } = useFinance();
+  const role = profile?.role as ClubRole | undefined;
+  const isCommittee = Boolean(role && COMMITTEE_ROLES.includes(role));
+
+  const [clubLogs, setClubLogs] = useState<AuditRow[]>([]);
+  const [search, setSearch] = useState('');
+  const [catFilter, setCatFilter] = useState('all');
+
+  useEffect(() => {
+    if (!isCommittee) return;
+    const qLogs = query(
+      collection(db, 'clubAuditLogs'),
+      orderBy('createdAt', 'desc'),
+      limit(150),
+    );
+    const unsub = onSnapshot(
+      qLogs,
+      (snap) => {
+        const list: AuditRow[] = [];
+        snap.forEach((d) => {
+          const data = d.data() as {
+            category?: string;
+            summary?: string;
+            actorName?: string;
+            actorRole?: string;
+            createdAt?: Timestamp | null;
+          };
+          list.push({
+            id: `c_${d.id}`,
+            source: 'club',
+            category: data.category || 'settings',
+            summary: data.summary || '',
+            actorName: data.actorName || 'অজানা',
+            actorRole: data.actorRole || '',
+            createdAt: data.createdAt || null,
+          });
+        });
+        setClubLogs(list);
+      },
+      () => {},
+    );
+    return () => unsub();
+  }, [isCommittee]);
+
+  const combinedLogs = useMemo(() => {
+    const finRows: AuditRow[] = financeAudits.map((a) => ({
+      id: `f_${a.id}`,
+      source: 'finance',
+      category: 'finance',
+      summary: a.summary,
+      actorName: a.actorName,
+      actorRole: '',
+      createdAt: a.createdAt || null,
+    }));
+
+    return [...clubLogs, ...finRows].sort(
+      (a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0),
+    );
+  }, [clubLogs, financeAudits]);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return combinedLogs.filter((row) => {
+      if (catFilter !== 'all' && row.category !== catFilter) return false;
+      if (q) {
+        return (
+          row.summary.toLowerCase().includes(q) ||
+          row.actorName.toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+  }, [combinedLogs, search, catFilter]);
+
+  if (!isCommittee) {
+    return (
+      <div className="rounded-[24px] border border-rose-200 bg-rose-50 p-6 text-center">
+        <ShieldAlert className="mx-auto h-10 w-10 text-rose-600" />
+        <h2 className="mt-3 text-lg font-bold text-rose-900">শুধু কমিটির জন্য</h2>
+        <p className="mt-1 text-sm text-rose-800/80">
+          অডিট লগ শুধু কমিটির দায়িত্বপ্রাপ্ত সদস্যরা দেখতে পারবেন।
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4 pb-8">
+      <section className="glass-surface rounded-[24px] p-5 space-y-4">
+        <div className="flex items-center gap-3">
+          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-100 text-[#065F46]">
+            <History className="h-6 w-6" />
+          </div>
+          <div>
+            <h1 className="text-xl font-bold text-[#10231C]">অডিট লগ</h1>
+            <p className="text-xs text-[#47635A]">
+              কমিটির গুরুত্বপূর্ণ কার্যক্রম, হিসাব পরিবর্তন, নথি ও ব্যাকআপের অপরিবর্তনীয় ইতিহাস।
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-2.5 sm:flex-row">
+          <div className="relative flex-1">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#47635A]" />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="বিবরণ বা নাম খুঁজুন…"
+              className="min-h-[48px] w-full rounded-xl border border-[#10231C]/12 bg-white pl-10 pr-4 text-sm"
+            />
+          </div>
+          <select
+            value={catFilter}
+            onChange={(e) => setCatFilter(e.target.value)}
+            className="min-h-[48px] rounded-xl border border-[#10231C]/12 bg-white px-3 text-sm font-semibold"
+          >
+            {Object.entries(CAT_LABELS).map(([k, label]) => (
+              <option key={k} value={k}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </div>
+      </section>
+
+      <section className="list-card rounded-[24px] divide-y divide-[#10231C]/8 px-5">
+        {filtered.length === 0 ? (
+          <p className="py-10 text-center text-sm text-[#47635A]">
+            কোনো অডিট রেকর্ড পাওয়া যায়নি।
+          </p>
+        ) : (
+          filtered.map((row) => {
+            const roleLabel =
+              row.actorRole && ROLE_META[row.actorRole as ClubRole]
+                ? ROLE_META[row.actorRole as ClubRole].label
+                : '';
+            return (
+              <div key={row.id} className="flex flex-wrap items-start justify-between gap-2 py-3.5">
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="rounded-lg bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-[#065F46]">
+                      {CAT_LABELS[row.category] || row.category}
+                    </span>
+                    <p className="text-sm font-bold text-[#10231C]">{row.summary}</p>
+                  </div>
+                  <p className="text-xs text-[#47635A]">
+                    সম্পাদনকারী: <strong>{row.actorName}</strong>
+                    {roleLabel ? ` (${roleLabel})` : ''}
+                  </p>
+                </div>
+                <span className="shrink-0 text-[11px] font-medium tabular-nums text-[#47635A]">
+                  {row.createdAt ? formatTimestampBnEn(row.createdAt) : 'এইমাত্র'}
+                </span>
+              </div>
+            );
+          })
+        )}
+      </section>
+    </div>
+  );
+}

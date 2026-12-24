@@ -13,6 +13,7 @@ import {
   ENTRY_TYPE_META,
   MoneyEntryStatus,
   MoneyEntryType,
+  getPaymentMethodLabel,
   type MoneyEntryRecord,
 } from '../types/finance';
 
@@ -160,7 +161,9 @@ export function EntryRowCard({
         <p className={`text-sm font-bold tabular-nums sm:text-base ${amountColor}`}>
           {formatSignedMoney(entry.amount, direction)}
         </p>
-        <p className="text-[11px] font-medium text-[#47635A]">{entry.paymentMethod}</p>
+        <p className="text-[11px] font-medium text-[#47635A]">
+          {getPaymentMethodLabel(entry.paymentMethod)}
+        </p>
       </div>
     </button>
   );
