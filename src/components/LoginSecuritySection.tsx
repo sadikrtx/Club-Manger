@@ -127,10 +127,10 @@ export function LoginSecuritySection({ onToast }: LoginSecuritySectionProps) {
   // President audit log accordion
   const [logsExpanded, setLogsExpanded] = useState(false);
 
-  if (!firebaseUser || !profile) return null;
+  if (!firebaseUser) return null;
 
-  const isPresident = profile.role === ClubRole.PRESIDENT;
-  const currentEmail = normalizeEmail(firebaseUser.email || profile.email || '');
+  const isPresident = profile?.role === ClubRole.PRESIDENT;
+  const currentEmail = normalizeEmail(firebaseUser.email || profile?.email || '');
   const googleEmailNorm = normalizeEmail(loginProviders.googleEmail);
   const hasGoogleMismatch =
     loginProviders.hasGoogle && Boolean(googleEmailNorm) && googleEmailNorm !== currentEmail;

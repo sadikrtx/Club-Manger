@@ -37,9 +37,11 @@ import {
   DEFAULT_PLATFORM_SETTINGS,
   OWNER_CLUB_ID,
   OWNER_CLUB_SLUG,
+  OWNER_SUPER_ADMIN_EMAIL,
   type PlatformBroadcast,
   type PlatformSettings,
   type SubscriptionPlan,
+  type SuperAdminEmailEntry,
   type SuperAdminRecord,
   TRIAL_DAYS,
   getDaysRemaining,
@@ -63,6 +65,8 @@ export interface CreateClubInput {
 interface PlatformContextValue {
   platformSettings: PlatformSettings;
   platformLogoUrl: string | null;
+  platformOgImageUrl: string | null;
+  platformFaviconUrl: string | null;
   plans: SubscriptionPlan[];
   memberships: ClubMembership[];
   activeClubId: string;
@@ -72,6 +76,7 @@ interface PlatformContextValue {
   activeClubStatus: ReturnType<typeof getEffectiveClubStatus> | null;
   activeDaysRemaining: number | null;
   isSuperAdmin: boolean;
+  superAdminUnverifiedEmail: boolean;
   superAdminRecord: SuperAdminRecord | null;
   superAdminReady: boolean;
   platformReady: boolean;
@@ -143,12 +148,16 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
     DEFAULT_PLATFORM_SETTINGS,
   );
   const [platformLogoUrl, setPlatformLogoUrl] = useState<string | null>(null);
+  const [platformOgImageUrl, setPlatformOgImageUrl] = useState<string | null>(null);
+  const [platformFaviconUrl, setPlatformFaviconUrl] = useState<string | null>(null);
   const [plans, setPlans] = useState<SubscriptionPlan[]>(makeFallbackPlans);
   const [memberships, setMemberships] = useState<ClubMembership[]>([]);
   const [activeClubId, setActiveClubId] = useState<string>(() => readStoredActiveClubId());
   const [activeClubDoc, setActiveClubDoc] = useState<ClubRecord | null>(null);
   const [superAdminRecord, setSuperAdminRecord] = useState<SuperAdminRecord | null>(null);
-  const [superAdminReady, setSuperAdminReady] = useState(false);
+  const [superAdminEmailEntry, setSuperAdminEmailEntry] = useState<SuperAdminEmailEntry | null>(null);
+  const [superAdminUidReady, setSuperAdminUidReady] = useState(false);
+  const [superAdminEmailReady, setSuperAdminEmailReady] = useState(false);
   const [broadcasts, setBroadcasts] = useState<PlatformBroadcast[]>([]);
   const [readBroadcastIds, setReadBroadcastIds] = useState<Set<string>>(new Set());
   const [membershipsLoaded, setMembershipsLoaded] = useState(false);
@@ -200,6 +209,118 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
     return unsub;
   }, [platformSettings.hasLogo]);
 
+  // Public platform OG image listener
+  useEffect(() => {
+    if (!platformSettings.hasOgImage) {
+      setPlatformOgImageUrl(null);
+      return;
+    }
+    const unsub = onSnapshot(
+      doc(db, 'platformSettings', 'ogImage'),
+      (snap) => {
+        setPlatformOgImageUrl(snap.exists() ? ((snap.data() as { dataUrl?: string }).dataUrl || null) : null);
+      },
+      () => setPlatformOgImageUrl(null),
+    );
+    return unsub;
+  }, [platformSettings.hasOgImage]);
+
+  // Public platform favicon listener
+  useEffect(() => {
+    if (!platformSettings.hasFavicon) {
+      setPlatformFaviconUrl(null);
+      return;
+    }
+    const unsub = onSnapshot(
+      doc(db, 'platformSettings', 'favicon'),
+      (snap) => {
+        setPlatformFaviconUrl(snap.exists() ? ((snap.data() as { dataUrl?: string }).dataUrl || null) : null);
+      },
+      () => setPlatformFaviconUrl(null),
+    );
+    return unsub;
+  }, [platformSettings.hasFavicon]);
+
+  // Live SEO head tag synchronization (title, description, keywords, OG, Twitter, canonical, favicon, JSON-LD)
+  useEffect(() => {
+    const title = platformSettings.seoTitle?.trim() || `${platformSettings.appName} — বাংলাদেশের ক্লাব ও সংগঠন ব্যবস্থাপনা অ্যাপ`;
+    const desc = platformSettings.seoDescription?.trim() || platformSettings.tagline;
+    const keywords = platformSettings.seoKeywords?.trim() || '';
+    const canonical =
+      platformSettings.canonicalUrl?.trim() ||
+      (typeof window !== 'undefined' ? `${window.location.origin}${window.location.pathname}` : '');
+
+    document.title = title;
+
+    const setMeta = (selector: string, attr: 'name' | 'property', key: string, content: string) => {
+      let el = document.querySelector<HTMLMetaElement>(selector);
+      if (!content) {
+        if (el) el.remove();
+        return;
+      }
+      if (!el) {
+        el = document.createElement('meta');
+        el.setAttribute(attr, key);
+        document.head.appendChild(el);
+      }
+      el.setAttribute('content', content);
+    };
+
+    setMeta('meta[name="description"]', 'name', 'description', desc);
+    setMeta('meta[name="keywords"]', 'name', 'keywords', keywords);
+    setMeta('meta[property="og:title"]', 'property', 'og:title', title);
+    setMeta('meta[property="og:description"]', 'property', 'og:description', desc);
+    setMeta('meta[property="og:site_name"]', 'property', 'og:site_name', platformSettings.appName);
+    setMeta('meta[property="og:url"]', 'property', 'og:url', canonical);
+    setMeta('meta[name="twitter:title"]', 'name', 'twitter:title', title);
+    setMeta('meta[name="twitter:description"]', 'name', 'twitter:description', desc);
+
+    const ogImg = platformOgImageUrl || platformLogoUrl || '';
+    if (ogImg && ogImg.startsWith('http')) {
+      setMeta('meta[property="og:image"]', 'property', 'og:image', ogImg);
+      setMeta('meta[name="twitter:image"]', 'name', 'twitter:image', ogImg);
+    }
+
+    if (canonical) {
+      let link = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+      if (!link) {
+        link = document.createElement('link');
+        link.setAttribute('rel', 'canonical');
+        document.head.appendChild(link);
+      }
+      link.setAttribute('href', canonical);
+    }
+
+    const iconHref = platformFaviconUrl || platformLogoUrl || '';
+    if (iconHref) {
+      let icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+      if (!icon) {
+        icon = document.createElement('link');
+        icon.setAttribute('rel', 'icon');
+        document.head.appendChild(icon);
+      }
+      icon.setAttribute('type', iconHref.startsWith('data:image/png') ? 'image/png' : 'image/jpeg');
+      icon.setAttribute('href', iconHref);
+    }
+
+    let ld = document.getElementById('club-manager-jsonld') as HTMLScriptElement | null;
+    if (!ld) {
+      ld = document.createElement('script');
+      ld.id = 'club-manager-jsonld';
+      ld.type = 'application/ld+json';
+      document.head.appendChild(ld);
+    }
+    ld.textContent = JSON.stringify({
+      '@context': 'https://schema.org',
+      '@type': 'WebApplication',
+      name: platformSettings.appName,
+      applicationCategory: 'BusinessApplication',
+      operatingSystem: 'All',
+      description: desc,
+      url: canonical || undefined,
+    });
+  }, [platformSettings, platformOgImageUrl, platformFaviconUrl, platformLogoUrl]);
+
   // Public plans listener (falls back to default seeded pricing if empty/unavailable)
   useEffect(() => {
     const unsub = onSnapshot(
@@ -224,14 +345,14 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
     return unsub;
   }, []);
 
-  // Super Admin check (isolated doc in superAdmins/{uid})
+  // Super Admin UID check (isolated doc in superAdmins/{uid})
   useEffect(() => {
     if (!firebaseUser) {
       setSuperAdminRecord(null);
-      setSuperAdminReady(true);
+      setSuperAdminUidReady(true);
       return;
     }
-    setSuperAdminReady(false);
+    setSuperAdminUidReady(false);
     const unsub = onSnapshot(
       doc(db, 'superAdmins', firebaseUser.uid),
       (snap) => {
@@ -241,11 +362,39 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
         } else {
           setSuperAdminRecord(null);
         }
-        setSuperAdminReady(true);
+        setSuperAdminUidReady(true);
       },
       () => {
         setSuperAdminRecord(null);
-        setSuperAdminReady(true);
+        setSuperAdminUidReady(true);
+      },
+    );
+    return unsub;
+  }, [firebaseUser]);
+
+  // Super Admin email allowlist check (superAdminEmails/{emailLower})
+  useEffect(() => {
+    const emailLower = normalizeEmail(firebaseUser?.email || '');
+    if (!firebaseUser || !emailLower || !firebaseUser.emailVerified) {
+      setSuperAdminEmailEntry(null);
+      setSuperAdminEmailReady(true);
+      return;
+    }
+    setSuperAdminEmailReady(false);
+    const unsub = onSnapshot(
+      doc(db, 'superAdminEmails', emailLower),
+      (snap) => {
+        if (snap.exists()) {
+          const data = snap.data() as SuperAdminEmailEntry;
+          setSuperAdminEmailEntry(data.active ? data : null);
+        } else {
+          setSuperAdminEmailEntry(null);
+        }
+        setSuperAdminEmailReady(true);
+      },
+      () => {
+        setSuperAdminEmailEntry(null);
+        setSuperAdminEmailReady(true);
       },
     );
     return unsub;
@@ -757,13 +906,25 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
   }, [activeClubId, memberships, hasApprovedOwnerClubProfile, profile]);
 
   const isOwnerClubActive = activeClubId === OWNER_CLUB_ID;
-  const isSuperAdmin = Boolean(superAdminRecord?.active);
+  const userEmailLower = normalizeEmail(firebaseUser?.email || '');
+  const isOwnerEmail = Boolean(userEmailLower && userEmailLower === OWNER_SUPER_ADMIN_EMAIL);
+  const superAdminReady = !firebaseUser || (superAdminUidReady && superAdminEmailReady);
+  const superAdminUnverifiedEmail = Boolean(
+    firebaseUser && !firebaseUser.emailVerified && isOwnerEmail,
+  );
+  const isSuperAdmin = Boolean(
+    firebaseUser &&
+      (superAdminRecord?.active ||
+        (firebaseUser.emailVerified && (isOwnerEmail || superAdminEmailEntry?.active))),
+  );
   const platformReady = !firebaseUser || (membershipsLoaded && superAdminReady);
 
   const value = useMemo<PlatformContextValue>(
     () => ({
       platformSettings,
       platformLogoUrl,
+      platformOgImageUrl,
+      platformFaviconUrl,
       plans,
       memberships,
       activeClubId,
@@ -773,6 +934,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       activeClubStatus,
       activeDaysRemaining,
       isSuperAdmin,
+      superAdminUnverifiedEmail,
       superAdminRecord,
       superAdminReady,
       platformReady,
@@ -787,6 +949,8 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
     [
       platformSettings,
       platformLogoUrl,
+      platformOgImageUrl,
+      platformFaviconUrl,
       plans,
       memberships,
       activeClubId,
@@ -796,6 +960,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       activeClubStatus,
       activeDaysRemaining,
       isSuperAdmin,
+      superAdminUnverifiedEmail,
       superAdminRecord,
       superAdminReady,
       platformReady,

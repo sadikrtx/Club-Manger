@@ -216,6 +216,15 @@ export interface PlatformSettings {
   heroTitle: string;
   heroSubtitle: string;
   hasLogo: boolean;
+  hasOgImage: boolean;
+  hasFavicon: boolean;
+  landingEnabled: boolean;
+  landingOffTitle: string;
+  landingOffMessage: string;
+  seoTitle: string;
+  seoDescription: string;
+  seoKeywords: string;
+  canonicalUrl: string;
   supportMobile: string;
   supportWhatsapp: string;
   supportFacebook: string;
@@ -229,6 +238,8 @@ export interface PlatformSettings {
   updatedAt?: Timestamp;
 }
 
+export const OWNER_SUPER_ADMIN_EMAIL = 'muktakhatun1285@gmail.com';
+
 export const DEFAULT_PLATFORM_SETTINGS: PlatformSettings = {
   appName: 'Club Manager',
   tagline: 'বাংলাদেশের যেকোনো ক্লাব ও সংগঠনের ডিজিটাল ব্যবস্থাপনা',
@@ -236,6 +247,18 @@ export const DEFAULT_PLATFORM_SETTINGS: PlatformSettings = {
   heroSubtitle:
     'সদস্য তালিকা, মাসিক চাঁদা ও তহবিল হিসাব, নোটিশ, খেলা ও টুর্নামেন্ট, সামাজিক কাজ এবং চ্যাট — সবকিছু এক নিরাপদ অ্যাপে।',
   hasLogo: false,
+  hasOgImage: false,
+  hasFavicon: false,
+  landingEnabled: true,
+  landingOffTitle: 'শীঘ্রই আসছে নতুন রূপে',
+  landingOffMessage:
+    'প্ল্যাটফর্মের পাবলিক ল্যান্ডিং পেজটি এখন আপডেটের অধীনে আছে। তবে নিবন্ধিত সকল ক্লাবের সদস্য ও কমিটির লগইন সম্পূর্ণ চালু রয়েছে।',
+  seoTitle: 'Club Manager — বাংলাদেশের ক্লাব ও সংগঠন ব্যবস্থাপনা অ্যাপ',
+  seoDescription:
+    'যেকোনো ক্লাব বা সংগঠনের সদস্য তালিকা, মাসিক চাঁদা, তহবিল হিসাব, নোটিশ, খেলাধুলা, টুর্নামেন্ট ও চ্যাট পরিচালনা করুন এক নিরাপদ অ্যাপে।',
+  seoKeywords:
+    'club manager bangladesh, ক্লাব ম্যানেজার, ক্লাব হিসাব অ্যাপ, সদস্য তালিকা, চাঁদা ব্যবস্থাপনা, টুর্নামেন্ট ম্যানেজার',
+  canonicalUrl: '',
   supportMobile: '',
   supportWhatsapp: '',
   supportFacebook: '',
@@ -253,6 +276,16 @@ export interface SuperAdminRecord {
   email: string;
   name: string;
   active: boolean;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export interface SuperAdminEmailEntry {
+  email: string;
+  name: string;
+  active: boolean;
+  isOwner: boolean;
+  addedBy: string;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
 }

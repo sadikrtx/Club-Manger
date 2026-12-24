@@ -84,6 +84,8 @@ export interface UserProfile {
   role: ClubRole | '';
   status: AccountStatus;
   hasPhoto: boolean;
+  disabled?: boolean;
+  disabledReason?: string;
   photoUpdatedAt?: Timestamp;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;

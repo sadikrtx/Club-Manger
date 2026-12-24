@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { AlertCircle, X } from 'lucide-react';
+import { AlertCircle, LogOut, ShieldOff, X } from 'lucide-react';
 import { AppLoading } from './components/AppLoading';
 import { AppShell } from './components/AppShell';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -205,7 +205,7 @@ function ApprovedEntryRedirect({ committeeOnly = false }: { committeeOnly?: bool
 
 function AppRoutes() {
   const location = useLocation();
-  const { firebaseUser, profile, authReady, needsFirstSetup, gateNotice, clearGateNotice } = useAuth();
+  const { firebaseUser, profile, authReady, needsFirstSetup, gateNotice, clearGateNotice, logout } = useAuth();
   const { memberships, activeClubId, isOwnerClubActive, platformReady } = usePlatform();
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
@@ -294,6 +294,37 @@ function AppRoutes() {
         </Routes>
         <Toast toast={toast} onDismiss={() => setToast(null)} />
       </>
+    );
+  }
+
+  // Disabled account screen (Super Admin routes /admin and /admin-login already bypassed above)
+  if (profile?.disabled) {
+    return (
+      <div className="flex min-h-[100dvh] items-center justify-center p-4">
+        <div className="glass-surface w-full max-w-md space-y-4 rounded-[28px] p-6 text-center shadow-xl">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-rose-100 text-rose-700">
+            <ShieldOff className="h-7 w-7" />
+          </div>
+          <div>
+            <h1 className="text-xl font-bold text-[#10231C]">অ্যাকাউন্ট সাময়িকভাবে বন্ধ</h1>
+            <p className="mt-2 text-sm leading-relaxed text-[#47635A]">
+              {profile.disabledReason || 'প্রশাসনিক সিদ্ধান্তে আপনার অ্যাকাউন্টটি সাময়িকভাবে বন্ধ করা হয়েছে।'}
+            </p>
+          </div>
+          <p className="rounded-2xl border border-amber-200 bg-amber-50/90 p-3 text-xs leading-relaxed text-amber-900">
+            সংশোধনের জন্য প্ল্যাটফর্ম অ্যাডমিনের সাথে যোগাযোগ করুন। আপনার কোনো ডেটা মুছে ফেলা হয়নি।
+          </p>
+          <button
+            type="button"
+            onClick={() => void logout()}
+            className="tap-scale inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-[#064E3B] px-5 text-sm font-bold text-white hover:bg-[#065F46]"
+          >
+            <LogOut className="h-4 w-4" />
+            <span>লগআউট করুন</span>
+          </button>
+        </div>
+        <Toast toast={toast} onDismiss={() => setToast(null)} />
+      </div>
     );
   }
 

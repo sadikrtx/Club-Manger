@@ -26,9 +26,27 @@ export function ForgotPasswordPage() {
   const [searchParams] = useSearchParams();
   const oobCode = searchParams.get('oobCode') || '';
   const mode = searchParams.get('mode') || '';
-  const gate = searchParams.get('gate') === 'committee' ? 'committee' : 'member';
-  const loginPath = gate === 'committee' ? `${basePrefix}/committee-login` : `${basePrefix}/login`;
-  const forgotPath = gate === 'committee' ? `${basePrefix}/forgot-password?gate=committee` : `${basePrefix}/forgot-password`;
+  const rawGate = searchParams.get('gate');
+  const gate: 'member' | 'committee' | 'admin' =
+    rawGate === 'admin' ? 'admin' : rawGate === 'committee' ? 'committee' : 'member';
+  const loginPath =
+    gate === 'admin'
+      ? '/admin-login'
+      : gate === 'committee'
+        ? `${basePrefix}/committee-login`
+        : `${basePrefix}/login`;
+  const forgotPath =
+    gate === 'admin'
+      ? '/forgot-password?gate=admin'
+      : gate === 'committee'
+        ? `${basePrefix}/forgot-password?gate=committee`
+        : `${basePrefix}/forgot-password`;
+  const backLabel =
+    gate === 'admin'
+      ? 'সুপার অ্যাডমিন লগইনে ফিরে যান'
+      : gate === 'committee'
+        ? 'কমিটি লগইনে ফিরে যান'
+        : 'লগইনে ফিরে যান';
   const isResetConfirmMode = Boolean(oobCode && (mode === 'resetPassword' || !mode));
 
   // Request reset link state
@@ -287,7 +305,7 @@ export function ForgotPasswordPage() {
               className="tap-scale flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl bg-[#059669] px-5 text-sm font-bold text-white"
             >
               <ArrowLeft className="h-4 w-4" />
-              <span>{gate === 'committee' ? 'কমিটি লগইনে ফিরে যান' : 'লগইনে ফিরে যান'}</span>
+              <span>{backLabel}</span>
             </Link>
           </div>
         ) : (
@@ -297,6 +315,11 @@ export function ForgotPasswordPage() {
               <p className="mt-1 text-sm text-[#47635A]">
                 আপনার অ্যাকাউন্টের ইমেইল লিখুন। পাসওয়ার্ড পরিবর্তনের লিংক পাঠানো হবে।
               </p>
+              {gate === 'admin' && (
+                <p className="mt-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-[#065F46]">
+                  পাসওয়ার্ড রিসেট শুধু লগইন পুনরুদ্ধার করে; এতে সুপার অ্যাডমিন অনুমতি দেওয়া হয় না।
+                </p>
+              )}
             </div>
 
             {bannerError && (
@@ -352,7 +375,7 @@ export function ForgotPasswordPage() {
                 className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl px-4 text-sm font-semibold text-[#065F46] hover:bg-emerald-50"
               >
                 <ArrowLeft className="h-4 w-4" />
-                <span>{gate === 'committee' ? 'কমিটি লগইনে ফিরে যান' : 'লগইনে ফিরে যান'}</span>
+                <span>{backLabel}</span>
               </Link>
             </div>
           </form>

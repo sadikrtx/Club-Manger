@@ -9,16 +9,32 @@ import { usePlatform } from '../context/PlatformContext';
 import { getAuthErrorMessage } from '../lib/errors';
 
 export function SuperAdminLoginPage() {
-  const { firebaseUser, loginWithEmail, loginWithGoogle, pendingGoogleLink, logout } = useAuth();
-  const { platformSettings, platformLogoUrl, isSuperAdmin, superAdminReady } = usePlatform();
+  const {
+    firebaseUser,
+    loginWithEmail,
+    loginWithGoogle,
+    pendingGoogleLink,
+    sendVerificationEmail,
+    reloadAuthUser,
+    logout,
+  } = useAuth();
+  const {
+    platformSettings,
+    platformLogoUrl,
+    isSuperAdmin,
+    superAdminUnverifiedEmail,
+    superAdminReady,
+  } = usePlatform();
   const navigate = useNavigate();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [infoMsg, setInfoMsg] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [googleSubmitting, setGoogleSubmitting] = useState(false);
+  const [verifyBusy, setVerifyBusy] = useState(false);
 
   // If already logged in as a non-Super-Admin user, refuse honestly!
   const refusedNonAdmin = Boolean(firebaseUser && superAdminReady && !isSuperAdmin);
@@ -26,6 +42,7 @@ export function SuperAdminLoginPage() {
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
+    setInfoMsg(null);
     if (!email.trim() || !password) {
       setError('ইমেইল ও পাসওয়ার্ড উভয়ই লিখুন।');
       return;
@@ -42,6 +59,7 @@ export function SuperAdminLoginPage() {
 
   const handleGoogle = async () => {
     setError(null);
+    setInfoMsg(null);
     setGoogleSubmitting(true);
     try {
       await loginWithGoogle('committee');
@@ -55,6 +73,20 @@ export function SuperAdminLoginPage() {
       }
     } finally {
       setGoogleSubmitting(false);
+    }
+  };
+
+  const handleSendVerify = async () => {
+    setVerifyBusy(true);
+    setInfoMsg(null);
+    setError(null);
+    try {
+      await sendVerificationEmail();
+      setInfoMsg('যাচাই লিংক আপনার ইমেইলে পাঠানো হয়েছে। লিংকে ক্লিক করে "অবস্থা যাচাই" ট্যাপ করুন।');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'যাচাই লিংক পাঠানো যায়নি।');
+    } finally {
+      setVerifyBusy(false);
     }
   };
 
@@ -89,15 +121,48 @@ export function SuperAdminLoginPage() {
         <div className="p-6 sm:p-8">
           {refusedNonAdmin ? (
             <div className="space-y-4 text-center">
-              <div className="flex items-start gap-2.5 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-left text-sm text-rose-900">
-                <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-rose-600" />
-                <div>
-                  <p className="font-bold">এই প্যানেল শুধু সুপার অ্যাডমিনের জন্য</p>
-                  <p className="mt-1 text-xs text-rose-800">
-                    আপনার বর্তমান অ্যাকাউন্টে ({firebaseUser?.email}) সুপার অ্যাডমিন অনুমতি নেই। ক্লাব সভাপতি বা সদস্যরা এখান থেকে প্রবেশ করতে পারবেন না।
-                  </p>
+              {superAdminUnverifiedEmail ? (
+                <div className="space-y-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-left text-sm text-amber-950">
+                  <div className="flex items-start gap-2.5">
+                    <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+                    <div>
+                      <p className="font-bold">ইমেইল যাচাই প্রয়োজন</p>
+                      <p className="mt-1 text-xs text-amber-900">
+                        নিরাপত্তার জন্য <strong>{firebaseUser?.email}</strong> ইমেইলটি যাচাই না করা পর্যন্ত সুপার অ্যাডমিন প্যানেলে প্রবেশ করা যাবে না। Google দিয়ে লগইন করলে স্বয়ংক্রিয়ভাবে যাচাই হয়।
+                      </p>
+                    </div>
+                  </div>
+                  {infoMsg && <p className="text-xs font-semibold text-[#065F46]">{infoMsg}</p>}
+                  {error && <p className="text-xs font-semibold text-rose-700">{error}</p>}
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      disabled={verifyBusy}
+                      onClick={() => void handleSendVerify()}
+                      className="min-h-[42px] rounded-xl bg-amber-600 px-3 text-xs font-bold text-white"
+                    >
+                      {verifyBusy ? 'পাঠানো হচ্ছে…' : 'যাচাই লিংক পাঠান'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void reloadAuthUser()}
+                      className="min-h-[42px] rounded-xl border border-amber-300 bg-white px-3 text-xs font-bold text-amber-950"
+                    >
+                      অবস্থা যাচাই
+                    </button>
+                  </div>
                 </div>
-              </div>
+              ) : (
+                <div className="flex items-start gap-2.5 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-left text-sm text-rose-900">
+                  <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-rose-600" />
+                  <div>
+                    <p className="font-bold">এই প্যানেল শুধু সুপার অ্যাডমিনের জন্য</p>
+                    <p className="mt-1 text-xs text-rose-800">
+                      আপনার বর্তমান অ্যাকাউন্টে ({firebaseUser?.email}) সুপার অ্যাডমিন অনুমতি নেই। ক্লাব সভাপতি, সদস্য বা পাসওয়ার্ড রিসেট করা কোনো অননুমোদিত অ্যাকাউন্ট এখান থেকে প্রবেশ করতে পারবে না।
+                    </p>
+                  </div>
+                </div>
+              )}
               <div className="grid grid-cols-2 gap-2.5">
                 <Link
                   to="/home"
@@ -140,9 +205,17 @@ export function SuperAdminLoginPage() {
                 </div>
 
                 <div>
-                  <label htmlFor="admin-password" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
-                    পাসওয়ার্ড
-                  </label>
+                  <div className="mb-1.5 flex items-center justify-between">
+                    <label htmlFor="admin-password" className="block text-sm font-semibold text-[#10231C]">
+                      পাসওয়ার্ড
+                    </label>
+                    <Link
+                      to="/forgot-password?gate=admin"
+                      className="text-xs font-semibold text-[#065F46] hover:underline"
+                    >
+                      পাসওয়ার্ড ভুলে গেছেন?
+                    </Link>
+                  </div>
                   <div className="relative">
                     <input
                       id="admin-password"
@@ -188,14 +261,18 @@ export function SuperAdminLoginPage() {
             </>
           )}
 
-          <div className="mt-5 border-t border-[#10231C]/8 pt-4 text-center">
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-[#10231C]/8 pt-4 text-xs">
             <Link
               to="/"
-              className="inline-flex min-h-[42px] items-center gap-1.5 text-xs font-semibold text-[#47635A] hover:text-[#065F46]"
+              className="inline-flex min-h-[42px] items-center gap-1.5 font-semibold text-[#47635A] hover:text-[#065F46]"
             >
               <ArrowLeft className="h-4 w-4" />
               <span>হোমে ফিরে যান</span>
             </Link>
+            <div className="flex items-center gap-3 font-semibold text-[#065F46]">
+              <Link to="/login" className="hover:underline">সদস্য লগইন</Link>
+              <Link to="/committee-login" className="hover:underline">কমিটি লগইন</Link>
+            </div>
           </div>
         </div>
       </div>

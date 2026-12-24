@@ -1389,18 +1389,365 @@ async function startServer() {
     });
   });
 
+  // =========================================================================
+  // PUBLIC SEO, SITEMAP, ROBOTS, OG IMAGE & FAVICON ENDPOINTS
+  // =========================================================================
+  interface PublicSeoCache {
+    fetchedAt: number;
+    appName: string;
+    seoTitle: string;
+    seoDescription: string;
+    seoKeywords: string;
+    canonicalUrl: string;
+    hasOgImage: boolean;
+    hasFavicon: boolean;
+    landingEnabled: boolean;
+  }
+  let seoCache: PublicSeoCache | null = null;
+  let seoSlugsCache: { fetchedAt: number; slugs: string[] } | null = null;
+  const imageBlobCache = new Map<string, { fetchedAt: number; mime: string; buf: Buffer }>();
+
+  function escapeHtmlAttr(str: string): string {
+    return str
+      .replace(/&/g, '&amp;')
+      .replace(/"/g, '&quot;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  }
+
+  function escapeXml(str: string): string {
+    return str
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&apos;');
+  }
+
+  function getRequestOrigin(req: Request): string {
+    const envUrl = (process.env.APP_URL || '').trim().replace(/\/+$/, '');
+    if (envUrl && envUrl.startsWith('http')) return envUrl;
+    const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'https').split(',')[0].trim();
+    const host = String(req.headers['x-forwarded-host'] || req.headers.host || 'localhost:3000').split(',')[0].trim();
+    return `${proto}://${host}`;
+  }
+
+  async function fetchPublicSeoSettings(): Promise<PublicSeoCache> {
+    if (seoCache && Date.now() - seoCache.fetchedAt < 15000) {
+      return seoCache;
+    }
+    const defaults: PublicSeoCache = {
+      fetchedAt: Date.now(),
+      appName: 'Club Manager',
+      seoTitle: 'Club Manager — বাংলাদেশের ক্লাব ও সংগঠন ব্যবস্থাপনা অ্যাপ',
+      seoDescription:
+        'যেকোনো ক্লাব বা সংগঠনের সদস্য তালিকা, মাসিক চাঁদা, তহবিল হিসাব, নোটিশ, খেলাধুলা, টুর্নামেন্ট ও চ্যাট পরিচালনা করুন এক নিরাপদ অ্যাপে।',
+      seoKeywords:
+        'club manager bangladesh, ক্লাব ম্যানেজার, ক্লাব হিসাব অ্যাপ, সদস্য তালিকা, চাঁদা ব্যবস্থাপনা',
+      canonicalUrl: '',
+      hasOgImage: false,
+      hasFavicon: false,
+      landingEnabled: true,
+    };
+    try {
+      const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+        fbConfig.projectId,
+      )}/databases/${encodeURIComponent(fbConfig.firestoreDatabaseId)}/documents/platformSettings/public`;
+      const res = await fetch(url);
+      if (!res.ok) {
+        seoCache = defaults;
+        return defaults;
+      }
+      const data = (await res.json()) as { fields?: Record<string, unknown> };
+      const f = data.fields || {};
+      const appName = fsString(f.appName) || defaults.appName;
+      seoCache = {
+        fetchedAt: Date.now(),
+        appName,
+        seoTitle: fsString(f.seoTitle) || `${appName} — বাংলাদেশের ক্লাব ও সংগঠন ব্যবস্থাপনা অ্যাপ`,
+        seoDescription: fsString(f.seoDescription) || fsString(f.tagline) || defaults.seoDescription,
+        seoKeywords: fsString(f.seoKeywords) || defaults.seoKeywords,
+        canonicalUrl: fsString(f.canonicalUrl),
+        hasOgImage: fsBool(f.hasOgImage, false),
+        hasFavicon: fsBool(f.hasFavicon, false),
+        landingEnabled: fsBool(f.landingEnabled, true),
+      };
+      return seoCache;
+    } catch {
+      return defaults;
+    }
+  }
+
+  async function fetchPublicImageDoc(docId: 'ogImage' | 'favicon' | 'logo'): Promise<{ mime: string; buf: Buffer } | null> {
+    const cached = imageBlobCache.get(docId);
+    if (cached && Date.now() - cached.fetchedAt < 30000) {
+      return { mime: cached.mime, buf: cached.buf };
+    }
+    try {
+      const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+        fbConfig.projectId,
+      )}/databases/${encodeURIComponent(fbConfig.firestoreDatabaseId)}/documents/platformSettings/${docId}`;
+      const res = await fetch(url);
+      if (!res.ok) return null;
+      const data = (await res.json()) as { fields?: Record<string, unknown> };
+      const dataUrl = fsString(data.fields?.dataUrl);
+      const match = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl);
+      if (!match) return null;
+      const entry = {
+        fetchedAt: Date.now(),
+        mime: match[1],
+        buf: Buffer.from(match[2], 'base64'),
+      };
+      imageBlobCache.set(docId, entry);
+      return { mime: entry.mime, buf: entry.buf };
+    } catch {
+      return null;
+    }
+  }
+
+  async function fetchPublicClubSlugs(): Promise<string[]> {
+    if (seoSlugsCache && Date.now() - seoSlugsCache.fetchedAt < 60000) {
+      return seoSlugsCache.slugs;
+    }
+    const slugs = new Set<string>(['banbaria']);
+    try {
+      const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+        fbConfig.projectId,
+      )}/databases/${encodeURIComponent(fbConfig.firestoreDatabaseId)}/documents/clubSlugs?pageSize=200`;
+      const res = await fetch(url);
+      if (res.ok) {
+        const data = (await res.json()) as {
+          documents?: Array<{ name?: string; fields?: Record<string, unknown> }>;
+        };
+        for (const doc of data.documents || []) {
+          const active = fsBool(doc.fields?.active, true);
+          const slug = fsString(doc.fields?.slug) || String(doc.name || '').split('/').pop() || '';
+          if (active && /^[a-z0-9-]{2,60}$/.test(slug)) {
+            slugs.add(slug);
+          }
+        }
+      }
+    } catch {
+      // keep owner club slug fallback
+    }
+    const list = [...slugs];
+    seoSlugsCache = { fetchedAt: Date.now(), slugs: list };
+    return list;
+  }
+
+  function injectSeoIntoHtml(html: string, seo: PublicSeoCache, req: Request): string {
+    const origin = getRequestOrigin(req);
+    const canonicalBase = (seo.canonicalUrl || origin).replace(/\/+$/, '');
+    const safePath = req.path && req.path.startsWith('/') ? req.path : '/';
+    const canonical = `${canonicalBase}${safePath === '/' ? '/' : safePath}`;
+    const title = escapeHtmlAttr(seo.seoTitle);
+    const desc = escapeHtmlAttr(seo.seoDescription);
+    const keywords = escapeHtmlAttr(seo.seoKeywords);
+    const siteName = escapeHtmlAttr(seo.appName);
+    const ogImageUrl = seo.hasOgImage ? `${origin}/og-image.jpg` : '';
+    const faviconUrl = seo.hasFavicon ? `${origin}/favicon.png` : '';
+
+    let out = html
+      .replace(/<title>[\s\S]*?<\/title>/i, `<title>${title}</title>`)
+      .replace(
+        /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/i,
+        `<meta name="description" content="${desc}" />`,
+      )
+      .replace(
+        /<meta\s+name="keywords"\s+content="[^"]*"\s*\/?>/i,
+        `<meta name="keywords" content="${keywords}" />`,
+      )
+      .replace(
+        /<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/i,
+        `<meta property="og:title" content="${title}" />`,
+      )
+      .replace(
+        /<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/i,
+        `<meta property="og:description" content="${desc}" />`,
+      )
+      .replace(
+        /<meta\s+property="og:site_name"\s+content="[^"]*"\s*\/?>/i,
+        `<meta property="og:site_name" content="${siteName}" />`,
+      )
+      .replace(
+        /<meta\s+name="twitter:title"\s+content="[^"]*"\s*\/?>/i,
+        `<meta name="twitter:title" content="${title}" />`,
+      )
+      .replace(
+        /<meta\s+name="twitter:description"\s+content="[^"]*"\s*\/?>/i,
+        `<meta name="twitter:description" content="${desc}" />`,
+      );
+
+    const extraTags: string[] = [
+      `<link rel="canonical" href="${escapeHtmlAttr(canonical)}" />`,
+      `<meta property="og:url" content="${escapeHtmlAttr(canonical)}" />`,
+    ];
+    if (ogImageUrl) {
+      extraTags.push(
+        `<meta property="og:image" content="${escapeHtmlAttr(ogImageUrl)}" />`,
+        `<meta name="twitter:image" content="${escapeHtmlAttr(ogImageUrl)}" />`,
+      );
+    }
+    if (faviconUrl) {
+      extraTags.push(`<link rel="icon" type="image/png" href="${escapeHtmlAttr(faviconUrl)}" />`);
+    }
+    const jsonLd = JSON.stringify({
+      '@context': 'https://schema.org',
+      '@type': 'WebApplication',
+      name: seo.appName,
+      applicationCategory: 'BusinessApplication',
+      operatingSystem: 'All',
+      description: seo.seoDescription,
+      url: canonical,
+    }).replace(/</g, '\\u003c');
+    extraTags.push(`<script id="club-manager-jsonld" type="application/ld+json">${jsonLd}</script>`);
+
+    out = out.replace('</head>', `    ${extraTags.join('\n    ')}\n  </head>`);
+    return out;
+  }
+
+  app.get('/robots.txt', async (req: Request, res: Response) => {
+    const seo = await fetchPublicSeoSettings();
+    const base = (seo.canonicalUrl || getRequestOrigin(req)).replace(/\/+$/, '');
+    const body = [
+      'User-agent: *',
+      'Allow: /',
+      'Allow: /c/',
+      'Allow: /verify',
+      'Allow: /apply',
+      'Allow: /create-club',
+      'Disallow: /admin',
+      'Disallow: /admin-login',
+      'Disallow: /home',
+      'Disallow: /members',
+      'Disallow: /finance',
+      'Disallow: /chat',
+      'Disallow: /settings',
+      'Disallow: /profile',
+      'Disallow: /approvals',
+      'Disallow: /api/',
+      `Sitemap: ${base}/sitemap.xml`,
+      '',
+    ].join('\n');
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.send(body);
+  });
+
+  app.get('/sitemap.xml', async (req: Request, res: Response) => {
+    const seo = await fetchPublicSeoSettings();
+    const base = (seo.canonicalUrl || getRequestOrigin(req)).replace(/\/+$/, '');
+    const today = new Date().toISOString().slice(0, 10);
+    const urls: Array<{ loc: string; priority: string; changefreq: string }> = [
+      { loc: `${base}/`, priority: '1.0', changefreq: 'weekly' },
+      { loc: `${base}/create-club`, priority: '0.8', changefreq: 'monthly' },
+      { loc: `${base}/verify`, priority: '0.6', changefreq: 'monthly' },
+      { loc: `${base}/apply`, priority: '0.7', changefreq: 'monthly' },
+    ];
+    const slugs = await fetchPublicClubSlugs();
+    for (const s of slugs) {
+      urls.push({
+        loc: `${base}/c/${encodeURIComponent(s)}`,
+        priority: '0.8',
+        changefreq: 'weekly',
+      });
+      urls.push({
+        loc: `${base}/c/${encodeURIComponent(s)}/apply`,
+        priority: '0.6',
+        changefreq: 'monthly',
+      });
+    }
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls
+      .map(
+        (u) =>
+          `  <url>\n    <loc>${escapeXml(u.loc)}</loc>\n    <lastmod>${today}</lastmod>\n    <changefreq>${u.changefreq}</changefreq>\n    <priority>${u.priority}</priority>\n  </url>`,
+      )
+      .join('\n')}\n</urlset>\n`;
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.send(xml);
+  });
+
+  app.get('/og-image.jpg', async (_req: Request, res: Response) => {
+    const img = (await fetchPublicImageDoc('ogImage')) || (await fetchPublicImageDoc('logo'));
+    if (!img) {
+      res.status(404).end();
+      return;
+    }
+    res.setHeader('Content-Type', img.mime);
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.send(img.buf);
+  });
+
+  app.get('/favicon.png', async (_req: Request, res: Response) => {
+    const img = (await fetchPublicImageDoc('favicon')) || (await fetchPublicImageDoc('logo'));
+    if (!img) {
+      res.status(404).end();
+      return;
+    }
+    res.setHeader('Content-Type', img.mime);
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.send(img.buf);
+  });
+
+  // Invalidate SEO cache immediately when Super Admin saves settings
+  app.post('/api/seo/invalidate', async (req: Request, res: Response) => {
+    const caller = await verifyCaller(req);
+    if (!caller) {
+      res.status(401).json({ error: 'লগইন প্রয়োজন।' });
+      return;
+    }
+    seoCache = null;
+    seoSlugsCache = null;
+    imageBlobCache.clear();
+    res.json({ ok: true });
+  });
+
   // Mount Vite middleware in development; serve static dist/ in production
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
     });
+    // Inject live SEO meta tags into HTML document requests even in dev mode
+    app.get('*', async (req: Request, res: Response, next) => {
+      const accept = String(req.headers.accept || '');
+      if (
+        !accept.includes('text/html') ||
+        req.path.startsWith('/api/') ||
+        req.path.startsWith('/@') ||
+        req.path.startsWith('/src/') ||
+        req.path.startsWith('/node_modules/') ||
+        /\.[a-z0-9]{1,8}$/i.test(req.path)
+      ) {
+        next();
+        return;
+      }
+      try {
+        const indexPath = path.resolve(process.cwd(), 'index.html');
+        let html = fs.readFileSync(indexPath, 'utf8');
+        html = await vite.transformIndexHtml(req.originalUrl, html);
+        const seo = await fetchPublicSeoSettings();
+        html = injectSeoIntoHtml(html, seo, req);
+        res.status(200).setHeader('Content-Type', 'text/html; charset=utf-8').end(html);
+      } catch (err) {
+        next(err);
+      }
+    });
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');
-    app.use(express.static(distDir));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(distDir, 'index.html'));
+    app.use(express.static(distDir, { index: false }));
+    app.get('*', async (req: Request, res: Response) => {
+      try {
+        const indexPath = path.join(distDir, 'index.html');
+        const raw = fs.readFileSync(indexPath, 'utf8');
+        const seo = await fetchPublicSeoSettings();
+        const html = injectSeoIntoHtml(raw, seo, req);
+        res.status(200).setHeader('Content-Type', 'text/html; charset=utf-8').send(html);
+      } catch {
+        res.sendFile(path.join(distDir, 'index.html'));
+      }
     });
   }
 

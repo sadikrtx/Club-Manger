@@ -65,6 +65,55 @@ export function LandingPage() {
 
   const activePlans = plans.filter((p) => p.isActive);
 
+  if (platformSettings.landingEnabled === false) {
+    return (
+      <div className="relative z-10 flex min-h-dvh flex-col items-center justify-center px-4 py-10">
+        <div className="glass-surface mx-auto w-full max-w-lg rounded-[28px] p-6 text-center shadow-2xl sm:p-8">
+          <div className="mx-auto flex w-fit items-center justify-center rounded-2xl bg-white p-2 shadow-sm ring-1 ring-[#065F46]/10">
+            <BrandMark logoUrl={platformLogoUrl} size="lg" />
+          </div>
+          <p className="mt-4 text-xs font-bold tracking-wide text-[#059669]">
+            {platformSettings.appName}
+          </p>
+          <h1 className="mt-1 text-2xl font-extrabold leading-snug text-[#064E3B] sm:text-3xl">
+            {platformSettings.landingOffTitle || 'শীঘ্রই আসছে নতুন রূপে'}
+          </h1>
+          <p className="mx-auto mt-2.5 max-w-md text-sm leading-relaxed text-[#47635A]">
+            {platformSettings.landingOffMessage ||
+              'পাবলিক ল্যান্ডিং পেজটি এখন বন্ধ আছে। তবে সকল নিবন্ধিত ক্লাবের সদস্য ও কমিটির লগইন সম্পূর্ণ চালু আছে।'}
+          </p>
+
+          <div className="mt-6 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <Link
+              to="/login"
+              className="tap-scale flex min-h-[50px] items-center justify-center gap-2 rounded-2xl bg-[#059669] px-4 text-sm font-bold text-white shadow-md hover:bg-[#065F46]"
+            >
+              <Users className="h-4.5 w-4.5" />
+              <span>সদস্য লগইন</span>
+            </Link>
+            <Link
+              to="/committee-login"
+              className="tap-scale flex min-h-[50px] items-center justify-center gap-2 rounded-2xl bg-[#022C22] px-4 text-sm font-bold text-white shadow-md hover:bg-[#064E3B]"
+            >
+              <ShieldCheck className="h-4.5 w-4.5" />
+              <span>কমিটি লগইন</span>
+            </Link>
+          </div>
+
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 border-t border-[#065F46]/10 pt-4 text-xs font-semibold text-[#47635A]">
+            <Link to="/verify" className="inline-flex items-center gap-1.5 hover:text-[#065F46]">
+              <QrCode className="h-4 w-4 text-[#059669]" />
+              <span>সদস্য কার্ড যাচাই</span>
+            </Link>
+            <Link to="/admin-login" className="hover:text-[#065F46]">
+              সুপার অ্যাডমিন
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="relative z-10 min-h-dvh overflow-x-clip pb-16">
       {/* Opaque sticky top bar */}
