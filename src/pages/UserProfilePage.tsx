@@ -30,6 +30,7 @@ import {
   FIELD_LIMITS,
   OperationType,
 } from '../types/club';
+import { BanglaDateInput } from '../components/BanglaDateInput';
 
 interface UserProfilePageProps {
   onToast: (type: 'success' | 'error', text: string) => void;
@@ -607,11 +608,10 @@ export function UserProfilePage({ onToast }: UserProfilePageProps) {
               <label htmlFor="profile-dob" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
                 জন্মতারিখ
               </label>
-              <input
+              <BanglaDateInput
                 id="profile-dob"
-                type="date"
                 value={dateOfBirth}
-                onChange={(e) => setDateOfBirth(e.target.value)}
+                onChange={(val) => setDateOfBirth(val)}
                 className="min-h-[50px] w-full rounded-2xl border border-[#065F46]/15 bg-white px-4 text-base tabular-nums text-[#10231C] focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
               />
             </div>

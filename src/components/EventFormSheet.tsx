@@ -3,7 +3,7 @@ import { Camera, Trash2 } from 'lucide-react';
 import { BottomSheet } from './BottomSheet';
 import { useFinance } from '../context/FinanceContext';
 import { useMembers } from '../context/MembersContext';
-import { getTodayLocalDate, splitDateTime } from '../lib/datetime';
+import { getDefaultFutureDateTime, isPastDateOrTime, splitDateTime } from '../lib/datetime';
 import { compressImageToDataUrl } from '../lib/image';
 import { toEnglishDigits } from '../lib/members';
 import { MemberStatus } from '../types/club';
@@ -16,6 +16,7 @@ import {
   type EventFormInput,
   type EventRecord,
 } from '../types/event';
+import { BanglaDateInput } from './BanglaDateInput';
 
 interface EventFormSheetProps {
   open: boolean;
@@ -53,7 +54,7 @@ export function EventFormSheet({
 
   const [name, setName] = useState('');
   const [type, setType] = useState<EventType>(EventType.CULTURAL);
-  const [date, setDate] = useState(getTodayLocalDate());
+  const [date, setDate] = useState(() => getDefaultFutureDateTime(16).date);
   const [time, setTime] = useState('16:00');
   const [place, setPlace] = useState('');
   const [details, setDetails] = useState('');
@@ -90,10 +91,11 @@ export function EventFormSheet({
       setStatus(editingEvent.status);
       setCoverDataUrl(existingCoverUrl || null);
     } else {
+      const def = getDefaultFutureDateTime(16);
       setName('');
       setType(EventType.CULTURAL);
-      setDate(getTodayLocalDate());
-      setTime('16:00');
+      setDate(def.date);
+      setTime(def.time);
       setPlace('');
       setDetails('');
       setBudgetStr('');
@@ -215,7 +217,7 @@ export function EventFormSheet({
             type="submit"
             form="event-form"
             disabled={saving || coverBusy}
-            className="tap-scale min-h-[50px] rounded-2xl bg-rose-600 px-4 text-base font-bold text-white hover:bg-rose-700 disabled:opacity-60"
+            className="tap-scale min-h-[50px] rounded-2xl bg-[#059669] px-4 text-base font-bold text-white hover:bg-[#065F46] disabled:opacity-60"
           >
             {saving ? 'সংরক্ষণ হচ্ছে…' : editingEvent ? 'আপডেট করুন' : 'সংরক্ষণ করুন'}
           </button>
@@ -275,11 +277,10 @@ export function EventFormSheet({
             <label htmlFor="event-date" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
               তারিখ <span className="text-rose-600">*</span>
             </label>
-            <input
+            <BanglaDateInput
               id="event-date"
-              type="date"
               value={date}
-              onChange={(e) => setDate(e.target.value)}
+              onChange={(val) => setDate(val)}
               className="min-h-[50px] w-full rounded-2xl border border-[#065F46]/15 bg-white px-3 text-base text-[#10231C]"
             />
           </div>
@@ -296,6 +297,12 @@ export function EventFormSheet({
             />
           </div>
         </div>
+
+        {date && isPastDateOrTime(date, time) && (
+          <div className="rounded-2xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs font-semibold text-amber-900">
+            সতর্কতা: আপনি অতীতের একটি তারিখ বা সময় নির্বাচন করেছেন।
+          </div>
+        )}
 
         <div>
           <label htmlFor="event-place" className="mb-1.5 block text-sm font-semibold text-[#10231C]">

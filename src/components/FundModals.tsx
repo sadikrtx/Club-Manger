@@ -18,6 +18,7 @@ import {
   type FundColor,
   type FundRecord,
 } from '../types/finance';
+import { BanglaDateInput } from './BanglaDateInput';
 
 export function QuickAddActionSheet({
   open,
@@ -287,11 +288,10 @@ export function OpeningBalanceSheet({
           <label htmlFor="opening-date" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
             তারিখ
           </label>
-          <input
+          <BanglaDateInput
             id="opening-date"
-            type="date"
             value={date}
-            onChange={(e) => setDate(e.target.value)}
+            onChange={(val) => setDate(val)}
             className="min-h-[50px] w-full rounded-2xl border border-[#065F46]/15 bg-white px-4 text-base"
           />
         </div>
@@ -325,9 +325,10 @@ export function ChandaSettingsSheet({
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    const num = Number(toEnglishDigits(amountStr).replace(/,/g, '').trim());
-    if (!Number.isFinite(num) || num < 0) {
-      setError('সঠিক চাঁদার পরিমাণ লিখুন।');
+    const cleaned = toEnglishDigits(amountStr).replace(/,/g, '').trim();
+    const num = Number(cleaned);
+    if (!cleaned || !Number.isFinite(num) || num <= 0) {
+      setError('মাসিক চাঁদার পরিমাণ অবশ্যই ০-এর বেশি হতে হবে (যেমন: 200)।');
       return;
     }
     setSaving(true);

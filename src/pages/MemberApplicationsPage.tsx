@@ -20,6 +20,7 @@ import {
 import { BottomSheet } from '../components/BottomSheet';
 import { Toast, type ToastMessage } from '../components/Toast';
 import { useCardApplication } from '../context/CardApplicationContext';
+import { usePlatform } from '../context/PlatformContext';
 import { getSaveErrorMessage } from '../lib/errors';
 import {
   formatDateBnEn,
@@ -28,7 +29,8 @@ import {
 } from '../lib/finance';
 import { getBloodGroupLabel } from '../lib/members';
 import { ROLE_META } from '../lib/roles';
-import { ClubRole } from '../types/club';
+import { ClubRole, OFFICIAL_CLUB_NAME_BN } from '../types/club';
+import { OWNER_CLUB_SLUG } from '../types/platform';
 import {
   APPLICATION_STATUS_META,
   ApplicationStatus,
@@ -75,8 +77,15 @@ export function MemberApplicationsPage() {
   const [qrDataUrl, setQrDataUrl] = useState('');
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
+  const { activeClub } = usePlatform();
+  const clubSlug = activeClub?.slug || OWNER_CLUB_SLUG;
+  const clubDisplayName =
+    activeClub?.nameBn || publicClubInfo?.nameBn || OFFICIAL_CLUB_NAME_BN;
+  const publicApplyPath = `/c/${clubSlug}/apply`;
   const publicApplyUrl =
-    typeof window !== 'undefined' ? `${window.location.origin}/apply` : '/apply';
+    typeof window !== 'undefined'
+      ? `${window.location.origin}${publicApplyPath}`
+      : publicApplyPath;
 
   useEffect(() => {
     if (!qrOpen || qrDataUrl) return;
@@ -247,7 +256,7 @@ export function MemberApplicationsPage() {
             <span>WhatsApp শেয়ার</span>
           </a>
           <a
-            href="/apply"
+            href={publicApplyPath}
             target="_blank"
             rel="noreferrer"
             className="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-1 rounded-2xl border border-[#10231C]/12 bg-white px-3.5 text-xs font-bold text-[#47635A] hover:bg-slate-50"
@@ -610,7 +619,8 @@ export function MemberApplicationsPage() {
                 QR তৈরি হচ্ছে…
               </div>
             )}
-            <p className="mt-3 text-sm font-bold text-[#065F46]">সদস্য হতে স্ক্যান করুন</p>
+            <p className="mt-3 text-sm font-bold text-[#065F46]">{clubDisplayName}</p>
+            <p className="mt-0.5 text-xs font-semibold text-[#10231C]">সদস্য হতে স্ক্যান করুন</p>
             <p className="mt-0.5 max-w-[240px] truncate text-[11px] text-[#47635A]">{publicApplyUrl}</p>
           </div>
 
@@ -618,7 +628,7 @@ export function MemberApplicationsPage() {
             {qrDataUrl && (
               <a
                 href={qrDataUrl}
-                download="club-application-qr.png"
+                download={`${clubSlug}-application-qr.png`}
                 className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl bg-[#059669] px-5 text-sm font-bold text-white hover:bg-[#065F46]"
               >
                 <Download className="h-4 w-4" />

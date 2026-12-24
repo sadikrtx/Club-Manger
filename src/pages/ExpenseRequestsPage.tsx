@@ -113,8 +113,8 @@ export function ExpenseRequestsPage({ onToast }: ExpenseRequestsPageProps) {
             <p className="mt-1 text-sm text-[#47635A]">
               {canManageFinance
                 ? approvalThreshold === 0
-                  ? 'প্রতিটি খরচের জন্য সভাপতির অনুমোদন লাগবে'
-                  : `${formatMoney(approvalThreshold)}-এর বেশি খরচে সভাপতির অনুমোদন লাগবে`
+                  ? 'নিয়ম: প্রতিটি খরচেই সভাপতির অনুমোদন লাগবে (সভাপতির সরাসরি এন্ট্রি অডিট লগসহ "সরাসরি খরচ" হিসেবে চিহ্নিত হয়)'
+                  : `নিয়ম: ${formatMoney(approvalThreshold)}-এর বেশি খরচে সভাপতির অনুমোদন লাগবে (সভাপতির সরাসরি এন্ট্রি অডিট লগড হয়)`
                 : 'আপনার পাঠানো খরচের আবেদন ও অবস্থা'}
             </p>
           </div>

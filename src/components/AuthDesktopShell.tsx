@@ -1,7 +1,7 @@
 import { type ReactNode } from 'react';
 import { HeartHandshake, Lock, ShieldCheck, Users, Wallet } from 'lucide-react';
 import { BrandMark } from './BrandMark';
-import { OFFICIAL_CLUB_NAME_BN, OFFICIAL_CLUB_NAME_EN } from '../types/club';
+import { DEFAULT_PLATFORM_SETTINGS } from '../types/platform';
 
 interface AuthDesktopShellProps {
   children: ReactNode;
@@ -52,8 +52,8 @@ const COMMITTEE_FEATURES = [
 
 export function AuthDesktopShell({
   children,
-  clubNameBn = OFFICIAL_CLUB_NAME_BN,
-  clubNameEn = OFFICIAL_CLUB_NAME_EN,
+  clubNameBn = DEFAULT_PLATFORM_SETTINGS.appName,
+  clubNameEn = DEFAULT_PLATFORM_SETTINGS.appName,
   logoUrl = null,
   tagline = 'একসাথে এগিয়ে চলার, স্বচ্ছ হিসাব ও সামাজিক উন্নয়নের ডিজিটাল ক্লাব প্ল্যাটফর্ম।',
   wideForm = false,
@@ -85,8 +85,8 @@ export function AuthDesktopShell({
           <div className="rounded-2xl bg-white/95 p-1.5 shadow-lg">
             <BrandMark logoUrl={logoUrl} size="md" />
           </div>
-          <div>
-            <p className="text-sm font-semibold text-emerald-100">{clubNameEn}</p>
+          <div className="min-w-0">
+            <p className="text-base font-bold leading-snug text-white">{clubNameBn}</p>
             <p className="text-xs text-emerald-200/90">
               {isCommittee ? 'কমিটি প্যানেল প্রবেশপথ' : 'ডিজিটাল ক্লাব ব্যবস্থাপনা'}
             </p>
@@ -101,7 +101,7 @@ export function AuthDesktopShell({
             </div>
           )}
           <h1 className="max-w-lg text-4xl font-bold leading-tight text-white xl:text-[42px]">
-            {clubNameBn}
+            {isCommittee ? 'নিরাপদ কমিটি প্রবেশদ্বার' : 'স্বচ্ছ ও সহজ ক্লাব পরিচালনা'}
           </h1>
           <p className="mt-4 max-w-md text-base leading-relaxed text-emerald-50/95">
             {isCommittee
@@ -131,8 +131,8 @@ export function AuthDesktopShell({
 
         <p className="relative text-xs text-emerald-100/75">
           {isCommittee
-            ? `${clubNameBn} — অনুমোদিত কমিটি সদস্যদের নিরাপদ প্যানেল`
-            : `${clubNameBn} — সদস্যদের জন্য নিরাপদ ও স্বচ্ছ পোর্টাল`}
+            ? 'অনুমোদিত কমিটি সদস্যদের নিরাপদ প্যানেল'
+            : 'সদস্যদের জন্য নিরাপদ ও স্বচ্ছ পোর্টাল'}
         </p>
       </aside>
 

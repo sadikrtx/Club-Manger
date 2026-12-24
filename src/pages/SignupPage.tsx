@@ -1,16 +1,13 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { AlertCircle, ArrowLeft, ArrowRight, Eye, EyeOff, Info, UserPlus } from 'lucide-react';
 import { AuthDesktopShell } from '../components/AuthDesktopShell';
 import { BrandMark } from '../components/BrandMark';
 import { useAuth } from '../context/AuthContext';
+import { usePublicClubBrand } from '../hooks/usePublicClubBrand';
 import { getAuthErrorMessage } from '../lib/errors';
 import { normalizeMobile, toEnglishDigits } from '../lib/members';
-import {
-  FIELD_LIMITS,
-  OFFICIAL_CLUB_NAME_BN,
-  OFFICIAL_CLUB_NAME_EN,
-} from '../types/club';
+import { FIELD_LIMITS } from '../types/club';
 
 interface SignupFieldErrors {
   name?: string;
@@ -21,6 +18,9 @@ interface SignupFieldErrors {
 }
 
 export function SignupPage() {
+  const { slug } = useParams<{ slug?: string }>();
+  const brand = usePublicClubBrand(slug);
+  const basePrefix = brand.slug ? `/c/${brand.slug}` : '';
   const { signupWithEmail, loginWithGoogle } = useAuth();
   const [step, setStep] = useState<1 | 2>(1);
   const [name, setName] = useState('');
@@ -156,17 +156,19 @@ export function SignupPage() {
     }`;
 
   return (
-    <AuthDesktopShell>
+    <AuthDesktopShell
+      clubNameBn={brand.nameBn}
+      clubNameEn={brand.nameEn}
+      logoUrl={brand.logoUrl}
+      tagline={brand.tagline}
+    >
       <div className="glass-surface mx-auto w-full max-w-md rounded-[24px] p-5 sm:p-8 lg:shadow-xl">
         <div className="flex flex-col items-center text-center">
           <div className="flex flex-col items-center lg:hidden">
-            <BrandMark size="md" />
+            <BrandMark logoUrl={brand.logoUrl} size="md" />
             <h1 className="mt-3 text-balance text-xl font-bold leading-snug text-[#065F46] sm:text-2xl">
-              {OFFICIAL_CLUB_NAME_BN}
+              {brand.nameBn}
             </h1>
-            <p className="mt-0.5 text-xs font-medium text-[#47635A] sm:text-sm">
-              {OFFICIAL_CLUB_NAME_EN}
-            </p>
           </div>
           <p className="mt-2 text-lg font-bold text-[#065F46] lg:mt-0 lg:text-2xl">
             নতুন অ্যাকাউন্ট খুলুন
@@ -435,13 +437,13 @@ export function SignupPage() {
 
         <div className="mt-5 space-y-2 border-t border-[#10231C]/8 pt-4 text-center">
           <Link
-            to="/login"
+            to={`${basePrefix}/login`}
             className="tap-scale flex min-h-[48px] w-full items-center justify-center rounded-2xl border border-[#059669]/25 bg-emerald-50/70 px-4 text-sm font-semibold text-[#065F46] hover:bg-emerald-50"
           >
             আগেই অ্যাকাউন্ট আছে? লগইন করুন
           </Link>
           <Link
-            to="/apply"
+            to={`${basePrefix}/apply`}
             className="tap-scale flex min-h-[48px] w-full items-center justify-center rounded-2xl px-4 text-sm font-semibold text-[#47635A] hover:bg-white/80 hover:text-[#065F46]"
           >
             শুধু সদস্য হতে আবেদন করতে চান? আবেদন ফর্ম

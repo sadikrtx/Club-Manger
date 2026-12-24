@@ -18,6 +18,7 @@ import type {
   CreateElectionInput,
   CreatePollInput,
 } from '../context/ElectionContext';
+import { BanglaDateInput } from './BanglaDateInput';
 
 const SYMBOL_PRESETS = ['⚽', '📚', '🌟', '🕊️', '🏆', '🌿', '🔥', '🎯', '🤝', '💡'];
 
@@ -192,10 +193,9 @@ export function ElectionFormSheet({
           <label className="mb-1.5 block text-sm font-bold text-[#10231C]">
             মনোনয়ন শেষের তারিখ
           </label>
-          <input
-            type="date"
+          <BanglaDateInput
             value={nominationEndDate}
-            onChange={(e) => setNominationEndDate(e.target.value)}
+            onChange={(val) => setNominationEndDate(val)}
             className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 text-base text-[#10231C] focus:border-violet-500 focus:outline-none"
           />
         </div>
@@ -205,10 +205,9 @@ export function ElectionFormSheet({
             <label className="mb-1.5 block text-sm font-bold text-[#10231C]">
               ভোট শুরুর তারিখ
             </label>
-            <input
-              type="date"
+            <BanglaDateInput
               value={votingStartDate}
-              onChange={(e) => setVotingStartDate(e.target.value)}
+              onChange={(val) => setVotingStartDate(val)}
               className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-3 text-sm text-[#10231C] focus:border-violet-500 focus:outline-none"
             />
           </div>
@@ -230,10 +229,9 @@ export function ElectionFormSheet({
             <label className="mb-1.5 block text-sm font-bold text-[#10231C]">
               ভোট শেষের তারিখ
             </label>
-            <input
-              type="date"
+            <BanglaDateInput
               value={votingEndDate}
-              onChange={(e) => setVotingEndDate(e.target.value)}
+              onChange={(val) => setVotingEndDate(val)}
               className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-3 text-sm text-[#10231C] focus:border-violet-500 focus:outline-none"
             />
           </div>
@@ -690,11 +688,10 @@ export function PollFormSheet({
           <label className="mb-1.5 block text-sm font-bold text-[#10231C]">
             শেষের তারিখ *
           </label>
-          <input
-            type="date"
+          <BanglaDateInput
             value={endDate}
             min={getTodayLocalDate()}
-            onChange={(e) => setEndDate(e.target.value)}
+            onChange={(val) => setEndDate(val)}
             className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 text-base text-[#10231C] focus:border-violet-500 focus:outline-none"
           />
         </div>
@@ -1053,10 +1050,9 @@ export function ReVoteSheet({
             <label className="mb-1.5 block text-sm font-bold text-[#10231C]">
               শুরুর তারিখ
             </label>
-            <input
-              type="date"
+            <BanglaDateInput
               value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
+              onChange={(val) => setStartDate(val)}
               className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-3 text-sm"
             />
           </div>
@@ -1075,10 +1071,9 @@ export function ReVoteSheet({
             <label className="mb-1.5 block text-sm font-bold text-[#10231C]">
               শেষের তারিখ
             </label>
-            <input
-              type="date"
+            <BanglaDateInput
               value={endDate}
-              onChange={(e) => setEndDate(e.target.value)}
+              onChange={(val) => setEndDate(val)}
               className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-3 text-sm"
             />
           </div>

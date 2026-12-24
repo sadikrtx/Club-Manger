@@ -31,6 +31,7 @@ import {
   TOURNAMENT_EXPENSE_CATEGORIES,
   TOURNAMENT_INCOME_CATEGORIES,
 } from '../types/tournament';
+import { BanglaDateInput } from './BanglaDateInput';
 
 interface EntryFormSheetProps {
   open: boolean;
@@ -631,16 +632,18 @@ export function EntryFormSheet({
         )}
 
         {type === MoneyEntryType.EXPENSE && !editingEntry && isPresident && (
-          <div className="rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-2.5 text-xs font-semibold text-amber-900">
-            সভাপতির সরাসরি খরচ হিসেবে এন্ট্রি হবে এবং তালিকায় ও রিপোর্টে "সভাপতির সরাসরি খরচ" ব্যাজ দেখা যাবে।
+          <div className="rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-2.5 text-xs font-semibold leading-relaxed text-amber-900">
+            {approvalThreshold === 0
+              ? 'নিয়ম: সব খরচেই অনুমোদন নীতি প্রযোজ্য। সভাপতি হিসেবে এই খরচটি সরাসরি অনুমোদিত ও অডিট লগড হবে এবং রিপোর্টে "সভাপতির সরাসরি খরচ" ব্যাজ দেখা যাবে।'
+              : `নিয়ম: ${formatMoney(approvalThreshold)}-এর বেশি খরচে অনুমোদন নীতি প্রযোজ্য। সভাপতির সরাসরি এন্ট্রিগুলো অডিট লগড হয়ে "সভাপতির সরাসরি খরচ" ব্যাজসহ দেখা যাবে।`}
           </div>
         )}
 
         {type === MoneyEntryType.EXPENSE && !editingEntry && isCashier && (
-          <div className="rounded-2xl border border-emerald-200 bg-emerald-50/80 px-4 py-2.5 text-xs font-semibold text-emerald-900">
+          <div className="rounded-2xl border border-emerald-200 bg-emerald-50/80 px-4 py-2.5 text-xs font-semibold leading-relaxed text-emerald-900">
             {approvalThreshold === 0
-              ? 'বর্তমান নিয়ম: প্রতিটি খরচেই সভাপতির অনুমোদন লাগবে। আবেদন পাঠাতে "হিসাব → খরচের আবেদন" এ যান।'
-              : `বর্তমান সীমা: ${formatMoney(approvalThreshold)} পর্যন্ত সরাসরি এন্ট্রি করা যাবে; এর বেশি হলে আবেদন লাগবে।`}
+              ? 'নিয়ম: প্রতিটি খরচেই সভাপতির অনুমোদন লাগবে। আবেদন পাঠাতে "হিসাব → খরচের আবেদন" এ যান।'
+              : `নিয়ম: ${formatMoney(approvalThreshold)} পর্যন্ত সরাসরি এন্ট্রি করা যাবে; এর বেশি খরচে সভাপতির অনুমোদনের জন্য আবেদন লাগবে।`}
           </div>
         )}
 
@@ -715,11 +718,10 @@ export function EntryFormSheet({
             <label htmlFor="entry-date-desktop" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
               তারিখ
             </label>
-            <input
+            <BanglaDateInput
               id="entry-date-desktop"
-              type="date"
               value={date}
-              onChange={(e) => setDate(e.target.value)}
+              onChange={(val) => setDate(val)}
               className="min-h-[54px] w-full rounded-2xl border border-[#065F46]/15 bg-white px-4 text-base text-[#10231C]"
             />
           </div>
@@ -999,11 +1001,10 @@ export function EntryFormSheet({
           <label htmlFor="entry-date" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
             তারিখ
           </label>
-          <input
+          <BanglaDateInput
             id="entry-date"
-            type="date"
             value={date}
-            onChange={(e) => setDate(e.target.value)}
+            onChange={(val) => setDate(val)}
             className="min-h-[50px] w-full rounded-2xl border border-[#065F46]/15 bg-white px-4 text-base text-[#10231C]"
           />
         </div>

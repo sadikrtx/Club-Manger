@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import QRCode from 'qrcode';
 import {
@@ -41,8 +41,8 @@ export function MemberCardPage({ ownOnly = false }: { ownOnly?: boolean }) {
     regenerateMemberCard,
   } = useCardApplication();
 
-  const qrCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const [token, setToken] = useState<string>('');
+  const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [tokenLoading, setTokenLoading] = useState(true);
   const [tokenError, setTokenError] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState<'download' | 'share' | 'regen' | null>(null);
@@ -106,15 +106,28 @@ export function MemberCardPage({ ownOnly = false }: { ownOnly?: boolean }) {
 
   const verifyUrl = token ? buildVerifyUrl(token) : '';
 
-  // Render crisp QR on screen with quiet zone
+  // Render crisp QR as PNG data URL (never uses inline pixel width/height styles that overflow)
   useEffect(() => {
-    if (!verifyUrl || !qrCanvasRef.current) return;
-    void QRCode.toCanvas(qrCanvasRef.current, verifyUrl, {
-      width: 240,
-      margin: 2,
+    let active = true;
+    if (!verifyUrl) {
+      setQrDataUrl('');
+      return;
+    }
+    QRCode.toDataURL(verifyUrl, {
+      width: 512,
+      margin: 3,
       errorCorrectionLevel: 'M',
       color: { dark: '#0F172A', light: '#FFFFFF' },
-    });
+    })
+      .then((url) => {
+        if (active) setQrDataUrl(url);
+      })
+      .catch(() => {
+        if (active) setQrDataUrl('');
+      });
+    return () => {
+      active = false;
+    };
   }, [verifyUrl]);
 
   if (loading && !targetMember) {
@@ -313,103 +326,109 @@ export function MemberCardPage({ ownOnly = false }: { ownOnly?: boolean }) {
         )}
       </div>
 
-      {/* Solid Deep-Blue -> Emerald Gradient Member ID Card */}
-      <div className="mx-auto w-full max-w-[440px]">
+      {/* Fixed-ratio deep-blue -> emerald Member ID Card (matches PNG export 1080×680 exactly) */}
+      <div className="mx-auto w-full max-w-[540px]">
         <article
           id="printable-member-card"
-          className="relative overflow-hidden rounded-[26px] bg-gradient-to-br from-[#0f2964] via-[#0b4f7a] to-[#057a55] text-white shadow-[0_20px_48px_-14px_rgba(15,41,100,0.45)]"
+          data-card-ratio="1080/680"
+          className="relative flex aspect-[1080/680] w-full flex-col overflow-hidden rounded-[22px] bg-gradient-to-br from-[#0f2964] via-[#0b4f7a] to-[#057a55] text-white shadow-[0_20px_48px_-14px_rgba(15,41,100,0.45)] sm:rounded-[26px]"
         >
           {/* Decorative light circles */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-white/8"
+            className="pointer-events-none absolute -right-12 -top-12 h-[38%] w-[24%] rounded-full bg-white/8"
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -bottom-14 -left-10 h-36 w-36 rounded-full bg-white/6"
+            className="pointer-events-none absolute -bottom-14 -left-10 h-[34%] w-[22%] rounded-full bg-white/6"
           />
 
-          {/* Card header band */}
-          <div className="relative flex items-center justify-between gap-2 border-b border-white/20 bg-white/10 px-4 py-3">
-            <div className="flex min-w-0 items-center gap-2.5">
+          {/* Card header band (~18.8% height) — Bangla club name first */}
+          <div className="relative flex h-[18.8%] shrink-0 items-center justify-between gap-2 border-b border-white/20 bg-white/10 px-[4.1%]">
+            <div className="flex min-w-0 items-center gap-2 sm:gap-3">
               {hasLogo && clubLogoUrl && (
                 <img
                   src={clubLogoUrl}
-                  alt={clubNameEn}
-                  className="h-10 w-10 shrink-0 rounded-full bg-white object-cover ring-2 ring-white/80"
+                  alt={clubNameBn}
+                  className="aspect-square h-[64%] max-h-11 shrink-0 rounded-full bg-white object-cover ring-2 ring-white/80"
                 />
               )}
               <div className="min-w-0">
-                <p className="truncate text-[13px] font-bold leading-tight text-white">
-                  {clubNameEn}
-                </p>
-                <p className="truncate text-[11px] font-semibold leading-tight text-emerald-100">
+                <p className="truncate text-[clamp(10px,3vw,16px)] font-bold leading-tight text-white">
                   {clubNameBn}
+                </p>
+                <p className="truncate text-[clamp(8px,2.1vw,11px)] font-medium leading-tight text-emerald-100">
+                  {clubNameEn}
                 </p>
               </div>
             </div>
-            <span className="shrink-0 whitespace-nowrap rounded-full bg-white/20 px-2.5 py-1 text-[10px] font-bold text-white">
+            <span className="shrink-0 whitespace-nowrap rounded-full bg-white/20 px-2 py-0.5 text-[clamp(8px,2vw,11px)] font-bold text-white sm:px-3 sm:py-1">
               সদস্য কার্ড
             </span>
           </div>
 
-          {/* Card body */}
-          <div className="relative p-4">
-            <div className="flex items-start gap-3.5">
-              {/* Photo in white-ring circle */}
-              <div className="h-[82px] w-[82px] shrink-0 overflow-hidden rounded-full bg-blue-100 ring-4 ring-white shadow-md">
-                {photoUrl ? (
-                  <img
-                    src={photoUrl}
-                    alt={targetMember.name}
-                    className="h-full w-full object-cover"
-                  />
-                ) : (
-                  <div className="flex h-full w-full items-center justify-center text-3xl font-bold text-blue-900">
-                    {(targetMember.name.trim()[0] || '?').toUpperCase()}
+          {/* Card body (strict two-column layout: left info <=70%, right QR <=24.1% width) */}
+          <div className="relative flex min-h-0 flex-1 items-stretch gap-[3.7%] px-[4.1%] pb-[4.8%] pt-[3.6%]">
+            {/* Left Content Column */}
+            <div className="flex min-w-0 flex-1 flex-col justify-between gap-1.5">
+              {/* Top: Avatar + Name + Role + Number + Blood pill */}
+              <div className="flex min-w-0 items-start gap-2.5 sm:gap-3.5">
+                <div className="aspect-square w-[21%] min-w-[46px] max-w-[82px] shrink-0 overflow-hidden rounded-full bg-blue-100 ring-2 ring-white shadow-md sm:ring-4">
+                  {photoUrl ? (
+                    <img
+                      src={photoUrl}
+                      alt={targetMember.name}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-full w-full items-center justify-center text-[clamp(16px,5vw,30px)] font-bold text-blue-900">
+                      {(targetMember.name.trim()[0] || '?').toUpperCase()}
+                    </div>
+                  )}
+                </div>
+
+                <div className="min-w-0 flex-1">
+                  <h1 className="truncate text-[clamp(12px,3.6vw,21px)] font-bold leading-snug text-white">
+                    {targetMember.name}
+                  </h1>
+                  <span className="mt-0.5 inline-flex max-w-full items-center truncate rounded-full bg-amber-100 px-2 py-0.5 text-[clamp(8px,2.2vw,12px)] font-bold leading-tight text-amber-900 sm:px-2.5">
+                    {roleMeta.label}
+                  </span>
+
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1 sm:gap-1.5">
+                    <span className="whitespace-nowrap rounded-md bg-white/18 px-1.5 py-0.5 text-[clamp(8px,2.2vw,12px)] font-bold tracking-wide tabular-nums text-white sm:px-2">
+                      {targetMember.memberNumber}
+                    </span>
+                    <span
+                      data-testid="card-blood-pill"
+                      className={`whitespace-nowrap rounded-md px-1.5 py-0.5 text-[clamp(8px,2.2vw,11px)] font-bold text-white sm:px-2 ${
+                        !targetMember.bloodGroup || targetMember.bloodGroup === 'unknown'
+                          ? 'bg-slate-600'
+                          : 'bg-rose-600'
+                      }`}
+                    >
+                      {!targetMember.bloodGroup || targetMember.bloodGroup === 'unknown'
+                        ? getBloodGroupLabel(targetMember.bloodGroup)
+                        : `রক্ত: ${targetMember.bloodGroup}`}
+                    </span>
                   </div>
-                )}
-              </div>
-
-              <div className="min-w-0 flex-1">
-                <h1 className="break-words text-[20px] font-bold leading-snug text-white">
-                  {targetMember.name}
-                </h1>
-                <span className="mt-1.5 inline-flex items-center rounded-full bg-amber-100 px-3 py-0.5 text-[12px] font-bold text-amber-900">
-                  {roleMeta.label}
-                </span>
-
-                <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                  <span className="rounded-lg bg-white/18 px-2.5 py-0.5 text-[13px] font-bold tracking-wide tabular-nums text-white">
-                    {targetMember.memberNumber}
-                  </span>
-                  <span
-                    className={`rounded-lg px-2.5 py-0.5 text-[12px] font-bold text-white ${
-                      !targetMember.bloodGroup || targetMember.bloodGroup === 'unknown'
-                        ? 'bg-slate-500/90'
-                        : 'bg-rose-600'
-                    }`}
-                  >
-                    {!targetMember.bloodGroup || targetMember.bloodGroup === 'unknown'
-                      ? getBloodGroupLabel(targetMember.bloodGroup)
-                      : `রক্ত: ${targetMember.bloodGroup}`}
-                  </span>
                 </div>
               </div>
-            </div>
 
-            {/* Bottom Row: Meta left + White QR square safely padded inside card */}
-            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
-              <div className="min-w-0 rounded-2xl bg-white/12 px-3.5 py-3">
-                <p className="text-[11px] font-medium text-emerald-100">যোগদানের তারিখ</p>
-                <p className="text-[14px] font-bold tabular-nums text-white">
-                  {formatDateEn(targetMember.joinedDate)}
-                </p>
-
-                <div className="mt-2.5 flex items-center gap-2">
-                  <span className="text-[11px] font-medium text-emerald-100">অবস্থা:</span>
+              {/* Bottom left meta panel: Joined Date + Status */}
+              <div className="grid grid-cols-[1fr_auto] items-center gap-2 rounded-xl bg-white/12 px-2.5 py-1.5 sm:rounded-2xl sm:px-3.5 sm:py-2.5">
+                <div className="min-w-0">
+                  <p className="truncate text-[clamp(7px,1.9vw,10px)] font-medium text-emerald-100">
+                    যোগদানের তারিখ
+                  </p>
+                  <p className="truncate text-[clamp(9px,2.5vw,14px)] font-bold leading-tight tabular-nums text-white">
+                    {formatDateEn(targetMember.joinedDate)}
+                  </p>
+                </div>
+                <div className="text-right">
+                  <p className="text-[clamp(7px,1.9vw,10px)] font-medium text-emerald-100">অবস্থা</p>
                   <span
-                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold text-white ${
+                    className={`mt-0.5 inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-[clamp(8px,2vw,11px)] font-bold leading-tight text-white ${
                       isActive ? 'bg-emerald-500' : 'bg-rose-500'
                     }`}
                   >
@@ -417,27 +436,33 @@ export function MemberCardPage({ ownOnly = false }: { ownOnly?: boolean }) {
                   </span>
                 </div>
               </div>
+            </div>
 
-              {/* Large crisp white QR square with full quiet zone inside card */}
-              <div className="flex flex-col items-center sm:shrink-0">
-                <p className="mb-1.5 text-center text-[10px] font-semibold text-emerald-100">
-                  যাচাই করতে স্ক্যান করুন
-                </p>
-                <div className="flex h-[132px] w-[132px] items-center justify-center rounded-2xl bg-white p-2.5 shadow-lg">
-                  {tokenLoading ? (
-                    <div className="h-6 w-6 animate-spin rounded-full border-2 border-emerald-200 border-t-[#059669]" />
-                  ) : verifyUrl ? (
-                    <canvas
-                      ref={qrCanvasRef}
-                      className="h-full w-full"
-                      aria-label="সদস্য যাচাই QR কোড"
-                    />
-                  ) : (
-                    <span className="px-1 text-center text-[10px] font-semibold text-slate-600">
-                      QR নেই
-                    </span>
-                  )}
-                </div>
+            {/* Right QR Column: strictly <= 28% card width (26% column, QR white box fills column cleanly inside card) */}
+            <div className="flex w-[26%] max-w-[136px] shrink-0 flex-col items-center justify-end">
+              <p
+                data-testid="card-scan-label"
+                className="mb-1 w-full text-balance text-center text-[clamp(7px,1.8vw,10px)] font-semibold leading-tight text-emerald-100"
+              >
+                যাচাই করতে স্ক্যান করুন
+              </p>
+              <div
+                data-testid="card-qr-box"
+                className="flex aspect-square w-full items-center justify-center overflow-hidden rounded-xl bg-white p-[7.5%] shadow-lg sm:rounded-2xl"
+              >
+                {tokenLoading ? (
+                  <div className="h-5 w-5 animate-spin rounded-full border-2 border-emerald-200 border-t-[#059669]" />
+                ) : qrDataUrl ? (
+                  <img
+                    src={qrDataUrl}
+                    alt="সদস্য যাচাই QR কোড"
+                    className="block h-full w-full object-contain"
+                  />
+                ) : (
+                  <span className="px-1 text-center text-[clamp(7px,2vw,10px)] font-semibold text-slate-600">
+                    QR নেই
+                  </span>
+                )}
               </div>
             </div>
           </div>
@@ -445,14 +470,14 @@ export function MemberCardPage({ ownOnly = false }: { ownOnly?: boolean }) {
       </div>
 
       {tokenError && (
-        <div className="mx-auto max-w-[440px] rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm font-medium text-amber-900 print:hidden">
+        <div className="mx-auto max-w-[540px] rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm font-medium text-amber-900 print:hidden">
           {tokenError}
         </div>
       )}
 
       {/* Actions */}
       {verifyUrl && (
-        <section className="mx-auto max-w-[440px] space-y-2.5 print:hidden">
+        <section className="mx-auto max-w-[540px] space-y-2.5 print:hidden">
           <button
             type="button"
             disabled={busyAction !== null}

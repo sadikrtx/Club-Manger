@@ -30,6 +30,14 @@ export function normalizeMobile(mobile: string): string {
   return digits;
 }
 
+/**
+ * Strict Bangladesh mobile number validation (11 digits starting with 013-019).
+ */
+export function isValidBdMobile(mobile: string): boolean {
+  const norm = normalizeMobile(mobile);
+  return /^01[3-9]\d{8}$/.test(norm);
+}
+
 export function formatMemberNumber(seq: number): string {
   return `BGSC-${String(seq).padStart(3, '0')}`;
 }

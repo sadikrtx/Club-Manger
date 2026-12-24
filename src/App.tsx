@@ -248,6 +248,11 @@ function AppRoutes() {
       <>
         <Routes>
           <Route path="/c/:slug" element={<ClubSlugPublicPage />} />
+          <Route path="/c/:slug/apply" element={<PublicApplicationPage />} />
+          <Route path="/c/:slug/login" element={<LoginPage />} />
+          <Route path="/c/:slug/committee-login" element={<CommitteeLoginPage />} />
+          <Route path="/c/:slug/forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="/c/:slug/signup" element={<SignupPage />} />
         </Routes>
         <Toast toast={toast} onDismiss={() => setToast(null)} />
       </>
@@ -263,10 +268,15 @@ function AppRoutes() {
           <Route path="/verify" element={<PublicVerifyIndexPage />} />
           <Route path="/verify/:token" element={<PublicVerifyPage />} />
           <Route path="/apply" element={<PublicApplicationPage />} />
+          <Route path="/c/:slug/apply" element={<PublicApplicationPage />} />
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/c/:slug/login" element={<LoginPage />} />
           <Route path="/committee-login" element={<CommitteeLoginPage />} />
+          <Route path="/c/:slug/committee-login" element={<CommitteeLoginPage />} />
           <Route path="/signup" element={<SignupPage />} />
+          <Route path="/c/:slug/signup" element={<SignupPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="/c/:slug/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="*" element={<AuthGateFallback />} />
         </Routes>
         <Toast toast={toast} onDismiss={() => setToast(null)} />

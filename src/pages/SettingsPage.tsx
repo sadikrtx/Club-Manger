@@ -1,8 +1,12 @@
 import { useState } from 'react';
-import { Bell, Globe, Moon, ShieldCheck, Sun } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Bell, ChevronRight, CreditCard, DatabaseBackup, Globe, Moon, ShieldCheck, Sun } from 'lucide-react';
 import { useSettings, type NotificationPrefs } from '../context/SettingsContext';
 import { useAuth } from '../context/AuthContext';
+import { usePlatform } from '../context/PlatformContext';
 import { logClubAudit } from '../lib/audit';
+import { ClubRole } from '../types/club';
+import { getDaysRemaining, getEffectiveClubStatus, SUBSCRIPTION_STATUS_LABELS } from '../types/platform';
 
 interface SettingsPageProps {
   onToast?: (type: 'success' | 'error', text: string) => void;
@@ -21,6 +25,10 @@ export function SettingsPage({ onToast }: SettingsPageProps) {
     t,
   } = useSettings();
   const { profile, firebaseUser } = useAuth();
+  const { activeClub } = usePlatform();
+  const isPresident = profile?.role === ClubRole.PRESIDENT;
+  const effectiveStatus = activeClub ? getEffectiveClubStatus(activeClub) : null;
+  const daysLeft = activeClub ? getDaysRemaining(activeClub) : null;
   const [pushLoading, setPushLoading] = useState(false);
 
   const togglePref = (key: keyof NotificationPrefs) => {
@@ -232,6 +240,61 @@ export function SettingsPage({ onToast }: SettingsPageProps) {
           })}
         </div>
       </section>
+
+      {/* Club Plan / Billing Summary & Data Export */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+        {activeClub && effectiveStatus && (
+          <section className="list-card rounded-[22px] p-5 space-y-3">
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-100 text-[#065F46]">
+                <CreditCard className="h-5 w-5" />
+              </div>
+              <div>
+                <h2 className="text-base font-bold text-[#10231C]">
+                  {t('ক্লাব প্ল্যান ও বিলিং', 'Club Plan & Billing')}
+                </h2>
+                <p className="text-xs text-[#47635A]">
+                  {activeClub.planName || 'Starter'} · {SUBSCRIPTION_STATUS_LABELS[effectiveStatus]}
+                </p>
+              </div>
+            </div>
+            <div className="rounded-2xl bg-emerald-50/75 px-4 py-3 text-sm text-[#065F46]">
+              <p className="font-semibold">
+                {daysLeft === null
+                  ? t('আজীবন ফ্রি অ্যাক্সেস সক্রিয় আছে', 'Lifetime free access is active')
+                  : daysLeft > 0
+                    ? t(`মেয়াদ বাকি: ${daysLeft} দিন`, `${daysLeft} days remaining`)
+                    : t('মেয়াদ শেষ — প্ল্যান নবায়ন করুন', 'Expired — please renew plan')}
+              </p>
+              <p className="mt-0.5 text-xs text-[#47635A]">
+                {t(`সদস্য সীমা: ${activeClub.memberLimit} জন`, `Member limit: ${activeClub.memberLimit}`)}
+              </p>
+            </div>
+          </section>
+        )}
+
+        {isPresident && (
+          <Link
+            to="/backup"
+            className="list-card card-hover flex items-center justify-between gap-4 rounded-[22px] p-5"
+          >
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-[#065F46]">
+                <DatabaseBackup className="h-5 w-5" />
+              </div>
+              <div>
+                <h2 className="text-base font-bold text-[#10231C]">
+                  {t('ডেটা ব্যাকআপ ও এক্সপোর্ট', 'Data Backup & Export')}
+                </h2>
+                <p className="text-xs text-[#47635A]">
+                  {t('ক্লাবের সব তথ্য JSON ও CSV হিসেবে ডাউনলোড করুন।', 'Download all club records as JSON or CSV.')}
+                </p>
+              </div>
+            </div>
+            <ChevronRight className="h-5 w-5 shrink-0 text-[#47635A]" />
+          </Link>
+        )}
+      </div>
     </div>
   );
 }

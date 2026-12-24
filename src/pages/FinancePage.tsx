@@ -150,7 +150,11 @@ export function FinancePage({ onToast }: FinancePageProps) {
           </div>
 
           <div className="mt-5 grid grid-cols-2 gap-3">
-            <div className="rounded-2xl border border-white/25 bg-white/14 p-3.5">
+            <button
+              type="button"
+              onClick={() => navigate('/finance/entries?type=income')}
+              className="tap-scale rounded-2xl border border-white/25 bg-white/14 p-3.5 text-left transition hover:bg-white/20"
+            >
               <div className="flex items-center gap-1.5 text-xs font-medium text-emerald-50">
                 <ArrowDownLeft className="h-4 w-4 shrink-0" />
                 <span>এই মাসের আয়</span>
@@ -158,8 +162,12 @@ export function FinancePage({ onToast }: FinancePageProps) {
               <p className="mt-1 text-lg font-bold tabular-nums text-white sm:text-xl">
                 {formatMoney(totals.monthIncome)}
               </p>
-            </div>
-            <div className="rounded-2xl border border-white/25 bg-white/14 p-3.5">
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/finance/entries?type=expense')}
+              className="tap-scale rounded-2xl border border-white/25 bg-white/14 p-3.5 text-left transition hover:bg-white/20"
+            >
               <div className="flex items-center gap-1.5 text-xs font-medium text-emerald-50">
                 <ArrowUpRight className="h-4 w-4 shrink-0" />
                 <span>এই মাসের ব্যয়</span>
@@ -167,7 +175,7 @@ export function FinancePage({ onToast }: FinancePageProps) {
               <p className="mt-1 text-lg font-bold tabular-nums text-white sm:text-xl">
                 {formatMoney(totals.monthExpense)}
               </p>
-            </div>
+            </button>
           </div>
         </section>
 

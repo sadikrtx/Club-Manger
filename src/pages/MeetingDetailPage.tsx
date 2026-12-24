@@ -47,6 +47,7 @@ import {
   NOTICE_FIELD_LIMITS,
   RsvpChoice,
 } from '../types/noticeMeeting';
+import { BanglaDateInput } from '../components/BanglaDateInput';
 
 interface MeetingDetailPageProps {
   onToast: (type: 'success' | 'error', text: string) => void;
@@ -905,10 +906,9 @@ export function MeetingDetailPage({ onToast }: MeetingDetailPageProps) {
             <label className="mb-1.5 block text-sm font-bold text-[#10231C]">
               শেষ তারিখ (ঐচ্ছিক)
             </label>
-            <input
-              type="date"
+            <BanglaDateInput
               value={decisionDeadline}
-              onChange={(e) => setDecisionDeadline(e.target.value)}
+              onChange={(val) => setDecisionDeadline(val)}
               className="w-full min-h-[50px] rounded-2xl border border-[#10231C]/15 bg-white px-4 text-base text-[#10231C] focus:border-amber-500 focus:outline-none"
             />
           </div>

@@ -118,10 +118,7 @@ function loadFinanceUi(): SavedFinanceUi {
           ? p.entryFilter
           : 'all',
       entrySearch: typeof p.entrySearch === 'string' ? p.entrySearch : '',
-      chandaMonth:
-        typeof p.chandaMonth === 'string' && /^\d{4}-\d{2}$/.test(p.chandaMonth)
-          ? p.chandaMonth
-          : cur,
+      chandaMonth: cur,
       chandaSearch: typeof p.chandaSearch === 'string' ? p.chandaSearch : '',
       reportPreset:
         p.reportPreset === 'last_month' ||

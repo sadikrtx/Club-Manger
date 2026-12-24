@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ChevronLeft,
@@ -18,6 +18,7 @@ import {
   formatMoney,
   formatMonthLabel,
   getChandaStatusForMonth,
+  getCurrentMonth,
   shiftMonth,
 } from '../lib/finance';
 import { normalizeMobile } from '../lib/members';
@@ -46,6 +47,15 @@ export function ChandaPage({ onToast }: ChandaPageProps) {
   const [collectMember, setCollectMember] = useState<MemberRecord | null>(null);
   const [collectAmount, setCollectAmount] = useState<number>(0);
   const [statusFilter, setStatusFilter] = useState<'all' | 'due' | 'partial' | 'paid'>('all');
+
+  const currentMonth = getCurrentMonth();
+  const isFutureMonth = chandaMonth > currentMonth;
+
+  useEffect(() => {
+    setChandaMonth(getCurrentMonth());
+    // Intentionally reset only on entering the Dues screen
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const monthlyFee = chandaSettings?.amount ?? 0;
 
@@ -285,8 +295,15 @@ export function ChandaPage({ onToast }: ChandaPageProps) {
                 let subText = '';
 
                 if (!st || st.status === 'exempt') {
-                  badgeLabel = monthlyFee === 0 ? 'সেটিং নেই' : 'প্রযোজ্য নয়';
-                  badgeCls = 'bg-slate-100 text-slate-700';
+                  badgeLabel =
+                    monthlyFee === 0
+                      ? 'সেটিং নেই'
+                      : isFutureMonth
+                        ? 'আগামী মাস'
+                        : 'প্রযোজ্য নয়';
+                  badgeCls = isFutureMonth
+                    ? 'bg-sky-50 text-sky-800'
+                    : 'bg-slate-100 text-slate-700';
                 } else if (st.status === 'advance') {
                   badgeLabel = `অগ্রিম ${formatMoney(st.carryInAdvance || st.advanceOut)}`;
                   badgeCls = 'bg-blue-100 text-blue-800';
@@ -369,8 +386,15 @@ export function ChandaPage({ onToast }: ChandaPageProps) {
                       let badgeLabel = 'বাকি';
                       let badgeCls = 'bg-rose-100 text-rose-800';
                       if (!st || st.status === 'exempt') {
-                        badgeLabel = monthlyFee === 0 ? 'সেটিং নেই' : 'প্রযোজ্য নয়';
-                        badgeCls = 'bg-slate-100 text-slate-700';
+                        badgeLabel =
+                          monthlyFee === 0
+                            ? 'সেটিং নেই'
+                            : isFutureMonth
+                              ? 'আগামী মাস'
+                              : 'প্রযোজ্য নয়';
+                        badgeCls = isFutureMonth
+                          ? 'bg-sky-50 text-sky-800'
+                          : 'bg-slate-100 text-slate-700';
                       } else if (st.status === 'advance') {
                         badgeLabel = 'অগ্রিম';
                         badgeCls = 'bg-blue-100 text-blue-800';

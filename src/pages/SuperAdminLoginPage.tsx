@@ -81,7 +81,8 @@ export function SuperAdminLoginPage() {
               <ShieldCheck className="h-3.5 w-3.5" />
               <span>সুপার অ্যাডমিন গেট</span>
             </div>
-            <h1 className="mt-2.5 text-xl font-bold text-white">{platformSettings.appName}</h1>
+            <h1 className="mt-2.5 text-xl font-bold text-white lg:hidden">{platformSettings.appName}</h1>
+            <h2 className="mt-2.5 hidden text-xl font-bold text-white lg:block">সুপার অ্যাডমিন লগইন</h2>
           </div>
         </div>
 

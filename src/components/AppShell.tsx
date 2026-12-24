@@ -38,6 +38,7 @@ import { useEvents } from '../context/EventsContext';
 import { useGallery } from '../context/GalleryContext';
 import { useMembers } from '../context/MembersContext';
 import { useNoticeMeeting } from '../context/NoticeMeetingContext';
+import { useSettings } from '../context/SettingsContext';
 import { formatDateBnEn } from '../lib/finance';
 import { getTodayIso } from '../lib/members';
 import { ROLE_META, isClubRole } from '../lib/roles';
@@ -62,56 +63,56 @@ interface SidebarGroup {
   items: NavItem[];
 }
 
-const ROUTE_TITLES: Record<string, string> = {
-  '/home': 'হোম',
-  '/members': 'সদস্য',
-  '/finance': 'হিসাব',
-  '/finance/chanda': 'চাঁদা',
-  '/finance/entries': 'সব লেনদেন',
-  '/finance/dues': 'বকেয়া',
-  '/finance/reports': 'রিপোর্ট',
-  '/finance/approvals': 'খরচের অনুমোদন',
-  '/notices': 'নোটিশ ও সভা',
-  '/notices/decisions': 'বাকি সিদ্ধান্ত',
-  '/events': 'অনুষ্ঠান',
-  '/sports': 'খেলা',
-  '/sports/results': 'ম্যাচের ফলাফল',
-  '/sports/players': 'খেলোয়াড়',
-  '/sports/teams': 'দল',
-  '/sports/inventory': 'খেলার জিনিসপত্র',
-  '/sports/inventory/issues': 'বাইরে আছে',
-  '/sports/inventory/buy': 'কিনতে হবে',
-  '/sports/tournaments': 'টুর্নামেন্ট',
-  '/social': 'সামাজিক কাজ',
-  '/social/aid': 'সাহায্যের কেস',
-  '/social/activities': 'সামাজিক কার্যক্রম',
-  '/card': 'আমার কার্ড',
-  '/cards/verify': 'কার্ড যাচাই',
-  '/applications': 'সদস্য আবেদন',
-  '/birthdays': 'আজকের জন্মদিন',
-  '/chat': 'চ্যাট',
-  '/club': 'ক্লাব প্রোফাইল',
-  '/club/summary': 'আমাদের ক্লাব',
-  '/gallery': 'গ্যালারি ও ইতিহাস',
-  '/approvals': 'অনুমোদন',
-  '/elections': 'নির্বাচন ও ভোট',
-  '/polls': 'মতামত ভোট',
-  '/profile': 'প্রোফাইল',
-  '/sms': 'SMS পাঠান',
-  '/sms/history': 'SMS ইতিহাস',
-  '/sms/settings': 'SMS সেটিংস',
-  '/more': 'সব টুলস',
-  '/settings': 'সেটিংস',
-  '/attendance': 'হাজিরা ও QR চেক-ইন',
-  '/members/directory-print': 'সদস্য ডিরেক্টরি প্রিন্ট',
-  '/vault': 'ডকুমেন্ট ভল্ট',
-  '/committee-history': 'কমিটির ইতিহাস',
-  '/notifications': 'বিজ্ঞপ্তি ও রক্তের ডাক',
-  '/permissions': 'অনুমতি ম্যাট্রিক্স',
-  '/audit-log': 'অডিট লগ',
-  '/backup': 'ব্যাকআপ ও এক্সপোর্ট',
-  '/assets': 'সম্পদ ও জিনিসপত্র',
-  '/public-page': 'পাবলিক ক্লাব পেজ',
+const ROUTE_TITLES: Record<string, [string, string]> = {
+  '/home': ['হোম', 'Home'],
+  '/members': ['সদস্য', 'Members'],
+  '/finance': ['হিসাব', 'Finance'],
+  '/finance/chanda': ['চাঁদা', 'Monthly Dues'],
+  '/finance/entries': ['সব লেনদেন', 'All Entries'],
+  '/finance/dues': ['বকেয়া', 'Dues'],
+  '/finance/reports': ['রিপোর্ট', 'Reports'],
+  '/finance/approvals': ['খরচের অনুমোদন', 'Expense Approvals'],
+  '/notices': ['নোটিশ ও সভা', 'Notices & Meetings'],
+  '/notices/decisions': ['বাকি সিদ্ধান্ত', 'Pending Decisions'],
+  '/events': ['অনুষ্ঠান', 'Events'],
+  '/sports': ['খেলাধুলা', 'Sports'],
+  '/sports/results': ['ম্যাচের ফলাফল', 'Match Results'],
+  '/sports/players': ['খেলোয়াড়', 'Players'],
+  '/sports/teams': ['দল', 'Teams'],
+  '/sports/inventory': ['খেলার জিনিসপত্র', 'Sports Gear'],
+  '/sports/inventory/issues': ['বাইরে আছে', 'Issued Gear'],
+  '/sports/inventory/buy': ['কিনতে হবে', 'Buy List'],
+  '/sports/tournaments': ['টুর্নামেন্ট', 'Tournaments'],
+  '/social': ['সামাজিক কাজ', 'Social Work'],
+  '/social/aid': ['সাহায্যের কেস', 'Aid Cases'],
+  '/social/activities': ['সামাজিক কার্যক্রম', 'Social Activities'],
+  '/card': ['আমার কার্ড', 'My Card'],
+  '/cards/verify': ['কার্ড যাচাই', 'Verify Card'],
+  '/applications': ['সদস্য আবেদন', 'Applications'],
+  '/birthdays': ['জন্মদিন', 'Birthdays'],
+  '/chat': ['চ্যাট', 'Chat'],
+  '/club': ['ক্লাব প্রোফাইল', 'Club Profile'],
+  '/club/summary': ['আমাদের ক্লাব', 'Our Club'],
+  '/gallery': ['গ্যালারি ও ইতিহাস', 'Gallery & History'],
+  '/approvals': ['অনুমোদন', 'Approvals'],
+  '/elections': ['নির্বাচন ও ভোট', 'Elections & Polls'],
+  '/polls': ['মতামত ভোট', 'Polls'],
+  '/profile': ['প্রোফাইল', 'Profile'],
+  '/sms': ['SMS পাঠান', 'Send SMS'],
+  '/sms/history': ['SMS ইতিহাস', 'SMS History'],
+  '/sms/settings': ['SMS সেটিংস', 'SMS Settings'],
+  '/more': ['সব টুলস', 'All Tools'],
+  '/settings': ['সেটিংস', 'Settings'],
+  '/attendance': ['হাজিরা ও QR চেক-ইন', 'Attendance'],
+  '/members/directory-print': ['সদস্য ডিরেক্টরি প্রিন্ট', 'Member Directory'],
+  '/vault': ['ডকুমেন্ট ভল্ট', 'Document Vault'],
+  '/committee-history': ['কমিটির ইতিহাস', 'Committee History'],
+  '/notifications': ['বিজ্ঞপ্তি ও রক্তের ডাক', 'Notifications'],
+  '/permissions': ['অনুমতি ম্যাট্রিক্স', 'Permissions'],
+  '/audit-log': ['অডিট লগ', 'Audit Log'],
+  '/backup': ['ব্যাকআপ ও এক্সপোর্ট', 'Backup & Export'],
+  '/assets': ['সম্পদ ও জিনিসপত্র', 'Assets'],
+  '/public-page': ['পাবলিক ক্লাব পেজ', 'Public Page'],
 };
 
 function isNavActive(pathname: string, item: NavItem): boolean {
@@ -154,6 +155,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   } = useCardApplication();
   const { openVotingElections, openPolls } = useElection();
   const { pendingPhotos, complaints } = useGallery();
+  const { t, language } = useSettings();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -171,6 +173,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       const target = e.target as Node;
       if (searchRef.current && !searchRef.current.contains(target)) {
         setSearchOpen(false);
+        setSearchQuery('');
       }
       if (quickAddRef.current && !quickAddRef.current.contains(target)) {
         setQuickAddOpen(false);
@@ -185,6 +188,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     setSearchOpen(false);
+    setSearchQuery('');
     setQuickAddOpen(false);
     setNotifOpen(false);
   }, [location.pathname]);
@@ -213,13 +217,13 @@ export function AppShell({ children }: { children: ReactNode }) {
     location.pathname === '/chat' || location.pathname.startsWith('/chat/');
 
   const mobileNavItems: NavItem[] = [
-    { to: '/home', label: 'হোম', icon: Home },
-    { to: '/members', label: 'সদস্য', icon: Users, matchPrefixes: ['/members'] },
-    { to: '/finance', label: 'হিসাব', icon: Wallet, matchPrefixes: ['/finance'] },
-    { to: '/chat', label: 'চ্যাট', icon: MessageCircle, matchPrefixes: ['/chat'] },
+    { to: '/home', label: t('হোম', 'Home'), icon: Home },
+    { to: '/members', label: t('সদস্য', 'Members'), icon: Users, matchPrefixes: ['/members'] },
+    { to: '/finance', label: t('হিসাব', 'Finance'), icon: Wallet, matchPrefixes: ['/finance'] },
+    { to: '/chat', label: t('চ্যাট', 'Chat'), icon: MessageCircle, matchPrefixes: ['/chat'] },
     {
       to: '/more',
-      label: 'আরও',
+      label: t('আরও', 'More'),
       icon: MoreHorizontal,
       matchPrefixes: [
         '/more',
@@ -255,14 +259,14 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const sidebarGroups: SidebarGroup[] = [
     {
-      label: 'প্রধান',
+      label: t('প্রধান', 'Main'),
       items: [
-        { to: '/home', label: 'হোম', icon: Home },
-        { to: '/members', label: 'সদস্য', icon: Users, matchPrefixes: ['/members'] },
-        { to: '/finance', label: 'হিসাব', icon: Wallet, matchPrefixes: ['/finance'] },
+        { to: '/home', label: t('হোম', 'Home'), icon: Home },
+        { to: '/members', label: t('সদস্য', 'Members'), icon: Users, matchPrefixes: ['/members'] },
+        { to: '/finance', label: t('হিসাব', 'Finance'), icon: Wallet, matchPrefixes: ['/finance'] },
         {
           to: '/chat',
-          label: 'চ্যাট',
+          label: t('চ্যাট', 'Chat'),
           icon: MessageCircle,
           matchPrefixes: ['/chat'],
           badge: totalUnreadBadge,
@@ -271,22 +275,22 @@ export function AppShell({ children }: { children: ReactNode }) {
       ],
     },
     {
-      label: 'কার্যক্রম',
+      label: t('কার্যক্রম', 'Activities'),
       items: [
         {
           to: '/notices',
-          label: 'নোটিশ ও সভা',
+          label: t('নোটিশ ও সভা', 'Notices & Meetings'),
           icon: Megaphone,
           matchPrefixes: ['/notices', '/meetings'],
           badge: unreadNoticeCount,
           badgeTone: 'amber',
         },
-        { to: '/events', label: 'অনুষ্ঠান', icon: CalendarHeart, matchPrefixes: ['/events'] },
-        { to: '/sports', label: 'খেলাধুলা', icon: Trophy, matchPrefixes: ['/sports'] },
-        { to: '/social', label: 'সামাজিক কাজ', icon: HeartHandshake, matchPrefixes: ['/social'] },
+        { to: '/events', label: t('অনুষ্ঠান', 'Events'), icon: CalendarHeart, matchPrefixes: ['/events'] },
+        { to: '/sports', label: t('খেলাধুলা', 'Sports'), icon: Trophy, matchPrefixes: ['/sports'] },
+        { to: '/social', label: t('সামাজিক কাজ', 'Social Work'), icon: HeartHandshake, matchPrefixes: ['/social'] },
         {
           to: '/gallery',
-          label: 'গ্যালারি ও ইতিহাস',
+          label: t('গ্যালারি ও ইতিহাস', 'Gallery & History'),
           icon: Images,
           matchPrefixes: ['/gallery'],
           badge: galleryBadgeCount,
@@ -295,13 +299,13 @@ export function AppShell({ children }: { children: ReactNode }) {
       ],
     },
     {
-      label: 'পরিচালনা',
+      label: t('পরিচালনা', 'Management'),
       items: [
         ...(isPresident
           ? [
               {
                 to: '/approvals',
-                label: 'অনুমোদন',
+                label: t('অনুমোদন', 'Approvals'),
                 icon: ShieldCheck,
                 matchPrefixes: ['/approvals'],
                 badge: pendingCount,
@@ -313,7 +317,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           ? [
               {
                 to: '/applications',
-                label: 'সদস্য আবেদন',
+                label: t('সদস্য আবেদন', 'Applications'),
                 icon: UserPlus,
                 matchPrefixes: ['/applications'],
                 badge: pendingApplicationsCount,
@@ -323,7 +327,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           : []),
         {
           to: '/elections',
-          label: 'নির্বাচন ও ভোট',
+          label: t('নির্বাচন ও ভোট', 'Elections & Polls'),
           icon: Vote,
           matchPrefixes: ['/elections', '/polls'],
           badge: openVotingCount,
@@ -339,7 +343,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               },
               {
                 to: '/cards/verify',
-                label: 'কার্ড যাচাই',
+                label: t('কার্ড যাচাই', 'Verify Card'),
                 icon: QrCode,
                 matchPrefixes: ['/cards'],
               },
@@ -347,7 +351,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           : []),
         {
           to: '/birthdays',
-          label: 'জন্মদিন',
+          label: t('জন্মদিন', 'Birthdays'),
           icon: Cake,
           matchPrefixes: ['/birthdays'],
           badge: todayBirthdaysCount,
@@ -356,11 +360,11 @@ export function AppShell({ children }: { children: ReactNode }) {
       ],
     },
     {
-      label: 'সেটিংস',
+      label: t('সেটিংস', 'Settings'),
       items: [
-        { to: '/club', label: 'ক্লাব প্রোফাইল', icon: Building2, matchPrefixes: ['/club'] },
-        { to: '/profile', label: 'আমার প্রোফাইল', icon: User, matchPrefixes: ['/profile'] },
-        { to: '/settings', label: 'সেটিংস', icon: Settings, matchPrefixes: ['/settings'] },
+        { to: '/club', label: t('ক্লাব প্রোফাইল', 'Club Profile'), icon: Building2, matchPrefixes: ['/club'] },
+        { to: '/profile', label: t('আমার প্রোফাইল', 'My Profile'), icon: User, matchPrefixes: ['/profile'] },
+        { to: '/settings', label: t('সেটিংস', 'Settings'), icon: Settings, matchPrefixes: ['/settings'] },
       ],
     },
   ];
@@ -423,7 +427,11 @@ export function AppShell({ children }: { children: ReactNode }) {
                                             ? 'মতামত ভোট'
                                             : location.pathname.startsWith('/gallery/albums/')
                                               ? 'অ্যালবাম'
-                                              : ROUTE_TITLES[location.pathname] || 'হোম';
+                                              : (() => {
+                                                  const pair = ROUTE_TITLES[location.pathname];
+                                                  if (!pair) return t('হোম', 'Home');
+                                                  return language === 'en' ? pair[1] : pair[0];
+                                                })();
 
   const clubNameEn = clubProfile?.nameEn || OFFICIAL_CLUB_NAME_EN;
   const clubNameBn = clubProfile?.nameBn || OFFICIAL_CLUB_NAME_BN;
@@ -553,7 +561,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             className="tap-scale flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-rose-200/80 bg-rose-50/80 px-3 text-sm font-semibold text-rose-700 hover:bg-rose-100"
           >
             <LogOut className="h-4 w-4 shrink-0" />
-            <span>লগআউট</span>
+            <span>{t('লগআউট', 'Log out')}</span>
           </button>
         </div>
       </aside>
@@ -599,7 +607,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                     setSearchQuery(e.target.value);
                     setSearchOpen(true);
                   }}
-                  placeholder="সদস্য, নোটিশ বা অনুষ্ঠান খুঁজুন..."
+                  placeholder={t('সদস্য, নোটিশ বা অনুষ্ঠান খুঁজুন...', 'Search members, notices or events...')}
                   className="h-10 w-full rounded-xl border border-[#10231C]/10 bg-white/80 pl-9 pr-8 text-sm text-[#10231C] placeholder:text-[#47635A]/70 focus:border-[#059669] focus:bg-white focus:outline-none"
                 />
                 {searchQuery && (
@@ -706,15 +714,15 @@ export function AppShell({ children }: { children: ReactNode }) {
                   className="tap-scale flex h-10 items-center gap-1.5 rounded-xl bg-[#059669] px-3.5 text-sm font-semibold text-white shadow-sm hover:bg-[#047857]"
                 >
                   <Plus className="h-4 w-4" />
-                  <span>নতুন</span>
+                  <span>{t('নতুন', 'New')}</span>
                 </button>
                 {quickAddOpen && (
                   <div className="absolute right-0 top-12 z-40 w-52 overflow-hidden rounded-2xl border border-[#10231C]/10 bg-white/98 p-1.5 shadow-xl">
                     {[
-                      { label: 'নতুন সদস্য', to: '/members', icon: Users },
-                      { label: 'নতুন লেনদেন', to: '/finance/entries', icon: Wallet },
-                      { label: 'নতুন নোটিশ', to: '/notices', icon: Megaphone },
-                      { label: 'নতুন অনুষ্ঠান', to: '/events', icon: CalendarHeart },
+                      { label: t('নতুন সদস্য', 'Add Member'), to: '/members', icon: Users },
+                      { label: t('নতুন লেনদেন', 'New Entry'), to: '/finance/entries', icon: Wallet },
+                      { label: t('নতুন নোটিশ', 'New Notice'), to: '/notices', icon: Megaphone },
+                      { label: t('নতুন অনুষ্ঠান', 'New Event'), to: '/events', icon: CalendarHeart },
                     ].map((action) => (
                       <Link
                         key={action.to}

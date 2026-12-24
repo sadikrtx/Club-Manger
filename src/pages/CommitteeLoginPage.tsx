@@ -1,14 +1,17 @@
 import { useState, type FormEvent } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { AlertCircle, ArrowLeft, Eye, EyeOff, LogIn, ShieldCheck } from 'lucide-react';
 import { AuthDesktopShell } from '../components/AuthDesktopShell';
 import { BrandMark } from '../components/BrandMark';
 import { PendingGoogleLinkPrompt } from '../components/PendingGoogleLinkPrompt';
 import { useAuth } from '../context/AuthContext';
+import { usePublicClubBrand } from '../hooks/usePublicClubBrand';
 import { getAuthErrorMessage } from '../lib/errors';
-import { OFFICIAL_CLUB_NAME_BN, OFFICIAL_CLUB_NAME_EN } from '../types/club';
 
 export function CommitteeLoginPage() {
+  const { slug } = useParams<{ slug?: string }>();
+  const brand = usePublicClubBrand(slug);
+  const basePrefix = brand.slug ? `/c/${brand.slug}` : '';
   const { loginWithEmail, loginWithGoogle, pendingGoogleLink } = useAuth();
   const [searchParams] = useSearchParams();
   const nextPath = searchParams.get('next');
@@ -80,24 +83,30 @@ export function CommitteeLoginPage() {
   };
 
   return (
-    <AuthDesktopShell variant="committee">
+    <AuthDesktopShell
+      variant="committee"
+      clubNameBn={brand.nameBn}
+      clubNameEn={brand.nameEn}
+      logoUrl={brand.logoUrl}
+      tagline={brand.tagline}
+    >
       <div className="mx-auto w-full max-w-md overflow-hidden rounded-[24px] border border-emerald-900/15 bg-white/88 shadow-xl backdrop-blur-xl">
         {/* Distinct deep emerald header band */}
         <div className="bg-gradient-to-br from-[#022C22] via-[#064E3B] to-[#065F46] px-5 pb-5 pt-6 text-center text-white sm:px-8">
           <div className="flex flex-col items-center">
             <div className="rounded-2xl bg-white/95 p-1 shadow-md">
-              <BrandMark size="md" />
+              <BrandMark logoUrl={brand.logoUrl} size="md" />
             </div>
             <div className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-emerald-300/35 bg-white/12 px-3 py-1 text-xs font-bold text-emerald-100">
               <ShieldCheck className="h-3.5 w-3.5" />
               <span>কমিটি প্যানেল</span>
             </div>
-            <h1 className="mt-2.5 text-balance text-xl font-bold leading-snug text-white">
-              {OFFICIAL_CLUB_NAME_BN}
+            <h1 className="mt-2.5 text-balance text-xl font-bold leading-snug text-white lg:hidden">
+              {brand.nameBn}
             </h1>
-            <p className="mt-0.5 text-xs text-emerald-100/85">
-              {OFFICIAL_CLUB_NAME_EN}
-            </p>
+            <h2 className="mt-2.5 hidden text-xl font-bold leading-snug text-white lg:block">
+              কমিটি লগইন
+            </h2>
           </div>
         </div>
 
@@ -165,7 +174,7 @@ export function CommitteeLoginPage() {
                   পাসওয়ার্ড <span className="text-rose-600">*</span>
                 </label>
                 <Link
-                  to="/forgot-password?gate=committee"
+                  to={`${basePrefix}/forgot-password?gate=committee`}
                   className="inline-flex min-h-[32px] items-center text-xs font-semibold text-[#064E3B] hover:text-[#059669] hover:underline"
                 >
                   পাসওয়ার্ড ভুলে গেছেন?
@@ -257,7 +266,7 @@ export function CommitteeLoginPage() {
 
           <div className="mt-5 border-t border-[#10231C]/8 pt-4 text-center">
             <Link
-              to="/login"
+              to={`${basePrefix}/login`}
               className="tap-scale flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl border border-[#065F46]/20 bg-emerald-50/70 px-4 text-sm font-semibold text-[#065F46] hover:bg-emerald-50"
             >
               <ArrowLeft className="h-4 w-4" />

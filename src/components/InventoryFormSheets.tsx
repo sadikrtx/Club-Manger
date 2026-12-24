@@ -19,6 +19,7 @@ import {
   type InventoryItemRecord,
 } from '../types/inventory';
 import { MatchStatus, getEffectiveMatchStatus } from '../types/sports';
+import { BanglaDateInput } from './BanglaDateInput';
 
 function parseNonNegInt(str: string): number {
   const cleaned = toEnglishDigits(str).replace(/[^\d-]/g, '').trim();
@@ -735,11 +736,10 @@ export function IssueFormSheet({
             <label htmlFor="iss-date" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
               কবে নিল
             </label>
-            <input
+            <BanglaDateInput
               id="iss-date"
-              type="date"
               value={issuedDate}
-              onChange={(e) => setIssuedDate(e.target.value)}
+              onChange={(val) => setIssuedDate(val)}
               className="min-h-[48px] w-full rounded-2xl border border-orange-200 bg-white px-3 text-sm text-[#10231C]"
             />
           </div>
@@ -747,11 +747,10 @@ export function IssueFormSheet({
             <label htmlFor="iss-due" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
               ফেরতের তারিখ
             </label>
-            <input
+            <BanglaDateInput
               id="iss-due"
-              type="date"
               value={dueDate}
-              onChange={(e) => setDueDate(e.target.value)}
+              onChange={(val) => setDueDate(val)}
               className="min-h-[48px] w-full rounded-2xl border border-orange-200 bg-white px-3 text-sm text-[#10231C]"
             />
           </div>
@@ -993,11 +992,10 @@ export function ReturnIssueSheet({
           <label htmlFor="ret-date" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
             ফেরতের তারিখ
           </label>
-          <input
+          <BanglaDateInput
             id="ret-date"
-            type="date"
             value={date}
-            onChange={(e) => setDate(e.target.value)}
+            onChange={(val) => setDate(val)}
             className="min-h-[48px] w-full rounded-2xl border border-orange-200 bg-white px-4 text-sm text-[#10231C]"
           />
         </div>
@@ -1224,11 +1222,10 @@ export function PurchaseFormSheet({
             <label htmlFor="pur-date" className="mb-1 block text-xs font-semibold text-[#10231C]">
               তারিখ
             </label>
-            <input
+            <BanglaDateInput
               id="pur-date"
-              type="date"
               value={date}
-              onChange={(e) => setDate(e.target.value)}
+              onChange={(val) => setDate(val)}
               className="min-h-[48px] w-full rounded-xl border border-orange-200 bg-white px-3 text-sm text-[#10231C]"
             />
           </div>
@@ -1553,11 +1550,10 @@ export function RepairFormSheet({
             <label htmlFor="rep-date" className="mb-1 block text-xs font-semibold text-[#10231C]">
               তারিখ
             </label>
-            <input
+            <BanglaDateInput
               id="rep-date"
-              type="date"
               value={date}
-              onChange={(e) => setDate(e.target.value)}
+              onChange={(val) => setDate(val)}
               className="min-h-[48px] w-full rounded-xl border border-orange-200 bg-white px-3 text-sm text-[#10231C]"
             />
           </div>

@@ -69,6 +69,7 @@ import {
   type TournamentAwards,
   type TournamentTeamEntryRecord,
 } from '../types/tournament';
+import { BanglaDateInput } from '../components/BanglaDateInput';
 
 export type TournamentDetailTab = 'fixtures' | 'table' | 'teams' | 'awards';
 
@@ -1573,11 +1574,10 @@ export function TournamentDetailPage({
               <label htmlFor="lg-start" className="mb-1 block text-xs font-semibold text-[#47635A]">
                 শুরুর তারিখ
               </label>
-              <input
+              <BanglaDateInput
                 id="lg-start"
-                type="date"
                 value={leagueStartDate}
-                onChange={(e) => setLeagueStartDate(e.target.value)}
+                onChange={(val) => setLeagueStartDate(val)}
                 className="min-h-[46px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-3 text-sm tabular-nums"
               />
             </div>

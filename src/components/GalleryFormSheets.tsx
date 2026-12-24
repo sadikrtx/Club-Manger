@@ -43,6 +43,7 @@ import {
   type GalleryAlbumRecord,
   type GalleryPhotoRecord,
 } from '../types/gallery';
+import { BanglaDateInput } from './BanglaDateInput';
 
 const INPUT_CLASS =
   'min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 text-sm text-[#10231C] placeholder:text-[#47635A]/60 focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/20';
@@ -195,11 +196,10 @@ export function AlbumFormSheet({
           <label htmlFor="alb-date" className="mb-1 block text-xs font-bold text-[#10231C]">
             তারিখ
           </label>
-          <input
+          <BanglaDateInput
             id="alb-date"
-            type="date"
             value={date}
-            onChange={(e) => setDate(e.target.value)}
+            onChange={(val) => setDate(val)}
             className={`${INPUT_CLASS} tabular-nums`}
           />
         </div>
@@ -1047,11 +1047,10 @@ export function HistoryFormSheet({
           <label htmlFor="hist-date" className="mb-1 block text-xs font-bold text-[#10231C]">
             তারিখ
           </label>
-          <input
+          <BanglaDateInput
             id="hist-date"
-            type="date"
             value={date}
-            onChange={(e) => setDate(e.target.value)}
+            onChange={(val) => setDate(val)}
             className={`${INPUT_CLASS} tabular-nums`}
           />
         </div>
@@ -1343,11 +1342,10 @@ export function AwardFormSheet({
             <label htmlFor="aw-date" className="mb-1 block text-xs font-bold text-[#10231C]">
               কবে পেয়েছেন?
             </label>
-            <input
+            <BanglaDateInput
               id="aw-date"
-              type="date"
               value={awardedDate}
-              onChange={(e) => setAwardedDate(e.target.value)}
+              onChange={(val) => setAwardedDate(val)}
               className={`${INPUT_CLASS} tabular-nums`}
             />
           </div>

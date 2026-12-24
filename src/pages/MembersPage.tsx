@@ -31,10 +31,12 @@ import { SkeletonCards } from '../components/SkeletonCards';
 import { downloadCsv } from '../lib/export';
 import { useAuth } from '../context/AuthContext';
 import { useFinance } from '../context/FinanceContext';
+import { usePlatform } from '../context/PlatformContext';
 import {
   type MemberFilter,
   useMembers,
 } from '../context/MembersContext';
+import { OWNER_CLUB_SLUG } from '../types/platform';
 import {
   formatDateBnEn,
   formatMoney,
@@ -61,8 +63,7 @@ interface MembersPageProps {
 
 const FILTER_OPTIONS: Array<{ key: MemberFilter; label: string }> = [
   { key: 'all', label: 'সবাই' },
-  { key: 'committee', label: 'কমিটি' },
-  { key: 'member', label: 'সদস্য' },
+  { key: 'member', label: 'সাধারণ সদস্য' },
   { key: 'inactive', label: 'নিষ্ক্রিয়' },
 ];
 
@@ -78,15 +79,20 @@ export function MembersPage({ onToast }: MembersPageProps) {
     viewMode,
     presidentMemberMissing,
     repairPresidentMember,
+    updateMember,
     setSearchQuery,
     setFilter,
     setViewMode,
   } = useMembers();
+  const { activeClub } = usePlatform();
 
   const { chandaLedgers, chandaSettings } = useFinance();
   const [addOpen, setAddOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [defaultRole, setDefaultRole] = useState<ClubRole | undefined>(undefined);
+  const [assignRoleTarget, setAssignRoleTarget] = useState<ClubRole | null>(null);
+  const [assignSearch, setAssignSearch] = useState('');
+  const [assignBusyId, setAssignBusyId] = useState<string | null>(null);
   const [sortBy, setSortBy] = useState<'number' | 'name' | 'newest'>('number');
   const [density, setDensity] = useState<'grid' | 'compact'>('grid');
   const [recentInvite, setRecentInvite] = useState<{ name: string; mobile: string; memberNumber: string } | null>(null);
@@ -198,8 +204,56 @@ export function MembersPage({ onToast }: MembersPageProps) {
     }
   };
 
+  const clubSlug = activeClub?.slug || OWNER_CLUB_SLUG;
   const inviteUrl =
-    typeof window !== 'undefined' ? `${window.location.origin}/login` : '/login';
+    typeof window !== 'undefined'
+      ? `${window.location.origin}/c/${clubSlug}/login`
+      : `/c/${clubSlug}/login`;
+
+  const assignCandidates = useMemo(() => {
+    const q = assignSearch.trim().toLowerCase();
+    const qDigits = normalizeMobile(q);
+    return activeMembers.filter((m) => {
+      if (!q) return true;
+      return (
+        m.name.toLowerCase().includes(q) ||
+        m.memberNumber.toLowerCase().includes(q) ||
+        m.mobile.toLowerCase().includes(q) ||
+        (qDigits.length > 0 && m.mobileNormalized.includes(qDigits))
+      );
+    });
+  }, [activeMembers, assignSearch]);
+
+  const handleAssignExistingMember = async (member: MemberRecord) => {
+    if (!assignRoleTarget || assignBusyId) return;
+    setAssignBusyId(member.id);
+    try {
+      await updateMember(member, {
+        name: member.name,
+        mobile: member.mobile,
+        email: member.email || '',
+        bloodGroup: member.bloodGroup || 'unknown',
+        address: member.address || '',
+        dateOfBirth: member.dateOfBirth || '',
+        joinedDate: member.joinedDate || '',
+        role: assignRoleTarget,
+        note: '',
+        photoDataUrl: null,
+        photoChanged: false,
+        photoRemoved: false,
+      });
+      onToast(
+        'success',
+        `${member.name}-কে "${ROLE_META[assignRoleTarget].label}" পদে নির্ধারণ করা হয়েছে।`,
+      );
+      setAssignRoleTarget(null);
+      setAssignSearch('');
+    } catch (err) {
+      onToast('error', err instanceof Error ? err.message : 'পদবি নির্ধারণ করা যায়নি।');
+    } finally {
+      setAssignBusyId(null);
+    }
+  };
 
   const handleCopyInvite = async () => {
     if (!recentInvite) return;
@@ -287,32 +341,51 @@ export function MembersPage({ onToast }: MembersPageProps) {
           )}
         </div>
 
-        {/* Live Real Counts Only */}
+        {/* Clickable Live Real Counts */}
         <div className="mt-4 grid grid-cols-3 gap-2.5">
-          <div className="rounded-2xl border border-white bg-white/75 px-3 py-3 text-center">
+          <button
+            type="button"
+            onClick={() => {
+              setViewMode('list');
+              setFilter('all');
+            }}
+            className="tap-scale rounded-2xl border border-white bg-white/75 px-3 py-3 text-center transition hover:bg-white hover:shadow-xs"
+          >
             <p className="text-2xl font-bold tabular-nums text-[#10231C]">
               {activeMembers.length}
             </p>
             <p className="mt-0.5 text-[11px] font-semibold leading-tight text-[#47635A]">
-              মোট সক্রিয় সদস্য
+              মোট সক্রিয়
             </p>
-          </div>
-          <div className="rounded-2xl border border-white bg-white/75 px-3 py-3 text-center">
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode('committee')}
+            className="tap-scale rounded-2xl border border-white bg-white/75 px-3 py-3 text-center transition hover:bg-white hover:shadow-xs"
+          >
             <p className="text-2xl font-bold tabular-nums text-[#10231C]">
               {committeeCount}
             </p>
             <p className="mt-0.5 text-[11px] font-semibold leading-tight text-[#47635A]">
-              কমিটি সদস্য
+              কমিটি
             </p>
-          </div>
-          <div className="rounded-2xl border border-white bg-white/75 px-3 py-3 text-center">
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setViewMode('list');
+              setFilter('all');
+              setSortBy('newest');
+            }}
+            className="tap-scale rounded-2xl border border-white bg-white/75 px-3 py-3 text-center transition hover:bg-white hover:shadow-xs"
+          >
             <p className="text-2xl font-bold tabular-nums text-[#10231C]">
               {newThisMonthCount}
             </p>
             <p className="mt-0.5 text-[11px] font-semibold leading-tight text-[#47635A]">
               এই মাসে নতুন
             </p>
-          </div>
+          </button>
         </div>
 
         {/* Segment Switcher: List vs Committee */}
@@ -692,9 +765,8 @@ export function MembersPage({ onToast }: MembersPageProps) {
                       <button
                         type="button"
                         onClick={() => {
-                          setEditingMember(null);
-                          setDefaultRole(roleKey);
-                          setAddOpen(true);
+                          setAssignSearch('');
+                          setAssignRoleTarget(roleKey);
                         }}
                         className="tap-scale inline-flex min-h-[48px] shrink-0 items-center rounded-xl bg-[#059669] px-3.5 text-xs font-bold text-white hover:bg-[#065F46]"
                       >
@@ -881,6 +953,96 @@ export function MembersPage({ onToast }: MembersPageProps) {
         onClose={() => setImportOpen(false)}
         onToast={onToast}
       />
+
+      {/* Existing-Member Assign Committee Role Sheet */}
+      <BottomSheet
+        open={Boolean(assignRoleTarget)}
+        onClose={() => {
+          if (!assignBusyId) {
+            setAssignRoleTarget(null);
+            setAssignSearch('');
+          }
+        }}
+        title={
+          assignRoleTarget
+            ? `পদবি নির্ধারণ: ${ROLE_META[assignRoleTarget].label}`
+            : 'পদবি নির্ধারণ'
+        }
+        subtitle="বিদ্যমান সক্রিয় সদস্য তালিকা থেকে নির্বাচন করুন অথবা নতুন সদস্য যুক্ত করুন"
+      >
+        <div className="space-y-3">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#47635A]" />
+            <input
+              type="search"
+              value={assignSearch}
+              onChange={(e) => setAssignSearch(e.target.value)}
+              placeholder="নাম, মোবাইল বা সদস্য নম্বর খুঁজুন..."
+              className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white pl-10 pr-4 text-sm text-[#10231C] focus:border-[#059669] focus:outline-none"
+            />
+          </div>
+
+          <div className="max-h-72 space-y-2 overflow-y-auto pr-0.5">
+            {assignCandidates.length === 0 ? (
+              <div className="rounded-2xl bg-slate-50 p-5 text-center text-sm text-[#47635A]">
+                কোনো সদস্য পাওয়া যায়নি।
+              </div>
+            ) : (
+              assignCandidates.map((candidate) => {
+                const curMeta = ROLE_META[candidate.role] || ROLE_META[ClubRole.MEMBER];
+                const isSameRole = candidate.role === assignRoleTarget;
+                const isBusy = assignBusyId === candidate.id;
+                return (
+                  <div
+                    key={candidate.id}
+                    className="flex items-center justify-between gap-3 rounded-2xl border border-[#10231C]/10 bg-white p-3"
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <MemberAvatar
+                        photoUrl={candidate.hasPhoto ? photoMap[candidate.id] : null}
+                        name={candidate.name}
+                        size="sm"
+                        tintClass={`${curMeta.circleBg} ${curMeta.circleText}`}
+                      />
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-bold text-[#10231C]">
+                          {candidate.name}
+                        </p>
+                        <p className="truncate text-xs text-[#47635A]">
+                          {curMeta.label} · {candidate.memberNumber}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={isSameRole || Boolean(assignBusyId)}
+                      onClick={() => void handleAssignExistingMember(candidate)}
+                      className="tap-scale min-h-[44px] shrink-0 rounded-xl bg-[#059669] px-3.5 text-xs font-bold text-white hover:bg-[#065F46] disabled:opacity-50"
+                    >
+                      {isBusy ? 'হচ্ছে…' : isSameRole ? 'নির্ধারিত' : 'নির্বাচন করুন'}
+                    </button>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              const target = assignRoleTarget || undefined;
+              setAssignRoleTarget(null);
+              setEditingMember(null);
+              setDefaultRole(target);
+              setAddOpen(true);
+            }}
+            className="tap-scale flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl border border-[#059669]/25 bg-emerald-50 px-4 text-sm font-bold text-[#065F46] hover:bg-emerald-100"
+          >
+            <UserPlus className="h-4 w-4" />
+            <span>বরং নতুন সদস্য যুক্ত করুন</span>
+          </button>
+        </div>
+      </BottomSheet>
     </div>
   );
 }

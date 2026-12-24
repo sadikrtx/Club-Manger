@@ -36,6 +36,7 @@ import {
   type SocialActivityRecord,
   type SocialBloodGroup,
 } from '../types/social';
+import { BanglaDateInput } from './BanglaDateInput';
 
 const inputCls =
   'w-full min-h-[48px] rounded-2xl border border-[#10231C]/12 bg-white px-4 py-2.5 text-[15px] text-[#10231C] placeholder:text-[#5B7068]/70 focus:border-rose-500 focus:outline-none focus:ring-2 focus:ring-rose-500/20';
@@ -322,11 +323,10 @@ export function DonorFormSheet({
 
         <div>
           <label className={labelCls}>শেষ রক্তদানের তারিখ (ঐচ্ছিক)</label>
-          <input
-            type="date"
+          <BanglaDateInput
             value={lastDonationDate}
             max={getLocalTodayIso()}
-            onChange={(e) => setLastDonationDate(e.target.value)}
+            onChange={(val) => setLastDonationDate(val)}
             className={inputCls}
           />
         </div>
@@ -434,11 +434,10 @@ export function RecordDonationSheet({
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label className={labelCls}>রক্তদানের তারিখ *</label>
-          <input
-            type="date"
+          <BanglaDateInput
             value={date}
             max={getLocalTodayIso()}
-            onChange={(e) => setDate(e.target.value)}
+            onChange={(val) => setDate(val)}
             className={inputCls}
           />
         </div>
@@ -590,10 +589,9 @@ export function BloodNeedFormSheet({
           </div>
           <div>
             <label className={labelCls}>কবে লাগবে *</label>
-            <input
-              type="date"
+            <BanglaDateInput
               value={neededDate}
-              onChange={(e) => setNeededDate(e.target.value)}
+              onChange={(val) => setNeededDate(val)}
               className={inputCls}
             />
           </div>
@@ -1185,10 +1183,9 @@ export function CloseAidCaseSheet({
 
         <div>
           <label className={labelCls}>তারিখ</label>
-          <input
-            type="date"
+          <BanglaDateInput
             value={closingDate}
-            onChange={(e) => setClosingDate(e.target.value)}
+            onChange={(val) => setClosingDate(val)}
             className={inputCls}
           />
         </div>
@@ -1482,10 +1479,9 @@ export function SocialActivityFormSheet({
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className={labelCls}>তারিখ *</label>
-            <input
-              type="date"
+            <BanglaDateInput
               value={date}
-              onChange={(e) => setDate(e.target.value)}
+              onChange={(val) => setDate(val)}
               className={inputCls}
             />
           </div>

@@ -7,7 +7,7 @@ import {
   type PlayerFormInput,
   type TeamFormInput,
 } from '../context/SportsContext';
-import { getCurrentLocalTime, getTodayLocalDate } from '../lib/datetime';
+import { getDefaultFutureDateTime, getTodayLocalDate, isPastDateOrTime } from '../lib/datetime';
 import { MemberStatus } from '../types/club';
 import {
   DEFAULT_SPORTS,
@@ -23,6 +23,7 @@ import {
   type SportsPlayerRecord,
   type SportsTeamRecord,
 } from '../types/sports';
+import { BanglaDateInput } from './BanglaDateInput';
 
 // ------------------------------------------------------------------
 // PlayerFormSheet
@@ -668,7 +669,7 @@ export function MatchFormSheet({
   const [customSport, setCustomSport] = useState('');
   const [teamId, setTeamId] = useState(defaultTeamId);
   const [opponent, setOpponent] = useState('');
-  const [date, setDate] = useState(getTodayLocalDate());
+  const [date, setDate] = useState(() => getDefaultFutureDateTime(15).date);
   const [time, setTime] = useState('15:30');
   const [venue, setVenue] = useState('');
   const [matchType, setMatchType] = useState<MatchType>(MatchType.FRIENDLY);
@@ -698,9 +699,10 @@ export function MatchFormSheet({
       setSport(isPreset ? defaultSport : '__custom__');
       setCustomSport(isPreset ? '' : defaultSport);
       setTeamId(defaultTeamId);
+      const def = getDefaultFutureDateTime(15);
       setOpponent('');
-      setDate(getTodayLocalDate());
-      setTime(getCurrentLocalTime() || '15:30');
+      setDate(def.date);
+      setTime('15:30');
       setVenue('');
       setMatchType(MatchType.FRIENDLY);
       setStatus(MatchStatus.UPCOMING);
@@ -794,7 +796,7 @@ export function MatchFormSheet({
             type="submit"
             form="sports-match-form"
             disabled={saving}
-            className="tap-scale min-h-[50px] rounded-2xl bg-orange-600 text-sm font-bold text-white hover:bg-orange-700 disabled:opacity-60"
+            className="tap-scale min-h-[50px] rounded-2xl bg-[#059669] text-sm font-bold text-white hover:bg-[#065F46] disabled:opacity-60"
           >
             {saving ? 'সংরক্ষণ হচ্ছে…' : 'সংরক্ষণ করুন'}
           </button>
@@ -902,11 +904,10 @@ export function MatchFormSheet({
             <label htmlFor="mtc-date" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
               তারিখ <span className="text-rose-600">*</span>
             </label>
-            <input
+            <BanglaDateInput
               id="mtc-date"
-              type="date"
               value={date}
-              onChange={(e) => setDate(e.target.value)}
+              onChange={(val) => setDate(val)}
               className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-3 text-sm text-[#10231C] focus:border-orange-500 focus:outline-none"
             />
           </div>
@@ -919,10 +920,16 @@ export function MatchFormSheet({
               type="time"
               value={time}
               onChange={(e) => setTime(e.target.value)}
-              className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-3 text-sm text-[#10231C] focus:border-orange-500 focus:outline-none"
+              className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-3 text-sm text-[#10231C] focus:border-[#059669] focus:outline-none"
             />
           </div>
         </div>
+
+        {date && isPastDateOrTime(date, time) && status === MatchStatus.UPCOMING && (
+          <div className="rounded-2xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs font-semibold text-amber-900">
+            সতর্কতা: আপনি অতীতের একটি তারিখ বা সময় নির্বাচন করেছেন।
+          </div>
+        )}
 
         <div>
           <label htmlFor="mtc-venue" className="mb-1.5 block text-sm font-semibold text-[#10231C]">

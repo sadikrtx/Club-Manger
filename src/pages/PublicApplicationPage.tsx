@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -13,18 +13,18 @@ import {
   doc,
   getDoc,
   serverTimestamp,
+  setDoc,
   writeBatch,
 } from 'firebase/firestore';
 import { AuthDesktopShell } from '../components/AuthDesktopShell';
 import { BrandMark } from '../components/BrandMark';
+import { usePublicClubBrand } from '../hooks/usePublicClubBrand';
 import { db } from '../lib/firebase';
 import { compressImageToDataUrl } from '../lib/image';
-import { normalizeMobile, toEnglishDigits } from '../lib/members';
+import { isValidBdMobile, normalizeMobile, toEnglishDigits } from '../lib/members';
 import {
   MEMBER_BLOOD_GROUPS,
   type MemberBloodGroup,
-  OFFICIAL_CLUB_NAME_BN,
-  OFFICIAL_CLUB_NAME_EN,
 } from '../types/club';
 import {
   ApplicationStatus,
@@ -48,6 +48,12 @@ const labelCls = 'mb-1.5 block text-[13px] font-semibold text-[#10231C]';
  * Glassy emerald theme, no pre-selected blood group, optional email, sticky mobile submit bar.
  */
 export function PublicApplicationPage() {
+  const { slug } = useParams<{ slug?: string }>();
+  const brand = usePublicClubBrand(slug);
+  const isTenantClub = Boolean(brand.slug && !brand.isOwnerClub && brand.clubId);
+  const isLegacyOwnerRoute = !brand.slug || brand.isOwnerClub;
+  const basePrefix = brand.slug ? `/c/${brand.slug}` : '';
+
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [clubInfo, setClubInfo] = useState<PublicClubInfo | null>(null);
 
@@ -66,14 +72,15 @@ export function PublicApplicationPage() {
   const [submitted, setSubmitted] = useState(false);
 
   useEffect(() => {
+    if (!brand.isOwnerClub) return;
     getDoc(doc(db, 'publicClubInfo', 'main'))
       .then((snap) => {
         if (snap.exists()) setClubInfo(snap.data() as PublicClubInfo);
       })
       .catch(() => {
-        // Fallback to official defaults if not initialized yet
+        // Fallback to resolved brand defaults
       });
-  }, []);
+  }, [brand.isOwnerClub]);
 
   const inputCls = (err?: string) =>
     `w-full min-h-[50px] rounded-2xl border bg-white/95 px-4 py-2.5 text-[15px] text-[#10231C] placeholder:text-[#47635A]/60 focus:outline-none focus:ring-2 ${
@@ -111,8 +118,8 @@ export function PublicApplicationPage() {
 
     const errs: ApplyFieldErrors = {};
     if (!cleanName) errs.name = 'আপনার পূর্ণ নাম লিখুন।';
-    if (!mobileNormalized || mobileNormalized.length < 10) {
-      errs.mobile = 'সঠিক মোবাইল নম্বর লিখুন (যেমন: 01XXXXXXXXX)।';
+    if (!isValidBdMobile(cleanMobile)) {
+      errs.mobile = 'সঠিক ১১ সংখ্যার মোবাইল নম্বর লিখুন (যেমন: 017XXXXXXXX)।';
     }
     if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       errs.email = 'সঠিক ইমেইল ঠিকানা লিখুন অথবা ফাঁকা রাখুন।';
@@ -134,6 +141,25 @@ export function PublicApplicationPage() {
 
     setSubmitting(true);
     try {
+      if (isTenantClub && brand.clubId) {
+        const appRef = doc(collection(db, 'clubs', brand.clubId, 'applications'));
+        await setDoc(appRef, {
+          id: appRef.id,
+          clubId: brand.clubId,
+          name: cleanName.slice(0, 100),
+          mobile: cleanMobile.slice(0, 30),
+          email: cleanEmail.slice(0, 128),
+          bloodGroup,
+          address: cleanAddress.slice(0, 300),
+          note: [profession.trim(), reason.trim()].filter(Boolean).join(' · ').slice(0, 500),
+          status: 'pending',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        setSubmitted(true);
+        return;
+      }
+
       const appRef = doc(collection(db, 'memberApplications'));
       const lockRef = doc(db, 'applicationPhoneLocks', mobileNormalized);
       const hasPhoto = Boolean(photoDataUrl);
@@ -187,10 +213,31 @@ export function PublicApplicationPage() {
     }
   };
 
-  const clubNameEn = clubInfo?.nameEn || OFFICIAL_CLUB_NAME_EN;
-  const clubNameBn = clubInfo?.nameBn || OFFICIAL_CLUB_NAME_BN;
-  const logoUrl = clubInfo?.hasLogo ? clubInfo.logoDataUrl : null;
-  const introText = clubInfo?.applicationIntro?.trim() || DEFAULT_APPLICATION_INTRO;
+  if (brand.slug && brand.notFound) {
+    return (
+      <AuthDesktopShell clubNameBn={brand.nameBn} clubNameEn={brand.nameEn}>
+        <div className="glass-surface mx-auto max-w-md rounded-[26px] p-6 text-center">
+          <h1 className="text-xl font-bold text-[#10231C]">ক্লাবটি পাওয়া যায়নি</h1>
+          <p className="mt-2 text-sm text-[#47635A]">
+            আবেদন লিংকটি সঠিক নয় অথবা ক্লাবটি বর্তমানে বন্ধ আছে।
+          </p>
+          <Link
+            to="/"
+            className="tap-scale mt-5 inline-flex min-h-[48px] items-center justify-center rounded-2xl bg-[#059669] px-5 text-sm font-bold text-white"
+          >
+            প্রথম পাতায় ফিরুন
+          </Link>
+        </div>
+      </AuthDesktopShell>
+    );
+  }
+
+  const clubNameEn = (brand.isOwnerClub && clubInfo?.nameEn) || brand.nameEn;
+  const clubNameBn = (brand.isOwnerClub && clubInfo?.nameBn) || brand.nameBn;
+  const logoUrl = (brand.isOwnerClub && clubInfo?.hasLogo ? clubInfo.logoDataUrl : null) || brand.logoUrl;
+  const introText =
+    (brand.isOwnerClub && clubInfo?.applicationIntro?.trim()) ||
+    (isLegacyOwnerRoute ? DEFAULT_APPLICATION_INTRO : brand.tagline || DEFAULT_APPLICATION_INTRO);
 
   return (
     <AuthDesktopShell
@@ -220,7 +267,7 @@ export function PublicApplicationPage() {
       <div className="mx-auto w-full space-y-4">
         <div className="flex items-center justify-between gap-2">
           <Link
-            to="/login"
+            to={`${basePrefix}/login`}
             className="tap-scale inline-flex min-h-[48px] items-center gap-1.5 rounded-2xl border border-white bg-white/85 px-3.5 text-sm font-semibold text-[#065F46] shadow-xs"
           >
             <ArrowLeft className="h-4 w-4" />
@@ -267,7 +314,7 @@ export function PublicApplicationPage() {
             </p>
             <div className="mt-5 flex flex-col gap-2.5">
               <Link
-                to="/login"
+                to={`${basePrefix}/login`}
                 className="tap-scale flex min-h-[50px] w-full items-center justify-center rounded-2xl bg-[#059669] px-4 text-sm font-bold text-white hover:bg-[#065F46]"
               >
                 লগইন পেজে যান
@@ -527,7 +574,7 @@ export function PublicApplicationPage() {
 
             <p className="text-center text-xs text-[#47635A]">
               ইতিমধ্যে অ্যাকাউন্ট আছে?{' '}
-              <Link to="/login" className="inline-flex min-h-[40px] items-center font-bold text-[#065F46] underline">
+              <Link to={`${basePrefix}/login`} className="inline-flex min-h-[40px] items-center font-bold text-[#065F46] underline">
                 লগইন করুন
               </Link>
             </p>

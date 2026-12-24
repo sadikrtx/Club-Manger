@@ -2,10 +2,14 @@ import type { Timestamp } from 'firebase/firestore';
 
 export enum ClubRole {
   PRESIDENT = 'president',
+  VICE_PRESIDENT = 'vice_president',
   GENERAL_SECRETARY = 'general_secretary',
+  JOINT_SECRETARY = 'joint_secretary',
+  ASSISTANT_SECRETARY = 'assistant_secretary',
   CASHIER = 'cashier',
   SPORTS_SECRETARY = 'sports_secretary',
   SOCIAL_WELFARE_SECRETARY = 'social_welfare_secretary',
+  EXECUTIVE_MEMBER = 'executive_member',
   MEMBER = 'member',
 }
 
@@ -154,10 +158,14 @@ export const MEMBER_BLOOD_GROUPS: Array<{ value: MemberBloodGroup; label: string
 
 export const COMMITTEE_ROLES: ClubRole[] = [
   ClubRole.PRESIDENT,
+  ClubRole.VICE_PRESIDENT,
   ClubRole.GENERAL_SECRETARY,
+  ClubRole.JOINT_SECRETARY,
+  ClubRole.ASSISTANT_SECRETARY,
   ClubRole.CASHIER,
   ClubRole.SPORTS_SECRETARY,
   ClubRole.SOCIAL_WELFARE_SECRETARY,
+  ClubRole.EXECUTIVE_MEMBER,
 ];
 
 export const MEMBER_FIELD_LIMITS = {

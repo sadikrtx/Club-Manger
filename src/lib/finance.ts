@@ -279,6 +279,7 @@ export function buildMemberChandaLedger(
   for (const month of monthsList) {
     const isOwedByPolicy =
       monthlyFee > 0 &&
+      month <= currentMonth &&
       month >= joinMonth &&
       month >= effectiveStart &&
       (!deactivationMonth || month < deactivationMonth);
@@ -344,15 +345,17 @@ export function getChandaStatusForMonth(
   monthlyFee: number,
 ): MemberMonthChanda {
   if (ledger.months[month]) return ledger.months[month];
+  const isFuture = month > getCurrentMonth();
+  const owed = isFuture ? 0 : monthlyFee;
   return {
     month,
-    required: monthlyFee,
+    required: owed,
     waived: 0,
     directPaid: 0,
     carryInAdvance: 0,
     applied: 0,
-    due: monthlyFee,
+    due: owed,
     advanceOut: 0,
-    status: monthlyFee > 0 ? 'due' : 'exempt',
+    status: owed > 0 ? 'due' : 'exempt',
   };
 }

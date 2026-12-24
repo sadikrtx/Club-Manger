@@ -1,8 +1,9 @@
 import { Link } from 'react-router-dom';
-import { Cake, Phone } from 'lucide-react';
+import { Cake, MessageCircle, Phone } from 'lucide-react';
 import { useCardApplication } from '../context/CardApplicationContext';
 import { useMembers } from '../context/MembersContext';
 import { ROLE_META } from '../lib/roles';
+import { buildWhatsAppShareUrl } from '../lib/share';
 
 export function BirthdaysPage() {
   const { upcomingBirthdays } = useCardApplication();
@@ -79,13 +80,28 @@ export function BirthdaysPage() {
                       </div>
                     </Link>
                     {member.mobile && (
-                      <a
-                        href={`tel:${member.mobile}`}
-                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-600 text-white"
-                        aria-label="কল করুন"
-                      >
-                        <Phone className="h-4 w-4" />
-                      </a>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <a
+                          href={buildWhatsAppShareUrl(
+                            `শুভ জন্মদিন, ${member.name}! আপনার সুস্বাস্থ্য, আনন্দ ও উজ্জ্বল ভবিষ্যৎ কামনা করি। — ক্লাব পরিবার`,
+                            member.mobile,
+                          )}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#059669] text-white"
+                          aria-label="WhatsApp-এ শুভেচ্ছা পাঠান"
+                          title="WhatsApp-এ শুভেচ্ছা"
+                        >
+                          <MessageCircle className="h-4 w-4" />
+                        </a>
+                        <a
+                          href={`tel:${member.mobile}`}
+                          className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-600 text-white"
+                          aria-label="কল করুন"
+                        >
+                          <Phone className="h-4 w-4" />
+                        </a>
+                      </div>
                     )}
                   </div>
                 );

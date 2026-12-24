@@ -13,7 +13,6 @@ import {
   HeartHandshake,
   History,
   Images,
-  LogOut,
   Megaphone,
   MessageSquareText,
   Package,
@@ -54,7 +53,7 @@ interface ToolGroup {
 }
 
 export function MorePage() {
-  const { profile, pendingCount, logout } = useAuth();
+  const { profile, pendingCount } = useAuth();
   const { unreadNoticeCount } = useNoticeMeeting();
   const {
     isCommittee,
@@ -155,7 +154,7 @@ export function MorePage() {
         },
         {
           to: '/sports',
-          title: 'খেলা',
+          title: 'খেলাধুলা',
           subtitle: 'খেলোয়াড়, দল, ম্যাচ সময়সূচি ও ফলাফল',
           icon: Trophy,
           iconBg: 'bg-orange-100',
@@ -332,16 +331,6 @@ export function MorePage() {
           iconBg: 'bg-emerald-100',
           iconText: 'text-[#065F46]',
           hoverBg: 'hover:bg-emerald-50/70',
-        },
-        {
-          onClick: () => void logout(),
-          title: 'লগআউট',
-          subtitle: 'এই অ্যাকাউন্ট থেকে বের হয়ে যান',
-          icon: LogOut,
-          iconBg: 'bg-rose-100',
-          iconText: 'text-rose-700',
-          hoverBg: 'hover:bg-rose-50/70',
-          danger: true,
         },
       ],
     },

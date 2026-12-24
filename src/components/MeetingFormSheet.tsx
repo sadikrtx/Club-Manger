@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { BottomSheet } from './BottomSheet';
 import { useNoticeMeeting } from '../context/NoticeMeetingContext';
-import { getTodayLocalDate, splitDateTime } from '../lib/datetime';
+import { getDefaultFutureDateTime, isPastDateOrTime, splitDateTime } from '../lib/datetime';
 import { getSaveErrorMessage } from '../lib/errors';
 import {
   AUDIENCE_LABEL,
@@ -9,6 +9,7 @@ import {
   NOTICE_FIELD_LIMITS,
   type MeetingRecord,
 } from '../types/noticeMeeting';
+import { BanglaDateInput } from './BanglaDateInput';
 
 interface MeetingFormSheetProps {
   open: boolean;
@@ -49,9 +50,10 @@ export function MeetingFormSheet({
       setAgenda(editingMeeting.agenda || '');
       setAudience(editingMeeting.audience);
     } else {
+      const def = getDefaultFutureDateTime(16);
       setTitle('');
-      setDate(getTodayLocalDate());
-      setTime('16:00');
+      setDate(def.date);
+      setTime(def.time);
       setPlace('');
       setAgenda('');
       setAudience(AudienceScope.ALL);
@@ -168,10 +170,9 @@ export function MeetingFormSheet({
             <label className="mb-1.5 block text-sm font-bold text-[#10231C]">
               তারিখ <span className="text-rose-600">*</span>
             </label>
-            <input
-              type="date"
+            <BanglaDateInput
               value={date}
-              onChange={(e) => setDate(e.target.value)}
+              onChange={(val) => setDate(val)}
               className="w-full min-h-[50px] rounded-2xl border border-[#10231C]/15 bg-white px-4 text-base text-[#10231C] focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-200"
             />
           </div>
@@ -183,10 +184,16 @@ export function MeetingFormSheet({
               type="time"
               value={time}
               onChange={(e) => setTime(e.target.value)}
-              className="w-full min-h-[50px] rounded-2xl border border-[#10231C]/15 bg-white px-4 text-base text-[#10231C] focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-200"
+              className="w-full min-h-[50px] rounded-2xl border border-[#10231C]/15 bg-white px-4 text-base text-[#10231C] focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-emerald-200"
             />
           </div>
         </div>
+
+        {date && isPastDateOrTime(date, time) && (
+          <div className="rounded-2xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs font-semibold text-amber-900">
+            সতর্কতা: আপনি অতীতের একটি তারিখ বা সময় নির্বাচন করেছেন। আসন্ন সভার জন্য ভবিষ্যতের তারিখ বেছে নিন।
+          </div>
+        )}
 
         <div>
           <label className="mb-1.5 block text-sm font-bold text-[#10231C]">

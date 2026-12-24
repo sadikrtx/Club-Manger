@@ -28,6 +28,35 @@ export function getCurrentLocalTime(): string {
 }
 
 /**
+ * Returns a sensible default future local date+time string (YYYY-MM-DDTHH:mm).
+ * Defaults to tomorrow 16:00 (afternoon), or later today if before 13:00.
+ */
+export function getDefaultFutureDateTime(defaultHour = 16): {
+  date: string;
+  time: string;
+  dateTime: string;
+} {
+  const d = new Date();
+  if (d.getHours() >= defaultHour - 2) {
+    d.setDate(d.getDate() + 1);
+  }
+  const date = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  const time = `${pad2(defaultHour)}:00`;
+  return { date, time, dateTime: `${date}T${time}` };
+}
+
+/**
+ * Returns true if the given YYYY-MM-DD or YYYY-MM-DDTHH:mm string is in the past.
+ */
+export function isPastDateOrTime(dateStr: string, timeStr?: string): boolean {
+  if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return false;
+  const hhmm = timeStr && /^\d{2}:\d{2}$/.test(timeStr) ? timeStr : '23:59';
+  const target = new Date(`${dateStr}T${hhmm}:00`);
+  if (Number.isNaN(target.getTime())) return false;
+  return target.getTime() < Date.now() - 60_000;
+}
+
+/**
  * Formats 24h HH:mm into Bangla time period with English digits.
  * Example: 16:00 -> "বিকাল 4:00", 09:30 -> "সকাল 9:30"
  */

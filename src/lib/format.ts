@@ -84,36 +84,36 @@ export function formatMoneyEn(amount: number): string {
 }
 
 /**
- * Unified date formatter: DD Bangla-Month YYYY (e.g. "24 ডিসেম্বর 2026").
+ * Unified date formatter: DD Bangla-Month YYYY in Bangla digits (e.g. "২৪ ডিসেম্বর ২০২৬").
  * Accepts ISO YYYY-MM-DD or full ISO string starting with YYYY-MM-DD.
  */
 export function formatDateUnified(isoDate: string): string {
   if (!isoDate) return '';
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(isoDate.trim());
   if (!match) return isoDate;
-  const year = match[1];
+  const year = toBanglaDigits(match[1]);
   const monthIdx = Number(match[2]) - 1;
-  const day = match[3];
+  const day = toBanglaDigits(match[3]);
   if (monthIdx < 0 || monthIdx > 11) return isoDate;
   return `${day} ${BANGLA_MONTHS[monthIdx]} ${year}`;
 }
 
 /**
- * Formats YYYY-MM month label with full Bangla month name (e.g. "ডিসেম্বর 2026").
+ * Formats YYYY-MM month label with full Bangla month name & digits (e.g. "ডিসেম্বর ২০২৬").
  */
 export function formatMonthUnified(month: string): string {
   if (!month || !/^\d{4}-\d{2}$/.test(month.trim())) return month;
   const [year, mStr] = month.trim().split('-');
   const idx = Number(mStr) - 1;
   if (idx < 0 || idx > 11) return month;
-  return `${BANGLA_MONTHS[idx]} ${year}`;
+  return `${BANGLA_MONTHS[idx]} ${toBanglaDigits(year)}`;
 }
 
 /**
- * Formats a Date object as "24 ডিসেম্বর 2026".
+ * Formats a Date object as "২৪ ডিসেম্বর ২০২৬".
  */
 export function formatJsDateUnified(dt: Date): string {
-  const day = String(dt.getDate()).padStart(2, '0');
+  const day = toBanglaDigits(String(dt.getDate()).padStart(2, '0'));
   const month = BANGLA_MONTHS[dt.getMonth()] ?? '';
-  return `${day} ${month} ${dt.getFullYear()}`;
+  return `${day} ${month} ${toBanglaDigits(dt.getFullYear())}`;
 }

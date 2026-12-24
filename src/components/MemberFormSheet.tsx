@@ -5,7 +5,7 @@ import { MemberAvatar } from './MemberAvatar';
 import { useMembers } from '../context/MembersContext';
 import { getSaveErrorMessage, isValidEmail } from '../lib/errors';
 import { compressImageToDataUrl } from '../lib/image';
-import { getTodayIso, normalizeMobile } from '../lib/members';
+import { getTodayIso, isValidBdMobile } from '../lib/members';
 import { ROLE_META, ROLE_ORDER } from '../lib/roles';
 import {
   ClubRole,
@@ -15,6 +15,7 @@ import {
   type MemberFormInput,
   type MemberRecord,
 } from '../types/club';
+import { BanglaDateInput } from './BanglaDateInput';
 
 interface MemberFormSheetProps {
   open: boolean;
@@ -171,12 +172,19 @@ export function MemberFormSheet({
     if (!name.trim()) {
       nextErrors.name = 'অনুগ্রহ করে সদস্যের পুরো নাম লিখুন।';
     }
-    const cleanMobileNorm = normalizeMobile(mobile);
-    if (!mobile.trim() || !cleanMobileNorm) {
-      nextErrors.mobile = 'অনুগ্রহ করে সঠিক মোবাইল নম্বর লিখুন।';
+    if (!mobile.trim() || !isValidBdMobile(mobile)) {
+      nextErrors.mobile = 'সঠিক বাংলাদেশি মোবাইল নম্বর লিখুন (১১ সংখ্যা, যেমন: 017XXXXXXXX)।';
     }
     if (email.trim() && !isValidEmail(email)) {
       nextErrors.email = 'সঠিক একটি ইমেইল ঠিকানা লিখুন অথবা ঘরটি খালি রাখুন।';
+    } else if (email.trim()) {
+      const cleanEmailLower = email.trim().toLowerCase();
+      const dupEmail = members.find(
+        (m) => m.id !== editingMember?.id && m.email && m.email.toLowerCase() === cleanEmailLower,
+      );
+      if (dupEmail) {
+        nextErrors.email = `এই ইমেইলটি ইতিমধ্যেই "${dupEmail.name}" (${dupEmail.memberNumber})-এর সাথে যুক্ত আছে।`;
+      }
     }
     if (!joinedDate) {
       nextErrors.joinedDate = 'অনুগ্রহ করে যোগদানের তারিখ নির্বাচন করুন।';
@@ -545,11 +553,10 @@ export function MemberFormSheet({
             <label htmlFor="member-dob" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
               জন্ম তারিখ (ঐচ্ছিক)
             </label>
-            <input
+            <BanglaDateInput
               id="member-dob"
-              type="date"
               value={dateOfBirth}
-              onChange={(e) => setDateOfBirth(e.target.value)}
+              onChange={(val) => setDateOfBirth(val)}
               className="min-h-[50px] w-full rounded-2xl border border-[#065F46]/15 bg-white px-4 text-base text-[#10231C] focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
             />
           </div>
@@ -557,11 +564,10 @@ export function MemberFormSheet({
             <label htmlFor="member-joined" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
               যোগদানের তারিখ
             </label>
-            <input
+            <BanglaDateInput
               id="member-joined"
-              type="date"
               value={joinedDate}
-              onChange={(e) => setJoinedDate(e.target.value)}
+              onChange={(val) => setJoinedDate(val)}
               className="min-h-[50px] w-full rounded-2xl border border-[#065F46]/15 bg-white px-4 text-base text-[#10231C] focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
             />
           </div>

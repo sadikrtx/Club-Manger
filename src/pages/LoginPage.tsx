@@ -1,14 +1,17 @@
 import { useState, type FormEvent } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { AlertCircle, Eye, EyeOff, LogIn, ShieldCheck, UserPlus } from 'lucide-react';
 import { AuthDesktopShell } from '../components/AuthDesktopShell';
 import { BrandMark } from '../components/BrandMark';
 import { PendingGoogleLinkPrompt } from '../components/PendingGoogleLinkPrompt';
 import { useAuth } from '../context/AuthContext';
+import { usePublicClubBrand } from '../hooks/usePublicClubBrand';
 import { getAuthErrorMessage } from '../lib/errors';
-import { OFFICIAL_CLUB_NAME_BN, OFFICIAL_CLUB_NAME_EN } from '../types/club';
 
 export function LoginPage() {
+  const { slug } = useParams<{ slug?: string }>();
+  const brand = usePublicClubBrand(slug);
+  const basePrefix = brand.slug ? `/c/${brand.slug}` : '';
   const { loginWithEmail, loginWithGoogle, pendingGoogleLink } = useAuth();
   const [searchParams] = useSearchParams();
   const nextPath = searchParams.get('next');
@@ -80,17 +83,19 @@ export function LoginPage() {
   };
 
   return (
-    <AuthDesktopShell>
+    <AuthDesktopShell
+      clubNameBn={brand.nameBn}
+      clubNameEn={brand.nameEn}
+      logoUrl={brand.logoUrl}
+      tagline={brand.tagline}
+    >
       <div className="glass-surface mx-auto w-full max-w-md rounded-[24px] p-5 sm:p-8 lg:shadow-xl">
         <div className="flex flex-col items-center text-center">
           <div className="flex flex-col items-center lg:hidden">
-            <BrandMark size="lg" />
+            <BrandMark logoUrl={brand.logoUrl} size="lg" />
             <h1 className="mt-4 text-balance text-xl font-bold leading-snug text-[#065F46] sm:text-2xl">
-              {OFFICIAL_CLUB_NAME_BN}
+              {brand.nameBn}
             </h1>
-            <p className="mt-0.5 text-xs font-medium text-[#47635A] sm:text-sm">
-              {OFFICIAL_CLUB_NAME_EN}
-            </p>
           </div>
           <h2 className="hidden text-2xl font-bold text-[#065F46] lg:block">সদস্য লগইন</h2>
           <p className="mt-1 text-xs font-medium text-[#47635A]">
@@ -157,7 +162,7 @@ export function LoginPage() {
                 পাসওয়ার্ড <span className="text-rose-600">*</span>
               </label>
               <Link
-                to="/forgot-password"
+                to={`${basePrefix}/forgot-password`}
                 className="inline-flex min-h-[32px] items-center text-xs font-semibold text-[#065F46] hover:text-[#059669] hover:underline"
               >
                 পাসওয়ার্ড ভুলে গেছেন?
@@ -249,13 +254,13 @@ export function LoginPage() {
 
         <div className="mt-5 space-y-2 border-t border-[#10231C]/8 pt-4 text-center">
           <Link
-            to="/signup"
+            to={`${basePrefix}/signup`}
             className="tap-scale flex min-h-[48px] w-full items-center justify-center rounded-2xl border border-[#059669]/25 bg-emerald-50/70 px-4 text-sm font-semibold text-[#065F46] hover:bg-emerald-50"
           >
             অ্যাকাউন্ট নেই? নতুন অ্যাকাউন্ট খুলুন
           </Link>
           <Link
-            to="/apply"
+            to={`${basePrefix}/apply`}
             className="tap-scale flex min-h-[48px] w-full items-center justify-center gap-1.5 rounded-2xl px-4 text-sm font-semibold text-[#47635A] hover:bg-white/80 hover:text-[#065F46]"
           >
             <UserPlus className="h-4 w-4 text-[#059669]" />
@@ -266,7 +271,7 @@ export function LoginPage() {
               সভাপতি ও কমিটির সদস্যরা নিচের আলাদা প্যানেল দিয়ে লগইন করুন:
             </p>
             <Link
-              to="/committee-login"
+              to={`${basePrefix}/committee-login`}
               className="tap-scale flex min-h-[48px] w-full items-center justify-center gap-1.5 rounded-2xl border border-[#064E3B]/15 bg-[#064E3B]/5 px-4 text-xs font-bold text-[#064E3B] hover:bg-[#064E3B]/10"
             >
               <ShieldCheck className="h-4 w-4" />

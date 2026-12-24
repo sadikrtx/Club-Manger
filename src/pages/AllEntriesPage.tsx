@@ -1,11 +1,13 @@
-import { useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Plus, Search, X } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { ChevronLeft, ChevronRight, Download, Plus, Search, X } from 'lucide-react';
 import { EntryDetailSheet } from '../components/EntryDetailSheet';
 import { EntryFormSheet } from '../components/EntryFormSheet';
 import { EntryRowCard } from '../components/EntryRowCard';
 import { SkeletonCards } from '../components/SkeletonCards';
 import { FinanceSegments } from './FinancePage';
 import { type EntryFilterType, useFinance } from '../context/FinanceContext';
+import { downloadCsv } from '../lib/export';
 import { formatDateBnEn, formatMoney, formatMonthLabel, shiftMonth } from '../lib/finance';
 import {
   ENTRY_TYPE_META,
@@ -41,11 +43,26 @@ export function AllEntriesPage({ onToast }: AllEntriesPageProps) {
     getFundName,
   } = useFinance();
 
+  const [searchParams] = useSearchParams();
   const [showAllMonths, setShowAllMonths] = useState(true);
   const [selectedEntry, setSelectedEntry] = useState<MoneyEntryRecord | null>(null);
   const [editingEntry, setEditingEntry] = useState<MoneyEntryRecord | null>(null);
   const [editingReceipt, setEditingReceipt] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
+
+  useEffect(() => {
+    const qType = searchParams.get('type');
+    if (
+      qType === 'income' ||
+      qType === 'expense' ||
+      qType === 'donation' ||
+      qType === 'chanda' ||
+      qType === 'transfer' ||
+      qType === 'all'
+    ) {
+      setEntryFilter(qType);
+    }
+  }, [searchParams, setEntryFilter]);
 
   const filtered = useMemo(() => {
     const q = entrySearch.trim().toLowerCase();
@@ -62,6 +79,28 @@ export function AllEntriesPage({ onToast }: AllEntriesPageProps) {
       );
     });
   }, [entries, showAllMonths, selectedMonth, entryFilter, entrySearch, getFundName]);
+
+  const handleExportCsv = () => {
+    if (filtered.length === 0) {
+      onToast('error', 'এক্সপোর্ট করার মতো কোনো লেনদেন নেই।');
+      return;
+    }
+    downloadCsv(
+      `club-entries-${showAllMonths ? 'all' : selectedMonth}.csv`,
+      ['date', 'type', 'fund', 'category', 'personName', 'amount', 'paymentMethod', 'note'],
+      filtered.map((e) => [
+        e.date,
+        ENTRY_TYPE_META[e.type]?.shortLabel || e.type,
+        getFundName(e.fundId),
+        e.category || '',
+        e.personName || '',
+        String(e.amount),
+        getPaymentMethodLabel(e.paymentMethod),
+        e.note || '',
+      ]),
+    );
+    onToast('success', 'লেনদেন তালিকা CSV ডাউনলোড হয়েছে।');
+  };
 
   return (
     <div className="space-y-4">
@@ -148,20 +187,30 @@ export function AllEntriesPage({ onToast }: AllEntriesPageProps) {
               );
             })}
           </div>
-          {canManageFinance && (
+          <div className="flex shrink-0 items-center gap-2">
             <button
               type="button"
-              onClick={() => {
-                setEditingEntry(null);
-                setEditingReceipt(null);
-                setFormOpen(true);
-              }}
-              className="tap-scale hidden lg:inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-2xl bg-[#059669] px-4 text-sm font-bold text-white shadow-sm hover:bg-[#065F46]"
+              onClick={handleExportCsv}
+              className="tap-scale inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-2xl border border-[#10231C]/12 bg-white px-3.5 text-xs font-bold text-[#10231C] hover:bg-emerald-50"
             >
-              <Plus className="h-4 w-4" />
-              <span>নতুন লেনদেন</span>
+              <Download className="h-4 w-4" />
+              <span>CSV</span>
             </button>
-          )}
+            {canManageFinance && (
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingEntry(null);
+                  setEditingReceipt(null);
+                  setFormOpen(true);
+                }}
+                className="tap-scale hidden lg:inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-2xl bg-[#059669] px-4 text-sm font-bold text-white shadow-sm hover:bg-[#065F46]"
+              >
+                <Plus className="h-4 w-4" />
+                <span>নতুন লেনদেন</span>
+              </button>
+            )}
+          </div>
         </div>
       </div>
 

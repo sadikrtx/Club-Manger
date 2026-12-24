@@ -56,6 +56,8 @@ export interface CreateClubInput {
   clubType: ClubType;
   mobile: string;
   desiredSlug?: string;
+  planId?: string;
+  billingCycle?: 'monthly' | 'yearly';
 }
 
 interface PlatformContextValue {
@@ -587,7 +589,13 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       const trialEndDate = new Date(Date.now() + TRIAL_DAYS * 24 * 60 * 60 * 1000);
       const trialEndsAt = Timestamp.fromDate(trialEndDate);
 
-      const defaultPlan = plans.find((p) => p.id === 'standard') || plans[0] || DEFAULT_PLANS[1];
+      const chosenPlan =
+        (input.planId ? plans.find((p) => p.id === input.planId) : undefined) ||
+        plans.find((p) => p.id === 'standard') ||
+        plans[0] ||
+        DEFAULT_PLANS[1];
+      const billingCycle: 'monthly' | 'yearly' =
+        input.billingCycle === 'yearly' ? 'yearly' : 'monthly';
       const presidentName = (profile?.name || firebaseUser.displayName || 'সভাপতি').trim();
       const presidentEmail = normalizeEmail(firebaseUser.email || profile?.email || '');
 
@@ -606,10 +614,11 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
         presidentMobile: mobile.slice(0, 30),
         isOwnerClub: false,
         lifetimeFree: false,
-        planId: defaultPlan.id,
-        planName: defaultPlan.name,
-        memberLimit: defaultPlan.memberLimit,
-        features: { ...defaultPlan.features },
+        planId: chosenPlan.id,
+        planName: chosenPlan.name,
+        billingCycle,
+        memberLimit: chosenPlan.memberLimit,
+        features: { ...chosenPlan.features },
         subscriptionStatus: 'trial' as const,
         trialEndsAt,
         subscriptionEndsAt: null,

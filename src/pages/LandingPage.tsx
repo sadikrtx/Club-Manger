@@ -5,7 +5,6 @@ import {
   Building2,
   Check,
   HeartHandshake,
-  LogIn,
   Megaphone,
   MessageCircle,
   Phone,
@@ -18,6 +17,7 @@ import {
 } from 'lucide-react';
 import { BrandMark } from '../components/BrandMark';
 import { usePlatform } from '../context/PlatformContext';
+import { toBanglaDigits } from '../lib/format';
 import { OWNER_CLUB_SLUG } from '../types/platform';
 
 const FEATURES = [
@@ -130,16 +130,15 @@ export function LandingPage() {
               className="tap-scale inline-flex min-h-[52px] items-center justify-center gap-2 rounded-2xl bg-[#059669] px-6 text-base font-bold text-white shadow-lg shadow-[#059669]/25 hover:bg-[#065F46]"
             >
               <Building2 className="h-5 w-5" />
-              <span>আপনার ক্লাব খুলুন</span>
+              <span>৭ দিন ফ্রি শুরু করুন</span>
               <ArrowRight className="h-4 w-4" />
             </Link>
-            <Link
-              to="/login"
+            <a
+              href="#pricing"
               className="tap-scale inline-flex min-h-[52px] items-center justify-center gap-2 rounded-2xl border border-[#065F46]/20 bg-white/90 px-6 text-sm font-bold text-[#065F46] hover:bg-white"
             >
-              <LogIn className="h-4.5 w-4.5" />
-              <span>সদস্য লগইন</span>
-            </Link>
+              <span>প্যাকেজ দেখুন</span>
+            </a>
           </div>
 
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-1 text-xs font-semibold text-[#47635A]">
@@ -277,12 +276,12 @@ export function LandingPage() {
                     ? 'বড় ও পূর্ণাঙ্গ সংগঠনের জন্য'
                     : 'আপনার ক্লাবের জন্য উপযোগী';
             const featureRows = [
-              { label: `সর্বোচ্চ ${plan.memberLimit} জন সদস্য`, enabled: true },
+              { label: `সর্বোচ্চ ${toBanglaDigits(plan.memberLimit)} জন সদস্য`, enabled: true },
               { label: 'নিজস্ব আবেদন লিংক (/c/slug)', enabled: plan.features.customSlug },
               { label: 'টুর্নামেন্ট ও খেলা ব্যবস্থাপনা', enabled: plan.features.tournament },
-              { label: 'SMS নোটিফিকেশন (SendX)', enabled: plan.features.sms },
+              { label: 'SMS (নিজস্ব SendX কী সংযোগ করলে চালু)', enabled: plan.features.sms },
               { label: 'গ্যালারি স্টোরেজ', enabled: plan.features.galleryStorage },
-              { label: 'অনলাইন পেমেন্ট (PayVerify)', enabled: plan.features.onlinePayment },
+              { label: 'অনলাইন পেমেন্ট (নিজস্ব PayVerify কী)', enabled: plan.features.onlinePayment },
             ];
 
             return (
@@ -306,10 +305,9 @@ export function LandingPage() {
                       </span>
                     )}
                   </div>
-                  <p className="mt-1.5 text-xs text-[#47635A]">{plan.description}</p>
                   <div className="mt-5 flex items-baseline gap-1">
                     <span className="text-3xl font-extrabold tabular-nums text-[#064E3B]">
-                      ৳{price}
+                      ৳{toBanglaDigits(price)}
                     </span>
                     <span className="text-xs font-semibold text-[#47635A]">
                       / {billingCycle === 'yearly' ? 'বছর' : 'মাস'}
@@ -336,14 +334,14 @@ export function LandingPage() {
                 </div>
 
                 <Link
-                  to="/create-club"
+                  to={`/create-club?plan=${encodeURIComponent(plan.id)}&billing=${billingCycle}`}
                   className={`tap-scale mt-6 flex min-h-[48px] w-full items-center justify-center rounded-2xl px-4 text-sm font-bold ${
                     isPopular
                       ? 'bg-[#059669] text-white hover:bg-[#065F46]'
                       : 'border border-[#065F46]/20 bg-emerald-50 text-[#065F46] hover:bg-emerald-100'
                   }`}
                 >
-                  ৭ দিন ফ্রি শুরু করুন
+                  {plan.name} শুরু করুন
                 </Link>
               </article>
             );

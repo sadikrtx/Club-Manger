@@ -16,6 +16,7 @@ import { useAuth } from '../context/AuthContext';
 import { logClubAudit } from '../lib/audit';
 import { getSaveErrorMessage } from '../lib/errors';
 import { ClubRole } from '../types/club';
+import { BanglaDateInput } from '../components/BanglaDateInput';
 
 interface CommitteeHistoryEntry {
   id: string;
@@ -298,19 +299,17 @@ export function CommitteeHistoryPage({ onToast }: CommitteeHistoryPageProps) {
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="mb-1 block text-xs font-bold text-[#47635A]">শুরু</label>
-              <input
-                type="date"
+              <BanglaDateInput
                 value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
+                onChange={(val) => setStartDate(val)}
                 className="min-h-[46px] w-full rounded-xl border border-[#10231C]/15 bg-white px-3 text-sm"
               />
             </div>
             <div>
               <label className="mb-1 block text-xs font-bold text-[#47635A]">শেষ</label>
-              <input
-                type="date"
+              <BanglaDateInput
                 value={endDate}
-                onChange={(e) => setEndDate(e.target.value)}
+                onChange={(val) => setEndDate(val)}
                 className="min-h-[46px] w-full rounded-xl border border-[#10231C]/15 bg-white px-3 text-sm"
               />
             </div>

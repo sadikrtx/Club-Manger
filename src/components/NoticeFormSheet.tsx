@@ -13,6 +13,7 @@ import {
   NoticeCategory,
   type NoticeRecord,
 } from '../types/noticeMeeting';
+import { BanglaDateInput } from './BanglaDateInput';
 
 interface NoticeFormSheetProps {
   open: boolean;
@@ -412,10 +413,9 @@ export function NoticeFormSheet({
           <label className="mb-1.5 block text-sm font-bold text-[#10231C]">
             মেয়াদ শেষের তারিখ (ঐচ্ছিক)
           </label>
-          <input
-            type="date"
+          <BanglaDateInput
             value={expiryDate}
-            onChange={(e) => setExpiryDate(e.target.value)}
+            onChange={(val) => setExpiryDate(val)}
             className="w-full min-h-[50px] rounded-2xl border border-[#10231C]/15 bg-white px-4 text-base text-[#10231C] focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-200"
           />
           <p className="mt-1 text-xs text-[#47635A]">

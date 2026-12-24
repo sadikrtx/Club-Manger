@@ -32,6 +32,7 @@ import {
 } from '../lib/reports';
 import { OFFICIAL_CLUB_NAME_BN, OFFICIAL_CLUB_NAME_EN } from '../types/club';
 import { type ReportPeriodPreset } from '../types/finance';
+import { BanglaDateInput } from '../components/BanglaDateInput';
 
 interface ReportsPageProps {
   onToast: (type: 'success' | 'error', text: string) => void;
@@ -226,11 +227,10 @@ export function ReportsPage({ onToast }: ReportsPageProps) {
               <label htmlFor="report-from" className="mb-1 block text-xs font-semibold text-[#47635A]">
                 শুরুর তারিখ
               </label>
-              <input
+              <BanglaDateInput
                 id="report-from"
-                type="date"
                 value={reportCustomFrom}
-                onChange={(e) => setReportCustomFrom(e.target.value)}
+                onChange={(val) => setReportCustomFrom(val)}
                 className="min-h-[46px] w-full rounded-xl border border-[#065F46]/15 bg-white px-2.5 text-sm text-[#10231C]"
               />
             </div>
@@ -238,11 +238,10 @@ export function ReportsPage({ onToast }: ReportsPageProps) {
               <label htmlFor="report-to" className="mb-1 block text-xs font-semibold text-[#47635A]">
                 শেষ তারিখ
               </label>
-              <input
+              <BanglaDateInput
                 id="report-to"
-                type="date"
                 value={reportCustomTo}
-                onChange={(e) => setReportCustomTo(e.target.value)}
+                onChange={(val) => setReportCustomTo(val)}
                 className="min-h-[46px] w-full rounded-xl border border-[#065F46]/15 bg-white px-2.5 text-sm text-[#10231C]"
               />
             </div>

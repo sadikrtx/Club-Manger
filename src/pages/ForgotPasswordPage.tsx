@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowLeft,
@@ -14,18 +14,21 @@ import { confirmPasswordReset, verifyPasswordResetCode } from 'firebase/auth';
 import { AuthDesktopShell } from '../components/AuthDesktopShell';
 import { BrandMark } from '../components/BrandMark';
 import { useAuth } from '../context/AuthContext';
+import { usePublicClubBrand } from '../hooks/usePublicClubBrand';
 import { auth } from '../lib/firebase';
 import { getAuthErrorMessage } from '../lib/errors';
-import { OFFICIAL_CLUB_NAME_BN, OFFICIAL_CLUB_NAME_EN } from '../types/club';
 
 export function ForgotPasswordPage() {
+  const { slug } = useParams<{ slug?: string }>();
+  const brand = usePublicClubBrand(slug);
+  const basePrefix = brand.slug ? `/c/${brand.slug}` : '';
   const { resetPassword } = useAuth();
   const [searchParams] = useSearchParams();
   const oobCode = searchParams.get('oobCode') || '';
   const mode = searchParams.get('mode') || '';
   const gate = searchParams.get('gate') === 'committee' ? 'committee' : 'member';
-  const loginPath = gate === 'committee' ? '/committee-login' : '/login';
-  const forgotPath = gate === 'committee' ? '/forgot-password?gate=committee' : '/forgot-password';
+  const loginPath = gate === 'committee' ? `${basePrefix}/committee-login` : `${basePrefix}/login`;
+  const forgotPath = gate === 'committee' ? `${basePrefix}/forgot-password?gate=committee` : `${basePrefix}/forgot-password`;
   const isResetConfirmMode = Boolean(oobCode && (mode === 'resetPassword' || !mode));
 
   // Request reset link state
@@ -128,16 +131,18 @@ export function ForgotPasswordPage() {
   };
 
   return (
-    <AuthDesktopShell>
+    <AuthDesktopShell
+      clubNameBn={brand.nameBn}
+      clubNameEn={brand.nameEn}
+      logoUrl={brand.logoUrl}
+      tagline={brand.tagline}
+    >
       <div className="glass-surface mx-auto w-full max-w-md rounded-[24px] p-5 sm:p-8 lg:shadow-xl">
         <div className="flex flex-col items-center text-center lg:hidden">
-          <BrandMark size="lg" />
+          <BrandMark logoUrl={brand.logoUrl} size="lg" />
           <h1 className="mt-4 text-balance text-xl font-bold leading-snug text-[#065F46] sm:text-2xl">
-            {OFFICIAL_CLUB_NAME_BN}
+            {brand.nameBn}
           </h1>
-          <p className="mt-0.5 text-xs font-medium text-[#47635A] sm:text-sm">
-            {OFFICIAL_CLUB_NAME_EN}
-          </p>
         </div>
 
         {isResetConfirmMode ? (

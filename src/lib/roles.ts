@@ -42,10 +42,14 @@ export interface RoleMeta {
 
 export const ROLE_ORDER: ClubRole[] = [
   ClubRole.PRESIDENT,
+  ClubRole.VICE_PRESIDENT,
   ClubRole.GENERAL_SECRETARY,
+  ClubRole.JOINT_SECRETARY,
+  ClubRole.ASSISTANT_SECRETARY,
   ClubRole.CASHIER,
   ClubRole.SPORTS_SECRETARY,
   ClubRole.SOCIAL_WELFARE_SECRETARY,
+  ClubRole.EXECUTIVE_MEMBER,
   ClubRole.MEMBER,
 ];
 
@@ -83,6 +87,29 @@ export const ROLE_META: Record<ClubRole, RoleMeta> = {
       },
     ],
   },
+  [ClubRole.VICE_PRESIDENT]: {
+    id: ClubRole.VICE_PRESIDENT,
+    label: 'সহ-সভাপতি',
+    dashboardTitle: 'সহ-সভাপতি ড্যাশবোর্ড',
+    dashboardSubtitle: 'সভাপতির অনুপস্থিতিতে ও সাংগঠনিক কাজে নেতৃত্ব ও সহযোগিতা করুন।',
+    icon: ShieldCheck,
+    circleBg: 'bg-teal-100',
+    circleText: 'text-teal-700',
+    badgeText: 'text-teal-800',
+    badgeBg: 'bg-teal-100/90',
+    duties: [
+      {
+        title: 'সভাপতির সহযোগিতা',
+        description: 'ক্লাবের নীতিমালা বাস্তবায়ন ও সভায় সভাপতির পাশে থেকে সমন্বয় করুন।',
+        icon: ShieldCheck,
+      },
+      {
+        title: 'সাংগঠনিক তদারকি',
+        description: 'সদস্যদের সক্রিয় অংশগ্রহণ ও শৃঙ্খলা বজায় রাখতে সহযোগিতা করুন।',
+        icon: Users,
+      },
+    ],
+  },
   [ClubRole.GENERAL_SECRETARY]: {
     id: ClubRole.GENERAL_SECRETARY,
     label: 'সাধারণ সম্পাদক',
@@ -107,6 +134,42 @@ export const ROLE_META: Record<ClubRole, RoleMeta> = {
       {
         title: 'সময়ানুবর্তিতা ও শৃঙ্খলা',
         description: 'ক্লাবের নির্ধারিত কর্মসূচি ও দায়িত্বশীলদের মধ্যে কাজের ধারাবাহিকতা রক্ষা করুন।',
+        icon: CalendarClock,
+      },
+    ],
+  },
+  [ClubRole.JOINT_SECRETARY]: {
+    id: ClubRole.JOINT_SECRETARY,
+    label: 'যুগ্ম সম্পাদক',
+    dashboardTitle: 'যুগ্ম সম্পাদক ড্যাশবোর্ড',
+    dashboardSubtitle: 'সাধারণ সম্পাদকের সাথে সমন্বয় করে ক্লাবের কার্যক্রম এগিয়ে নিন।',
+    icon: ClipboardList,
+    circleBg: 'bg-indigo-100',
+    circleText: 'text-indigo-700',
+    badgeText: 'text-indigo-800',
+    badgeBg: 'bg-indigo-100/90',
+    duties: [
+      {
+        title: 'সমন্বয় ও সহায়তা',
+        description: 'নোটিশ, সভা ও সদস্যদের যোগাযোগে সাধারণ সম্পাদককে সহায়তা করুন।',
+        icon: Megaphone,
+      },
+    ],
+  },
+  [ClubRole.ASSISTANT_SECRETARY]: {
+    id: ClubRole.ASSISTANT_SECRETARY,
+    label: 'সহকারী সম্পাদক',
+    dashboardTitle: 'সহকারী সম্পাদক ড্যাশবোর্ড',
+    dashboardSubtitle: 'ক্লাবের দাপ্তরিক ও সামাজিক আয়োজনে কার্যকর ভূমিকা রাখুন।',
+    icon: ClipboardList,
+    circleBg: 'bg-cyan-100',
+    circleText: 'text-cyan-700',
+    badgeText: 'text-cyan-800',
+    badgeBg: 'bg-cyan-100/90',
+    duties: [
+      {
+        title: 'আয়োজন ও সমন্বয়',
+        description: 'সভা, অনুষ্ঠান ও সদস্য তালিকার কাজে সক্রিয়ভাবে সহায়তা করুন।',
         icon: CalendarClock,
       },
     ],
@@ -192,6 +255,24 @@ export const ROLE_META: Record<ClubRole, RoleMeta> = {
         title: 'শিক্ষা ও সচেতনতা প্রসার',
         description: 'ছাত্রসমাজের ইতিবাচক ভূমিকা ও নৈতিক দায়িত্ববোধ তুলে ধরার চেষ্টা অব্যাহত রাখুন।',
         icon: BookOpen,
+      },
+    ],
+  },
+  [ClubRole.EXECUTIVE_MEMBER]: {
+    id: ClubRole.EXECUTIVE_MEMBER,
+    label: 'কার্যকরী সদস্য',
+    dashboardTitle: 'কার্যকরী সদস্য ড্যাশবোর্ড',
+    dashboardSubtitle: 'কমিটির সিদ্ধান্ত বাস্তবায়ন ও ক্লাবের উন্নয়নে সক্রিয় ভূমিকা রাখুন।',
+    icon: Award,
+    circleBg: 'bg-emerald-100',
+    circleText: 'text-emerald-700',
+    badgeText: 'text-emerald-800',
+    badgeBg: 'bg-emerald-100/90',
+    duties: [
+      {
+        title: 'সিদ্ধান্ত বাস্তবায়ন',
+        description: 'সভার সিদ্ধান্ত ও ক্লাবের বিভিন্ন কর্মসূচি বাস্তবায়নে অংশ নিন।',
+        icon: Users,
       },
     ],
   },

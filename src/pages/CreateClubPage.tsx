@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowLeft,
@@ -13,6 +13,8 @@ import { AuthDesktopShell } from '../components/AuthDesktopShell';
 import { BrandMark } from '../components/BrandMark';
 import { useAuth } from '../context/AuthContext';
 import { usePlatform } from '../context/PlatformContext';
+import { toBanglaDigits } from '../lib/format';
+import { isValidBdMobile } from '../lib/members';
 import {
   CLUB_TYPE_LABELS,
   type ClubType,
@@ -23,8 +25,25 @@ const CLUB_TYPES: ClubType[] = ['sports', 'social', 'student', 'mixed'];
 
 export function CreateClubPage() {
   const { firebaseUser } = useAuth();
-  const { platformSettings, platformLogoUrl, createClub } = usePlatform();
+  const { platformSettings, platformLogoUrl, plans, createClub } = usePlatform();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+
+  const planParam = searchParams.get('plan') || '';
+  const billingParam: 'monthly' | 'yearly' =
+    searchParams.get('billing') === 'yearly' ? 'yearly' : 'monthly';
+  const selectedPlan =
+    (planParam ? plans.find((p) => p.id === planParam) : undefined) ||
+    plans.find((p) => p.id === 'standard') ||
+    plans[0];
+  const returnPath = planParam
+    ? `/create-club?plan=${encodeURIComponent(planParam)}&billing=${billingParam}`
+    : '/create-club';
+  const selectedPrice = selectedPlan
+    ? billingParam === 'yearly'
+      ? selectedPlan.yearlyPrice
+      : selectedPlan.monthlyPrice
+    : 0;
 
   const [nameBn, setNameBn] = useState('');
   const [nameEn, setNameEn] = useState('');
@@ -36,6 +55,20 @@ export function CreateClubPage() {
   const [submitting, setSubmitting] = useState(false);
 
   const previewSlug = slugifyClubName(customSlug || nameEn || 'my-club');
+
+  const planSummaryBanner = selectedPlan ? (
+    <div className="mt-4 rounded-2xl border border-[#059669]/25 bg-emerald-50/80 p-3.5 text-left text-xs text-[#065F46]">
+      <div className="flex items-center justify-between gap-2">
+        <span className="font-bold">নির্বাচিত প্যাকেজ: {selectedPlan.name}</span>
+        <span className="font-extrabold tabular-nums">
+          ৳{toBanglaDigits(selectedPrice)} / {billingParam === 'yearly' ? 'বছর' : 'মাস'}
+        </span>
+      </div>
+      <p className="mt-1 text-[#47635A]">
+        সর্বোচ্চ {toBanglaDigits(selectedPlan.memberLimit)} জন সদস্য · শুরুতে ৭ দিন সম্পূর্ণ ফ্রি ট্রায়াল (কোনো সভাপতির অনুমোদন লাগবে না — আপনিই হবেন ক্লাব মালিক)।
+      </p>
+    </div>
+  ) : null;
 
   if (!firebaseUser) {
     return (
@@ -52,18 +85,19 @@ export function CreateClubPage() {
               আপনার ক্লাব খুলুন
             </h1>
             <p className="mt-2 text-sm leading-relaxed text-[#47635A]">
-              প্রথমে ইমেইল+পাসওয়ার্ড অথবা Google দিয়ে একটি অ্যাকাউন্ট খুলুন বা লগইন করুন। তারপর সরাসরি আপনার ক্লাব তৈরি করতে পারবেন — ৭ দিন সম্পূর্ণ ফ্রি ট্রায়াল।
+              প্রথমে ইমেইল+পাসওয়ার্ড অথবা Google দিয়ে অ্যাকাউন্ট খুলুন বা লগইন করুন। নতুন ক্লাব মালিক হিসেবে কোনো অনুমোদনের অপেক্ষা ছাড়াই সাথে সাথে ৭ দিনের ফ্রি ট্রায়াল চালু হবে।
             </p>
           </div>
+          {planSummaryBanner}
           <div className="mt-6 space-y-2.5">
             <Link
-              to="/signup?next=%2Fcreate-club"
+              to={`/signup?next=${encodeURIComponent(returnPath)}`}
               className="tap-scale flex min-h-[50px] w-full items-center justify-center rounded-2xl bg-[#059669] px-5 text-sm font-bold text-white shadow-md hover:bg-[#065F46]"
             >
               নতুন অ্যাকাউন্ট খুলে শুরু করুন
             </Link>
             <Link
-              to="/login?next=%2Fcreate-club"
+              to={`/login?next=${encodeURIComponent(returnPath)}`}
               className="tap-scale flex min-h-[48px] w-full items-center justify-center rounded-2xl border border-[#059669]/25 bg-white px-5 text-sm font-semibold text-[#065F46] hover:bg-emerald-50"
             >
               আগে থেকেই অ্যাকাউন্ট আছে? লগইন করুন
@@ -84,6 +118,10 @@ export function CreateClubPage() {
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
+    if (!isValidBdMobile(mobile)) {
+      setError('সঠিক বাংলাদেশি মোবাইল নম্বর লিখুন (১১ সংখ্যা, যেমন: 017XXXXXXXX)।');
+      return;
+    }
     setSubmitting(true);
     try {
       await createClub({
@@ -93,6 +131,8 @@ export function CreateClubPage() {
         clubType,
         mobile,
         desiredSlug: customSlug || undefined,
+        planId: selectedPlan?.id,
+        billingCycle: billingParam,
       });
       navigate('/club-app', { replace: true });
     } catch (err) {
@@ -136,6 +176,8 @@ export function CreateClubPage() {
             <span>ফিরে যান</span>
           </Link>
         </div>
+
+        {planSummaryBanner}
 
         <form onSubmit={handleSubmit} className="mt-5 space-y-4" noValidate>
           {error && (

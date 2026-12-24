@@ -19,6 +19,7 @@ import {
   type TournamentTeamEntryRecord,
   type TournamentTeamSecretRecord,
 } from '../types/tournament';
+import { BanglaDateInput } from './BanglaDateInput';
 
 export function TournamentFormSheet({
   open,
@@ -313,11 +314,10 @@ export function TournamentFormSheet({
             <label htmlFor="trn-date" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
               শুরুর তারিখ
             </label>
-            <input
+            <BanglaDateInput
               id="trn-date"
-              type="date"
               value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
+              onChange={(val) => setStartDate(val)}
               className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 text-sm tabular-nums text-[#10231C]"
             />
           </div>

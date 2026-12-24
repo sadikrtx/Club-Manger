@@ -36,6 +36,7 @@ import {
   type MemberCardVerifyRecord,
 } from '../types/cardApplication';
 import { AttendanceStatus } from '../types/noticeMeeting';
+import { BanglaDateInput } from '../components/BanglaDateInput';
 
 type SessionType = 'meeting' | 'event' | 'practice';
 
@@ -494,10 +495,9 @@ export function AttendanceCheckInPage({ onToast }: AttendanceCheckInPageProps) {
 
         {sessionType === 'practice' && (
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-            <input
-              type="date"
+            <BanglaDateInput
               value={practiceDate}
-              onChange={(e) => setPracticeDate(e.target.value)}
+              onChange={(val) => setPracticeDate(val)}
               className="min-h-[48px] rounded-2xl border border-[#10231C]/12 bg-white px-4 text-sm text-[#10231C]"
             />
             <input
