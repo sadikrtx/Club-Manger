@@ -132,6 +132,7 @@ interface AuthContextValue {
   completePendingGoogleLink: (password: string) => Promise<void>;
   clearPendingGoogleLink: () => void;
   signupWithEmail: (input: SignupInput) => Promise<void>;
+  signupAdminWithEmail: (input: { name: string; email: string; password: string }) => Promise<void>;
   completeFirstSetup: (name: string, phone: string, chandaStartMonth?: string) => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
@@ -388,7 +389,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setAuthReady(true);
         } else {
           setProfile(null);
-          if (!isManualRegisteringRef.current) {
+          if (typeof window !== 'undefined' && window.location.pathname.startsWith('/admin')) {
+            setNeedsFirstSetup(false);
+            setAuthReady(true);
+          } else if (!isManualRegisteringRef.current) {
             void resolveMissingProfile(firebaseUser, draftRef.current.name, draftRef.current.phone);
           }
         }
@@ -762,6 +766,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     },
     [resolveMissingProfile, setLoginGate, setGateNotice],
+  );
+
+  const signupAdminWithEmail = useCallback(
+    async ({ name, email, password }: { name: string; email: string; password: string }) => {
+      await authPersistenceReady;
+      setLoginGate('committee');
+      setGateNotice(null);
+      setPendingGoogleLink(null);
+      const cleanName = name.trim();
+      const cleanEmail = normalizeEmail(email);
+
+      isManualRegisteringRef.current = true;
+      try {
+        const credential = await createUserWithEmailAndPassword(auth, cleanEmail, password);
+        if (cleanName) {
+          await updateProfile(credential.user, { displayName: cleanName }).catch(() => {});
+        }
+        await credential.user.reload().catch(() => {});
+        setNeedsFirstSetup(false);
+        setAuthReady(true);
+        bumpAuthUser();
+      } finally {
+        isManualRegisteringRef.current = false;
+      }
+    },
+    [setLoginGate, setGateNotice, bumpAuthUser],
   );
 
   const completeFirstSetup = useCallback(
@@ -1216,6 +1246,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       completePendingGoogleLink,
       clearPendingGoogleLink,
       signupWithEmail,
+      signupAdminWithEmail,
       completeFirstSetup,
       resetPassword,
       changePassword,
@@ -1256,6 +1287,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       completePendingGoogleLink,
       clearPendingGoogleLink,
       signupWithEmail,
+      signupAdminWithEmail,
       completeFirstSetup,
       resetPassword,
       changePassword,

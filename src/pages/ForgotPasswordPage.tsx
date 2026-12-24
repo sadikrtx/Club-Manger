@@ -14,6 +14,7 @@ import { confirmPasswordReset, verifyPasswordResetCode } from 'firebase/auth';
 import { AuthDesktopShell } from '../components/AuthDesktopShell';
 import { BrandMark } from '../components/BrandMark';
 import { useAuth } from '../context/AuthContext';
+import { usePlatform } from '../context/PlatformContext';
 import { usePublicClubBrand } from '../hooks/usePublicClubBrand';
 import { auth } from '../lib/firebase';
 import { getAuthErrorMessage } from '../lib/errors';
@@ -21,6 +22,7 @@ import { getAuthErrorMessage } from '../lib/errors';
 export function ForgotPasswordPage() {
   const { slug } = useParams<{ slug?: string }>();
   const brand = usePublicClubBrand(slug);
+  const { platformSettings, platformLogoUrl } = usePlatform();
   const basePrefix = brand.slug ? `/c/${brand.slug}` : '';
   const { resetPassword } = useAuth();
   const [searchParams] = useSearchParams();
@@ -148,18 +150,27 @@ export function ForgotPasswordPage() {
     }
   };
 
+  const shellNameBn = gate === 'admin' ? 'সুপার অ্যাডমিন প্যানেল' : brand.nameBn;
+  const shellNameEn = gate === 'admin' ? platformSettings.appName : brand.nameEn;
+  const shellLogoUrl = gate === 'admin' ? platformLogoUrl : brand.logoUrl;
+  const shellTagline =
+    gate === 'admin'
+      ? 'শুধুমাত্র অনুমোদিত সুপার অ্যাডমিন ইমেইলের পাসওয়ার্ড পুনরুদ্ধার করা যায়।'
+      : brand.tagline;
+
   return (
     <AuthDesktopShell
-      clubNameBn={brand.nameBn}
-      clubNameEn={brand.nameEn}
-      logoUrl={brand.logoUrl}
-      tagline={brand.tagline}
+      variant={gate === 'admin' ? 'committee' : 'default'}
+      clubNameBn={shellNameBn}
+      clubNameEn={shellNameEn}
+      logoUrl={shellLogoUrl}
+      tagline={shellTagline}
     >
       <div className="glass-surface mx-auto w-full max-w-md rounded-[24px] p-5 sm:p-8 lg:shadow-xl">
         <div className="flex flex-col items-center text-center lg:hidden">
-          <BrandMark logoUrl={brand.logoUrl} size="lg" />
+          <BrandMark logoUrl={shellLogoUrl} size="lg" />
           <h1 className="mt-4 text-balance text-xl font-bold leading-snug text-[#065F46] sm:text-2xl">
-            {brand.nameBn}
+            {shellNameBn}
           </h1>
         </div>
 
@@ -316,8 +327,8 @@ export function ForgotPasswordPage() {
                 আপনার অ্যাকাউন্টের ইমেইল লিখুন। পাসওয়ার্ড পরিবর্তনের লিংক পাঠানো হবে।
               </p>
               {gate === 'admin' && (
-                <p className="mt-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-[#065F46]">
-                  পাসওয়ার্ড রিসেট শুধু লগইন পুনরুদ্ধার করে; এতে সুপার অ্যাডমিন অনুমতি দেওয়া হয় না।
+                <p className="mt-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs leading-relaxed text-[#065F46]">
+                  পাসওয়ার্ড রিসেট শুধু তালিকাভুক্ত সুপার অ্যাডমিন ইমেইলের লগইন পুনরুদ্ধার করে; তালিকাভুক্ত নয় এমন অ্যাকাউন্টে সুপার অ্যাডমিন অনুমতি দেওয়া হয় না।
                 </p>
               )}
             </div>

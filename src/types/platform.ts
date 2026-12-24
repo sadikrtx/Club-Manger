@@ -238,7 +238,16 @@ export interface PlatformSettings {
   updatedAt?: Timestamp;
 }
 
-export const OWNER_SUPER_ADMIN_EMAIL = 'muktakhatun1285@gmail.com';
+export function maskEmail(email: string): string {
+  const clean = (email || '').trim().toLowerCase();
+  const atIdx = clean.indexOf('@');
+  if (atIdx <= 0) return '***';
+  const local = clean.slice(0, atIdx);
+  const domain = clean.slice(atIdx + 1);
+  if (!domain) return '***';
+  const keep = local.length <= 2 ? 1 : 2;
+  return `${local.slice(0, keep)}***@${domain}`;
+}
 
 export const DEFAULT_PLATFORM_SETTINGS: PlatformSettings = {
   appName: 'Club Manager',
@@ -271,10 +280,17 @@ export const DEFAULT_PLATFORM_SETTINGS: PlatformSettings = {
   updatedBy: '',
 };
 
+export interface SuperAdminBootstrapState {
+  initialized: boolean;
+  firstAdminUid: string;
+  initializedAt?: Timestamp;
+}
+
 export interface SuperAdminRecord {
   uid: string;
   email: string;
   name: string;
+  isOwner?: boolean;
   active: boolean;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;

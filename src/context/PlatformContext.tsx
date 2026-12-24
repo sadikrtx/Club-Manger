@@ -23,7 +23,8 @@ import {
   where,
   writeBatch,
 } from 'firebase/firestore';
-import { db } from '../lib/firebase';
+import { updateProfile } from 'firebase/auth';
+import { auth, db } from '../lib/firebase';
 import { normalizeEmail } from '../lib/errors';
 import { getCurrentMonth } from '../lib/finance';
 import { getTodayIso } from '../lib/members';
@@ -37,15 +38,16 @@ import {
   DEFAULT_PLATFORM_SETTINGS,
   OWNER_CLUB_ID,
   OWNER_CLUB_SLUG,
-  OWNER_SUPER_ADMIN_EMAIL,
   type PlatformBroadcast,
   type PlatformSettings,
   type SubscriptionPlan,
+  type SuperAdminBootstrapState,
   type SuperAdminEmailEntry,
   type SuperAdminRecord,
   TRIAL_DAYS,
   getDaysRemaining,
   getEffectiveClubStatus,
+  maskEmail,
   slugifyClubName,
 } from '../types/platform';
 
@@ -78,6 +80,8 @@ interface PlatformContextValue {
   isSuperAdmin: boolean;
   superAdminUnverifiedEmail: boolean;
   superAdminRecord: SuperAdminRecord | null;
+  superAdminBootstrap: SuperAdminBootstrapState | null;
+  superAdminInitialized: boolean;
   superAdminReady: boolean;
   platformReady: boolean;
   visibleBroadcasts: PlatformBroadcast[];
@@ -85,6 +89,7 @@ interface PlatformContextValue {
   switchClub: (clubId: string) => void;
   createClub: (input: CreateClubInput) => Promise<ClubRecord>;
   leaveClub: (clubId: string) => Promise<void>;
+  completeSuperAdminFirstSetup: (adminName?: string) => Promise<void>;
   ensureDefaultPlansSeeded: () => Promise<void>;
   ensureOwnerClubMigrated: () => Promise<void>;
 }
@@ -156,6 +161,8 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
   const [activeClubDoc, setActiveClubDoc] = useState<ClubRecord | null>(null);
   const [superAdminRecord, setSuperAdminRecord] = useState<SuperAdminRecord | null>(null);
   const [superAdminEmailEntry, setSuperAdminEmailEntry] = useState<SuperAdminEmailEntry | null>(null);
+  const [superAdminBootstrap, setSuperAdminBootstrap] = useState<SuperAdminBootstrapState | null>(null);
+  const [superAdminBootstrapReady, setSuperAdminBootstrapReady] = useState(false);
   const [superAdminUidReady, setSuperAdminUidReady] = useState(false);
   const [superAdminEmailReady, setSuperAdminEmailReady] = useState(false);
   const [broadcasts, setBroadcasts] = useState<PlatformBroadcast[]>([]);
@@ -340,6 +347,25 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       },
       () => {
         setPlans(makeFallbackPlans());
+      },
+    );
+    return unsub;
+  }, []);
+
+  // Permanent Super Admin bootstrap lock check (public non-PII doc: system/superAdminBootstrap)
+  useEffect(() => {
+    const unsub = onSnapshot(
+      doc(db, 'system', 'superAdminBootstrap'),
+      (snap) => {
+        if (snap.exists()) {
+          setSuperAdminBootstrap(snap.data() as SuperAdminBootstrapState);
+        } else {
+          setSuperAdminBootstrap(null);
+        }
+        setSuperAdminBootstrapReady(true);
+      },
+      () => {
+        setSuperAdminBootstrapReady(true);
       },
     );
     return unsub;
@@ -876,6 +902,77 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
     [firebaseUser, activeClubId, hasApprovedOwnerClubProfile, memberships, switchClub],
   );
 
+  const completeSuperAdminFirstSetup = useCallback(async (adminName?: string) => {
+    const user = auth.currentUser;
+    if (!user) {
+      throw new Error('প্রথমে আপনার Gmail অ্যাকাউন্ট দিয়ে সাইন আপ বা লগইন করুন।');
+    }
+    const emailLower = normalizeEmail(user.email || '');
+    if (!emailLower || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailLower)) {
+      throw new Error('এই অ্যাকাউন্টে একটি বৈধ ইমেইল ঠিকানা প্রয়োজন।');
+    }
+
+    const bootRef = doc(db, 'system', 'superAdminBootstrap');
+    const existingBoot = await getDoc(bootRef);
+    if (existingBoot.exists()) {
+      setSuperAdminBootstrap(existingBoot.data() as SuperAdminBootstrapState);
+      throw new Error('প্রথম সুপার অ্যাডমিন সেটআপ ইতিমধ্যেই স্থায়ীভাবে বন্ধ হয়ে গেছে।');
+    }
+
+    await user.getIdToken(true).catch(() => {});
+
+    const cleanName = (adminName || user.displayName || emailLower.split('@')[0] || 'প্রথম সুপার অ্যাডমিন')
+      .trim()
+      .slice(0, 100);
+    if (!user.displayName && cleanName) {
+      await updateProfile(user, { displayName: cleanName }).catch(() => {});
+    }
+
+    const batch = writeBatch(db);
+    const bootPayload = {
+      initialized: true,
+      firstAdminUid: user.uid,
+      initializedAt: serverTimestamp(),
+    };
+    const recordPayload = {
+      uid: user.uid,
+      email: emailLower,
+      name: cleanName,
+      isOwner: true,
+      active: true,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    const emailPayload = {
+      email: emailLower,
+      name: cleanName,
+      active: true,
+      isOwner: true,
+      addedBy: user.uid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    const logRef = doc(collection(db, 'superAdminAuditLogs'));
+
+    batch.set(bootRef, bootPayload);
+    batch.set(doc(db, 'superAdmins', user.uid), recordPayload);
+    batch.set(doc(db, 'superAdminEmails', emailLower), emailPayload);
+    batch.set(logRef, {
+      id: logRef.id,
+      adminUid: user.uid,
+      adminName: cleanName,
+      adminEmail: emailLower,
+      action: 'প্রথম সুপার অ্যাডমিন সেটআপ',
+      targetType: 'admin',
+      targetId: user.uid,
+      targetName: maskEmail(emailLower),
+      reason: 'প্ল্যাটফর্মের প্রথম সুপার অ্যাডমিন সেটআপ সম্পন্ন ও স্থায়ীভাবে লক করা হয়েছে',
+      createdAt: serverTimestamp(),
+    });
+
+    await batch.commit();
+  }, []);
+
   // Auto-run additive Banbaria club record creation once for Banbaria's president
   useEffect(() => {
     if (hasApprovedOwnerClubProfile && profile?.role === ClubRole.PRESIDENT) {
@@ -906,18 +1003,18 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
   }, [activeClubId, memberships, hasApprovedOwnerClubProfile, profile]);
 
   const isOwnerClubActive = activeClubId === OWNER_CLUB_ID;
-  const userEmailLower = normalizeEmail(firebaseUser?.email || '');
-  const isOwnerEmail = Boolean(userEmailLower && userEmailLower === OWNER_SUPER_ADMIN_EMAIL);
-  const superAdminReady = !firebaseUser || (superAdminUidReady && superAdminEmailReady);
+  const superAdminInitialized = Boolean(superAdminBootstrap?.initialized);
+  const superAdminReady =
+    superAdminBootstrapReady && (!firebaseUser || (superAdminUidReady && superAdminEmailReady));
   const superAdminUnverifiedEmail = Boolean(
-    firebaseUser && !firebaseUser.emailVerified && isOwnerEmail,
+    firebaseUser && !firebaseUser.emailVerified && !superAdminRecord?.active,
   );
   const isSuperAdmin = Boolean(
     firebaseUser &&
-      (superAdminRecord?.active ||
-        (firebaseUser.emailVerified && (isOwnerEmail || superAdminEmailEntry?.active))),
+      (superAdminRecord?.active || (firebaseUser.emailVerified && superAdminEmailEntry?.active)),
   );
-  const platformReady = !firebaseUser || (membershipsLoaded && superAdminReady);
+  const platformReady =
+    superAdminBootstrapReady && (!firebaseUser || (membershipsLoaded && superAdminReady));
 
   const value = useMemo<PlatformContextValue>(
     () => ({
@@ -936,6 +1033,8 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       isSuperAdmin,
       superAdminUnverifiedEmail,
       superAdminRecord,
+      superAdminBootstrap,
+      superAdminInitialized,
       superAdminReady,
       platformReady,
       visibleBroadcasts,
@@ -943,6 +1042,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       switchClub,
       createClub,
       leaveClub,
+      completeSuperAdminFirstSetup,
       ensureDefaultPlansSeeded,
       ensureOwnerClubMigrated,
     }),
@@ -962,6 +1062,8 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       isSuperAdmin,
       superAdminUnverifiedEmail,
       superAdminRecord,
+      superAdminBootstrap,
+      superAdminInitialized,
       superAdminReady,
       platformReady,
       visibleBroadcasts,
@@ -969,6 +1071,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       switchClub,
       createClub,
       leaveClub,
+      completeSuperAdminFirstSetup,
       ensureDefaultPlansSeeded,
       ensureOwnerClubMigrated,
     ],

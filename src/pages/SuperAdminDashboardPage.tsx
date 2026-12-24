@@ -56,7 +56,6 @@ import {
   type ClubRecord,
   DEFAULT_PLATFORM_SETTINGS,
   OWNER_CLUB_ID,
-  OWNER_SUPER_ADMIN_EMAIL,
   type PlatformBroadcast,
   type PlatformSettings,
   SUBSCRIPTION_STATUS_LABELS,
@@ -66,6 +65,7 @@ import {
   type SuperAdminEmailEntry,
   getDaysRemaining,
   getEffectiveClubStatus,
+  maskEmail,
 } from '../types/platform';
 import type { UserProfile } from '../types/club';
 
@@ -107,6 +107,7 @@ export function SuperAdminDashboardPage() {
     platformFaviconUrl,
     plans,
     isSuperAdmin,
+    superAdminBootstrap,
     superAdminReady,
     ensureDefaultPlansSeeded,
     ensureOwnerClubMigrated,
@@ -728,17 +729,24 @@ export function SuperAdminDashboardPage() {
       notify('error', 'সঠিক ইমেইল ঠিকানা লিখুন।');
       return;
     }
-    if (cleanEmail === OWNER_SUPER_ADMIN_EMAIL) {
-      notify('error', 'মালিকের ইমেইল ইতিমধ্যেই স্থায়ী সুপার অ্যাডমিন হিসেবে যুক্ত।');
+    const alreadyExists = adminEmails.find((a) => a.email === cleanEmail);
+    if (alreadyExists) {
+      notify(
+        'error',
+        alreadyExists.isOwner
+          ? 'প্রথম সুপার অ্যাডমিনের ইমেইল ইতিমধ্যেই স্থায়ীভাবে যুক্ত রয়েছে।'
+          : 'এই ইমেইলটি ইতিমধ্যেই সুপার অ্যাডমিন তালিকায় যুক্ত আছে।',
+      );
       return;
     }
     try {
+      const actorEmail = normalizeEmail(firebaseUser?.email || '');
       await setDoc(doc(db, 'superAdminEmails', cleanEmail), {
         email: cleanEmail,
         name: newAdminName.trim().slice(0, 80) || 'স্টাফ অ্যাডমিন',
         active: true,
         isOwner: false,
-        addedBy: firebaseUser?.email || OWNER_SUPER_ADMIN_EMAIL,
+        addedBy: actorEmail || firebaseUser?.uid || 'admin',
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
@@ -753,12 +761,17 @@ export function SuperAdminDashboardPage() {
 
   const handleToggleAdminEmail = async (entry: SuperAdminEmailEntry) => {
     const myEmail = normalizeEmail(firebaseUser?.email || '');
-    if (entry.isOwner || entry.email === OWNER_SUPER_ADMIN_EMAIL) {
-      notify('error', 'মালিকের সুপার অ্যাডমিন অনুমতি পরিবর্তন করা যাবে না।');
+    if (entry.isOwner) {
+      notify('error', 'প্রথম সুপার অ্যাডমিনের অনুমতি পরিবর্তন করা যাবে না।');
       return;
     }
     if (entry.email === myEmail) {
       notify('error', 'নিজের সুপার অ্যাডমিন অনুমতি নিজে পরিবর্তন করা যাবে না।');
+      return;
+    }
+    const activeCount = adminEmails.filter((a) => a.active).length;
+    if (entry.active && activeCount <= 1) {
+      notify('error', 'সর্বশেষ সক্রিয় সুপার অ্যাডমিনকে স্থগিত করা যাবে না।');
       return;
     }
     const nextActive = !entry.active;
@@ -1260,26 +1273,40 @@ export function SuperAdminDashboardPage() {
               </form>
 
               <div className="space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/80 p-3 text-xs">
-                  <div>
-                    <p className="font-bold text-[#064E3B]">{OWNER_SUPER_ADMIN_EMAIL}</p>
-                    <p className="text-[#47635A]">প্ল্যাটফর্ম মালিক (স্থায়ী ও সুরক্ষিত)</p>
-                  </div>
-                  <span className="rounded-full bg-[#065F46] px-2.5 py-0.5 text-[11px] font-bold text-white">মালিক</span>
-                </div>
-                {adminEmails
-                  .filter((a) => a.email !== OWNER_SUPER_ADMIN_EMAIL)
-                  .map((a) => {
+                {(() => {
+                  const activeAdminsCount = adminEmails.filter((item) => item.active).length;
+                  return adminEmails.map((a) => {
                     const isSelf = normalizeEmail(firebaseUser?.email || '') === a.email;
+                    if (a.isOwner) {
+                      return (
+                        <div
+                          key={a.email}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/80 p-3 text-xs"
+                        >
+                          <div>
+                            <p className="font-bold text-[#064E3B]">{maskEmail(a.email)}</p>
+                            <p className="text-[#47635A]">
+                              {a.name || 'প্রথম সুপার অ্যাডমিন'} · প্রথম সুপার অ্যাডমিন (স্থায়ী ও সুরক্ষিত)
+                            </p>
+                          </div>
+                          <span className="rounded-full bg-[#065F46] px-2.5 py-0.5 text-[11px] font-bold text-white">
+                            মালিক
+                          </span>
+                        </div>
+                      );
+                    }
+                    const isLastActive = a.active && activeAdminsCount <= 1;
                     return (
                       <div key={a.email} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/85 p-3 text-xs">
                         <div>
                           <p className="font-bold text-[#10231C]">{a.email}</p>
-                          <p className="text-[#47635A]">{a.name} · যোগ করেছেন: {a.addedBy}</p>
+                          <p className="text-[#47635A]">
+                            {a.name} · যোগ করেছেন: {a.addedBy.includes('@') ? maskEmail(a.addedBy) : 'প্রথম অ্যাডমিন'}
+                          </p>
                         </div>
                         <button
                           type="button"
-                          disabled={isSelf}
+                          disabled={isSelf || isLastActive}
                           onClick={() => void handleToggleAdminEmail(a)}
                           className={`min-h-[34px] rounded-xl px-3 text-[11px] font-bold disabled:opacity-50 ${
                             a.active
@@ -1291,7 +1318,8 @@ export function SuperAdminDashboardPage() {
                         </button>
                       </div>
                     );
-                  })}
+                  });
+                })()}
               </div>
             </section>
 
@@ -1588,6 +1616,52 @@ export function SuperAdminDashboardPage() {
         {/* 7. LANDING, SEO & APP SETTINGS TAB */}
         {tab === 'settings' && (
           <form onSubmit={handleSaveSettings} className="space-y-4">
+            {/* Primary Super Admin & Setup Lock Card */}
+            {(() => {
+              const primaryAdmin = adminEmails.find((a) => a.isOwner) || adminEmails[0] || null;
+              const maskedOwner = primaryAdmin
+                ? maskEmail(primaryAdmin.email)
+                : firebaseUser?.email
+                  ? maskEmail(firebaseUser.email)
+                  : '—';
+              const activeAdminCount = adminEmails.filter((a) => a.active).length;
+              return (
+                <section className="glass-surface space-y-3 rounded-[24px] p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h2 className="flex items-center gap-2 text-base font-bold text-[#064E3B]">
+                        <ShieldCheck className="h-4.5 w-4.5 text-[#059669]" />
+                        <span>প্রথম সুপার অ্যাডমিন ও সেটআপ অবস্থা</span>
+                      </h2>
+                      <p className="text-xs text-[#47635A]">
+                        প্রথম সুপার অ্যাডমিন সেটআপ সম্পন্ন হয়েছে এবং স্থায়ীভাবে বন্ধ রয়েছে। নতুন স্টাফ শুধু অনুমোদিত অ্যাডমিন প্যানেলের ভেতর থেকে যোগ করা যাবে।
+                      </p>
+                    </div>
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-[#065F46]">
+                      <Lock className="h-3.5 w-3.5" />
+                      সেটআপ স্থায়ীভাবে বন্ধ
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                    <div className="rounded-2xl border border-[#065F46]/12 bg-white/85 p-3 text-xs">
+                      <p className="text-[#47635A]">প্রথম সুপার অ্যাডমিন ইমেইল</p>
+                      <p className="mt-1 font-bold text-[#064E3B]">{maskedOwner}</p>
+                    </div>
+                    <div className="rounded-2xl border border-[#065F46]/12 bg-white/85 p-3 text-xs">
+                      <p className="text-[#47635A]">সেটআপ সম্পন্ন</p>
+                      <p className="mt-1 font-bold text-[#10231C]">
+                        {formatBnDate(superAdminBootstrap?.initializedAt || primaryAdmin?.createdAt)}
+                      </p>
+                    </div>
+                    <div className="rounded-2xl border border-[#065F46]/12 bg-white/85 p-3 text-xs">
+                      <p className="text-[#47635A]">সক্রিয় সুপার অ্যাডমিন</p>
+                      <p className="mt-1 font-bold text-[#10231C]">{toBanglaDigits(activeAdminCount)} জন</p>
+                    </div>
+                  </div>
+                </section>
+              );
+            })()}
+
             {/* Landing page ON/OFF card (locked pattern) */}
             <section className="glass-surface space-y-3 rounded-[24px] p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">

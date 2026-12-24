@@ -1236,12 +1236,87 @@
         "afterTotal", "afterGood", "afterRepair", "afterDamaged",
         "reason", "actorUid", "actorName", "createdAt"
       ]
+    },
+    "SuperAdminBootstrap": {
+      "title": "SuperAdminBootstrap",
+      "description": "One-time permanent lock indicating whether the first Super Admin has completed setup (contains zero PII).",
+      "type": "object",
+      "properties": {
+        "initialized": { "type": "boolean" },
+        "firstAdminUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "initializedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["initialized", "firstAdminUid", "initializedAt"]
+    },
+    "SuperAdminRecord": {
+      "title": "SuperAdminRecord",
+      "description": "Allowlisted Super Admin identity record keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 100 },
+        "isOwner": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "name", "isOwner", "active", "createdAt", "updatedAt"]
+    },
+    "SuperAdminEmailEntry": {
+      "title": "SuperAdminEmailEntry",
+      "description": "Email-based Super Admin allowlist entry managed by active Super Admins.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 100 },
+        "active": { "type": "boolean" },
+        "isOwner": { "type": "boolean" },
+        "addedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "name", "active", "isOwner", "addedBy", "createdAt", "updatedAt"]
+    },
+    "SuperAdminAuditLog": {
+      "title": "SuperAdminAuditLog",
+      "description": "Immutable Super Admin audit trail including first-time setup.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "adminUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "adminName": { "type": "string", "maxLength": 100 },
+        "adminEmail": { "type": "string", "maxLength": 128 },
+        "action": { "type": "string", "maxLength": 120 },
+        "targetType": { "type": "string", "enum": ["club", "user", "plan", "payment", "broadcast", "settings", "admin"] },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "targetName": { "type": "string", "maxLength": 160 },
+        "reason": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "adminUid", "adminName", "adminEmail", "action", "targetType", "targetId", "targetName", "reason", "createdAt"]
     }
   },
   "firestore": {
     "/system/bootstrap": {
       "schema": { "$ref": "#/entities/BootstrapState" },
       "description": "One-time initialization lock and active president count guard."
+    },
+    "/system/superAdminBootstrap": {
+      "schema": { "$ref": "#/entities/SuperAdminBootstrap" },
+      "description": "Permanent one-time initialization lock for first Super Admin setup."
+    },
+    "/superAdmins/{uid}": {
+      "schema": { "$ref": "#/entities/SuperAdminRecord" },
+      "description": "Allowlisted Super Admin UID records isolated from club user accounts."
+    },
+    "/superAdminEmails/{emailId}": {
+      "schema": { "$ref": "#/entities/SuperAdminEmailEntry" },
+      "description": "Email-based Super Admin allowlist entries."
+    },
+    "/superAdminAuditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/SuperAdminAuditLog" },
+      "description": "Immutable audit log for all Super Admin actions including initial setup."
     },
     "/system/memberCounter": {
       "schema": { "$ref": "#/entities/MemberCounter" },
