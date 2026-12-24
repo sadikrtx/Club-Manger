@@ -38,7 +38,7 @@ export function DesktopChatSidebar({
         </div>
         <div className="min-w-0">
           <h2 className="text-[15px] font-bold text-[#10231C]">ক্লাব চ্যাট</h2>
-          <p className="text-[11px] text-[#47635A]">রুম বেছে নিন</p>
+          <p className="text-[11px] text-[#47635A]">দলগত আলোচনা</p>
         </div>
       </div>
 

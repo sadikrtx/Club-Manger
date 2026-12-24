@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
@@ -72,9 +72,22 @@ const HOW_IT_WORKS = [
   },
 ];
 
-export function LandingPage() {
+interface LandingPageProps {
+  initialSection?: 'pricing';
+}
+
+export function LandingPage({ initialSection }: LandingPageProps) {
   const { platformSettings, platformLogoUrl, plans } = usePlatform();
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'yearly'>('monthly');
+
+  useEffect(() => {
+    if (initialSection === 'pricing') {
+      const el = document.getElementById('pricing');
+      if (el) {
+        requestAnimationFrame(() => el.scrollIntoView({ behavior: 'smooth' }));
+      }
+    }
+  }, [initialSection]);
 
   const activePlans = plans.filter((p) => p.isActive);
 
@@ -150,18 +163,12 @@ export function LandingPage() {
             </a>
           </nav>
 
-          <div className="flex shrink-0 items-center gap-3">
+          <div className="flex shrink-0 items-center">
             <Link
               to="/login"
-              className="hidden whitespace-nowrap text-sm font-semibold text-[#47635A] hover:text-[#10231C] sm:inline-flex"
+              className="tap-scale inline-flex min-h-[40px] shrink-0 items-center justify-center whitespace-nowrap rounded-xl border border-[#10231C]/12 bg-white px-4 text-sm font-semibold text-[#10231C] hover:bg-[#ECFDF5] hover:text-[#065F46]"
             >
               লগইন
-            </Link>
-            <Link
-              to="/create-club"
-              className="tap-scale inline-flex min-h-[40px] shrink-0 items-center justify-center whitespace-nowrap rounded-xl bg-[#059669] px-4 text-sm font-semibold text-white hover:bg-[#065F46]"
-            >
-              ক্লাব খুলুন
             </Link>
           </div>
         </div>
@@ -209,41 +216,123 @@ export function LandingPage() {
           </div>
         </div>
 
-        {/* Right Showcase: Real Club Photography + Clean App Screen Mockup */}
+        {/* Right Showcase: Authentic Desktop + Mobile Club Dashboard Device Mockup */}
         <div className="mt-10 lg:col-span-7 lg:mt-0">
-          <div className="relative">
-            {/* Primary Club Photograph */}
-            <div className="overflow-hidden rounded-[24px] border border-[#10231C]/8 bg-[#022C22] shadow-lg">
-              <img
-                src={heroClubImg}
-                alt="বাংলাদেশের তরুণদের ক্লাব সভা ও পরিকল্পনা"
-                referrerPolicy="no-referrer"
-                className="aspect-[16/10] w-full object-cover object-center"
-              />
+          <div className="relative pb-4 sm:pb-8 sm:pr-4">
+            {/* Desktop Dashboard Frame */}
+            <div className="overflow-hidden rounded-[22px] border border-[#10231C]/12 bg-white shadow-[0_22px_50px_-18px_rgba(6,95,70,0.22)]">
+              {/* Clean Browser Chrome Bar */}
+              <div className="flex items-center justify-between border-b border-[#10231C]/8 bg-[#F8FAF9] px-4 py-2.5">
+                <div className="flex items-center gap-2">
+                  <BrandMark logoUrl={platformLogoUrl} size="sm" className="!h-6 !w-6" />
+                  <span className="text-xs font-bold text-[#065F46]">{platformSettings.appName}</span>
+                </div>
+                <span className="rounded-lg border border-[#10231C]/8 bg-white px-2.5 py-1 text-[11px] font-medium text-[#47635A]">
+                  clubmanager-bd.web.app/home
+                </span>
+              </div>
+
+              {/* Dashboard App Grid */}
+              <div className="grid grid-cols-12 bg-[#F4F7F6]">
+                {/* Left Mini Sidebar */}
+                <aside className="col-span-4 hidden border-r border-[#10231C]/8 bg-white p-3 sm:block">
+                  <div className="space-y-1">
+                    {[
+                      { label: 'হোম', active: true },
+                      { label: 'সদস্য তালিকা', active: false },
+                      { label: 'হিসাব ও চাঁদা', active: false },
+                      { label: 'ক্যালেন্ডার', active: false },
+                      { label: 'খেলাধুলা', active: false },
+                      { label: 'সবার চ্যাট', active: false },
+                    ].map((row) => (
+                      <div
+                        key={row.label}
+                        className={`rounded-lg px-2.5 py-2 text-xs font-semibold ${
+                          row.active
+                            ? 'bg-[#059669] text-white'
+                            : 'text-[#47635A]'
+                        }`}
+                      >
+                        {row.label}
+                      </div>
+                    ))}
+                  </div>
+                </aside>
+
+                {/* Main Workspace Canvas */}
+                <div className="col-span-12 space-y-3 p-4 sm:col-span-8">
+                  {/* Deep Emerald Treasury Card */}
+                  <div className="rounded-2xl bg-gradient-to-br from-[#059669] to-[#064E3B] p-4 text-white">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-medium text-emerald-100">
+                        মোট তহবিল ব্যালেন্স
+                      </span>
+                      <span className="rounded-md bg-white/15 px-2 py-0.5 text-[10px] font-bold">
+                        হালনাগাদ
+                      </span>
+                    </div>
+                    <p className="mt-1 text-2xl font-extrabold tabular-nums tracking-tight">
+                      ৳ ১,৪৮,৫০০
+                    </p>
+                    <div className="mt-2.5 grid grid-cols-2 gap-2 border-t border-white/15 pt-2.5 text-[11px]">
+                      <div>
+                        <span className="text-emerald-100/80">এই মাসের আয়</span>
+                        <p className="font-bold tabular-nums">+ ৳ ৩২,৪০০</p>
+                      </div>
+                      <div>
+                        <span className="text-emerald-100/80">সক্রিয় সদস্য</span>
+                        <p className="font-bold tabular-nums">৮৪ জন (৯২% পরিশোধিত)</p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Today Feed Preview */}
+                  <div className="rounded-2xl border border-[#10231C]/8 bg-white p-3">
+                    <div className="flex items-center justify-between pb-2">
+                      <span className="text-xs font-bold text-[#10231C]">আজকের ক্লাব</span>
+                      <span className="text-[11px] font-semibold text-[#059669]">৩টি কাজ</span>
+                    </div>
+                    <div className="space-y-1.5">
+                      {[
+                        { title: 'কমিটি মাসিক সভা ও কার্যবিবরণী', sub: 'আজ বিকাল ৪:৩০ · উপস্থিতি ও RSVP' },
+                        { title: 'ফুটবল টুর্নামেন্ট ম্যাচ #৪', sub: 'শুক্রবার · স্কোরকার্ড ও পয়েন্ট টেবিল' },
+                        { title: '৩টি নতুন সদস্য আবেদন অপেক্ষমাণ', sub: 'সভাপতির অনুমোদনের জন্য প্রস্তুত' },
+                      ].map((item) => (
+                        <div
+                          key={item.title}
+                          className="flex items-center justify-between gap-2 rounded-xl bg-[#F4F7F6] px-2.5 py-2"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate text-[11px] font-bold text-[#10231C]">{item.title}</p>
+                            <p className="truncate text-[10px] text-[#47635A]">{item.sub}</p>
+                          </div>
+                          <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[#059669]" />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
             </div>
 
-            {/* Clean Floating Dashboard Preview Frame (illustrative UI structure) */}
-            <div className="mt-4 rounded-[20px] border border-[#10231C]/10 bg-white p-4 shadow-md sm:mx-6 sm:-mt-16 sm:relative sm:z-10 lg:mx-8 lg:-mt-20">
-              <div className="flex items-center justify-between border-b border-[#10231C]/8 pb-2.5">
-                <div className="flex items-center gap-2">
-                  <div className="h-2.5 w-2.5 rounded-full bg-[#059669]/30" />
-                  <span className="text-xs font-semibold text-[#10231C]">আজকের ক্লাব</span>
+            {/* Overlapping Mobile QR Card Preview */}
+            <div className="mt-4 rounded-2xl border border-[#10231C]/12 bg-white p-3.5 shadow-lg sm:absolute sm:bottom-0 sm:right-0 sm:mt-0 sm:w-56">
+              <div className="flex items-center justify-between border-b border-[#10231C]/8 pb-2">
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#059669]">
+                    ডিজিটাল সদস্য কার্ড
+                  </p>
+                  <p className="text-xs font-bold text-[#10231C]">রাফি আহমেদ · #০১৪</p>
                 </div>
-                <span className="text-[11px] font-medium text-[#47635A]">সদস্য ও হিসাব</span>
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#ECFDF5] text-[#065F46]">
+                  <QrCode className="h-5 w-5" />
+                </div>
               </div>
-              <div className="mt-3 grid grid-cols-3 gap-2.5 text-center sm:gap-4">
-                <div className="rounded-xl bg-[#F4F7F6] px-2.5 py-2.5">
-                  <p className="text-[11px] text-[#47635A]">সদস্য ব্যবস্থাপনা</p>
-                  <p className="mt-0.5 text-sm font-bold text-[#10231C]">QR কার্ডসহ</p>
-                </div>
-                <div className="rounded-xl bg-[#ECFDF5] px-2.5 py-2.5">
-                  <p className="text-[11px] text-[#47635A]">তহবিল হিসাব</p>
-                  <p className="mt-0.5 text-sm font-bold text-[#065F46]">স্বচ্ছ লেজার</p>
-                </div>
-                <div className="rounded-xl bg-[#F4F7F6] px-2.5 py-2.5">
-                  <p className="text-[11px] text-[#47635A]">কমিটি অনুমোদন</p>
-                  <p className="mt-0.5 text-sm font-bold text-[#10231C]">ধাপে ধাপে</p>
-                </div>
+              <div className="mt-2 flex items-center justify-between text-[11px]">
+                <span className="font-semibold text-[#47635A]">রক্তের গ্রুপ: O+</span>
+                <span className="rounded-md bg-[#ECFDF5] px-2 py-0.5 font-bold text-[#065F46]">
+                  যাচাইকৃত
+                </span>
               </div>
             </div>
           </div>
@@ -252,7 +341,19 @@ export function LandingPage() {
 
       {/* Authentic Club Life Gallery Strip */}
       <section className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-10">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <figure className="list-card overflow-hidden rounded-[20px]">
+            <img
+              src={heroClubImg}
+              alt="বাংলাদেশের তরুণদের ক্লাব সভা ও পরিকল্পনা"
+              referrerPolicy="no-referrer"
+              className="aspect-[16/10] w-full object-cover object-center"
+            />
+            <figcaption className="flex items-center justify-between px-4 py-3 text-sm">
+              <span className="font-semibold text-[#10231C]">সদস্য সভা ও পরিকল্পনা</span>
+              <span className="text-xs text-[#47635A]">কার্যবিবরণী ও সিদ্ধান্ত</span>
+            </figcaption>
+          </figure>
           <figure className="list-card overflow-hidden rounded-[20px]">
             <img
               src={sportsMatchImg}

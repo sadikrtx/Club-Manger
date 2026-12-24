@@ -879,8 +879,8 @@ export function TournamentDetailPage({
               এখনো কোনো দল যুক্ত করা হয়নি।
             </div>
           ) : (
-            <section className="space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
+            <section className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-sm font-bold text-[#10231C]">পয়েন্ট টেবিল</h2>
                 <span className="text-[11px] font-semibold text-[#47635A] tabular-nums">
                   জয় {tournament.pointsWin} · ড্র {tournament.pointsDraw} · হার{' '}
@@ -888,50 +888,94 @@ export function TournamentDetailPage({
                 </span>
               </div>
 
-              {/* Ranked team cards (NO wide table on mobile!) */}
-              <div className="space-y-2">
-                {tableRows.map((row) => (
-                  <div
-                    key={row.entryId}
-                    className={`list-card flex items-center gap-3 rounded-[20px] px-3.5 py-3 ${
-                      row.qualified ? 'ring-1 ring-[#059669]/35' : ''
-                    }`}
-                  >
+              {/* Visual Standings Table (fits 360px cleanly with zero horizontal scroll) */}
+              <div className="list-card overflow-hidden rounded-[22px]">
+                <div className="grid grid-cols-[26px_minmax(0,1fr)_28px_28px_28px_28px_38px] items-center gap-1.5 bg-[#064E3B] px-3 py-2.5 text-[11px] font-bold text-emerald-50 sm:grid-cols-[34px_minmax(0,1fr)_38px_38px_38px_38px_46px_52px] sm:px-4">
+                  <span className="text-center">#</span>
+                  <span>দল</span>
+                  <span className="text-center">ম্যা</span>
+                  <span className="text-center">জ</span>
+                  <span className="text-center">ড্র</span>
+                  <span className="text-center">হা</span>
+                  {isFootball ? (
+                    <span className="hidden text-center sm:block">গো.পা</span>
+                  ) : (
+                    <span className="hidden text-center sm:block">ধরন</span>
+                  )}
+                  <span className="text-right">প.</span>
+                </div>
+
+                <div className="divide-y divide-[#10231C]/8">
+                  {tableRows.map((row) => (
                     <div
-                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-bold tabular-nums ${
+                      key={row.entryId}
+                      className={`grid grid-cols-[26px_minmax(0,1fr)_28px_28px_28px_28px_38px] items-center gap-1.5 px-3 py-3 text-xs sm:grid-cols-[34px_minmax(0,1fr)_38px_38px_38px_38px_46px_52px] sm:px-4 sm:text-sm ${
                         row.qualified
-                          ? 'bg-emerald-600 text-white'
-                          : 'bg-emerald-100 text-emerald-800'
+                          ? 'border-l-4 border-[#059669] bg-emerald-50/45'
+                          : 'bg-white'
                       }`}
                     >
-                      {row.rank}
-                    </div>
+                      <span
+                        className={`inline-flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-extrabold tabular-nums sm:h-7 sm:w-7 ${
+                          row.qualified
+                            ? 'bg-[#059669] text-white'
+                            : 'bg-[#F3F6F5] text-[#47635A]'
+                        }`}
+                      >
+                        {row.rank}
+                      </span>
 
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-[15px] font-bold text-[#10231C]">
-                        {row.teamName}
-                      </p>
-                      <p className="mt-0.5 text-[11px] font-semibold tabular-nums text-[#47635A]">
-                        ম্যাচ {row.played} · জয় {row.won} · ড্র {row.drawn} · হার {row.lost}
-                        {isFootball ? ` · গো.পা ${row.goalDiff >= 0 ? `+${row.goalDiff}` : row.goalDiff}` : ''}
-                      </p>
-                    </div>
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span
+                          className="h-3 w-3 shrink-0 rounded-full ring-1 ring-black/10"
+                          style={{ backgroundColor: row.color || '#059669' }}
+                        />
+                        <div className="min-w-0">
+                          <p className="truncate font-bold text-[#10231C]">{row.teamName}</p>
+                          {isFootball && (
+                            <p className="text-[10px] font-semibold tabular-nums text-[#47635A] sm:hidden">
+                              গো.পা {row.goalDiff >= 0 ? `+${row.goalDiff}` : row.goalDiff}
+                            </p>
+                          )}
+                        </div>
+                      </div>
 
-                    <div className="shrink-0 text-right">
-                      <p className="text-xl font-extrabold leading-none tabular-nums text-[#10231C]">
+                      <span className="text-center font-semibold tabular-nums text-[#10231C]">
+                        {row.played}
+                      </span>
+                      <span className="text-center font-bold tabular-nums text-[#059669]">
+                        {row.won}
+                      </span>
+                      <span className="text-center font-medium tabular-nums text-[#47635A]">
+                        {row.drawn}
+                      </span>
+                      <span className="text-center font-medium tabular-nums text-rose-700">
+                        {row.lost}
+                      </span>
+                      {isFootball ? (
+                        <span className="hidden text-center text-xs font-semibold tabular-nums text-[#47635A] sm:block">
+                          {row.goalDiff >= 0 ? `+${row.goalDiff}` : row.goalDiff}
+                        </span>
+                      ) : (
+                        <span className="hidden text-center text-[11px] font-medium text-[#47635A] sm:block">
+                          {row.teamKind === 'club' ? 'ক্লাব' : 'বাহির'}
+                        </span>
+                      )}
+                      <span className="text-right text-base font-extrabold tabular-nums text-[#065F46] sm:text-lg">
                         {row.points}
-                      </p>
-                      <p className="mt-0.5 text-[10px] font-semibold text-[#47635A]">
-                        পয়েন্ট
-                      </p>
+                      </span>
                     </div>
-                  </div>
-                ))}
+                  ))}
+                </div>
               </div>
 
-              <p className="px-1 text-[11px] text-[#47635A]">
-                {getTableRuleLabel(tournament.sport)}
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-[#47635A]">
+                <span className="inline-flex items-center gap-1.5 font-semibold text-[#065F46]">
+                  <span className="h-2.5 w-2.5 rounded-full bg-[#059669]" />
+                  সবুজ চিহ্নিত দলগুলো পরবর্তী রাউন্ডের যোগ্য
+                </span>
+                <span>{getTableRuleLabel(tournament.sport)}</span>
+              </div>
             </section>
           )}
 

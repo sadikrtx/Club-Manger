@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Archive,
   CalendarClock,
@@ -75,8 +75,18 @@ export function NoticesMeetingsPage({ onToast }: NoticesMeetingsPageProps) {
     setShowArchive,
   } = useNoticeMeeting();
 
+  const [searchParams, setSearchParams] = useSearchParams();
   const [noticeSheetOpen, setNoticeSheetOpen] = useState(false);
   const [meetingSheetOpen, setMeetingSheetOpen] = useState(false);
+
+  useEffect(() => {
+    if (searchParams.get('add') === '1' && canManage) {
+      setNoticeSheetOpen(true);
+      const next = new URLSearchParams(searchParams);
+      next.delete('add');
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, setSearchParams, canManage]);
 
   const visibleNotices = useMemo(() => {
     const base = canManage && showArchive ? archivedNotices : activeNotices;

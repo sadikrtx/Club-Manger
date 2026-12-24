@@ -8,7 +8,7 @@ import {
   type ChangeEvent,
   type FormEvent,
 } from 'react';
-import { Navigate, useNavigate, useParams } from 'react-router-dom';
+import { Link, Navigate, useParams } from 'react-router-dom';
 import {
   collection,
   getDocs,
@@ -21,7 +21,6 @@ import {
 } from 'firebase/firestore';
 import {
   ArrowDown,
-  ArrowLeft,
   Bell,
   BellOff,
   CornerUpLeft,
@@ -73,7 +72,6 @@ interface ChatRoomPageProps {
 
 export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
   const { roomId: rawRoomId } = useParams<{ roomId: string }>();
-  const navigate = useNavigate();
   const { firebaseUser } = useAuth();
   const { members } = useMembers();
   const activeMembers = useMemo(
@@ -673,16 +671,6 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
         <div className="glass-surface z-20 mx-3 mt-2 shrink-0 rounded-[20px] px-3 py-2 md:mx-0 md:mt-0">
           <div className="flex items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2">
-              {isCommittee && (
-                <button
-                  type="button"
-                  onClick={() => navigate('/chat')}
-                  aria-label="রুমের তালিকায় ফিরুন"
-                  className="tap-scale flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-white bg-white/80 text-[#10231C] lg:hidden"
-                >
-                  <ArrowLeft className="h-5 w-5" />
-                </button>
-              )}
             <div
               className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl ${
                 roomId === ChatRoomId.COMMITTEE
@@ -759,6 +747,34 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
             )}
           </div>
         </div>
+
+        {/* Mobile Room Switcher for Committee Members (since /chat auto-opens সবার চ্যাট) */}
+        {isCommittee && (
+          <div className="mt-2 grid grid-cols-2 gap-1.5 border-t border-[#10231C]/8 pt-2 lg:hidden">
+            <Link
+              to="/chat/general"
+              className={`flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-bold transition-colors ${
+                roomId === ChatRoomId.GENERAL
+                  ? 'bg-[#059669] text-white'
+                  : 'bg-[#F3F6F5] text-[#47635A] hover:text-[#10231C]'
+              }`}
+            >
+              <Users className="h-3.5 w-3.5 shrink-0" />
+              <span>সবার চ্যাট</span>
+            </Link>
+            <Link
+              to="/chat/committee"
+              className={`flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-bold transition-colors ${
+                roomId === ChatRoomId.COMMITTEE
+                  ? 'bg-[#059669] text-white'
+                  : 'bg-[#F3F6F5] text-[#47635A] hover:text-[#10231C]'
+              }`}
+            >
+              <Lock className="h-3.5 w-3.5 shrink-0" />
+              <span>কমিটি চ্যাট</span>
+            </Link>
+          </div>
+        )}
 
         {/* In-room search panel */}
         {searchOpen && (

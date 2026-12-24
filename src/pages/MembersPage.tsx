@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowUpDown,
@@ -88,7 +88,18 @@ export function MembersPage({ onToast }: MembersPageProps) {
   const { activeClub } = usePlatform();
 
   const { chandaLedgers, chandaSettings } = useFinance();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [addOpen, setAddOpen] = useState(false);
+
+  useEffect(() => {
+    if (searchParams.get('add') === '1' && canManage) {
+      setEditingMember(null);
+      setAddOpen(true);
+      const next = new URLSearchParams(searchParams);
+      next.delete('add');
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, setSearchParams, canManage]);
   const [importOpen, setImportOpen] = useState(false);
   const [defaultRole, setDefaultRole] = useState<ClubRole | undefined>(undefined);
   const [assignRoleTarget, setAssignRoleTarget] = useState<ClubRole | null>(null);
@@ -371,7 +382,7 @@ export function MembersPage({ onToast }: MembersPageProps) {
                   setEditingMember(null);
                   setAddOpen(true);
                 }}
-                className="tap-scale inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#059669] px-4 text-sm font-semibold text-white hover:bg-[#065F46]"
+                className="tap-scale inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#059669] px-4 text-sm font-semibold text-white hover:bg-[#065F46] lg:hidden"
               >
                 <UserPlus className="h-4 w-4" />
                 <span>নতুন সদস্য</span>
@@ -476,10 +487,10 @@ export function MembersPage({ onToast }: MembersPageProps) {
 
       {viewMode === 'list' ? (
         <>
-          {/* Search + Filter Chips + Desktop Sort (hidden until members exist) */}
+          {/* Search (mobile only — desktop uses top bar search) + Filter Chips + Desktop Sort */}
           {members.length > 0 && (
           <section className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-            <div className="relative lg:w-80 xl:w-96">
+            <div className="relative lg:hidden">
               <Search
                 className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#47635A]"
                 aria-hidden="true"
@@ -602,7 +613,7 @@ export function MembersPage({ onToast }: MembersPageProps) {
                     <button
                       type="button"
                       onClick={() => setAddOpen(true)}
-                      className="tap-scale mt-4 inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#059669] px-5 text-sm font-bold text-white shadow-sm hover:bg-[#065F46]"
+                      className="tap-scale mt-4 inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#059669] px-5 text-sm font-bold text-white shadow-sm hover:bg-[#065F46] lg:hidden"
                     >
                       <UserPlus className="h-4 w-4" />
                       <span>সদস্য যুক্ত করুন</span>

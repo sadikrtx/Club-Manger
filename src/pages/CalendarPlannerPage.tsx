@@ -15,9 +15,6 @@ import {
 } from 'lucide-react';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { EmptyState, SectionBar } from '../components/DesignSystem';
-import { EventFormSheet } from '../components/EventFormSheet';
-import { MeetingFormSheet } from '../components/MeetingFormSheet';
-import { NoticeFormSheet } from '../components/NoticeFormSheet';
 import { db } from '../lib/firebase';
 import { useAuth } from '../context/AuthContext';
 import { useElection } from '../context/ElectionContext';
@@ -154,7 +151,7 @@ export function CalendarPlannerPage({
   const clubId = resolveEffectiveClubId(activeClubId);
 
   const { meetings } = useNoticeMeeting();
-  const { events, createEvent } = useEvents();
+  const { events } = useEvents();
   const { matches } = useSports();
   const { chandaSettings } = useFinance();
   const { members } = useMembers();
@@ -162,8 +159,6 @@ export function CalendarPlannerPage({
 
   const role = profile?.role as ClubRole | undefined;
   const isCommittee = Boolean(role && COMMITTEE_ROLES.includes(role));
-  const isManager =
-    role === ClubRole.PRESIDENT || role === ClubRole.GENERAL_SECRETARY;
 
   const todayIso = useMemo(() => new Date().toISOString().slice(0, 10), []);
   const [cursorDate, setCursorDate] = useState(() => {
@@ -174,10 +169,6 @@ export function CalendarPlannerPage({
   const [viewMode, setViewMode] = useState<'month' | 'week'>('month');
   const [filterKind, setFilterKind] = useState<'all' | CalendarItemKind>('all');
   const [tasks, setTasks] = useState<TaskCalendarLite[]>([]);
-
-  const [noticeOpen, setNoticeOpen] = useState(false);
-  const [meetingOpen, setMeetingOpen] = useState(false);
-  const [eventOpen, setEventOpen] = useState(false);
 
   useEffect(() => {
     const qTasks = query(
@@ -461,36 +452,14 @@ export function CalendarPlannerPage({
           </div>
 
           {isCommittee && (
-            <div className="flex items-center gap-1.5">
-              {isManager && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => setMeetingOpen(true)}
-                    className="tap-scale inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-[#065F46]/20 bg-white px-3 text-xs font-bold text-[#065F46] hover:bg-[#ECFDF5]"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    <span>সভা</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setEventOpen(true)}
-                    className="tap-scale inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-[#065F46]/20 bg-white px-3 text-xs font-bold text-[#065F46] hover:bg-[#ECFDF5]"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    <span>অনুষ্ঠান</span>
-                  </button>
-                </>
-              )}
-              <button
-                type="button"
-                onClick={() => navigate(`/tasks?due=${selectedDay}`)}
-                className="tap-scale inline-flex min-h-[38px] items-center gap-1 rounded-xl bg-[#059669] px-3 text-xs font-bold text-white hover:bg-[#065F46]"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                <span>কাজ</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => navigate(`/tasks?due=${selectedDay}`)}
+              className="tap-scale inline-flex min-h-[38px] items-center gap-1 rounded-xl bg-[#059669] px-3 text-xs font-bold text-white hover:bg-[#065F46] lg:hidden"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>নতুন কাজ</span>
+            </button>
           )}
         </div>
       </section>
@@ -645,9 +614,7 @@ export function CalendarPlannerPage({
             <EmptyState
               icon={CalendarDays}
               title="এই দিনে কোনো কার্যক্রম নেই"
-              description="উপরের তারিখ বদলান অথবা এই দিনের জন্য নতুন কার্যক্রম যুক্ত করুন।"
-              ctaLabel={isManager ? 'নতুন নোটিশ' : undefined}
-              onCtaClick={isManager ? () => setNoticeOpen(true) : undefined}
+              description="উপরের তারিখ বদলান অথবা উপরের '+ নতুন' থেকে নতুন কার্যক্রম যুক্ত করুন।"
             />
           ) : (
             <div className="space-y-2.5">
@@ -684,31 +651,6 @@ export function CalendarPlannerPage({
           )}
         </section>
       </div>
-
-      <NoticeFormSheet
-        open={noticeOpen}
-        onClose={() => setNoticeOpen(false)}
-        onSaved={(msg) => onToast('success', msg)}
-      />
-
-      <MeetingFormSheet
-        open={meetingOpen}
-        onClose={() => setMeetingOpen(false)}
-        onSaved={(msg, id) => {
-          onToast('success', msg);
-          if (id) navigate(`/meetings/${id}`);
-        }}
-      />
-
-      <EventFormSheet
-        open={eventOpen}
-        onClose={() => setEventOpen(false)}
-        onSubmit={async (input) => {
-          const id = await createEvent(input);
-          onToast('success', 'অনুষ্ঠান তৈরি হয়েছে।');
-          navigate(`/events/${id}`);
-        }}
-      />
     </div>
   );
 }

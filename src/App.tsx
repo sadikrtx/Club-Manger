@@ -254,6 +254,14 @@ function AppRoutes() {
       </>
     );
   }
+  if (path === '/pricing') {
+    return (
+      <>
+        <LandingPage initialSection="pricing" />
+        <Toast toast={toast} onDismiss={() => setToast(null)} />
+      </>
+    );
+  }
   if (path === '/create-club') {
     return (
       <>

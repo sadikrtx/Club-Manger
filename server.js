@@ -1219,6 +1219,15 @@ async function startServer() {
     seoSlugsCache = { fetchedAt: Date.now(), slugs: list };
     return list;
   }
+  function replaceMetaTag(html, attr, key, value) {
+    const tagRegex = new RegExp(`<meta[^>]*${attr}=["']${key}["'][^>]*>`, "i");
+    const replacement = `<meta ${attr}="${key}" content="${value}" />`;
+    if (tagRegex.test(html)) {
+      return html.replace(tagRegex, replacement);
+    }
+    return html.replace("</head>", `    ${replacement}
+  </head>`);
+  }
   function injectSeoIntoHtml(html, seo, req) {
     const origin = getRequestOrigin(req);
     const canonicalBase = (seo.canonicalUrl || origin).replace(/\/+$/, "");
@@ -1230,31 +1239,17 @@ async function startServer() {
     const siteName = escapeHtmlAttr(seo.appName);
     const ogImageUrl = seo.hasOgImage ? `${origin}/og-image.jpg` : "";
     const faviconUrl = seo.hasFavicon ? `${origin}/favicon.png` : "";
-    let out = html.replace(/<title>[\s\S]*?<\/title>/i, `<title>${title}</title>`).replace(
-      /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/i,
-      `<meta name="description" content="${desc}" />`
-    ).replace(
-      /<meta\s+name="keywords"\s+content="[^"]*"\s*\/?>/i,
-      `<meta name="keywords" content="${keywords}" />`
-    ).replace(
-      /<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/i,
-      `<meta property="og:title" content="${title}" />`
-    ).replace(
-      /<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/i,
-      `<meta property="og:description" content="${desc}" />`
-    ).replace(
-      /<meta\s+property="og:site_name"\s+content="[^"]*"\s*\/?>/i,
-      `<meta property="og:site_name" content="${siteName}" />`
-    ).replace(
-      /<meta\s+name="twitter:title"\s+content="[^"]*"\s*\/?>/i,
-      `<meta name="twitter:title" content="${title}" />`
-    ).replace(
-      /<meta\s+name="twitter:description"\s+content="[^"]*"\s*\/?>/i,
-      `<meta name="twitter:description" content="${desc}" />`
-    );
+    let out = html.replace(/<title>[\s\S]*?<\/title>/i, `<title>${title}</title>`).replace(/<link[^>]*rel=["']canonical["'][^>]*>\s*/gi, "").replace(/<script[^>]*id=["']club-manager-jsonld["'][^>]*>[\s\S]*?<\/script>\s*/gi, "");
+    out = replaceMetaTag(out, "name", "description", desc);
+    out = replaceMetaTag(out, "name", "keywords", keywords);
+    out = replaceMetaTag(out, "property", "og:title", title);
+    out = replaceMetaTag(out, "property", "og:description", desc);
+    out = replaceMetaTag(out, "property", "og:site_name", siteName);
+    out = replaceMetaTag(out, "property", "og:url", escapeHtmlAttr(canonical));
+    out = replaceMetaTag(out, "name", "twitter:title", title);
+    out = replaceMetaTag(out, "name", "twitter:description", desc);
     const extraTags = [
-      `<link rel="canonical" href="${escapeHtmlAttr(canonical)}" />`,
-      `<meta property="og:url" content="${escapeHtmlAttr(canonical)}" />`
+      `<link rel="canonical" href="${escapeHtmlAttr(canonical)}" />`
     ];
     if (ogImageUrl) {
       extraTags.push(
@@ -1285,6 +1280,7 @@ async function startServer() {
     const body = [
       "User-agent: *",
       "Allow: /",
+      "Allow: /pricing",
       "Allow: /c/",
       "Allow: /verify",
       "Allow: /apply",
@@ -1312,6 +1308,7 @@ async function startServer() {
     const today = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
     const urls = [
       { loc: `${base}/`, priority: "1.0", changefreq: "weekly" },
+      { loc: `${base}/pricing`, priority: "0.9", changefreq: "weekly" },
       { loc: `${base}/create-club`, priority: "0.8", changefreq: "monthly" },
       { loc: `${base}/verify`, priority: "0.6", changefreq: "monthly" },
       { loc: `${base}/apply`, priority: "0.7", changefreq: "monthly" }
@@ -1366,9 +1363,32 @@ ${urls.map(
     res.send(img.buf);
   });
   app.post("/api/seo/invalidate", async (req, res) => {
-    const caller = await verifyCaller(req);
-    if (!caller) {
+    const authHeader = String(req.headers.authorization || "");
+    const idToken = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+    if (!idToken || idToken.length < 20) {
       res.status(401).json({ error: "\u09B2\u0997\u0987\u09A8 \u09AA\u09CD\u09B0\u09AF\u09BC\u09CB\u099C\u09A8\u0964" });
+      return;
+    }
+    try {
+      const lookupRes = await fetch(
+        `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(fbConfig.apiKey)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ idToken })
+        }
+      );
+      if (!lookupRes.ok) {
+        res.status(401).json({ error: "\u09B2\u0997\u0987\u09A8 \u09AF\u09BE\u099A\u09BE\u0987 \u0995\u09B0\u09BE \u09AF\u09BE\u09AF\u09BC\u09A8\u09BF\u0964" });
+        return;
+      }
+      const data = await lookupRes.json();
+      if (!data.users?.[0]?.localId) {
+        res.status(401).json({ error: "\u09B2\u0997\u0987\u09A8 \u09AF\u09BE\u099A\u09BE\u0987 \u0995\u09B0\u09BE \u09AF\u09BE\u09AF\u09BC\u09A8\u09BF\u0964" });
+        return;
+      }
+    } catch {
+      res.status(401).json({ error: "\u09B2\u0997\u0987\u09A8 \u09AF\u09BE\u099A\u09BE\u0987 \u0995\u09B0\u09BE \u09AF\u09BE\u09AF\u09BC\u09A8\u09BF\u0964" });
       return;
     }
     seoCache = null;
@@ -1383,7 +1403,8 @@ ${urls.map(
     });
     app.get("*", async (req, res, next) => {
       const accept = String(req.headers.accept || "");
-      if (!accept.includes("text/html") || req.path.startsWith("/api/") || req.path.startsWith("/@") || req.path.startsWith("/src/") || req.path.startsWith("/node_modules/") || /\.[a-z0-9]{1,8}$/i.test(req.path)) {
+      const wantsHtml = accept.includes("text/html") || accept.includes("*/*") || accept === "";
+      if (!wantsHtml || req.path.startsWith("/api/") || req.path.startsWith("/@") || req.path.startsWith("/src/") || req.path.startsWith("/node_modules/") || /\.[a-z0-9]{1,8}$/i.test(req.path)) {
         next();
         return;
       }

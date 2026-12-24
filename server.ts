@@ -1535,6 +1535,15 @@ async function startServer() {
     return list;
   }
 
+  function replaceMetaTag(html: string, attr: 'name' | 'property', key: string, value: string): string {
+    const tagRegex = new RegExp(`<meta[^>]*${attr}=["']${key}["'][^>]*>`, 'i');
+    const replacement = `<meta ${attr}="${key}" content="${value}" />`;
+    if (tagRegex.test(html)) {
+      return html.replace(tagRegex, replacement);
+    }
+    return html.replace('</head>', `    ${replacement}\n  </head>`);
+  }
+
   function injectSeoIntoHtml(html: string, seo: PublicSeoCache, req: Request): string {
     const origin = getRequestOrigin(req);
     const canonicalBase = (seo.canonicalUrl || origin).replace(/\/+$/, '');
@@ -1549,38 +1558,19 @@ async function startServer() {
 
     let out = html
       .replace(/<title>[\s\S]*?<\/title>/i, `<title>${title}</title>`)
-      .replace(
-        /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/i,
-        `<meta name="description" content="${desc}" />`,
-      )
-      .replace(
-        /<meta\s+name="keywords"\s+content="[^"]*"\s*\/?>/i,
-        `<meta name="keywords" content="${keywords}" />`,
-      )
-      .replace(
-        /<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/i,
-        `<meta property="og:title" content="${title}" />`,
-      )
-      .replace(
-        /<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/i,
-        `<meta property="og:description" content="${desc}" />`,
-      )
-      .replace(
-        /<meta\s+property="og:site_name"\s+content="[^"]*"\s*\/?>/i,
-        `<meta property="og:site_name" content="${siteName}" />`,
-      )
-      .replace(
-        /<meta\s+name="twitter:title"\s+content="[^"]*"\s*\/?>/i,
-        `<meta name="twitter:title" content="${title}" />`,
-      )
-      .replace(
-        /<meta\s+name="twitter:description"\s+content="[^"]*"\s*\/?>/i,
-        `<meta name="twitter:description" content="${desc}" />`,
-      );
+      .replace(/<link[^>]*rel=["']canonical["'][^>]*>\s*/gi, '')
+      .replace(/<script[^>]*id=["']club-manager-jsonld["'][^>]*>[\s\S]*?<\/script>\s*/gi, '');
+    out = replaceMetaTag(out, 'name', 'description', desc);
+    out = replaceMetaTag(out, 'name', 'keywords', keywords);
+    out = replaceMetaTag(out, 'property', 'og:title', title);
+    out = replaceMetaTag(out, 'property', 'og:description', desc);
+    out = replaceMetaTag(out, 'property', 'og:site_name', siteName);
+    out = replaceMetaTag(out, 'property', 'og:url', escapeHtmlAttr(canonical));
+    out = replaceMetaTag(out, 'name', 'twitter:title', title);
+    out = replaceMetaTag(out, 'name', 'twitter:description', desc);
 
     const extraTags: string[] = [
       `<link rel="canonical" href="${escapeHtmlAttr(canonical)}" />`,
-      `<meta property="og:url" content="${escapeHtmlAttr(canonical)}" />`,
     ];
     if (ogImageUrl) {
       extraTags.push(
@@ -1612,6 +1602,7 @@ async function startServer() {
     const body = [
       'User-agent: *',
       'Allow: /',
+      'Allow: /pricing',
       'Allow: /c/',
       'Allow: /verify',
       'Allow: /apply',
@@ -1640,6 +1631,7 @@ async function startServer() {
     const today = new Date().toISOString().slice(0, 10);
     const urls: Array<{ loc: string; priority: string; changefreq: string }> = [
       { loc: `${base}/`, priority: '1.0', changefreq: 'weekly' },
+      { loc: `${base}/pricing`, priority: '0.9', changefreq: 'weekly' },
       { loc: `${base}/create-club`, priority: '0.8', changefreq: 'monthly' },
       { loc: `${base}/verify`, priority: '0.6', changefreq: 'monthly' },
       { loc: `${base}/apply`, priority: '0.7', changefreq: 'monthly' },
@@ -1690,11 +1682,34 @@ async function startServer() {
     res.send(img.buf);
   });
 
-  // Invalidate SEO cache immediately when Super Admin saves settings
+  // Invalidate SEO cache immediately when Super Admin saves settings (works for Super Admin without club user doc)
   app.post('/api/seo/invalidate', async (req: Request, res: Response) => {
-    const caller = await verifyCaller(req);
-    if (!caller) {
+    const authHeader = String(req.headers.authorization || '');
+    const idToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    if (!idToken || idToken.length < 20) {
       res.status(401).json({ error: 'লগইন প্রয়োজন।' });
+      return;
+    }
+    try {
+      const lookupRes = await fetch(
+        `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(fbConfig.apiKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ idToken }),
+        },
+      );
+      if (!lookupRes.ok) {
+        res.status(401).json({ error: 'লগইন যাচাই করা যায়নি।' });
+        return;
+      }
+      const data = (await lookupRes.json()) as { users?: Array<{ localId?: string }> };
+      if (!data.users?.[0]?.localId) {
+        res.status(401).json({ error: 'লগইন যাচাই করা যায়নি।' });
+        return;
+      }
+    } catch {
+      res.status(401).json({ error: 'লগইন যাচাই করা যায়নি।' });
       return;
     }
     seoCache = null;
@@ -1712,8 +1727,10 @@ async function startServer() {
     // Inject live SEO meta tags into HTML document requests even in dev mode
     app.get('*', async (req: Request, res: Response, next) => {
       const accept = String(req.headers.accept || '');
+      const wantsHtml =
+        accept.includes('text/html') || accept.includes('*/*') || accept === '';
       if (
-        !accept.includes('text/html') ||
+        !wantsHtml ||
         req.path.startsWith('/api/') ||
         req.path.startsWith('/@') ||
         req.path.startsWith('/src/') ||

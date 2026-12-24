@@ -47,6 +47,7 @@ import { useGallery } from '../context/GalleryContext';
 import { useMembers } from '../context/MembersContext';
 import { useNoticeMeeting } from '../context/NoticeMeetingContext';
 import { useSettings } from '../context/SettingsContext';
+import { useSports } from '../context/SportsContext';
 import { formatDateBnEn } from '../lib/finance';
 import { getTodayIso } from '../lib/members';
 import { ROLE_META, isClubRole } from '../lib/roles';
@@ -166,6 +167,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   } = useCardApplication();
   const { openVotingElections, openPolls } = useElection();
   const { pendingPhotos, complaints } = useGallery();
+  const { matches, teams, players } = useSports();
   const { t, language } = useSettings();
   const location = useLocation();
   const navigate = useNavigate();
@@ -470,7 +472,52 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const searchResults = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return { members: [], notices: [], events: [] };
+    if (!q) return { members: [], notices: [], events: [], sports: [] as Array<{ id: string; title: string; subtitle: string; to: string }> };
+
+    const sportsHits: Array<{ id: string; title: string; subtitle: string; to: string }> = [];
+    for (const m of matches) {
+      if (
+        m.opponent.toLowerCase().includes(q) ||
+        m.sport.toLowerCase().includes(q) ||
+        m.teamName.toLowerCase().includes(q) ||
+        m.venue.toLowerCase().includes(q)
+      ) {
+        sportsHits.push({
+          id: `match-${m.id}`,
+          title: `${m.teamName} বনাম ${m.opponent}`,
+          subtitle: `${m.sport} · ${m.venue || 'ম্যাচ'}`,
+          to: `/sports/matches/${m.id}`,
+        });
+      }
+      if (sportsHits.length >= 3) break;
+    }
+    if (sportsHits.length < 3) {
+      for (const tm of teams) {
+        if (tm.name.toLowerCase().includes(q) || tm.sport.toLowerCase().includes(q)) {
+          sportsHits.push({
+            id: `team-${tm.id}`,
+            title: tm.name,
+            subtitle: `${tm.sport} দল`,
+            to: `/sports/teams/${tm.id}`,
+          });
+        }
+        if (sportsHits.length >= 3) break;
+      }
+    }
+    if (sportsHits.length < 3) {
+      for (const p of players) {
+        if (p.memberName.toLowerCase().includes(q) || p.sport.toLowerCase().includes(q)) {
+          sportsHits.push({
+            id: `player-${p.id}`,
+            title: p.memberName,
+            subtitle: `${p.sport} খেলোয়াড়`,
+            to: `/sports/players/${p.id}`,
+          });
+        }
+        if (sportsHits.length >= 4) break;
+      }
+    }
+
     return {
       members: members
         .filter(
@@ -486,13 +533,15 @@ export function AppShell({ children }: { children: ReactNode }) {
       events: events
         .filter((ev) => ev.name.toLowerCase().includes(q))
         .slice(0, 3),
+      sports: sportsHits,
     };
-  }, [searchQuery, members, notices, events]);
+  }, [searchQuery, members, notices, events, matches, teams, players]);
 
   const hasSearchHits =
     searchResults.members.length > 0 ||
     searchResults.notices.length > 0 ||
-    searchResults.events.length > 0;
+    searchResults.events.length > 0 ||
+    searchResults.sports.length > 0;
 
   return (
     <div className="relative z-10 min-h-dvh">
@@ -519,52 +568,58 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         )}
 
-        {/* Bounded nav scroll area — ends cleanly above footer with zero clipping */}
-        <nav
-          className="mt-3 min-h-0 flex-1 space-y-5 overflow-y-auto pb-4 pr-1"
-          aria-label="প্রধান মেনু"
-        >
-          {sidebarGroups.map((group) => (
-            <div key={group.label}>
-              <p className="mb-1.5 px-3 text-[11px] font-semibold tracking-wide text-[#47635A]">
-                {group.label}
-              </p>
-              <div className="space-y-0.5">
-                {group.items.map((item) => {
-                  const Icon = item.icon;
-                  const active = isNavActive(location.pathname, item);
-                  const badgeCount = item.badge ?? 0;
-                  return (
-                    <NavLink
-                      key={item.to}
-                      to={item.to}
-                      className={`tap-scale flex min-h-[42px] items-center justify-between gap-2.5 rounded-xl px-3 text-[13.5px] font-semibold transition-colors ${
-                        active
-                          ? 'bg-[#059669] text-white'
-                          : 'text-[#47635A] hover:bg-[#F3F6F5] hover:text-[#10231C]'
-                      }`}
-                    >
-                      <span className="flex min-w-0 items-center gap-2.5">
-                        <Icon className="h-[18px] w-[18px] shrink-0" />
-                        <span className="truncate">{item.label}</span>
-                      </span>
-                      {badgeCount > 0 && (
-                        <span
-                          className={`min-w-[20px] rounded-full px-1.5 py-0.5 text-center text-[11px] font-bold tabular-nums leading-none ${getBadgeToneClasses(
-                            item.badgeTone,
-                            active,
-                          )}`}
-                        >
-                          {badgeCount > 99 ? '99+' : badgeCount}
+        {/* Bounded nav scroll area — clean bottom fade above footer, zero clipped rows */}
+        <div className="relative mt-3 flex min-h-0 flex-1 flex-col">
+          <nav
+            className="min-h-0 flex-1 space-y-4 overflow-y-auto pb-8 pr-1"
+            aria-label="প্রধান মেনু"
+          >
+            {sidebarGroups.map((group) => (
+              <div key={group.label}>
+                <p className="mb-1.5 px-3 text-[11px] font-semibold tracking-wide text-[#47635A]">
+                  {group.label}
+                </p>
+                <div className="space-y-0.5">
+                  {group.items.map((item) => {
+                    const Icon = item.icon;
+                    const active = isNavActive(location.pathname, item);
+                    const badgeCount = item.badge ?? 0;
+                    return (
+                      <NavLink
+                        key={item.to}
+                        to={item.to}
+                        className={`tap-scale flex min-h-[38px] items-center justify-between gap-2.5 rounded-xl px-3 text-[13.5px] font-semibold transition-colors ${
+                          active
+                            ? 'bg-[#059669] text-white'
+                            : 'text-[#47635A] hover:bg-[#F3F6F5] hover:text-[#10231C]'
+                        }`}
+                      >
+                        <span className="flex min-w-0 items-center gap-2.5">
+                          <Icon className="h-[18px] w-[18px] shrink-0" />
+                          <span className="truncate">{item.label}</span>
                         </span>
-                      )}
-                    </NavLink>
-                  );
-                })}
+                        {badgeCount > 0 && (
+                          <span
+                            className={`min-w-[20px] rounded-full px-1.5 py-0.5 text-center text-[11px] font-bold tabular-nums leading-none ${getBadgeToneClasses(
+                              item.badgeTone,
+                              active,
+                            )}`}
+                          >
+                            {badgeCount > 99 ? '99+' : badgeCount}
+                          </span>
+                        )}
+                      </NavLink>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
-          ))}
-        </nav>
+            ))}
+          </nav>
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-white via-white/90 to-transparent dark:from-[#0A1B15] dark:via-[#0A1B15]/90"
+          />
+        </div>
 
         <div className="mt-auto shrink-0 space-y-2 border-t border-[#10231C]/8 pt-3">
           <Link to="/profile" className="flex min-w-0 items-center gap-2.5 rounded-xl p-1.5 transition-colors hover:bg-[#F3F6F5]">
@@ -631,7 +686,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                     setSearchQuery(e.target.value);
                     setSearchOpen(true);
                   }}
-                  placeholder={t('সদস্য, নোটিশ বা অনুষ্ঠান খুঁজুন...', 'Search members, notices or events...')}
+                  placeholder={t('সদস্য, নোটিশ, অনুষ্ঠান বা খেলা খুঁজুন...', 'Search members, notices, events or sports...')}
                   className="h-10 w-full rounded-xl border border-[#10231C]/10 bg-white/80 pl-9 pr-8 text-sm text-[#10231C] placeholder:text-[#47635A]/70 focus:border-[#059669] focus:bg-white focus:outline-none"
                 />
                 {searchQuery && (
@@ -724,6 +779,32 @@ export function AppShell({ children }: { children: ReactNode }) {
                             ))}
                           </div>
                         )}
+                        {searchResults.sports.length > 0 && (
+                          <div>
+                            <p className="px-2.5 pb-1 text-[11px] font-bold text-[#47635A]">
+                              খেলাধুলা
+                            </p>
+                            {searchResults.sports.map((sp) => (
+                              <button
+                                key={sp.id}
+                                type="button"
+                                onClick={() => {
+                                  navigate(sp.to);
+                                  setSearchOpen(false);
+                                  setSearchQuery('');
+                                }}
+                                className="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left hover:bg-[#ECFDF5]"
+                              >
+                                <span className="truncate text-sm font-medium text-[#10231C]">
+                                  {sp.title}
+                                </span>
+                                <span className="shrink-0 text-[11px] text-[#47635A]">
+                                  {sp.subtitle}
+                                </span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
@@ -743,14 +824,16 @@ export function AppShell({ children }: { children: ReactNode }) {
                 {quickAddOpen && (
                   <div className="absolute right-0 top-12 z-40 w-52 overflow-hidden rounded-2xl border border-[#10231C]/10 bg-white/98 p-1.5 shadow-xl">
                     {[
-                      { label: t('নতুন সদস্য', 'Add Member'), to: '/members', icon: Users },
+                      { label: t('নতুন সদস্য', 'Add Member'), to: '/members?add=1', icon: Users },
                       { label: t('নতুন লেনদেন', 'New Entry'), to: '/finance/entries', icon: Wallet },
-                      { label: t('নতুন নোটিশ', 'New Notice'), to: '/notices', icon: Megaphone },
-                      { label: t('নতুন অনুষ্ঠান', 'New Event'), to: '/events', icon: CalendarHeart },
+                      { label: t('নতুন নোটিশ', 'New Notice'), to: '/notices?add=1', icon: Megaphone },
+                      { label: t('নতুন অনুষ্ঠান', 'New Event'), to: '/events?add=1', icon: CalendarHeart },
+                      { label: t('নতুন ম্যাচ', 'New Match'), to: '/sports?add=1', icon: Trophy },
                     ].map((action) => (
                       <Link
                         key={action.to}
                         to={action.to}
+                        onClick={() => setQuickAddOpen(false)}
                         className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold text-[#10231C] hover:bg-[#ECFDF5]"
                       >
                         <action.icon className="h-4 w-4 text-[#059669]" />

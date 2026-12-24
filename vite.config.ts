@@ -15,7 +15,7 @@ export default defineConfig(() => {
       {
         name: 'copy-unbundled-src-assets',
         apply: 'build',
-        closeBundle(error?: Error): void {
+        async closeBundle(error?: Error): Promise<void> {
           if (error) {
             return;
           }
@@ -24,6 +24,63 @@ export default defineConfig(() => {
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
+          }
+          try {
+            const cfgPath = path.resolve(__dirname, 'firebase-applet-config.json');
+            const distHtmlPath = path.resolve(distDir, 'index.html');
+            if (!fs.existsSync(cfgPath) || !fs.existsSync(distHtmlPath)) return;
+            const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8')) as {
+              projectId?: string;
+              firestoreDatabaseId?: string;
+            };
+            if (!cfg.projectId) return;
+            const dbId = cfg.firestoreDatabaseId || '(default)';
+            const ctrl = new AbortController();
+            const timer = setTimeout(() => ctrl.abort(), 3000);
+            const res = await fetch(
+              `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(cfg.projectId)}/databases/${encodeURIComponent(dbId)}/documents/platformSettings/public`,
+              {signal: ctrl.signal},
+            );
+            clearTimeout(timer);
+            if (!res.ok) return;
+            const data = (await res.json()) as {
+              fields?: Record<string, {stringValue?: string}>;
+            };
+            const f = data.fields || {};
+            const seoTitle = f.seoTitle?.stringValue?.trim();
+            const seoDesc = f.seoDescription?.stringValue?.trim();
+            const seoKw = f.seoKeywords?.stringValue?.trim();
+            const appName = f.appName?.stringValue?.trim();
+            const esc = (s: string) =>
+              s
+                .replace(/&/g, '&amp;')
+                .replace(/"/g, '&quot;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;');
+            let html = fs.readFileSync(distHtmlPath, 'utf8');
+            if (seoTitle) {
+              const t = esc(seoTitle);
+              html = html
+                .replace(/<title>[\s\S]*?<\/title>/i, `<title>${t}</title>`)
+                .replace(/<meta[^>]*property=["']og:title["'][^>]*>/i, `<meta property="og:title" content="${t}" />`)
+                .replace(/<meta[^>]*name=["']twitter:title["'][^>]*>/i, `<meta name="twitter:title" content="${t}" />`);
+            }
+            if (seoDesc) {
+              const d = esc(seoDesc);
+              html = html
+                .replace(/<meta[^>]*name=["']description["'][^>]*>/i, `<meta name="description" content="${d}" />`)
+                .replace(/<meta[^>]*property=["']og:description["'][^>]*>/i, `<meta property="og:description" content="${d}" />`)
+                .replace(/<meta[^>]*name=["']twitter:description["'][^>]*>/i, `<meta name="twitter:description" content="${d}" />`);
+            }
+            if (seoKw) {
+              html = html.replace(/<meta[^>]*name=["']keywords["'][^>]*>/i, `<meta name="keywords" content="${esc(seoKw)}" />`);
+            }
+            if (appName) {
+              html = html.replace(/<meta[^>]*property=["']og:site_name["'][^>]*>/i, `<meta property="og:site_name" content="${esc(appName)}" />`);
+            }
+            fs.writeFileSync(distHtmlPath, html, 'utf8');
+          } catch {
+            // keep built static SEO fallback
           }
         },
       },

@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { CalendarHeart, MapPin, Plus, Search, X } from 'lucide-react';
 import { EventFormSheet } from '../components/EventFormSheet';
 import { SkeletonCards } from '../components/SkeletonCards';
@@ -42,7 +42,17 @@ export function EventsPage({ onToast }: EventsPageProps) {
     createEvent,
   } = useEvents();
 
+  const [searchParams, setSearchParams] = useSearchParams();
   const [formOpen, setFormOpen] = useState(false);
+
+  useEffect(() => {
+    if (searchParams.get('add') === '1' && canManageEvents) {
+      setFormOpen(true);
+      const next = new URLSearchParams(searchParams);
+      next.delete('add');
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, setSearchParams, canManageEvents]);
 
   const filtered = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();

@@ -1,0 +1,19 @@
+User-agent: *
+Allow: /
+Allow: /pricing
+Allow: /c/
+Allow: /verify
+Allow: /apply
+Allow: /create-club
+Disallow: /admin
+Disallow: /admin-login
+Disallow: /home
+Disallow: /members
+Disallow: /finance
+Disallow: /chat
+Disallow: /settings
+Disallow: /profile
+Disallow: /approvals
+Disallow: /api/
+
+Sitemap: https://clubmanager-bd.web.app/sitemap.xml

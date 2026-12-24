@@ -40,6 +40,7 @@ import {
   type MemberCardVerifyRecord,
 } from '../types/cardApplication';
 import { AttendanceStatus } from '../types/noticeMeeting';
+import { EmptyState } from '../components/DesignSystem';
 import { BanglaDateInput } from '../components/BanglaDateInput';
 
 type SessionType = 'meeting' | 'event' | 'practice';
@@ -473,20 +474,12 @@ export function AttendanceCheckInPage({ onToast }: AttendanceCheckInPageProps) {
     <div className="space-y-4 pb-8">
       <section className="glass-surface rounded-[24px] p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-100 text-[#065F46]">
-              <ClipboardCheck className="h-6 w-6" />
-            </div>
-            <div>
-              <h1 className="text-xl font-bold text-[#10231C]">হাজিরা ও QR চেক-ইন</h1>
-              <p className="text-xs text-[#47635A]">
-                সদস্য কার্ডের QR স্ক্যান বা ম্যানুয়াল তালিকা থেকে উপস্থিতি নিন ও শতকরা হার দেখুন।
-              </p>
-            </div>
-          </div>
+          <p className="text-xs font-medium text-[#47635A]">
+            সদস্য কার্ডের QR স্ক্যান বা ম্যানুয়াল তালিকা থেকে উপস্থিতি নিন ও শতকরা হার দেখুন।
+          </p>
           <Link
             to="/notices"
-            className="inline-flex min-h-[44px] items-center rounded-xl border border-[#10231C]/12 bg-white px-3.5 text-xs font-bold text-[#10231C]"
+            className="inline-flex min-h-[38px] items-center rounded-xl border border-[#10231C]/12 bg-white px-3.5 text-xs font-bold text-[#10231C] hover:bg-[#F3F6F5]"
           >
             নোটিশ ও সভা
           </Link>
@@ -572,21 +565,27 @@ export function AttendanceCheckInPage({ onToast }: AttendanceCheckInPageProps) {
           </div>
         )}
 
-        {/* Quick stats */}
-        <div className="grid grid-cols-3 gap-2">
-          <div className="rounded-2xl border border-white bg-white/80 p-3 text-center">
-            <p className="text-[11px] font-semibold text-[#47635A]">সক্রিয় সদস্য</p>
-            <p className="text-xl font-bold tabular-nums text-[#10231C]">{activeMembers.length}</p>
+        {/* Quick stats — hidden when no attendance recorded yet for this session */}
+        {presentCount > 0 || absentCount > 0 ? (
+          <div className="grid grid-cols-3 gap-2">
+            <div className="rounded-2xl border border-white bg-white/80 p-3 text-center">
+              <p className="text-[11px] font-semibold text-[#47635A]">সক্রিয় সদস্য</p>
+              <p className="text-xl font-bold tabular-nums text-[#10231C]">{activeMembers.length}</p>
+            </div>
+            <div className="rounded-2xl border border-emerald-100 bg-emerald-50 p-3 text-center">
+              <p className="text-[11px] font-semibold text-emerald-800">উপস্থিত</p>
+              <p className="text-xl font-bold tabular-nums text-emerald-800">{presentCount}</p>
+            </div>
+            <div className="rounded-2xl border border-rose-100 bg-rose-50 p-3 text-center">
+              <p className="text-[11px] font-semibold text-rose-800">অনুপস্থিত</p>
+              <p className="text-xl font-bold tabular-nums text-rose-800">{absentCount}</p>
+            </div>
           </div>
-          <div className="rounded-2xl border border-emerald-100 bg-emerald-50 p-3 text-center">
-            <p className="text-[11px] font-semibold text-emerald-800">উপস্থিত</p>
-            <p className="text-xl font-bold tabular-nums text-emerald-800">{presentCount}</p>
-          </div>
-          <div className="rounded-2xl border border-rose-100 bg-rose-50 p-3 text-center">
-            <p className="text-[11px] font-semibold text-rose-800">অনুপস্থিত</p>
-            <p className="text-xl font-bold tabular-nums text-rose-800">{absentCount}</p>
-          </div>
-        </div>
+        ) : (
+          <p className="rounded-xl bg-[#F4F7F6] px-3.5 py-2.5 text-xs font-medium text-[#47635A]">
+            এই সেশনের হাজিরা এখনো শুরু হয়নি — নিচে QR স্ক্যান বা টিক তালিকা ব্যবহার করুন।
+          </p>
+        )}
       </section>
 
       {/* Tabs */}
@@ -782,7 +781,7 @@ export function AttendanceCheckInPage({ onToast }: AttendanceCheckInPageProps) {
                   </option>
                 ))}
               </select>
-              {memberStats.rows.length > 0 && (
+              {memberStats.totalSessions > 0 && memberStats.rows.length > 0 && (
                 <button
                   type="button"
                   onClick={exportStatsCsv}
@@ -795,8 +794,16 @@ export function AttendanceCheckInPage({ onToast }: AttendanceCheckInPageProps) {
             </div>
           </div>
 
-          {memberStats.rows.length === 0 ? (
-            <p className="text-sm text-[#47635A]">কোনো সক্রিয় সদস্য পাওয়া যায়নি।</p>
+          {memberStats.totalSessions === 0 || memberStats.rows.length === 0 ? (
+            <EmptyState
+              icon={ClipboardCheck}
+              title={
+                memberStats.totalSessions === 0
+                  ? 'এখনো কোনো হাজিরা নথিভুক্ত হয়নি'
+                  : 'কোনো সক্রিয় সদস্য পাওয়া যায়নি'
+              }
+              description="QR স্ক্যান বা টিক তালিকা থেকে প্রথম হাজিরা নিলেই প্রতিটি সদস্যের উপস্থিতির হার এখানে দেখা যাবে।"
+            />
           ) : (
             <div className="divide-y divide-[#10231C]/8">
               {memberStats.rows.map(({ member, present, total, pct, eligible }) => (
