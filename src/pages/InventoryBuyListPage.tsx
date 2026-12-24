@@ -107,7 +107,7 @@ export function InventoryBuyListPage({ onToast }: InventoryBuyListPageProps) {
                   <button
                     type="button"
                     onClick={() => setBuyingItem(it)}
-                    className="tap-scale min-h-[44px] shrink-0 rounded-xl bg-orange-600 px-3 text-xs font-bold text-white hover:bg-orange-700"
+                    className="tap-scale min-h-[44px] shrink-0 rounded-xl bg-emerald-600 px-3 text-xs font-bold text-white hover:bg-emerald-700"
                   >
                     কেনাকাটা
                   </button>

@@ -1272,8 +1272,8 @@ export function HelpDonateSheet({
         </div>
 
         {bkash && (
-          <div className="rounded-2xl border border-pink-200 bg-white p-4 shadow-sm">
-            <p className="text-[12px] font-semibold text-pink-700">ক্লাবের bKash নম্বর</p>
+          <div className="rounded-2xl border border-emerald-200 bg-white p-4 shadow-sm">
+            <p className="text-[12px] font-semibold text-emerald-700">ক্লাবের bKash নম্বর</p>
             <div className="mt-1 flex items-center justify-between gap-2">
               <span className="text-[20px] font-bold tracking-wide text-[#10231C]">
                 {bkash}
@@ -1281,7 +1281,7 @@ export function HelpDonateSheet({
               <button
                 type="button"
                 onClick={copyBkash}
-                className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-pink-600 px-3.5 text-[13px] font-bold text-white"
+                className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 text-[13px] font-bold text-white"
               >
                 <Copy className="h-4 w-4" />
                 <span>কপি</span>

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   AlertCircle,
@@ -16,10 +16,13 @@ import {
   Pencil,
   Phone,
   RotateCcw,
+  Sparkles,
   UserX,
   Users,
   Wallet,
 } from 'lucide-react';
+import { collection, onSnapshot, query, where } from 'firebase/firestore';
+import { db } from '../lib/firebase';
 import { BottomSheet } from '../components/BottomSheet';
 import { MemberAvatar } from '../components/MemberAvatar';
 import { MemberFormSheet } from '../components/MemberFormSheet';
@@ -31,7 +34,9 @@ import { useGallery } from '../context/GalleryContext';
 import { useInventory } from '../context/InventoryContext';
 import { useMembers } from '../context/MembersContext';
 import { useNoticeMeeting } from '../context/NoticeMeetingContext';
+import { usePlatform } from '../context/PlatformContext';
 import { useSocial } from '../context/SocialContext';
+import { resolveEffectiveClubId } from '../lib/clubScope';
 import { getOverdueDays } from '../types/inventory';
 import { getSaveErrorMessage, normalizeEmail } from '../lib/errors';
 import {
@@ -79,10 +84,47 @@ export function MemberProfilePage({ onToast }: MemberProfilePageProps) {
   const { getMemberDonationStats } = useSocial();
   const { getMemberAwards } = useGallery();
   const { isCommittee, myMemberRecord } = useCardApplication();
+  const { activeClubId } = usePlatform();
+  const effectiveClubId = resolveEffectiveClubId(activeClubId);
 
   const [editOpen, setEditOpen] = useState(false);
   const [confirmStatusOpen, setConfirmStatusOpen] = useState(false);
   const [statusBusy, setStatusBusy] = useState(false);
+  const [memberHonors, setMemberHonors] = useState<
+    Array<{ id: string; month: string; category: string; reason: string }>
+  >([]);
+
+  useEffect(() => {
+    if (!memberId) return;
+    const qHon = query(
+      collection(db, 'clubMonthlyHonors'),
+      where('clubId', '==', effectiveClubId),
+      where('memberId', '==', memberId),
+    );
+    const unsub = onSnapshot(
+      qHon,
+      (snap) => {
+        setMemberHonors(
+          snap.docs.map((d) => {
+            const data = d.data() as {
+              id: string;
+              month: string;
+              category: string;
+              reason?: string;
+            };
+            return {
+              id: data.id,
+              month: data.month,
+              category: data.category,
+              reason: data.reason || '',
+            };
+          }),
+        );
+      },
+      () => {},
+    );
+    return () => unsub();
+  }, [effectiveClubId, memberId]);
 
   const member = useMemo(
     () => members.find((m) => m.id === memberId) || null,
@@ -136,7 +178,7 @@ export function MemberProfilePage({ onToast }: MemberProfilePageProps) {
         </Link>
 
         <div className="list-card rounded-[22px] p-8 text-center">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-blue-100 text-blue-700">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
             <Users className="h-7 w-7" />
           </div>
           <h1 className="mt-3 text-xl font-bold text-[#10231C]">
@@ -184,7 +226,7 @@ export function MemberProfilePage({ onToast }: MemberProfilePageProps) {
       case 'advance':
         return {
           label: 'অগ্রিম',
-          badgeClass: 'bg-sky-100 text-sky-800',
+          badgeClass: 'bg-emerald-100 text-emerald-800',
         };
       case 'partial':
         return {
@@ -341,19 +383,19 @@ export function MemberProfilePage({ onToast }: MemberProfilePageProps) {
           href={`tel:${member.mobile.replace(/[^\d+]/g, '')}`}
           className="list-card tap-scale flex items-start gap-3.5 rounded-[22px] p-4 hover:bg-white"
         >
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-blue-100 text-blue-700">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
             <Phone className="h-5 w-5" />
           </div>
           <div className="min-w-0">
             <h2 className="text-xs font-semibold text-[#47635A]">মোবাইল (কল করতে ট্যাপ করুন)</h2>
-            <p className="mt-0.5 text-base font-bold tabular-nums text-blue-700">
+            <p className="mt-0.5 text-base font-bold tabular-nums text-emerald-700">
               {member.mobile}
             </p>
           </div>
         </a>
 
         <article className="list-card flex items-start gap-3.5 rounded-[22px] p-4">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-sky-100 text-sky-700">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
             <Mail className="h-5 w-5" />
           </div>
           <div className="min-w-0">
@@ -403,7 +445,7 @@ export function MemberProfilePage({ onToast }: MemberProfilePageProps) {
         </article>
 
         <article className="list-card flex items-start gap-3.5 rounded-[22px] p-4">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-orange-100 text-orange-700">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
             <MapPin className="h-5 w-5" />
           </div>
           <div className="min-w-0">
@@ -456,7 +498,7 @@ export function MemberProfilePage({ onToast }: MemberProfilePageProps) {
         </div>
 
         {thisMonthChanda && thisMonthChanda.advanceOut > 0 && (
-          <p className="rounded-2xl bg-sky-50 px-3.5 py-2 text-xs font-semibold text-sky-800">
+          <p className="rounded-2xl bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-800">
             পরবর্তী মাসের জন্য অগ্রিম জমা আছে: {formatMoney(thisMonthChanda.advanceOut)}
           </p>
         )}
@@ -526,7 +568,7 @@ export function MemberProfilePage({ onToast }: MemberProfilePageProps) {
           <section className="list-card rounded-[22px] p-5">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-violet-100 text-violet-700">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
                   <CalendarClock className="h-5 w-5" />
                 </div>
                 <div className="min-w-0">
@@ -536,7 +578,7 @@ export function MemberProfilePage({ onToast }: MemberProfilePageProps) {
                   </p>
                 </div>
               </div>
-              <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-100 px-3 py-1 text-sm font-bold tabular-nums text-violet-800">
+              <span className="shrink-0 whitespace-nowrap rounded-full bg-emerald-100 px-3 py-1 text-sm font-bold tabular-nums text-emerald-800">
                 {stats.presentCount} / {stats.totalMeetings}
               </span>
             </div>
@@ -609,7 +651,7 @@ export function MemberProfilePage({ onToast }: MemberProfilePageProps) {
           <section className="list-card rounded-[22px] p-5 space-y-3">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-orange-100 text-orange-600">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
                   <Package className="h-5 w-5" />
                 </div>
                 <div className="min-w-0">
@@ -619,7 +661,7 @@ export function MemberProfilePage({ onToast }: MemberProfilePageProps) {
                   </p>
                 </div>
               </div>
-              <span className="shrink-0 rounded-full bg-orange-100 px-3 py-1 text-xs font-bold tabular-nums text-orange-800">
+              <span className="shrink-0 rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold tabular-nums text-emerald-800">
                 {heldItems.reduce((s, it) => s + it.qtyOpen, 0)}টি
               </span>
             </div>
@@ -658,34 +700,53 @@ export function MemberProfilePage({ onToast }: MemberProfilePageProps) {
         );
       })()}
 
-      {/* Member Awards & Honours (only shown when linked awards exist) */}
+      {/* Member Awards & Monthly Honours */}
       {(() => {
         const memberAwards = getMemberAwards(member.id);
-        if (memberAwards.length === 0) return null;
+        if (memberAwards.length === 0 && memberHonors.length === 0) return null;
+        const honorLabel = (cat: string) =>
+          cat === 'best_player'
+            ? 'মাসের সেরা খেলোয়াড়'
+            : cat === 'top_contributor'
+              ? 'মাসের সেরা অবদানকারী'
+              : 'মাসের সেরা সদস্য';
         return (
-          <section className="rounded-[22px] border border-amber-300/70 bg-gradient-to-br from-amber-50/90 via-white to-yellow-50/60 p-5 space-y-3">
+          <section className="list-card rounded-[22px] border border-emerald-200 bg-[#ECFDF5]/60 p-5 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-amber-400 text-white">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#059669] text-white">
                   <Award className="h-5 w-5" />
                 </div>
                 <div>
-                  <h2 className="text-base font-bold text-amber-950">পুরস্কার ও সম্মাননা</h2>
-                  <p className="text-xs text-amber-800/80">ক্লাব থেকে প্রাপ্ত অর্জন</p>
+                  <h2 className="text-base font-bold text-[#10231C]">পুরস্কার ও সম্মাননা</h2>
+                  <p className="text-xs text-[#47635A]">ক্লাব থেকে প্রাপ্ত অর্জন ও মাসিক ব্যাজ</p>
                 </div>
               </div>
               <Link
-                to="/gallery?tab=awards"
-                className="text-xs font-bold text-amber-800 underline underline-offset-2"
+                to="/achievements"
+                className="text-xs font-bold text-[#065F46] underline underline-offset-2"
               >
                 সব দেখুন
               </Link>
             </div>
+            {memberHonors.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {memberHonors.map((h) => (
+                  <span
+                    key={h.id}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[#059669] px-3 py-1 text-xs font-bold text-white"
+                  >
+                    <Sparkles className="h-3.5 w-3.5" />
+                    {honorLabel(h.category)} ({formatMonthLabel(h.month)})
+                  </span>
+                ))}
+              </div>
+            )}
             <div className="space-y-2">
               {memberAwards.map((aw) => (
                 <div
                   key={aw.id}
-                  className="rounded-2xl border border-amber-200/70 bg-white/90 px-3.5 py-2.5"
+                  className="rounded-2xl border border-[#10231C]/10 bg-white px-3.5 py-2.5"
                 >
                   <p className="text-sm font-bold text-[#10231C]">{aw.title}</p>
                   <p className="mt-0.5 text-[11px] text-[#47635A] tabular-nums">
@@ -703,7 +764,7 @@ export function MemberProfilePage({ onToast }: MemberProfilePageProps) {
       {canManage && (
         <article className="list-card rounded-[22px] p-5">
           <div className="flex items-start gap-3.5">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-blue-100 text-blue-700">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
               <FileText className="h-5 w-5" />
             </div>
             <div className="min-w-0 flex-1">

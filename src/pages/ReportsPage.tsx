@@ -282,7 +282,7 @@ export function ReportsPage({ onToast }: ReportsPageProps) {
       </div>
 
       {/* 1. Solid Emerald Report Hero Summary */}
-      <section className="print-hero overflow-hidden rounded-[24px] bg-gradient-to-br from-[#065F46] via-[#059669] to-[#0D9488] p-5 text-white shadow-lg shadow-[#065F46]/25 sm:p-6">
+      <section className="print-hero overflow-hidden rounded-[24px] bg-[#065F46] p-5 text-white shadow-sm sm:p-6">
         <p className="text-xs font-semibold text-emerald-100">{report.period.label}</p>
         <p className="mt-1 text-xs text-emerald-100/90">বর্তমান মোট ব্যালেন্স</p>
         <h1 className="mt-0.5 text-3xl font-bold tracking-tight tabular-nums sm:text-4xl">
@@ -397,7 +397,7 @@ export function ReportsPage({ onToast }: ReportsPageProps) {
                 {(row.transferIn > 0 || row.transferOut > 0) && (
                   <div className="col-span-2 flex justify-between gap-2 border-t border-[#10231C]/6 pt-1.5">
                     <span>তহবিল স্থানান্তর</span>
-                    <span className="font-semibold tabular-nums text-blue-700">
+                    <span className="font-semibold tabular-nums text-[#065F46]">
                       +{formatMoney(row.transferIn)} / -{formatMoney(row.transferOut)}
                     </span>
                   </div>
@@ -665,7 +665,7 @@ export function ReportsPage({ onToast }: ReportsPageProps) {
         <section className="list-card rounded-[22px] p-4 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-base font-bold text-[#10231C]">অনুদান রিপোর্ট</h2>
-            <span className="text-sm font-bold tabular-nums text-teal-800">
+            <span className="text-sm font-bold tabular-nums text-[#065F46]">
               মোট: {formatMoney(report.donationTotal)}
             </span>
           </div>
@@ -678,7 +678,7 @@ export function ReportsPage({ onToast }: ReportsPageProps) {
                     {getFundName(d.fundId)} · {formatDateBnEn(d.date)} · {getPaymentMethodLabel(d.paymentMethod)}
                   </p>
                 </div>
-                <span className="shrink-0 font-bold tabular-nums text-teal-700">
+                <span className="shrink-0 font-bold tabular-nums text-[#065F46]">
                   {formatMoney(d.amount)}
                 </span>
               </div>
@@ -692,7 +692,7 @@ export function ReportsPage({ onToast }: ReportsPageProps) {
         <section className="list-card rounded-[22px] p-4 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <CalendarHeart className="h-5 w-5 text-rose-600" />
+              <CalendarHeart className="h-5 w-5 text-[#065F46]" />
               <h2 className="text-base font-bold text-[#10231C]">অনুষ্ঠান অনুযায়ী সারসংক্ষেপ</h2>
             </div>
           </div>
@@ -701,7 +701,7 @@ export function ReportsPage({ onToast }: ReportsPageProps) {
               <Link
                 key={ev.eventId}
                 to={`/events/${ev.eventId}`}
-                className="block px-3.5 py-3 hover:bg-rose-50/40 transition-colors"
+                className="block px-3.5 py-3 hover:bg-[#ECFDF5]/50 transition-colors"
               >
                 <div className="flex items-center justify-between gap-2">
                   <p className="truncate text-sm font-bold text-[#10231C]">{ev.eventName}</p>
@@ -754,9 +754,9 @@ export function ReportsPage({ onToast }: ReportsPageProps) {
                 {report.approvalSummary.approved}
               </p>
             </div>
-            <div className="rounded-xl bg-sky-50 p-3 border border-sky-100">
-              <p className="text-xs text-sky-800">পরিশোধিত</p>
-              <p className="mt-0.5 text-xl font-bold tabular-nums text-sky-900">
+            <div className="rounded-xl bg-[#ECFDF5] p-3 border border-emerald-100">
+              <p className="text-xs text-[#065F46]">পরিশোধিত</p>
+              <p className="mt-0.5 text-xl font-bold tabular-nums text-[#065F46]">
                 {report.approvalSummary.paid}
               </p>
             </div>

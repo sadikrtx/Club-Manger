@@ -189,7 +189,7 @@ export function TournamentFormSheet({
             type="submit"
             form="tournament-form"
             disabled={saving}
-            className="tap-scale min-h-[50px] rounded-2xl bg-orange-600 px-4 text-base font-bold text-white hover:bg-orange-700 disabled:opacity-60"
+            className="tap-scale min-h-[50px] rounded-2xl bg-emerald-600 px-4 text-base font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
           >
             {saving ? 'সংরক্ষণ হচ্ছে…' : existing ? 'হালনাগাদ করুন' : 'তৈরি করুন'}
           </button>
@@ -214,7 +214,7 @@ export function TournamentFormSheet({
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="যেমন: শীতকালীন ক্রিকেট টুর্নামেন্ট 2026"
-            className="min-h-[50px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 text-base text-[#10231C] placeholder:text-[#47635A]/60 focus:border-orange-500 focus:outline-none focus:ring-2 focus:ring-orange-500/20"
+            className="min-h-[50px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 text-base text-[#10231C] placeholder:text-[#47635A]/60 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
           />
         </div>
 
@@ -228,7 +228,7 @@ export function TournamentFormSheet({
                 onClick={() => setSport(s)}
                 className={`tap-scale min-h-[44px] rounded-full px-4 text-sm font-bold ${
                   sport === s
-                    ? 'bg-orange-600 text-white'
+                    ? 'bg-emerald-600 text-white'
                     : 'border border-[#10231C]/15 bg-white text-[#47635A]'
                 }`}
               >
@@ -273,7 +273,7 @@ export function TournamentFormSheet({
                   onClick={() => setFormat(f)}
                   className={`tap-scale w-full rounded-2xl border p-3 text-left transition-colors disabled:opacity-60 ${
                     active
-                      ? 'border-orange-500 bg-orange-50'
+                      ? 'border-emerald-500 bg-emerald-50'
                       : 'border-[#10231C]/12 bg-white'
                   }`}
                 >
@@ -298,7 +298,7 @@ export function TournamentFormSheet({
                   onClick={() => setQualifyCount(q)}
                   className={`tap-scale min-h-[46px] rounded-2xl border text-sm font-bold ${
                     qualifyCount === q
-                      ? 'border-orange-500 bg-orange-600 text-white'
+                      ? 'border-emerald-500 bg-emerald-600 text-white'
                       : 'border-[#10231C]/15 bg-white text-[#47635A]'
                   }`}
                 >
@@ -460,7 +460,7 @@ export function TournamentFormSheet({
                   onClick={() => setStatus(st)}
                   className={`tap-scale min-h-[42px] rounded-full px-4 text-xs font-bold ${
                     status === st
-                      ? 'bg-orange-600 text-white'
+                      ? 'bg-emerald-600 text-white'
                       : 'border border-[#10231C]/15 bg-white text-[#47635A]'
                   }`}
                 >
@@ -472,7 +472,7 @@ export function TournamentFormSheet({
         )}
 
         {!existing && (
-          <label className="flex min-h-[48px] cursor-pointer items-center gap-3 rounded-2xl border border-orange-200 bg-orange-50/70 px-4 py-2.5">
+          <label className="flex min-h-[48px] cursor-pointer items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 px-4 py-2.5">
             <input
               type="checkbox"
               checked={postNotice}
@@ -585,7 +585,7 @@ export function OutsideTeamFormSheet({
             type="submit"
             form="outside-team-form"
             disabled={saving}
-            className="tap-scale min-h-[50px] rounded-2xl bg-orange-600 px-4 text-base font-bold text-white hover:bg-orange-700 disabled:opacity-60"
+            className="tap-scale min-h-[50px] rounded-2xl bg-emerald-600 px-4 text-base font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
           >
             {saving ? 'সংরক্ষণ হচ্ছে…' : existing ? 'হালনাগাদ' : 'যোগ করুন'}
           </button>
@@ -780,7 +780,7 @@ export function FixtureFormSheet({
             type="submit"
             form="fixture-form"
             disabled={saving}
-            className="tap-scale min-h-[50px] rounded-2xl bg-orange-600 px-4 text-base font-bold text-white hover:bg-orange-700 disabled:opacity-60"
+            className="tap-scale min-h-[50px] rounded-2xl bg-emerald-600 px-4 text-base font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
           >
             {saving ? 'সংরক্ষণ হচ্ছে…' : 'সংরক্ষণ করুন'}
           </button>
@@ -855,7 +855,7 @@ export function FixtureFormSheet({
               <button
                 type="button"
                 onClick={swapTeams}
-                className="tap-scale rounded-full border border-orange-200 bg-orange-50 px-3 py-1 text-xs font-bold text-orange-700"
+                className="tap-scale rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700"
               >
                 দল অদল-বদল করুন ⇅
               </button>

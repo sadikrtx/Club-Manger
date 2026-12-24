@@ -146,7 +146,7 @@ export function SportsPlayerProfilePage({ onToast }: SportsPlayerProfilePageProp
               onClick={() => setEditOpen(true)}
               className="tap-scale inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-white bg-white/90 px-3.5 text-sm font-semibold text-[#10231C]"
             >
-              <Pencil className="h-4 w-4 text-orange-600" />
+              <Pencil className="h-4 w-4 text-emerald-600" />
               <span>সম্পাদনা</span>
             </button>
             {player.removed ? (
@@ -183,7 +183,7 @@ export function SportsPlayerProfilePage({ onToast }: SportsPlayerProfilePageProp
               className="h-18 w-18 shrink-0 rounded-full border-2 border-white object-cover shadow-sm"
             />
           ) : (
-            <div className="flex h-18 w-18 shrink-0 items-center justify-center rounded-full bg-orange-100 text-2xl font-bold text-orange-700 border-2 border-white">
+            <div className="flex h-18 w-18 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-2xl font-bold text-emerald-700 border-2 border-white">
               {player.memberName.slice(0, 1) || <UserRound className="h-7 w-7" />}
             </div>
           )}
@@ -193,13 +193,13 @@ export function SportsPlayerProfilePage({ onToast }: SportsPlayerProfilePageProp
               <h1 className="break-words text-xl font-bold text-[#10231C]">
                 {player.memberName}
               </h1>
-              <span className="flex h-8 min-w-[32px] items-center justify-center rounded-full bg-orange-600 px-2 text-sm font-bold tabular-nums text-white">
+              <span className="flex h-8 min-w-[32px] items-center justify-center rounded-full bg-emerald-600 px-2 text-sm font-bold tabular-nums text-white">
                 {player.jerseyNumber}
               </span>
             </div>
 
             <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-              <span className="rounded-full bg-orange-100 px-2.5 py-0.5 text-xs font-bold text-orange-800">
+              <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-800">
                 {player.sport}
               </span>
               {player.position && (
@@ -223,7 +223,7 @@ export function SportsPlayerProfilePage({ onToast }: SportsPlayerProfilePageProp
               {team && (
                 <Link
                   to={`/sports/teams/${team.id}`}
-                  className="font-semibold text-orange-700 underline underline-offset-2"
+                  className="font-semibold text-emerald-700 underline underline-offset-2"
                 >
                   দল: {team.name}
                 </Link>
@@ -246,7 +246,7 @@ export function SportsPlayerProfilePage({ onToast }: SportsPlayerProfilePageProp
                 <Link
                   key={op.id}
                   to={`/sports/players/${op.id}`}
-                  className="rounded-full border border-orange-200 bg-orange-50 px-3 py-1 text-xs font-bold text-orange-800"
+                  className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-800"
                 >
                   {op.sport} (#{op.jerseyNumber})
                 </Link>
@@ -287,12 +287,12 @@ export function SportsPlayerProfilePage({ onToast }: SportsPlayerProfilePageProp
         </div>
 
         <div className="mt-2.5 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-          <div className="rounded-2xl bg-orange-50 p-3 text-center border border-orange-100">
-            <p className="inline-flex items-center gap-1 text-[11px] font-semibold text-orange-800">
+          <div className="rounded-2xl bg-emerald-50 p-3 text-center border border-emerald-100">
+            <p className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-800">
               <Award className="h-3.5 w-3.5" />
               <span>ম্যান অব দ্য ম্যাচ</span>
             </p>
-            <p className="mt-0.5 text-2xl font-bold tabular-nums text-orange-700">
+            <p className="mt-0.5 text-2xl font-bold tabular-nums text-emerald-700">
               {totals.motmCount}
             </p>
           </div>
@@ -363,7 +363,7 @@ export function SportsPlayerProfilePage({ onToast }: SportsPlayerProfilePageProp
                 </p>
                 <div className="mt-2 flex flex-wrap gap-1.5 text-[11px] font-bold tabular-nums">
                   {isMotm && (
-                    <span className="rounded-full bg-orange-100 px-2.5 py-0.5 text-orange-800">
+                    <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-emerald-800">
                       ম্যান অব দ্য ম্যাচ
                     </span>
                   )}

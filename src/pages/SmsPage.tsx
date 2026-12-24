@@ -824,13 +824,13 @@ export function SmsPage({
               {/* Pending drafts for managers */}
               {isManager && pendingDrafts.length > 0 && (
                 <section className="list-card rounded-[22px] p-4 space-y-2">
-                  <h2 className="text-sm font-bold text-sky-900">
+                  <h2 className="text-sm font-bold text-emerald-900">
                     অনুমোদনের অপেক্ষায় খসড়া ({pendingDrafts.length})
                   </h2>
                   {pendingDrafts.map((d) => (
                     <div
                       key={d.id}
-                      className="rounded-2xl border border-sky-200 bg-sky-50/70 p-3 space-y-2"
+                      className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3 space-y-2"
                     >
                       <p className="text-xs font-bold text-[#10231C]">
                         {d.groupLabel} · {d.createdByName}
@@ -849,7 +849,7 @@ export function SmsPage({
                             }));
                             void updateDraftStatus(d.id, SmsDraftStatus.APPROVED);
                           }}
-                          className="min-h-[38px] rounded-xl bg-sky-600 px-3 text-xs font-bold text-white"
+                          className="min-h-[38px] rounded-xl bg-emerald-600 px-3 text-xs font-bold text-white"
                         >
                           কম্পোজে নিন
                         </button>
@@ -868,12 +868,12 @@ export function SmsPage({
 
               {/* Quick-send context banner */}
               {composeDraft.contextLabel && (
-                <div className="flex items-center justify-between gap-2 rounded-2xl border border-sky-200 bg-sky-50 px-4 py-2.5 text-xs font-bold text-sky-900">
+                <div className="flex items-center justify-between gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-bold text-emerald-900">
                   <span className="truncate">উৎস: {composeDraft.contextLabel}</span>
                   <button
                     type="button"
                     onClick={resetComposeDraft}
-                    className="shrink-0 text-sky-700 underline"
+                    className="shrink-0 text-emerald-700 underline"
                   >
                     রিসেট
                   </button>
@@ -885,7 +885,7 @@ export function SmsPage({
                 {/* Recipient selector chips */}
                 <div>
                   <p className="mb-2 flex items-center gap-1.5 text-xs font-bold text-[#10231C]">
-                    <Users className="h-4 w-4 text-sky-600" />
+                    <Users className="h-4 w-4 text-emerald-600" />
                     <span>কাকে পাঠাবেন?</span>
                   </p>
                   <div className="flex flex-wrap gap-1.5">
@@ -951,7 +951,7 @@ export function SmsPage({
                         }
                         className={`tap-scale min-h-[42px] rounded-full border px-3.5 text-xs font-bold ${
                           composeDraft.group === opt.key
-                            ? 'border-sky-600 bg-sky-600 text-white shadow-xs'
+                            ? 'border-emerald-600 bg-emerald-600 text-white shadow-xs'
                             : 'border-[#10231C]/12 bg-white text-[#47635A]'
                         }`}
                       >
@@ -964,7 +964,7 @@ export function SmsPage({
                 {/* Member multi-select picker */}
                 {(composeDraft.group === SmsRecipientGroup.SELECTED_MEMBERS ||
                   composeDraft.group === SmsRecipientGroup.MATCH_PLAYERS) && (
-                  <div className="space-y-2 rounded-2xl border border-sky-200/80 bg-sky-50/40 p-3">
+                  <div className="space-y-2 rounded-2xl border border-emerald-200/80 bg-emerald-50/40 p-3">
                     <div className="relative">
                       <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#47635A]" />
                       <input
@@ -984,7 +984,7 @@ export function SmsPage({
                             key={m.id}
                             className={`flex min-h-[42px] cursor-pointer items-center justify-between gap-2 rounded-xl border px-3 text-xs ${
                               checked
-                                ? 'border-sky-400 bg-sky-100/70'
+                                ? 'border-emerald-400 bg-emerald-100/70'
                                 : 'border-[#10231C]/8 bg-white'
                             }`}
                           >
@@ -1070,7 +1070,7 @@ export function SmsPage({
                         type="button"
                         disabled={tplSaving}
                         onClick={() => void handleSaveTemplateEdit()}
-                        className="inline-flex items-center gap-1 text-[11px] font-bold text-sky-700"
+                        className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700"
                       >
                         <Save className="h-3.5 w-3.5" />
                         <span>{tplSaving ? 'সংরক্ষণ হচ্ছে…' : 'টেমপ্লেট সেভ করুন'}</span>
@@ -1087,7 +1087,7 @@ export function SmsPage({
                           onClick={() => selectTemplate(t.key)}
                           className={`tap-scale min-h-[38px] rounded-xl border px-3 text-xs font-semibold ${
                             composeDraft.templateKey === t.key
-                              ? 'border-sky-500 bg-sky-50 text-sky-800'
+                              ? 'border-emerald-500 bg-emerald-50 text-emerald-800'
                               : 'border-[#10231C]/10 bg-white text-[#47635A]'
                           }`}
                         >
@@ -1103,7 +1103,7 @@ export function SmsPage({
                     <label htmlFor="sms-msg" className="text-xs font-bold text-[#10231C]">
                       বার্তার লেখা
                     </label>
-                    <span className="text-[11px] font-bold tabular-nums text-sky-800">
+                    <span className="text-[11px] font-bold tabular-nums text-emerald-800">
                       {rawMsgStats.chars} অক্ষর • {rawMsgStats.parts} SMS/জন
                       {rawMsgStats.isUnicode ? ' (বাংলা/৭০)' : ' (ইংরেজি/১৬০)'}
                     </span>
@@ -1137,7 +1137,7 @@ export function SmsPage({
                               message: `${prev.message}${ph}`,
                             }))
                           }
-                          className="rounded-lg bg-sky-100 px-2 py-1 text-[11px] font-bold text-sky-800"
+                          className="rounded-lg bg-emerald-100 px-2 py-1 text-[11px] font-bold text-emerald-800"
                         >
                           + {ph}
                         </button>
@@ -1147,21 +1147,21 @@ export function SmsPage({
                 </div>
 
                 {/* Live Cost Summary */}
-                <div className="grid grid-cols-3 gap-2 rounded-2xl bg-sky-50 p-3 text-center">
+                <div className="grid grid-cols-3 gap-2 rounded-2xl bg-emerald-50 p-3 text-center">
                   <div>
-                    <p className="text-[10.5px] font-semibold text-sky-800">প্রাপক</p>
+                    <p className="text-[10.5px] font-semibold text-emerald-800">প্রাপক</p>
                     <p className="text-base font-extrabold tabular-nums text-[#10231C]">
                       {validRecipients.length} জন
                     </p>
                   </div>
                   <div>
-                    <p className="text-[10.5px] font-semibold text-sky-800">মোট SMS কাটবে</p>
-                    <p className="text-base font-extrabold tabular-nums text-sky-700">
+                    <p className="text-[10.5px] font-semibold text-emerald-800">মোট SMS কাটবে</p>
+                    <p className="text-base font-extrabold tabular-nums text-emerald-700">
                       {totalSmsCost}টি
                     </p>
                   </div>
                   <div>
-                    <p className="text-[10.5px] font-semibold text-sky-800">ব্যালেন্স</p>
+                    <p className="text-[10.5px] font-semibold text-emerald-800">ব্যালেন্স</p>
                     <p className="text-base font-extrabold tabular-nums text-[#10231C]">
                       {balance?.ok && balance.balance !== null ? balance.balance : '—'}
                     </p>
@@ -1228,7 +1228,7 @@ export function SmsPage({
             <button
               type="button"
               onClick={handleExportCsv}
-              className="tap-scale inline-flex min-h-[46px] shrink-0 items-center gap-1.5 rounded-2xl border border-sky-200 bg-white px-4 text-xs font-bold text-sky-800"
+              className="tap-scale inline-flex min-h-[46px] shrink-0 items-center gap-1.5 rounded-2xl border border-emerald-200 bg-white px-4 text-xs font-bold text-emerald-800"
             >
               <Download className="h-4 w-4" />
               <span>CSV</span>
@@ -1237,11 +1237,11 @@ export function SmsPage({
 
           {loading && batches.length === 0 ? (
             <div className="list-card rounded-[22px] p-8 text-center">
-              <Loader2 className="mx-auto h-6 w-6 animate-spin text-sky-600" />
+              <Loader2 className="mx-auto h-6 w-6 animate-spin text-emerald-600" />
             </div>
           ) : filteredBatches.length === 0 ? (
             <div className="list-card rounded-[22px] p-8 text-center">
-              <History className="mx-auto h-9 w-9 text-sky-300" />
+              <History className="mx-auto h-9 w-9 text-emerald-300" />
               <p className="mt-2 text-base font-bold text-[#10231C]">
                 এখনো কোনো SMS পাঠানো হয়নি
               </p>
@@ -1265,7 +1265,7 @@ export function SmsPage({
                             {stMeta.label}
                           </span>
                           {b.sandboxMode && (
-                            <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-bold text-sky-800">
+                            <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
                               টেস্ট (Sandbox)
                             </span>
                           )}
@@ -1282,7 +1282,7 @@ export function SmsPage({
                           • প্রেরক: {b.sentByName}
                         </p>
                       </div>
-                      <span className="shrink-0 rounded-xl bg-sky-50 px-2.5 py-1 text-xs font-extrabold tabular-nums text-sky-800">
+                      <span className="shrink-0 rounded-xl bg-emerald-50 px-2.5 py-1 text-xs font-extrabold tabular-nums text-emerald-800">
                         {b.totalSmsParts} SMS
                       </span>
                     </div>
@@ -1311,7 +1311,7 @@ export function SmsPage({
                         <button
                           type="button"
                           onClick={() => setExpandedBatchId(expanded ? null : b.id)}
-                          className="text-xs font-bold text-sky-700"
+                          className="text-xs font-bold text-emerald-700"
                         >
                           {expanded ? 'লুকান' : 'বিস্তারিত'}
                         </button>
@@ -1359,7 +1359,7 @@ export function SmsPage({
           {/* API Key Management Card */}
           <section className="list-card rounded-[24px] p-5 space-y-3.5">
             <div className="flex items-center gap-2.5">
-              <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-sky-100 text-sky-700">
+              <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-700">
                 <KeyRound className="h-5 w-5" />
               </div>
               <div>
@@ -1610,8 +1610,8 @@ export function SmsPage({
             </div>
           )}
 
-          <div className="rounded-2xl border border-sky-200 bg-sky-50/70 p-3.5 space-y-1">
-            <p className="text-[11px] font-bold text-sky-800">
+          <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3.5 space-y-1">
+            <p className="text-[11px] font-bold text-emerald-800">
               নমুনা বার্তা ({preparedRecipients[0]?.name || 'প্রথম প্রাপক'}):
             </p>
             <p className="whitespace-pre-wrap break-words text-sm text-[#10231C]">
@@ -1634,7 +1634,7 @@ export function SmsPage({
             </div>
             <div className="rounded-2xl bg-slate-50 p-3">
               <p className="text-[#47635A]">মোট SMS কাটবে</p>
-              <p className="text-base font-bold tabular-nums text-sky-700">
+              <p className="text-base font-bold tabular-nums text-emerald-700">
                 {totalSmsCost}টি
               </p>
             </div>

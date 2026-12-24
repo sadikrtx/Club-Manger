@@ -358,19 +358,19 @@ export function ExpenseRequestFormSheet({
           </div>
         )}
         {Boolean(resubmitFrom?.matchId || presetMatchId) && (
-          <div className="rounded-2xl border border-orange-200 bg-orange-50/90 px-4 py-2.5 text-xs font-semibold text-orange-900">
+          <div className="rounded-2xl border border-emerald-200 bg-emerald-50/90 px-4 py-2.5 text-xs font-semibold text-emerald-900">
             ম্যাচের সাথে যুক্ত:{' '}
             <span className="font-bold">{resubmitFrom?.matchName || presetMatchName}</span>
           </div>
         )}
         {Boolean(resubmitFrom?.tournamentId || presetTournamentId) && (
-          <div className="rounded-2xl border border-orange-200 bg-orange-50/90 px-4 py-2.5 text-xs font-semibold text-orange-900">
+          <div className="rounded-2xl border border-emerald-200 bg-emerald-50/90 px-4 py-2.5 text-xs font-semibold text-emerald-900">
             টুর্নামেন্টের সাথে যুক্ত:{' '}
             <span className="font-bold">{resubmitFrom?.tournamentName || presetTournamentName}</span>
           </div>
         )}
         {Boolean(resubmitFrom?.inventoryItemId) && (
-          <div className="rounded-2xl border border-orange-200 bg-orange-50/90 px-4 py-2.5 text-xs font-semibold text-orange-900">
+          <div className="rounded-2xl border border-emerald-200 bg-emerald-50/90 px-4 py-2.5 text-xs font-semibold text-emerald-900">
             খেলার জিনিসের সাথে যুক্ত:{' '}
             <span className="font-bold">{resubmitFrom?.inventoryItemName}</span>
           </div>
@@ -874,7 +874,7 @@ export function ExpenseRequestDetailSheet({
             <Link
               to={`/sports/matches/${request.matchId}`}
               onClick={handleClose}
-              className="mt-2 inline-flex items-center rounded-full border border-orange-200 bg-orange-50 px-3 py-1 text-xs font-bold text-orange-800 hover:bg-orange-100"
+              className="mt-2 inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-800 hover:bg-emerald-100"
             >
               ম্যাচ: {request.matchName}
             </Link>
@@ -883,7 +883,7 @@ export function ExpenseRequestDetailSheet({
             <Link
               to={`/sports/inventory/${request.inventoryItemId}`}
               onClick={handleClose}
-              className="mt-2 ml-1.5 inline-flex items-center rounded-full border border-orange-200 bg-orange-50 px-3 py-1 text-xs font-bold text-orange-800 hover:bg-orange-100"
+              className="mt-2 ml-1.5 inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-800 hover:bg-emerald-100"
             >
               জিনিস: {request.inventoryItemName}
             </Link>
@@ -1134,9 +1134,9 @@ export function ExpenseRequestDetailSheet({
 
             {request.paidBy && (
               <div className="flex items-start gap-2.5">
-                <Banknote className="mt-0.5 h-4 w-4 shrink-0 text-sky-600" />
+                <Banknote className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
                 <div className="min-w-0">
-                  <p className="font-semibold text-sky-800">
+                  <p className="font-semibold text-emerald-800">
                     পরিশোধ করেছেন: {request.paidByName} ({getPaymentMethodLabel(request.paymentMethod)})
                   </p>
                   {request.paidAt && (

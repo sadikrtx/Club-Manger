@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { AlertCircle, Eye, EyeOff, LogIn, ShieldCheck, UserPlus } from 'lucide-react';
+import { AlertCircle, Eye, EyeOff, LogIn } from 'lucide-react';
 import { AuthDesktopShell } from '../components/AuthDesktopShell';
 import { BrandMark } from '../components/BrandMark';
 import { PendingGoogleLinkPrompt } from '../components/PendingGoogleLinkPrompt';
@@ -89,45 +89,38 @@ export function LoginPage() {
       logoUrl={brand.logoUrl}
       tagline={brand.tagline}
     >
-      <div className="glass-surface mx-auto w-full max-w-md rounded-[24px] p-5 sm:p-8 lg:shadow-xl">
-        <div className="flex flex-col items-center text-center">
-          <div className="flex flex-col items-center lg:hidden">
-            <BrandMark logoUrl={brand.logoUrl} size="lg" />
-            <h1 className="mt-4 text-balance text-xl font-bold leading-snug text-[#065F46] sm:text-2xl">
-              {brand.nameBn}
-            </h1>
+      <div className="list-card mx-auto w-full max-w-[440px] rounded-[24px] p-6 sm:p-8">
+        <div className="flex flex-col items-start">
+          <div className="mb-4 flex items-center gap-2.5 lg:hidden">
+            <BrandMark logoUrl={brand.logoUrl} size="sm" />
+            <span className="text-sm font-bold text-[#065F46]">{brand.nameBn}</span>
           </div>
-          <h2 className="hidden text-2xl font-bold text-[#065F46] lg:block">সদস্য লগইন</h2>
-          <p className="mt-1 text-xs font-medium text-[#47635A]">
-            আপনার সদস্য অ্যাকাউন্টে প্রবেশ করুন
-          </p>
+          <h2 className="text-2xl font-bold text-[#10231C]">সদস্য লগইন</h2>
+          <p className="mt-1 text-sm text-[#47635A]">আপনার অ্যাকাউন্টে প্রবেশ করুন</p>
         </div>
 
         {noticeMessage && (
-          <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-center text-sm font-semibold text-amber-900">
+          <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-semibold text-amber-900">
             {noticeMessage}
           </div>
         )}
 
         <PendingGoogleLinkPrompt />
 
-        <form onSubmit={handleSubmit} className="mt-5 space-y-4" noValidate>
+        <form onSubmit={handleSubmit} className="mt-6 space-y-4" noValidate>
           {error && !pendingGoogleLink && (
             <div
               role="alert"
-              className="flex items-start gap-2.5 rounded-2xl border border-rose-200 bg-rose-50/90 px-4 py-3 text-sm leading-relaxed text-rose-800"
+              className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-3 text-sm leading-relaxed text-rose-800"
             >
-              <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-rose-600" />
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
               <span>{error}</span>
             </div>
           )}
 
           <div>
-            <label
-              htmlFor="login-email"
-              className="mb-1.5 block text-sm font-semibold text-[#10231C]"
-            >
-              ইমেইল <span className="text-rose-600">*</span>
+            <label htmlFor="login-email" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
+              ইমেইল
             </label>
             <input
               id="login-email"
@@ -140,12 +133,12 @@ export function LoginPage() {
                 if (fieldErrors.email) setFieldErrors((p) => ({ ...p, email: undefined }));
                 if (error) setError(null);
               }}
-              placeholder="আপনার ইমেইল লিখুন"
+              placeholder="name@example.com"
               disabled={submitting || googleSubmitting}
-              className={`min-h-[50px] w-full rounded-2xl border bg-white/95 px-4 text-base text-[#10231C] placeholder:text-[#47635A]/60 focus:outline-none focus:ring-2 ${
+              className={`min-h-[48px] w-full rounded-xl border bg-white px-4 text-sm text-[#10231C] placeholder:text-[#47635A]/55 focus:outline-none focus:ring-2 ${
                 fieldErrors.email
-                  ? 'border-rose-500 focus:border-rose-500 focus:ring-rose-200'
-                  : 'border-[#065F46]/15 focus:border-[#059669] focus:ring-[#059669]/20'
+                  ? 'border-rose-500 focus:ring-rose-200'
+                  : 'border-[#10231C]/15 focus:border-[#059669] focus:ring-[#059669]/15'
               }`}
             />
             {fieldErrors.email && (
@@ -155,17 +148,14 @@ export function LoginPage() {
 
           <div>
             <div className="mb-1.5 flex items-center justify-between gap-2">
-              <label
-                htmlFor="login-password"
-                className="block text-sm font-semibold text-[#10231C]"
-              >
-                পাসওয়ার্ড <span className="text-rose-600">*</span>
+              <label htmlFor="login-password" className="block text-sm font-semibold text-[#10231C]">
+                পাসওয়ার্ড
               </label>
               <Link
                 to={`${basePrefix}/forgot-password`}
-                className="inline-flex min-h-[32px] items-center text-xs font-semibold text-[#065F46] hover:text-[#059669] hover:underline"
+                className="text-xs font-semibold text-[#059669] hover:underline"
               >
-                পাসওয়ার্ড ভুলে গেছেন?
+                ভুলে গেছেন?
               </Link>
             </div>
             <div className="relative">
@@ -181,19 +171,19 @@ export function LoginPage() {
                 }}
                 placeholder="পাসওয়ার্ড লিখুন"
                 disabled={submitting || googleSubmitting}
-                className={`min-h-[50px] w-full rounded-2xl border bg-white/95 pl-4 pr-14 text-base text-[#10231C] placeholder:text-[#47635A]/60 focus:outline-none focus:ring-2 ${
+                className={`min-h-[48px] w-full rounded-xl border bg-white pl-4 pr-12 text-sm text-[#10231C] placeholder:text-[#47635A]/55 focus:outline-none focus:ring-2 ${
                   fieldErrors.password
-                    ? 'border-rose-500 focus:border-rose-500 focus:ring-rose-200'
-                    : 'border-[#065F46]/15 focus:border-[#059669] focus:ring-[#059669]/20'
+                    ? 'border-rose-500 focus:ring-rose-200'
+                    : 'border-[#10231C]/15 focus:border-[#059669] focus:ring-[#059669]/15'
                 }`}
               />
               <button
                 type="button"
                 onClick={() => setShowPassword((prev) => !prev)}
                 aria-label={showPassword ? 'পাসওয়ার্ড লুকান' : 'পাসওয়ার্ড দেখুন'}
-                className="tap-scale absolute right-0.5 top-1/2 flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-xl text-[#47635A] hover:bg-emerald-50 hover:text-[#065F46]"
+                className="absolute right-0.5 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-lg text-[#47635A] hover:bg-[#F3F6F5]"
               >
-                {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
             </div>
             {fieldErrors.password && (
@@ -204,12 +194,12 @@ export function LoginPage() {
           <button
             type="submit"
             disabled={submitting || googleSubmitting}
-            className="tap-scale flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-[#059669] px-5 text-base font-bold text-white shadow-md shadow-[#059669]/25 hover:bg-[#065F46] disabled:opacity-60"
+            className="tap-scale flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#059669] px-5 text-sm font-semibold text-white hover:bg-[#065F46] disabled:opacity-60"
           >
             {submitting ? (
-              <span className="h-5 w-5 rounded-full border-2 border-white/40 border-t-white animate-spin" />
+              <span className="h-4 w-4 rounded-full border-2 border-white/40 border-t-white animate-spin" />
             ) : (
-              <LogIn className="h-5 w-5" />
+              <LogIn className="h-4 w-4" />
             )}
             <span>{submitting ? 'লগইন হচ্ছে…' : 'লগইন করুন'}</span>
           </button>
@@ -217,7 +207,7 @@ export function LoginPage() {
 
         <div className="my-4 flex items-center gap-3">
           <div className="h-px flex-1 bg-[#10231C]/10" />
-          <span className="text-xs font-medium text-[#47635A]">অথবা</span>
+          <span className="text-xs text-[#47635A]">অথবা</span>
           <div className="h-px flex-1 bg-[#10231C]/10" />
         </div>
 
@@ -225,57 +215,36 @@ export function LoginPage() {
           type="button"
           onClick={() => void handleGoogle()}
           disabled={submitting || googleSubmitting}
-          className="tap-scale flex min-h-[50px] w-full items-center justify-center gap-2.5 rounded-2xl border border-[#10231C]/12 bg-white/95 px-4 text-sm font-semibold text-[#10231C] shadow-sm hover:bg-white disabled:opacity-60"
+          className="tap-scale flex min-h-[48px] w-full items-center justify-center gap-2.5 rounded-xl border border-[#10231C]/15 bg-white px-4 text-sm font-semibold text-[#10231C] hover:bg-[#F3F6F5] disabled:opacity-60"
         >
           {googleSubmitting ? (
-            <span className="h-5 w-5 rounded-full border-2 border-emerald-200 border-t-[#059669] animate-spin" />
+            <span className="h-4 w-4 rounded-full border-2 border-emerald-200 border-t-[#059669] animate-spin" />
           ) : (
-            <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-              <path
-                fill="#4285F4"
-                d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"
-              />
-              <path
-                fill="#34A853"
-                d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"
-              />
-              <path
-                fill="#FBBC05"
-                d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"
-              />
-              <path
-                fill="#EA4335"
-                d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
-              />
+            <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+              <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z" />
+              <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z" />
+              <path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z" />
+              <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z" />
             </svg>
           )}
           <span>Google দিয়ে চালিয়ে যান</span>
         </button>
 
-        <div className="mt-5 space-y-2 border-t border-[#10231C]/8 pt-4 text-center">
-          <Link
-            to={`${basePrefix}/signup`}
-            className="tap-scale flex min-h-[48px] w-full items-center justify-center rounded-2xl border border-[#059669]/25 bg-emerald-50/70 px-4 text-sm font-semibold text-[#065F46] hover:bg-emerald-50"
-          >
-            অ্যাকাউন্ট নেই? নতুন অ্যাকাউন্ট খুলুন
-          </Link>
-          <Link
-            to={`${basePrefix}/apply`}
-            className="tap-scale flex min-h-[48px] w-full items-center justify-center gap-1.5 rounded-2xl px-4 text-sm font-semibold text-[#47635A] hover:bg-white/80 hover:text-[#065F46]"
-          >
-            <UserPlus className="h-4 w-4 text-[#059669]" />
-            <span>সদস্য হতে আবেদন করুন</span>
-          </Link>
-          <div className="pt-1">
-            <p className="mb-1.5 text-[11px] text-[#47635A]">
-              সভাপতি ও কমিটির সদস্যরা নিচের আলাদা প্যানেল দিয়ে লগইন করুন:
-            </p>
-            <Link
-              to={`${basePrefix}/committee-login`}
-              className="tap-scale flex min-h-[48px] w-full items-center justify-center gap-1.5 rounded-2xl border border-[#064E3B]/15 bg-[#064E3B]/5 px-4 text-xs font-bold text-[#064E3B] hover:bg-[#064E3B]/10"
-            >
-              <ShieldCheck className="h-4 w-4" />
-              <span>কমিটি লগইন</span>
+        {/* Secondary actions demoted cleanly to text links */}
+        <div className="mt-6 flex flex-col gap-2.5 border-t border-[#10231C]/8 pt-5 text-center text-xs">
+          <p className="text-[#47635A]">
+            অ্যাকাউন্ট নেই?{' '}
+            <Link to={`${basePrefix}/signup`} className="font-semibold text-[#059669] hover:underline">
+              নতুন অ্যাকাউন্ট খুলুন
+            </Link>
+          </p>
+          <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 font-medium text-[#47635A]">
+            <Link to={`${basePrefix}/apply`} className="hover:text-[#059669] hover:underline">
+              সদস্য আবেদন
+            </Link>
+            <span aria-hidden="true">·</span>
+            <Link to={`${basePrefix}/committee-login`} className="hover:text-[#059669] hover:underline">
+              কমিটি লগইন
             </Link>
           </div>
         </div>

@@ -2085,7 +2085,7 @@ export function SuperAdminDashboardPage() {
                   ['onlinePayment', 'অনলাইন পেমেন্ট'],
                   ['tournament', 'টুর্নামেন্ট'],
                   ['galleryStorage', 'গ্যালারি স্টোরেজ'],
-                  ['customSlug', 'নিজস্ব /c/slug'],
+                  ['customSlug', 'নিজস্ব ক্লাব পেজ'],
                 ] as const
               ).map(([key, label]) => (
                 <label key={key} className="flex items-center gap-1.5">

@@ -331,7 +331,7 @@ export function NoticeDetailPage({ onToast }: NoticeDetailPageProps) {
         {notice.linkedMeetingId && (
           <Link
             to={`/meetings/${notice.linkedMeetingId}`}
-            className="tap-scale mt-5 flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-violet-600 to-indigo-600 px-4 text-sm font-bold text-white shadow-sm hover:from-violet-700 hover:to-indigo-700"
+            className="tap-scale mt-5 flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-emerald-600 to-emerald-600 px-4 text-sm font-bold text-white shadow-sm hover:from-emerald-700 hover:to-emerald-700"
           >
             <CalendarClock className="h-4 w-4 shrink-0" />
             <span>সভার বিস্তারিত, RSVP ও সিদ্ধান্ত দেখুন</span>
@@ -359,7 +359,7 @@ export function NoticeDetailPage({ onToast }: NoticeDetailPageProps) {
                   });
                   navigate('/sms');
                 }}
-                className="tap-scale inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-2xl border border-sky-200 bg-sky-50 px-4 text-sm font-bold text-sky-800 hover:bg-sky-100"
+                className="tap-scale inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 text-sm font-bold text-emerald-800 hover:bg-emerald-100"
               >
                 <MessageSquareText className="h-4 w-4" />
                 <span>SMS-এও পাঠান</span>

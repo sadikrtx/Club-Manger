@@ -1,16 +1,24 @@
 import { Link } from 'react-router-dom';
 import {
   Award,
+  BarChart3,
   Bell,
+  BookOpen,
   Building2,
   Cake,
+  CalendarDays,
   CalendarHeart,
+  CheckSquare,
   ChevronRight,
   ClipboardCheck,
   DatabaseBackup,
   FolderOpen,
   Globe,
+  GraduationCap,
+  HandCoins,
+  HandHelping,
   HeartHandshake,
+  HelpCircle,
   History,
   Images,
   Megaphone,
@@ -34,17 +42,12 @@ import { ClubRole } from '../types/club';
 import { ComplaintStatus } from '../types/gallery';
 
 interface ToolTile {
-  to?: string;
-  onClick?: () => void;
+  to: string;
   title: string;
   subtitle: string;
   icon: LucideIcon;
-  iconBg: string;
-  iconText: string;
-  hoverBg: string;
   badge?: number;
-  badgeBg?: string;
-  danger?: boolean;
+  badgeTone?: 'emerald' | 'amber';
 }
 
 interface ToolGroup {
@@ -63,7 +66,6 @@ export function MorePage() {
   } = useCardApplication();
   const { openVotingElections, openPolls } = useElection();
   const { pendingPhotos, complaints } = useGallery();
-  const openVotingCount = openVotingElections.length + openPolls.length;
   const galleryBadgeCount =
     (isCommittee ? pendingPhotos.length : 0) +
     (isManager
@@ -72,30 +74,162 @@ export function MorePage() {
   const isPresident = profile?.role === ClubRole.PRESIDENT;
 
   const groups: ToolGroup[] = [
+    {
+      label: 'পরিকল্পনা ও দৈনন্দিন',
+      items: [
+        {
+          to: '/calendar',
+          title: 'ক্যালেন্ডার',
+          subtitle: 'সভা, অনুষ্ঠান, ম্যাচ, জন্মদিন ও চাঁদার তারিখ এক পাতায়',
+          icon: CalendarDays,
+        },
+        {
+          to: '/tasks',
+          title: 'কাজ ও দায়িত্ব',
+          subtitle: 'সদস্যদের কাজ বণ্টন, সময়সীমা ও অগ্রগতি',
+          icon: CheckSquare,
+        },
+        {
+          to: '/attendance',
+          title: 'হাজিরা',
+          subtitle: 'QR চেক-ইন, ম্যানুয়াল তালিকা, মাসিক রিপোর্ট ও যোগ্যতা',
+          icon: ClipboardCheck,
+        },
+        {
+          to: '/notifications',
+          title: 'নোটিফিকেশন সেন্টার',
+          subtitle: 'সব বিজ্ঞপ্তি, রিমাইন্ডার ও জরুরি রক্তের ডাক',
+          icon: Bell,
+        },
+      ],
+    },
+    {
+      label: 'কার্যক্রম ও কমিউনিটি',
+      items: [
+        {
+          to: '/notices',
+          title: 'নোটিশ ও সভা',
+          subtitle: 'নোটিশ বোর্ড, সভার সময়সূচি ও কার্যবিবরণী',
+          icon: Megaphone,
+          badge: unreadNoticeCount,
+          badgeTone: 'amber',
+        },
+        {
+          to: '/events',
+          title: 'অনুষ্ঠান',
+          subtitle: 'ক্লাবের অনুষ্ঠান, বাজেট ও হিসাব',
+          icon: CalendarHeart,
+        },
+        {
+          to: '/volunteers',
+          title: 'স্বেচ্ছাসেবী রোস্টার',
+          subtitle: 'অনুষ্ঠানের শিফট ও দায়িত্ব সাইন-আপ',
+          icon: HandHelping,
+        },
+        {
+          to: '/sports',
+          title: 'খেলাধুলা ও টুর্নামেন্ট',
+          subtitle: 'খেলোয়াড়, দল, ম্যাচ সময়সূচি ও ফলাফল',
+          icon: Trophy,
+        },
+        {
+          to: '/social',
+          title: 'সামাজিক কাজ',
+          subtitle: 'রক্তদাতা, সাহায্যের কেস ও এলাকার কার্যক্রম',
+          icon: HeartHandshake,
+        },
+        {
+          to: '/gallery',
+          title: 'গ্যালারি ও ইতিহাস',
+          subtitle: 'ছবি অ্যালবাম, ইতিহাস ও হারানো-পাওয়া',
+          icon: Images,
+          badge: galleryBadgeCount,
+          badgeTone: 'amber',
+        },
+        {
+          to: '/achievements',
+          title: 'অর্জন ও লিডারবোর্ড',
+          subtitle: 'মাসিক সম্মাননা, সক্রিয় সদস্য ও পুরস্কার',
+          icon: Award,
+        },
+        {
+          to: '/alumni',
+          title: 'প্রাক্তন সদস্য',
+          subtitle: 'অ্যালামনাই ডিরেক্টরি ও ব্যাচভিত্তিক পরিচিতি',
+          icon: GraduationCap,
+        },
+        {
+          to: '/birthdays',
+          title: 'জন্মদিন',
+          subtitle: 'আজ ও আগামী ৭ দিনের জন্মদিনের তালিকা',
+          icon: Cake,
+          badge: todayBirthdaysCount,
+        },
+      ],
+    },
+    {
+      label: 'ভোট, তহবিল ও সম্পদ',
+      items: [
+        {
+          to: '/fundraising',
+          title: 'তহবিল সংগ্রহ ও দাতা',
+          subtitle: 'লক্ষ্যভিত্তিক অনুদান সংগ্রহ ও স্পন্সর',
+          icon: HandCoins,
+        },
+        {
+          to: '/elections',
+          title: 'নির্বাচন',
+          subtitle: 'গোপন ব্যালটে কমিটি নির্বাচন ও ফলাফল',
+          icon: Vote,
+          badge: openVotingElections.length,
+        },
+        {
+          to: '/polls',
+          title: 'মতামত জরিপ',
+          subtitle: 'গোপন ও উন্মুক্ত ভোটিং ও তাৎক্ষণিক ফলাফল',
+          icon: BarChart3,
+          badge: openPolls.length,
+        },
+        {
+          to: '/vault',
+          title: 'নথি ও আর্কাইভ',
+          subtitle: 'গঠনতন্ত্র, নিবন্ধন, চিঠিপত্র, রসিদ ও সংস্করণ',
+          icon: FolderOpen,
+        },
+        {
+          to: '/assets',
+          title: 'ক্লাব সম্পদ',
+          subtitle: 'চেয়ার, সাউন্ড সিস্টেম ও সম্পদের ইস্যু/ফেরত',
+          icon: Package,
+        },
+        {
+          to: '/library',
+          title: 'লাইব্রেরি',
+          subtitle: 'বইয়ের ক্যাটালগ, ধার দেওয়া ও মেয়াদ উত্তীর্ণ তালিকা',
+          icon: BookOpen,
+        },
+      ],
+    },
     ...(isCommittee || isManager
       ? [
           {
-            label: 'যোগাযোগ',
+            label: 'যোগাযোগ ও পরিচালনা',
             items: [
-              ...(isCommittee
+              ...(isPresident
                 ? [
                     {
-                      to: '/sms',
-                      title: 'SMS পাঠান',
-                      subtitle: 'সদস্য, বকেয়া, সভা, খেলা ও রক্তদাতাদের বার্তা',
-                      icon: MessageSquareText,
-                      iconBg: 'bg-sky-100',
-                      iconText: 'text-sky-700',
-                      hoverBg: 'hover:bg-sky-50/70',
+                      to: '/insights',
+                      title: 'ইনসাইট ও বিশ্লেষণ',
+                      subtitle: 'সদস্য বৃদ্ধি, চাঁদা আদায় % ও উপস্থিতির গ্রাফ',
+                      icon: BarChart3,
                     },
                     {
-                      to: '/cards/verify',
-                      title: 'কার্ড যাচাই',
-                      subtitle: 'QR স্ক্যান বা সদস্য নম্বর দিয়ে যাচাই',
-                      icon: QrCode,
-                      iconBg: 'bg-blue-100',
-                      iconText: 'text-blue-700',
-                      hoverBg: 'hover:bg-blue-50/70',
+                      to: '/approvals',
+                      title: 'অনুমোদন',
+                      subtitle: 'প্রবেশ অনুরোধ, ভূমিকা পরিবর্তন ও পূর্ব-যুক্ত ইমেইল',
+                      icon: ShieldCheck,
+                      badge: pendingCount,
+                      badgeTone: 'amber' as const,
                     },
                   ]
                 : []),
@@ -104,13 +238,47 @@ export function MorePage() {
                     {
                       to: '/applications',
                       title: 'সদস্য আবেদন',
-                      subtitle: 'নতুন আবেদন যাচাই, অনুমোদন ও আবেদন লিংক',
+                      subtitle: 'নতুন আবেদন যাচাই ও অনুমোদন',
                       icon: UserPlus,
-                      iconBg: 'bg-blue-100',
-                      iconText: 'text-blue-700',
-                      hoverBg: 'hover:bg-blue-50/70',
                       badge: pendingApplicationsCount,
-                      badgeBg: 'bg-blue-700',
+                    },
+                    {
+                      to: '/public-page',
+                      title: 'পাবলিক ক্লাব পেজ',
+                      subtitle: 'শেয়ারযোগ্য পাবলিক পেজ ও লাইভ প্রিভিউ',
+                      icon: Globe,
+                    },
+                  ]
+                : []),
+              ...(isCommittee
+                ? [
+                    {
+                      to: '/sms',
+                      title: 'SMS পাঠান',
+                      subtitle: 'বকেয়া, সভা ও জরুরি বার্তা',
+                      icon: MessageSquareText,
+                    },
+                    {
+                      to: '/cards/verify',
+                      title: 'কার্ড যাচাই',
+                      subtitle: 'QR স্ক্যান করে সদস্য যাচাই',
+                      icon: QrCode,
+                    },
+                    {
+                      to: '/audit-log',
+                      title: 'অডিট লগ',
+                      subtitle: 'কমিটির সব কাজের অপরিবর্তনীয় রেকর্ড',
+                      icon: History,
+                    },
+                  ]
+                : []),
+              ...(isPresident
+                ? [
+                    {
+                      to: '/backup',
+                      title: 'ব্যাকআপ ও এক্সপোর্ট',
+                      subtitle: 'সম্পূর্ণ ক্লাব ডেটা JSON ও CSV ডাউনলোড',
+                      icon: DatabaseBackup,
                     },
                   ]
                 : []),
@@ -119,298 +287,93 @@ export function MorePage() {
         ]
       : []),
     {
-      label: 'কার্যক্রম',
+      label: 'ক্লাব, সহায়তা ও সেটিংস',
       items: [
         {
-          to: '/elections',
-          title: 'নির্বাচন ও ভোট',
-          subtitle: 'কমিটি নির্বাচন (গোপন ব্যালট), মতামত ভোট ও ইতিহাস',
-          icon: Vote,
-          iconBg: 'bg-violet-100',
-          iconText: 'text-violet-700',
-          hoverBg: 'hover:bg-violet-50/70',
-          badge: openVotingCount,
-          badgeBg: 'bg-violet-600',
-        },
-        {
-          to: '/gallery',
-          title: 'গ্যালারি ও ইতিহাস',
-          subtitle: 'ছবি অ্যালবাম, ইতিহাস, পুরস্কার, হারানো-পাওয়া ও অভিযোগ',
-          icon: Images,
-          iconBg: 'bg-amber-100',
-          iconText: 'text-amber-700',
-          hoverBg: 'hover:bg-amber-50/70',
-          badge: galleryBadgeCount,
-          badgeBg: 'bg-amber-600',
-        },
-        {
-          to: '/social',
-          title: 'সামাজিক কাজ',
-          subtitle: 'রক্তদাতা, সাহায্যের কেস ও এলাকার কার্যক্রম',
-          icon: HeartHandshake,
-          iconBg: 'bg-rose-100',
-          iconText: 'text-rose-600',
-          hoverBg: 'hover:bg-rose-50/70',
-        },
-        {
-          to: '/sports',
-          title: 'খেলাধুলা',
-          subtitle: 'খেলোয়াড়, দল, ম্যাচ সময়সূচি ও ফলাফল',
-          icon: Trophy,
-          iconBg: 'bg-orange-100',
-          iconText: 'text-orange-600',
-          hoverBg: 'hover:bg-orange-50/70',
-        },
-        {
-          to: '/events',
-          title: 'অনুষ্ঠান',
-          subtitle: 'ক্লাবের অনুষ্ঠান, বাজেট, হিসাব ও স্বেচ্ছাসেবী',
-          icon: CalendarHeart,
-          iconBg: 'bg-rose-100',
-          iconText: 'text-rose-600',
-          hoverBg: 'hover:bg-rose-50/70',
-        },
-        {
-          to: '/notices',
-          title: 'নোটিশ ও সভা',
-          subtitle: 'ক্লাবের নোটিশ বোর্ড, সভার সময়সূচি ও সিদ্ধান্ত',
-          icon: Megaphone,
-          iconBg: 'bg-amber-100',
-          iconText: 'text-amber-700',
-          hoverBg: 'hover:bg-amber-50/70',
-          badge: unreadNoticeCount,
-          badgeBg: 'bg-amber-500',
-        },
-        {
-          to: '/birthdays',
-          title: 'আজকের জন্মদিন',
-          subtitle: 'আজ ও আগামী ৭ দিনের জন্মদিনের তালিকা',
-          icon: Cake,
-          iconBg: 'bg-amber-100',
-          iconText: 'text-amber-700',
-          hoverBg: 'hover:bg-amber-50/70',
-          badge: todayBirthdaysCount,
-          badgeBg: 'bg-amber-500',
-        },
-        {
-          to: '/attendance',
-          title: 'হাজিরা ও QR চেক-ইন',
-          subtitle: 'সভা, অনুষ্ঠান ও অনুশীলনে QR হাজিরা এবং উপস্থিতির হার',
-          icon: ClipboardCheck,
-          iconBg: 'bg-emerald-100',
-          iconText: 'text-[#065F46]',
-          hoverBg: 'hover:bg-emerald-50/70',
-        },
-        {
-          to: '/notifications',
-          title: 'বিজ্ঞপ্তি ও রক্তের ডাক',
-          subtitle: 'নোটিফিকেশন সেন্টার ও জরুরি রক্তদাতা ব্রডকাস্ট',
-          icon: Bell,
-          iconBg: 'bg-emerald-100',
-          iconText: 'text-[#065F46]',
-          hoverBg: 'hover:bg-emerald-50/70',
-        },
-        {
-          to: '/vault',
-          title: 'ডকুমেন্ট ভল্ট',
-          subtitle: 'গঠনতন্ত্র, নিবন্ধন, কার্যবিবরণী ও অডিট PDF',
-          icon: FolderOpen,
-          iconBg: 'bg-emerald-100',
-          iconText: 'text-[#065F46]',
-          hoverBg: 'hover:bg-emerald-50/70',
-        },
-        {
-          to: '/committee-history',
-          title: 'কমিটির ইতিহাস',
-          subtitle: 'পূর্ববর্তী কমিটি, হস্তান্তর রেকর্ড ও প্রতিষ্ঠাবার্ষিকী',
-          icon: Award,
-          iconBg: 'bg-emerald-100',
-          iconText: 'text-[#065F46]',
-          hoverBg: 'hover:bg-emerald-50/70',
-        },
-        {
-          to: '/assets',
-          title: 'সম্পদ ও জিনিসপত্র',
-          subtitle: 'চেয়ার, সাউন্ড সিস্টেম, আসবাব ও খেলার সামগ্রী',
-          icon: Package,
-          iconBg: 'bg-emerald-100',
-          iconText: 'text-[#065F46]',
-          hoverBg: 'hover:bg-emerald-50/70',
-        },
-      ],
-    },
-    {
-      label: 'পরিচালনা',
-      items: [
-        ...(isPresident
-          ? [
-              {
-                to: '/approvals',
-                title: 'অনুমোদন',
-                subtitle: 'প্রবেশ অনুরোধ, ভূমিকা পরিবর্তন ও পূর্ব-যুক্ত ইমেইল',
-                icon: ShieldCheck,
-                iconBg: pendingCount > 0 ? 'bg-amber-100' : 'bg-emerald-100',
-                iconText: pendingCount > 0 ? 'text-amber-700' : 'text-emerald-700',
-                hoverBg: 'hover:bg-[#059669]/5',
-                badge: pendingCount,
-                badgeBg: 'bg-amber-500',
-              },
-            ]
-          : []),
-        ...(isManager
-          ? [
-              {
-                to: '/public-page',
-                title: 'পাবলিক ক্লাব পেজ',
-                subtitle: 'শেয়ারযোগ্য পাবলিক পেজ (/c/:slug) প্রকাশ ও QR',
-                icon: Globe,
-                iconBg: 'bg-emerald-100',
-                iconText: 'text-[#065F46]',
-                hoverBg: 'hover:bg-emerald-50/70',
-              },
-            ]
-          : []),
-        ...(isCommittee
-          ? [
-              {
-                to: '/audit-log',
-                title: 'অডিট লগ',
-                subtitle: 'কমিটির সব গুরুত্বপূর্ণ কাজের অপরিবর্তনীয় ইতিহাস',
-                icon: History,
-                iconBg: 'bg-emerald-100',
-                iconText: 'text-[#065F46]',
-                hoverBg: 'hover:bg-emerald-50/70',
-              },
-            ]
-          : []),
-        ...(isPresident
-          ? [
-              {
-                to: '/backup',
-                title: 'ব্যাকআপ ও এক্সপোর্ট',
-                subtitle: 'সম্পূর্ণ ক্লাব ডেটা JSON ও CSV ডাউনলোড',
-                icon: DatabaseBackup,
-                iconBg: 'bg-emerald-100',
-                iconText: 'text-[#065F46]',
-                hoverBg: 'hover:bg-emerald-50/70',
-              },
-            ]
-          : []),
-        {
-          to: '/permissions',
-          title: 'অনুমতি ম্যাট্রিক্স',
-          subtitle: 'কোন পদবির সদস্য কী করতে পারবেন',
-          icon: ShieldCheck,
-          iconBg: 'bg-emerald-100',
-          iconText: 'text-[#065F46]',
-          hoverBg: 'hover:bg-emerald-50/70',
+          to: '/help',
+          title: 'সাহায্য ও সেটআপ',
+          subtitle: '৭-ধাপের সেটআপ চেকলিস্ট ও বাংলা নির্দেশিকা',
+          icon: HelpCircle,
         },
         {
           to: '/club',
           title: 'ক্লাব প্রোফাইল',
           subtitle: 'ক্লাবের নাম, ঠিকানা, বিবরণ ও লোগো',
           icon: Building2,
-          iconBg: 'bg-emerald-100',
-          iconText: 'text-emerald-700',
-          hoverBg: 'hover:bg-[#059669]/5',
+        },
+        {
+          to: '/committee-history',
+          title: 'কমিটির ইতিহাস',
+          subtitle: 'পূর্ববর্তী কমিটি ও দায়িত্ব হস্তান্তর রেকর্ড',
+          icon: Award,
+        },
+        {
+          to: '/permissions',
+          title: 'অনুমতি ম্যাট্রিক্স',
+          subtitle: 'কোন পদবির সদস্য কী করতে পারবেন',
+          icon: ShieldCheck,
         },
         {
           to: '/profile',
           title: 'আমার প্রোফাইল',
           subtitle: 'নাম, মোবাইল, রক্তের গ্রুপ, পাসওয়ার্ড ও ছবি',
           icon: User,
-          iconBg: 'bg-sky-100',
-          iconText: 'text-sky-700',
-          hoverBg: 'hover:bg-[#059669]/5',
         },
         {
           to: '/settings',
-          title: 'সেটিংস (ভাষা ও ডার্ক মোড)',
-          subtitle: 'বাংলা/English, ডার্ক মোড ও বিজ্ঞপ্তি পছন্দ',
+          title: 'সেটিংস',
+          subtitle: 'ভাষা, ডার্ক মোড ও বিজ্ঞপ্তি পছন্দ',
           icon: Settings,
-          iconBg: 'bg-emerald-100',
-          iconText: 'text-[#065F46]',
-          hoverBg: 'hover:bg-emerald-50/70',
         },
       ],
     },
   ];
 
   return (
-    <div className="space-y-5 lg:space-y-6">
-      <div className="glass-surface rounded-[24px] p-5 lg:p-6">
-        <h1 className="text-2xl font-bold text-[#10231C]">
-          <span className="lg:hidden">আরও</span>
-          <span className="hidden lg:inline">সব টুলস</span>
-        </h1>
-        <p className="mt-1 text-sm text-[#47635A]">
-          {isPresident
-            ? 'যোগাযোগ, কার্যক্রম ও ক্লাব পরিচালনার সব সুবিধা এখানে।'
-            : 'কার্যক্রম, ক্লাব ও আপনার ব্যক্তিগত তথ্য এখান থেকে দেখুন।'}
-        </p>
-      </div>
+    <div className="space-y-6 pb-8">
+      <p className="text-sm text-[#47635A]">
+        {isPresident
+          ? 'ক্লাব পরিচালনা, হিসাব, কার্যক্রম ও সহায়তার সব টুলস এক জায়গায়।'
+          : 'ক্লাবের সব কার্যক্রম, সম্পদ, ক্যালেন্ডার ও আপনার প্রোফাইল এখান থেকে দেখুন।'}
+      </p>
 
-      {/* Mobile stacked list (unchanged ≤1023px) */}
+      {/* Mobile stacked list (<=1023px) */}
       <div className="space-y-5 lg:hidden">
         {groups.map((group) => (
           <section key={group.label} className="space-y-2">
-            <h2 className="px-2 text-xs font-bold text-[#47635A]">{group.label}</h2>
+            <h2 className="px-1 text-xs font-bold text-[#47635A]">{group.label}</h2>
             <div className="list-card overflow-hidden rounded-[22px] divide-y divide-[#10231C]/8">
               {group.items.map((item) => {
                 const Icon = item.icon;
                 const badge = item.badge ?? 0;
-                const content = (
-                  <>
+                return (
+                  <Link
+                    key={item.to}
+                    to={item.to}
+                    className="tap-scale flex min-h-[64px] items-center justify-between gap-3 px-4 py-3 hover:bg-[#ECFDF5]/50"
+                  >
                     <div className="flex min-w-0 items-center gap-3.5">
-                      <div
-                        className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${item.iconBg} ${item.iconText}`}
-                      >
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#ECFDF5] text-[#065F46]">
                         <Icon className="h-5 w-5" />
                       </div>
                       <div className="min-w-0">
-                        <p
-                          className={`text-base font-bold ${
-                            item.danger ? 'text-rose-700' : 'text-[#10231C]'
-                          }`}
-                        >
-                          {item.title}
-                        </p>
+                        <p className="text-sm font-bold text-[#10231C]">{item.title}</p>
                         <p className="text-xs text-[#47635A]">{item.subtitle}</p>
                       </div>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
                       {badge > 0 && (
                         <span
-                          className={`min-w-[24px] rounded-full px-2 py-0.5 text-center text-xs font-bold tabular-nums text-white ${item.badgeBg || 'bg-amber-500'}`}
+                          className={`min-w-[22px] rounded-full px-1.5 py-0.5 text-center text-[11px] font-bold tabular-nums text-white ${
+                            item.badgeTone === 'amber' ? 'bg-amber-600' : 'bg-[#059669]'
+                          }`}
                         >
                           {badge > 99 ? '99+' : badge}
                         </span>
                       )}
-                      <ChevronRight
-                        className={`h-5 w-5 shrink-0 ${
-                          item.danger ? 'text-rose-400' : 'text-[#47635A]'
-                        }`}
-                      />
+                      <ChevronRight className="h-4 w-4 shrink-0 text-[#47635A]/60" />
                     </div>
-                  </>
-                );
-                return item.to ? (
-                  <Link
-                    key={item.title}
-                    to={item.to}
-                    className={`tap-scale flex min-h-[68px] items-center justify-between gap-3 px-4 py-3 ${item.hoverBg}`}
-                  >
-                    {content}
                   </Link>
-                ) : (
-                  <button
-                    key={item.title}
-                    type="button"
-                    onClick={item.onClick}
-                    className={`tap-scale flex min-h-[68px] w-full items-center justify-between gap-3 px-4 py-3 text-left ${item.hoverBg}`}
-                  >
-                    {content}
-                  </button>
                 );
               })}
             </div>
@@ -418,7 +381,7 @@ export function MorePage() {
         ))}
       </div>
 
-      {/* Desktop Dashboard Tile Grid (≥1024px) */}
+      {/* Desktop Tile Grid (>=1024px) */}
       <div className="hidden space-y-6 lg:block">
         {groups.map((group) => (
           <section key={group.label} className="space-y-3">
@@ -429,53 +392,35 @@ export function MorePage() {
               {group.items.map((item) => {
                 const Icon = item.icon;
                 const badge = item.badge ?? 0;
-                const inner = (
-                  <div className="flex h-full flex-col justify-between gap-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <div
-                        className={`flex h-12 w-12 items-center justify-center rounded-2xl ${item.iconBg} ${item.iconText}`}
-                      >
-                        <Icon className="h-6 w-6" />
-                      </div>
-                      {badge > 0 && (
-                        <span
-                          className={`min-w-[26px] rounded-full px-2 py-0.5 text-center text-xs font-bold tabular-nums text-white ${item.badgeBg || 'bg-amber-500'}`}
-                        >
-                          {badge > 99 ? '99+' : badge}
-                        </span>
-                      )}
-                    </div>
-                    <div>
-                      <p
-                        className={`text-base font-bold ${
-                          item.danger ? 'text-rose-700' : 'text-[#10231C]'
-                        }`}
-                      >
-                        {item.title}
-                      </p>
-                      <p className="mt-1 text-xs leading-relaxed text-[#47635A]">
-                        {item.subtitle}
-                      </p>
-                    </div>
-                  </div>
-                );
-                return item.to ? (
+                return (
                   <Link
-                    key={item.title}
+                    key={item.to}
                     to={item.to}
-                    className={`list-card card-hover block rounded-[22px] p-5 ${item.hoverBg}`}
+                    className="list-card card-hover block rounded-[20px] p-4 hover:bg-[#ECFDF5]/40"
                   >
-                    {inner}
+                    <div className="flex h-full flex-col justify-between gap-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#ECFDF5] text-[#065F46]">
+                          <Icon className="h-5 w-5" />
+                        </div>
+                        {badge > 0 && (
+                          <span
+                            className={`min-w-[24px] rounded-full px-2 py-0.5 text-center text-xs font-bold tabular-nums text-white ${
+                              item.badgeTone === 'amber' ? 'bg-amber-600' : 'bg-[#059669]'
+                            }`}
+                          >
+                            {badge > 99 ? '99+' : badge}
+                          </span>
+                        )}
+                      </div>
+                      <div>
+                        <p className="text-sm font-bold text-[#10231C]">{item.title}</p>
+                        <p className="mt-1 text-xs leading-relaxed text-[#47635A]">
+                          {item.subtitle}
+                        </p>
+                      </div>
+                    </div>
                   </Link>
-                ) : (
-                  <button
-                    key={item.title}
-                    type="button"
-                    onClick={item.onClick}
-                    className={`list-card card-hover block w-full rounded-[22px] p-5 text-left ${item.hoverBg}`}
-                  >
-                    {inner}
-                  </button>
                 );
               })}
             </div>

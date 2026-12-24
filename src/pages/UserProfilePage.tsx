@@ -352,7 +352,7 @@ export function UserProfilePage({ onToast }: UserProfilePageProps) {
 
         <article className="list-card rounded-[22px] p-4">
           <div className="flex items-start gap-3.5">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-blue-100 text-blue-700">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
               <Phone className="h-5 w-5" />
             </div>
             <div className="min-w-0">
@@ -366,7 +366,7 @@ export function UserProfilePage({ onToast }: UserProfilePageProps) {
 
         <article className="list-card rounded-[22px] p-4">
           <div className="flex items-start gap-3.5">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-sky-100 text-sky-700">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
               <Mail className="h-5 w-5" />
             </div>
             <div className="min-w-0">

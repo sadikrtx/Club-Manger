@@ -750,17 +750,17 @@ export function TenantClubWorkspacePage() {
         {visibleBroadcasts.map((b) => (
           <div
             key={b.id}
-            className="flex items-start justify-between gap-3 rounded-2xl border border-sky-200 bg-sky-50/90 p-3.5 text-sky-950"
+            className="flex items-start justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/90 p-3.5 text-emerald-950"
           >
             <div className="min-w-0">
               <p className="text-sm font-bold">{b.title}</p>
-              <p className="mt-0.5 text-xs leading-relaxed text-sky-900">{b.message}</p>
+              <p className="mt-0.5 text-xs leading-relaxed text-emerald-900">{b.message}</p>
             </div>
             <button
               type="button"
               onClick={() => void dismissBroadcast(b.id)}
               aria-label="বন্ধ করুন"
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-sky-700 hover:bg-sky-100"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-emerald-700 hover:bg-emerald-100"
             >
               <X className="h-4 w-4" />
             </button>
@@ -859,7 +859,7 @@ export function TenantClubWorkspacePage() {
                   className="tap-scale inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#065F46]/15 bg-white px-3.5 text-xs font-bold text-[#065F46] hover:bg-emerald-50"
                 >
                   <Copy className="h-3.5 w-3.5" />
-                  <span>আবেদন লিংক (/c/{activeClub.slug})</span>
+                  <span>আবেদন লিংক কপি করুন</span>
                 </button>
               </div>
             </section>
@@ -886,7 +886,7 @@ export function TenantClubWorkspacePage() {
               </article>
               <article className="list-card rounded-[22px] p-4">
                 <p className="text-xs font-semibold text-[#47635A]">নোটিশ</p>
-                <p className="mt-1 text-2xl font-extrabold tabular-nums text-sky-700">
+                <p className="mt-1 text-2xl font-extrabold tabular-nums text-emerald-700">
                   {notices.length}
                 </p>
               </article>

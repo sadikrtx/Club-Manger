@@ -511,7 +511,7 @@ export function TournamentDetailPage({
       >
         <div className="flex items-start justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="rounded-full bg-orange-100 px-2.5 py-0.5 text-[11px] font-bold text-orange-800">
+            <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
               {f.stage === 'league'
                 ? `রাউন্ড ${f.roundNumber}`
                 : TOURNAMENT_STAGE_META[f.stage].label}
@@ -522,7 +522,7 @@ export function TournamentDetailPage({
               </span>
             )}
             {isCorrected && (
-              <span className="rounded-full bg-sky-100 px-2.5 py-0.5 text-[11px] font-bold text-sky-800">
+              <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
                 সংশোধিত
               </span>
             )}
@@ -537,7 +537,7 @@ export function TournamentDetailPage({
         <div className="mt-2.5 flex items-center justify-between gap-2">
           <p className="min-w-0 flex-1 text-[15px] font-bold leading-snug text-[#10231C]">
             <span>{f.homeTeamName || 'নির্ধারিত হয়নি'}</span>{' '}
-            <span className="text-xs font-extrabold text-orange-600">VS</span>{' '}
+            <span className="text-xs font-extrabold text-emerald-600">VS</span>{' '}
             <span>{f.awayTeamName || 'নির্ধারিত হয়নি'}</span>
           </p>
           <ChevronRight className="h-4 w-4 shrink-0 text-[#47635A]" />
@@ -573,12 +573,12 @@ export function TournamentDetailPage({
 
         <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#47635A]">
           <span className="inline-flex items-center gap-1 tabular-nums">
-            <Calendar className="h-3.5 w-3.5 text-orange-600" />
+            <Calendar className="h-3.5 w-3.5 text-emerald-600" />
             {f.dateTime ? formatMeetingDateTimeBnEn(f.dateTime) : 'তারিখ নির্ধারিত হয়নি'}
           </span>
           {f.venue && (
             <span className="inline-flex min-w-0 items-center gap-1">
-              <MapPin className="h-3.5 w-3.5 shrink-0 text-orange-600" />
+              <MapPin className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
               <span className="truncate">{f.venue}</span>
             </span>
           )}
@@ -603,7 +603,7 @@ export function TournamentDetailPage({
               type="button"
               disabled={noticeBusy}
               onClick={handlePostFixtureNotice}
-              className="tap-scale inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-white bg-white/90 px-3.5 text-xs font-bold text-orange-700 disabled:opacity-60"
+              className="tap-scale inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-white bg-white/90 px-3.5 text-xs font-bold text-emerald-700 disabled:opacity-60"
             >
               <Bell className="h-3.5 w-3.5" />
               <span>নোটিশ দিন</span>
@@ -621,7 +621,7 @@ export function TournamentDetailPage({
       </div>
 
       {/* Hero Card */}
-      <section className="rounded-[26px] bg-gradient-to-br from-orange-600 via-orange-600 to-amber-600 p-5 text-white shadow-lg shadow-orange-600/20">
+      <section className="rounded-[26px] bg-gradient-to-br from-emerald-600 via-emerald-600 to-amber-600 p-5 text-white shadow-lg shadow-emerald-600/20">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="rounded-full bg-white/20 px-3 py-1 text-xs font-bold">
@@ -642,7 +642,7 @@ export function TournamentDetailPage({
           {tournament.name}
         </h1>
 
-        <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-orange-50">
+        <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-emerald-50">
           {tournament.startDate && (
             <span className="inline-flex items-center gap-1 tabular-nums">
               <Calendar className="h-3.5 w-3.5" />
@@ -660,7 +660,7 @@ export function TournamentDetailPage({
           )}
         </div>
         {tournament.venue && (
-          <p className="mt-1.5 flex items-center gap-1 text-xs text-orange-50">
+          <p className="mt-1.5 flex items-center gap-1 text-xs text-emerald-50">
             <MapPin className="h-3.5 w-3.5 shrink-0" />
             <span>{tournament.venue}</span>
           </p>
@@ -709,7 +709,7 @@ export function TournamentDetailPage({
       <section className="list-card rounded-[22px] p-4">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Wallet className="h-4 w-4 text-orange-600" />
+            <Wallet className="h-4 w-4 text-emerald-600" />
             <h2 className="text-sm font-bold text-[#10231C]">
               হিসাব ({getFundName(tournament.fundId || 'sports')})
             </h2>
@@ -722,7 +722,7 @@ export function TournamentDetailPage({
                 setEntryInitialType(MoneyEntryType.EXPENSE);
                 setEntryFormOpen(true);
               }}
-              className="tap-scale rounded-full bg-orange-100 px-3 py-1.5 text-xs font-bold text-orange-800"
+              className="tap-scale rounded-full bg-emerald-100 px-3 py-1.5 text-xs font-bold text-emerald-800"
             >
               + এন্ট্রি
             </button>
@@ -731,7 +731,7 @@ export function TournamentDetailPage({
             <button
               type="button"
               onClick={() => setReqFormOpen(true)}
-              className="tap-scale rounded-full bg-orange-100 px-3 py-1.5 text-xs font-bold text-orange-800"
+              className="tap-scale rounded-full bg-emerald-100 px-3 py-1.5 text-xs font-bold text-emerald-800"
             >
               + খরচের আবেদন
             </button>
@@ -759,9 +759,9 @@ export function TournamentDetailPage({
               {formatMoney(financeSummary.totalExpense)}
             </p>
           </div>
-          <div className="rounded-2xl bg-sky-50/90 p-3">
-            <p className="text-[11px] font-semibold text-sky-700">নিট</p>
-            <p className="mt-0.5 text-base font-bold tabular-nums text-sky-900">
+          <div className="rounded-2xl bg-emerald-50/90 p-3">
+            <p className="text-[11px] font-semibold text-emerald-700">নিট</p>
+            <p className="mt-0.5 text-base font-bold tabular-nums text-emerald-900">
               {formatMoney(financeSummary.net)}
             </p>
           </div>
@@ -778,7 +778,7 @@ export function TournamentDetailPage({
               to={t.to}
               className={`tap-scale flex min-h-[44px] items-center justify-center rounded-xl px-1 text-center text-xs font-bold transition-colors ${
                 active
-                  ? 'bg-orange-600 text-white shadow-xs'
+                  ? 'bg-emerald-600 text-white shadow-xs'
                   : 'text-[#47635A] hover:text-[#10231C]'
               }`}
             >
@@ -797,7 +797,7 @@ export function TournamentDetailPage({
                 <button
                   type="button"
                   onClick={openLeagueGenerator}
-                  className="tap-scale inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-orange-600 px-4 text-xs font-bold text-white"
+                  className="tap-scale inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-emerald-600 px-4 text-xs font-bold text-white"
                 >
                   <Sparkles className="h-3.5 w-3.5" />
                   <span>লিগ সূচি তৈরি</span>
@@ -819,7 +819,7 @@ export function TournamentDetailPage({
               <button
                 type="button"
                 onClick={() => setFixtureFormOpen(true)}
-                className="tap-scale inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-orange-200 bg-white px-4 text-xs font-bold text-orange-700"
+                className="tap-scale inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-emerald-200 bg-white px-4 text-xs font-bold text-emerald-700"
               >
                 <Plus className="h-3.5 w-3.5" />
                 <span>ম্যানুয়াল ম্যাচ</span>
@@ -840,7 +840,7 @@ export function TournamentDetailPage({
               {teams.length < 2 && canEditTournament && (
                 <Link
                   to={`${baseUrl}/teams`}
-                  className="tap-scale mt-4 inline-flex min-h-[46px] items-center rounded-full bg-orange-600 px-5 text-sm font-bold text-white"
+                  className="tap-scale mt-4 inline-flex min-h-[46px] items-center rounded-full bg-emerald-600 px-5 text-sm font-bold text-white"
                 >
                   দল যুক্ত করুন
                 </Link>
@@ -901,7 +901,7 @@ export function TournamentDetailPage({
                       className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-bold tabular-nums ${
                         row.qualified
                           ? 'bg-emerald-600 text-white'
-                          : 'bg-orange-100 text-orange-800'
+                          : 'bg-emerald-100 text-emerald-800'
                       }`}
                     >
                       {row.rank}
@@ -979,7 +979,7 @@ export function TournamentDetailPage({
               <button
                 type="button"
                 onClick={() => setClubTeamPickerOpen(true)}
-                className="tap-scale inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl bg-orange-600 px-3 text-xs font-bold text-white"
+                className="tap-scale inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl bg-emerald-600 px-3 text-xs font-bold text-white"
               >
                 <Shield className="h-4 w-4" />
                 <span>ক্লাব দল যোগ</span>
@@ -990,7 +990,7 @@ export function TournamentDetailPage({
                   setEditingOutsideTeam(null);
                   setOutsideSheetOpen(true);
                 }}
-                className="tap-scale inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl border border-orange-200 bg-white px-3 text-xs font-bold text-orange-700"
+                className="tap-scale inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl border border-emerald-200 bg-white px-3 text-xs font-bold text-emerald-700"
               >
                 <Plus className="h-4 w-4" />
                 <span>বাইরের দল যোগ</span>
@@ -1514,7 +1514,7 @@ export function TournamentDetailPage({
               type="submit"
               form="league-gen-form"
               disabled={genBusy}
-              className="tap-scale min-h-[50px] rounded-2xl bg-orange-600 text-sm font-bold text-white disabled:opacity-60"
+              className="tap-scale min-h-[50px] rounded-2xl bg-emerald-600 text-sm font-bold text-white disabled:opacity-60"
             >
               {genBusy ? 'তৈরি হচ্ছে…' : 'সূচি তৈরি করুন'}
             </button>
@@ -1534,7 +1534,7 @@ export function TournamentDetailPage({
                     key={t.id}
                     className={`flex min-h-[46px] cursor-pointer items-center gap-3 rounded-2xl border px-3.5 ${
                       checked
-                        ? 'border-orange-400 bg-orange-50'
+                        ? 'border-emerald-400 bg-emerald-50'
                         : 'border-[#10231C]/10 bg-white'
                     }`}
                   >
@@ -1861,7 +1861,7 @@ function TopListCard({
                   className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold tabular-nums ${
                     idx === 0
                       ? 'bg-amber-400 text-white'
-                      : 'bg-orange-100 text-orange-800'
+                      : 'bg-emerald-100 text-emerald-800'
                   }`}
                 >
                   {idx + 1}
@@ -1877,7 +1877,7 @@ function TopListCard({
                   )}
                 </div>
               </div>
-              <span className="shrink-0 text-sm font-extrabold tabular-nums text-orange-700">
+              <span className="shrink-0 text-sm font-extrabold tabular-nums text-emerald-700">
                 {item.value} {unit}
               </span>
             </div>

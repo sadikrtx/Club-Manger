@@ -214,12 +214,12 @@ export function ExpenseRequestsPage({ onToast }: ExpenseRequestsPageProps) {
                       </span>
                     )}
                     {req.matchId && req.matchName && (
-                      <span className="inline-flex max-w-[140px] truncate rounded-full border border-orange-200 bg-orange-50 px-2 py-0.5 text-[10px] font-bold text-orange-800">
+                      <span className="inline-flex max-w-[140px] truncate rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
                         ম্যাচ: {req.matchName}
                       </span>
                     )}
                     {req.inventoryItemId && req.inventoryItemName && (
-                      <span className="inline-flex max-w-[140px] truncate rounded-full border border-orange-200 bg-orange-50 px-2 py-0.5 text-[10px] font-bold text-orange-800">
+                      <span className="inline-flex max-w-[140px] truncate rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
                         জিনিস: {req.inventoryItemName}
                       </span>
                     )}

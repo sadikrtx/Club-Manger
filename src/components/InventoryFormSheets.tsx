@@ -259,7 +259,7 @@ export function ItemFormSheet({
             type="submit"
             form="inventory-item-form"
             disabled={saving || photoBusy}
-            className="tap-scale min-h-[50px] rounded-2xl bg-orange-600 px-4 text-sm font-bold text-white hover:bg-orange-700 disabled:opacity-60"
+            className="tap-scale min-h-[50px] rounded-2xl bg-emerald-600 px-4 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
           >
             {saving ? 'সংরক্ষণ হচ্ছে…' : 'সংরক্ষণ করুন'}
           </button>
@@ -274,7 +274,7 @@ export function ItemFormSheet({
         )}
 
         {/* Photo */}
-        <div className="flex items-center gap-3.5 rounded-2xl border border-orange-200/70 bg-orange-50/40 p-3">
+        <div className="flex items-center gap-3.5 rounded-2xl border border-emerald-200/70 bg-emerald-50/40 p-3">
           {previewPhoto ? (
             <img
               src={previewPhoto}
@@ -282,7 +282,7 @@ export function ItemFormSheet({
               className="h-16 w-16 shrink-0 rounded-xl border border-white object-cover"
             />
           ) : (
-            <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl bg-orange-100 text-orange-600">
+            <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-600">
               <Package className="h-7 w-7" />
             </div>
           )}
@@ -300,7 +300,7 @@ export function ItemFormSheet({
                 type="button"
                 onClick={() => fileRef.current?.click()}
                 disabled={photoBusy || saving}
-                className="tap-scale inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-orange-100 px-3 text-xs font-bold text-orange-800"
+                className="tap-scale inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-emerald-100 px-3 text-xs font-bold text-emerald-800"
               >
                 <Camera className="h-4 w-4" />
                 <span>{photoBusy ? 'হচ্ছে…' : previewPhoto ? 'পরিবর্তন করুন' : 'ছবি বেছে নিন'}</span>
@@ -335,7 +335,7 @@ export function ItemFormSheet({
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="যেমন: ক্রিকেট বল, ব্যাট, জার্সি, ফুটবল"
-            className="min-h-[50px] w-full rounded-2xl border border-orange-200 bg-white px-4 text-base text-[#10231C]"
+            className="min-h-[50px] w-full rounded-2xl border border-emerald-200 bg-white px-4 text-base text-[#10231C]"
           />
         </div>
 
@@ -357,7 +357,7 @@ export function ItemFormSheet({
                   }}
                   className={`tap-scale min-h-[44px] rounded-2xl border px-3.5 text-sm font-semibold ${
                     active
-                      ? 'border-orange-600 bg-orange-600 text-white'
+                      ? 'border-emerald-600 bg-emerald-600 text-white'
                       : 'border-[#10231C]/12 bg-white text-[#10231C]'
                   }`}
                 >
@@ -370,7 +370,7 @@ export function ItemFormSheet({
               onClick={() => setUseCustomCat(true)}
               className={`tap-scale min-h-[44px] rounded-2xl border px-3.5 text-sm font-semibold ${
                 useCustomCat
-                  ? 'border-orange-600 bg-orange-100 text-orange-900'
+                  ? 'border-emerald-600 bg-emerald-100 text-emerald-900'
                   : 'border-[#10231C]/12 bg-white text-[#10231C]'
               }`}
             >
@@ -384,13 +384,13 @@ export function ItemFormSheet({
               value={customCategory}
               onChange={(e) => setCustomCategory(e.target.value)}
               placeholder="যেমন: ব্যাডমিন্টন"
-              className="mt-2 min-h-[48px] w-full rounded-2xl border border-orange-200 bg-white px-4 text-sm text-[#10231C]"
+              className="mt-2 min-h-[48px] w-full rounded-2xl border border-emerald-200 bg-white px-4 text-sm text-[#10231C]"
             />
           )}
         </div>
 
         {/* Stock Split */}
-        <div className="space-y-3 rounded-2xl border border-orange-200/80 bg-orange-50/45 p-3.5">
+        <div className="space-y-3 rounded-2xl border border-emerald-200/80 bg-emerald-50/45 p-3.5">
           <div className="flex items-center justify-between gap-2">
             <p className="text-sm font-bold text-[#10231C]">মজুদ ও অবস্থার ভাগ</p>
             {totalStr.trim() !== '' && (
@@ -418,7 +418,7 @@ export function ItemFormSheet({
                 value={totalStr}
                 onChange={(e) => setTotalStr(e.target.value)}
                 placeholder="যেমন: 10"
-                className="min-h-[48px] w-full rounded-xl border border-orange-200 bg-white px-3 text-base font-bold tabular-nums text-[#10231C]"
+                className="min-h-[48px] w-full rounded-xl border border-emerald-200 bg-white px-3 text-base font-bold tabular-nums text-[#10231C]"
               />
             </div>
             <div>
@@ -466,7 +466,7 @@ export function ItemFormSheet({
           </div>
 
           {editingItem && getOutQty(editingItem.id) > 0 && (
-            <p className="text-xs font-semibold text-sky-800">
+            <p className="text-xs font-semibold text-emerald-800">
               বর্তমানে বাইরে গেছে: {getOutQty(editingItem.id)}টি (ভালো সংখ্যা এর কম করা যাবে না)।
             </p>
           )}
@@ -484,7 +484,7 @@ export function ItemFormSheet({
             value={minStockStr}
             onChange={(e) => setMinStockStr(e.target.value)}
             placeholder="যেমন: 6 (ফাঁকা রাখলে সতর্কবার্তা দেখাবে না)"
-            className="min-h-[48px] w-full rounded-2xl border border-orange-200 bg-white px-4 text-sm tabular-nums text-[#10231C]"
+            className="min-h-[48px] w-full rounded-2xl border border-emerald-200 bg-white px-4 text-sm tabular-nums text-[#10231C]"
           />
         </div>
 
@@ -500,7 +500,7 @@ export function ItemFormSheet({
             value={location}
             onChange={(e) => setLocation(e.target.value)}
             placeholder="যেমন: ক্লাব ঘরের আলমারি"
-            className="min-h-[48px] w-full rounded-2xl border border-orange-200 bg-white px-4 text-sm text-[#10231C]"
+            className="min-h-[48px] w-full rounded-2xl border border-emerald-200 bg-white px-4 text-sm text-[#10231C]"
           />
         </div>
 
@@ -516,7 +516,7 @@ export function ItemFormSheet({
             value={note}
             onChange={(e) => setNote(e.target.value)}
             placeholder="যেমন: জার্সি সাইজ M–XL, নম্বর 1–15"
-            className="w-full rounded-2xl border border-orange-200 bg-white px-4 py-3 text-sm text-[#10231C]"
+            className="w-full rounded-2xl border border-emerald-200 bg-white px-4 py-3 text-sm text-[#10231C]"
           />
         </div>
       </form>
@@ -654,7 +654,7 @@ export function IssueFormSheet({
             type="submit"
             form="inventory-issue-form"
             disabled={saving || available === 0}
-            className="tap-scale min-h-[50px] rounded-2xl bg-orange-600 px-4 text-sm font-bold text-white hover:bg-orange-700 disabled:opacity-60"
+            className="tap-scale min-h-[50px] rounded-2xl bg-emerald-600 px-4 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
           >
             {saving ? 'হচ্ছে…' : 'জিনিস দিন'}
           </button>
@@ -679,7 +679,7 @@ export function IssueFormSheet({
             value={qtyStr}
             onChange={(e) => setQtyStr(e.target.value)}
             placeholder="যেমন: 3"
-            className="min-h-[50px] w-full rounded-2xl border border-orange-200 bg-white px-4 text-lg font-bold tabular-nums text-[#10231C]"
+            className="min-h-[50px] w-full rounded-2xl border border-emerald-200 bg-white px-4 text-lg font-bold tabular-nums text-[#10231C]"
           />
           <p className="mt-1 text-xs font-medium text-[#47635A]">
             হাতে আছে: <strong className="tabular-nums text-emerald-700">{available}টি</strong>
@@ -699,7 +699,7 @@ export function IssueFormSheet({
               const firstPlayer = activePlayers.find((p) => p.memberId === id);
               setPlayerId(firstPlayer?.id || '');
             }}
-            className="min-h-[50px] w-full rounded-2xl border border-orange-200 bg-white px-4 text-base text-[#10231C]"
+            className="min-h-[50px] w-full rounded-2xl border border-emerald-200 bg-white px-4 text-base text-[#10231C]"
           >
             <option value="">সদস্য নির্বাচন করুন</option>
             {(activeMembers.length > 0 ? activeMembers : members).map((m) => (
@@ -719,7 +719,7 @@ export function IssueFormSheet({
               id="iss-player"
               value={playerId}
               onChange={(e) => setPlayerId(e.target.value)}
-              className="min-h-[48px] w-full rounded-2xl border border-orange-200 bg-white px-4 text-sm text-[#10231C]"
+              className="min-h-[48px] w-full rounded-2xl border border-emerald-200 bg-white px-4 text-sm text-[#10231C]"
             >
               <option value="">যুক্ত করবেন না</option>
               {matchingPlayers.map((p) => (
@@ -740,7 +740,7 @@ export function IssueFormSheet({
               id="iss-date"
               value={issuedDate}
               onChange={(val) => setIssuedDate(val)}
-              className="min-h-[48px] w-full rounded-2xl border border-orange-200 bg-white px-3 text-sm text-[#10231C]"
+              className="min-h-[48px] w-full rounded-2xl border border-emerald-200 bg-white px-3 text-sm text-[#10231C]"
             />
           </div>
           <div>
@@ -751,7 +751,7 @@ export function IssueFormSheet({
               id="iss-due"
               value={dueDate}
               onChange={(val) => setDueDate(val)}
-              className="min-h-[48px] w-full rounded-2xl border border-orange-200 bg-white px-3 text-sm text-[#10231C]"
+              className="min-h-[48px] w-full rounded-2xl border border-emerald-200 bg-white px-3 text-sm text-[#10231C]"
             />
           </div>
         </div>
@@ -767,7 +767,7 @@ export function IssueFormSheet({
             value={purpose}
             onChange={(e) => setPurpose(e.target.value)}
             placeholder="যেমন: ম্যাচ, অনুশীলন"
-            className="min-h-[48px] w-full rounded-2xl border border-orange-200 bg-white px-4 text-sm text-[#10231C]"
+            className="min-h-[48px] w-full rounded-2xl border border-emerald-200 bg-white px-4 text-sm text-[#10231C]"
           />
         </div>
 
@@ -780,7 +780,7 @@ export function IssueFormSheet({
               id="iss-match"
               value={matchId}
               onChange={(e) => setMatchId(e.target.value)}
-              className="min-h-[48px] w-full rounded-2xl border border-orange-200 bg-white px-4 text-sm text-[#10231C]"
+              className="min-h-[48px] w-full rounded-2xl border border-emerald-200 bg-white px-4 text-sm text-[#10231C]"
             >
               <option value="">কোনো ম্যাচ নয়</option>
               {upcomingMatches.map((m) => (
@@ -908,7 +908,7 @@ export function ReturnIssueSheet({
             type="submit"
             form="inventory-return-form"
             disabled={saving}
-            className="tap-scale min-h-[50px] rounded-2xl bg-orange-600 px-4 text-sm font-bold text-white hover:bg-orange-700 disabled:opacity-60"
+            className="tap-scale min-h-[50px] rounded-2xl bg-emerald-600 px-4 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
           >
             {saving ? 'সংরক্ষণ হচ্ছে…' : 'ফেরত নিশ্চিত করুন'}
           </button>
@@ -922,7 +922,7 @@ export function ReturnIssueSheet({
           </div>
         )}
 
-        <div className="flex items-center justify-between rounded-2xl bg-orange-50/80 px-4 py-2.5 text-xs font-bold text-orange-900">
+        <div className="flex items-center justify-between rounded-2xl bg-emerald-50/80 px-4 py-2.5 text-xs font-bold text-emerald-900">
           <span>মোট ফেরত / হিসাব বন্ধ:</span>
           <span className={`tabular-nums ${totalReturning > issue.qtyOpen ? 'text-rose-700' : ''}`}>
             {totalReturning} / {issue.qtyOpen}
@@ -996,7 +996,7 @@ export function ReturnIssueSheet({
             id="ret-date"
             value={date}
             onChange={(val) => setDate(val)}
-            className="min-h-[48px] w-full rounded-2xl border border-orange-200 bg-white px-4 text-sm text-[#10231C]"
+            className="min-h-[48px] w-full rounded-2xl border border-emerald-200 bg-white px-4 text-sm text-[#10231C]"
           />
         </div>
 
@@ -1011,7 +1011,7 @@ export function ReturnIssueSheet({
             value={note}
             onChange={(e) => setNote(e.target.value)}
             placeholder="যেমন: একটি বল ফেটে গেছে"
-            className="w-full rounded-2xl border border-orange-200 bg-white px-4 py-3 text-sm text-[#10231C]"
+            className="w-full rounded-2xl border border-emerald-200 bg-white px-4 py-3 text-sm text-[#10231C]"
           />
         </div>
       </form>
@@ -1153,7 +1153,7 @@ export function PurchaseFormSheet({
             type="submit"
             form="inventory-purchase-form"
             disabled={saving}
-            className="tap-scale min-h-[50px] rounded-2xl bg-orange-600 px-4 text-sm font-bold text-white hover:bg-orange-700 disabled:opacity-60"
+            className="tap-scale min-h-[50px] rounded-2xl bg-emerald-600 px-4 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
           >
             {saving ? 'সংরক্ষণ হচ্ছে…' : isDonation ? 'দান হিসেবে যোগ করুন' : isPresident ? 'কেনাকাটা ও ব্যয় সংরক্ষণ' : 'আবেদন পাঠান'}
           </button>
@@ -1173,7 +1173,7 @@ export function PurchaseFormSheet({
             onClick={() => setIsDonation(false)}
             className={`tap-scale min-h-[46px] rounded-2xl border text-sm font-bold ${
               !isDonation
-                ? 'border-orange-600 bg-orange-600 text-white'
+                ? 'border-emerald-600 bg-emerald-600 text-white'
                 : 'border-[#10231C]/12 bg-white text-[#10231C]'
             }`}
           >
@@ -1215,7 +1215,7 @@ export function PurchaseFormSheet({
                 syncTotal(e.target.value, unitPriceStr);
               }}
               placeholder="যেমন: 5"
-              className="min-h-[48px] w-full rounded-xl border border-orange-200 bg-white px-3 text-base font-bold tabular-nums text-[#10231C]"
+              className="min-h-[48px] w-full rounded-xl border border-emerald-200 bg-white px-3 text-base font-bold tabular-nums text-[#10231C]"
             />
           </div>
           <div>
@@ -1226,7 +1226,7 @@ export function PurchaseFormSheet({
               id="pur-date"
               value={date}
               onChange={(val) => setDate(val)}
-              className="min-h-[48px] w-full rounded-xl border border-orange-200 bg-white px-3 text-sm text-[#10231C]"
+              className="min-h-[48px] w-full rounded-xl border border-emerald-200 bg-white px-3 text-sm text-[#10231C]"
             />
           </div>
         </div>
@@ -1247,7 +1247,7 @@ export function PurchaseFormSheet({
                   syncTotal(qtyStr, e.target.value);
                 }}
                 placeholder="যেমন: 200"
-                className="min-h-[48px] w-full rounded-xl border border-orange-200 bg-white px-3 text-base font-bold tabular-nums text-[#10231C]"
+                className="min-h-[48px] w-full rounded-xl border border-emerald-200 bg-white px-3 text-base font-bold tabular-nums text-[#10231C]"
               />
             </div>
             <div>
@@ -1261,7 +1261,7 @@ export function PurchaseFormSheet({
                 value={totalPriceStr}
                 onChange={(e) => setTotalPriceStr(e.target.value)}
                 placeholder="যেমন: 1000"
-                className="min-h-[48px] w-full rounded-xl border border-orange-200 bg-white px-3 text-base font-bold tabular-nums text-[#10231C]"
+                className="min-h-[48px] w-full rounded-xl border border-emerald-200 bg-white px-3 text-base font-bold tabular-nums text-[#10231C]"
               />
             </div>
           </div>
@@ -1284,7 +1284,7 @@ export function PurchaseFormSheet({
             value={vendor}
             onChange={(e) => setVendor(e.target.value)}
             placeholder={isDonation ? 'যেমন: করিম ভাই' : 'যেমন: নিউ স্পোর্টস হাউস'}
-            className="min-h-[48px] w-full rounded-2xl border border-orange-200 bg-white px-4 text-sm text-[#10231C]"
+            className="min-h-[48px] w-full rounded-2xl border border-emerald-200 bg-white px-4 text-sm text-[#10231C]"
           />
         </div>
 
@@ -1303,12 +1303,12 @@ export function PurchaseFormSheet({
                       onClick={() => setFundId(f.id)}
                       className={`tap-scale min-h-[46px] rounded-2xl border px-3 py-1.5 text-left ${
                         active
-                          ? 'border-orange-600 bg-orange-600 text-white'
+                          ? 'border-emerald-600 bg-emerald-600 text-white'
                           : 'border-[#10231C]/12 bg-white text-[#10231C]'
                       }`}
                     >
                       <span className="block text-xs font-bold leading-tight">{f.name}</span>
-                      <span className={`block text-[10px] tabular-nums ${active ? 'text-orange-100' : 'text-[#47635A]'}`}>
+                      <span className={`block text-[10px] tabular-nums ${active ? 'text-emerald-100' : 'text-[#47635A]'}`}>
                         {formatMoney(bal)}
                       </span>
                     </button>
@@ -1328,7 +1328,7 @@ export function PurchaseFormSheet({
                       onClick={() => setPaymentMethod(pm)}
                       className={`tap-scale min-h-[44px] rounded-xl border text-xs font-bold ${
                         paymentMethod === pm
-                          ? 'border-orange-600 bg-orange-600 text-white'
+                          ? 'border-emerald-600 bg-emerald-600 text-white'
                           : 'border-[#10231C]/12 bg-white text-[#10231C]'
                       }`}
                     >
@@ -1352,7 +1352,7 @@ export function PurchaseFormSheet({
             value={note}
             onChange={(e) => setNote(e.target.value)}
             placeholder="যেমন: ভালো মানের লেদার বল"
-            className="w-full rounded-2xl border border-orange-200 bg-white px-4 py-3 text-sm text-[#10231C]"
+            className="w-full rounded-2xl border border-emerald-200 bg-white px-4 py-3 text-sm text-[#10231C]"
           />
         </div>
       </form>
@@ -1485,7 +1485,7 @@ export function RepairFormSheet({
             type="submit"
             form="inventory-repair-form"
             disabled={saving || item.repairQty === 0}
-            className="tap-scale min-h-[50px] rounded-2xl bg-orange-600 px-4 text-sm font-bold text-white hover:bg-orange-700 disabled:opacity-60"
+            className="tap-scale min-h-[50px] rounded-2xl bg-emerald-600 px-4 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
           >
             {saving ? 'সংরক্ষণ হচ্ছে…' : 'সংরক্ষণ করুন'}
           </button>
@@ -1511,7 +1511,7 @@ export function RepairFormSheet({
               value={qtyStr}
               onChange={(e) => setQtyStr(e.target.value)}
               placeholder="যেমন: 1"
-              className="min-h-[48px] w-full rounded-xl border border-orange-200 bg-white px-3 text-base font-bold tabular-nums text-[#10231C]"
+              className="min-h-[48px] w-full rounded-xl border border-emerald-200 bg-white px-3 text-base font-bold tabular-nums text-[#10231C]"
             />
           </div>
           <div>
@@ -1525,7 +1525,7 @@ export function RepairFormSheet({
               value={costStr}
               onChange={(e) => setCostStr(e.target.value)}
               placeholder="যেমন: 300"
-              className="min-h-[48px] w-full rounded-xl border border-orange-200 bg-white px-3 text-base font-bold tabular-nums text-[#10231C]"
+              className="min-h-[48px] w-full rounded-xl border border-emerald-200 bg-white px-3 text-base font-bold tabular-nums text-[#10231C]"
             />
           </div>
         </div>
@@ -1541,7 +1541,7 @@ export function RepairFormSheet({
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             placeholder="যেমন: ব্যাটের হাতল বদলানো হয়েছে"
-            className="min-h-[48px] w-full rounded-2xl border border-orange-200 bg-white px-4 text-sm text-[#10231C]"
+            className="min-h-[48px] w-full rounded-2xl border border-emerald-200 bg-white px-4 text-sm text-[#10231C]"
           />
         </div>
 
@@ -1554,7 +1554,7 @@ export function RepairFormSheet({
               id="rep-date"
               value={date}
               onChange={(val) => setDate(val)}
-              className="min-h-[48px] w-full rounded-xl border border-orange-200 bg-white px-3 text-sm text-[#10231C]"
+              className="min-h-[48px] w-full rounded-xl border border-emerald-200 bg-white px-3 text-sm text-[#10231C]"
             />
           </div>
           <div>
@@ -1568,7 +1568,7 @@ export function RepairFormSheet({
               value={vendor}
               onChange={(e) => setVendor(e.target.value)}
               placeholder="যেমন: মিজান স্পোর্টস"
-              className="min-h-[48px] w-full rounded-xl border border-orange-200 bg-white px-3 text-sm text-[#10231C]"
+              className="min-h-[48px] w-full rounded-xl border border-emerald-200 bg-white px-3 text-sm text-[#10231C]"
             />
           </div>
         </div>
@@ -1588,12 +1588,12 @@ export function RepairFormSheet({
                       onClick={() => setFundId(f.id)}
                       className={`tap-scale min-h-[46px] rounded-2xl border px-3 py-1.5 text-left ${
                         active
-                          ? 'border-orange-600 bg-orange-600 text-white'
+                          ? 'border-emerald-600 bg-emerald-600 text-white'
                           : 'border-[#10231C]/12 bg-white text-[#10231C]'
                       }`}
                     >
                       <span className="block text-xs font-bold leading-tight">{f.name}</span>
-                      <span className={`block text-[10px] tabular-nums ${active ? 'text-orange-100' : 'text-[#47635A]'}`}>
+                      <span className={`block text-[10px] tabular-nums ${active ? 'text-emerald-100' : 'text-[#47635A]'}`}>
                         {formatMoney(bal)}
                       </span>
                     </button>
@@ -1613,7 +1613,7 @@ export function RepairFormSheet({
                       onClick={() => setPaymentMethod(pm)}
                       className={`tap-scale min-h-[44px] rounded-xl border text-xs font-bold ${
                         paymentMethod === pm
-                          ? 'border-orange-600 bg-orange-600 text-white'
+                          ? 'border-emerald-600 bg-emerald-600 text-white'
                           : 'border-[#10231C]/12 bg-white text-[#10231C]'
                       }`}
                     >
@@ -1637,7 +1637,7 @@ export function RepairFormSheet({
             value={note}
             onChange={(e) => setNote(e.target.value)}
             placeholder="যেমন: ৩ দিন পর ডেলিভারি"
-            className="w-full rounded-2xl border border-orange-200 bg-white px-4 py-3 text-sm text-[#10231C]"
+            className="w-full rounded-2xl border border-emerald-200 bg-white px-4 py-3 text-sm text-[#10231C]"
           />
         </div>
       </form>
@@ -1758,7 +1758,7 @@ export function StockAdjustSheet({
             type="submit"
             form="inventory-adjust-form"
             disabled={saving}
-            className="tap-scale min-h-[50px] rounded-2xl bg-orange-600 px-4 text-sm font-bold text-white hover:bg-orange-700 disabled:opacity-60"
+            className="tap-scale min-h-[50px] rounded-2xl bg-emerald-600 px-4 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
           >
             {saving ? 'সংরক্ষণ হচ্ছে…' : 'সংশোধন নিশ্চিত করুন'}
           </button>
@@ -1794,7 +1794,7 @@ export function StockAdjustSheet({
               inputMode="numeric"
               value={totalStr}
               onChange={(e) => setTotalStr(e.target.value)}
-              className="min-h-[48px] w-full rounded-xl border border-orange-200 bg-white px-3 text-base font-bold tabular-nums text-[#10231C]"
+              className="min-h-[48px] w-full rounded-xl border border-emerald-200 bg-white px-3 text-base font-bold tabular-nums text-[#10231C]"
             />
           </div>
           <div>
@@ -1849,7 +1849,7 @@ export function StockAdjustSheet({
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             placeholder="যেমন: বার্ষিক গননায় ১টি বল কম পাওয়া গেছে"
-            className="w-full rounded-2xl border border-orange-200 bg-white px-4 py-3 text-sm text-[#10231C]"
+            className="w-full rounded-2xl border border-emerald-200 bg-white px-4 py-3 text-sm text-[#10231C]"
           />
         </div>
       </form>

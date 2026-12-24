@@ -165,7 +165,7 @@ export function PlayerFormSheet({
             type="submit"
             form="sports-player-form"
             disabled={saving}
-            className="tap-scale min-h-[50px] rounded-2xl bg-orange-600 text-sm font-bold text-white hover:bg-orange-700 disabled:opacity-60"
+            className="tap-scale min-h-[50px] rounded-2xl bg-emerald-600 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
           >
             {saving ? 'সংরক্ষণ হচ্ছে…' : 'সংরক্ষণ করুন'}
           </button>
@@ -195,7 +195,7 @@ export function PlayerFormSheet({
               id="plr-member"
               value={memberId}
               onChange={(e) => setMemberId(e.target.value)}
-              className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-3.5 text-sm text-[#10231C] focus:border-orange-500 focus:outline-none"
+              className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-3.5 text-sm text-[#10231C] focus:border-emerald-500 focus:outline-none"
             >
               <option value="">সদস্য বেছে নিন…</option>
               {activeMembers.map((m) => (
@@ -231,7 +231,7 @@ export function PlayerFormSheet({
                   }}
                   className={`tap-scale min-h-[44px] rounded-full border px-4 text-sm font-semibold ${
                     active
-                      ? 'border-orange-600 bg-orange-600 text-white'
+                      ? 'border-emerald-600 bg-emerald-600 text-white'
                       : 'border-[#10231C]/12 bg-white text-[#10231C]'
                   }`}
                 >
@@ -248,7 +248,7 @@ export function PlayerFormSheet({
               }}
               className={`tap-scale min-h-[44px] rounded-full border px-4 text-sm font-semibold ${
                 sport === '__custom__' && !allSportNames.includes(customSport.trim())
-                  ? 'border-orange-600 bg-orange-100 text-orange-900'
+                  ? 'border-emerald-600 bg-emerald-100 text-emerald-900'
                   : 'border-dashed border-[#10231C]/25 bg-white text-[#47635A]'
               }`}
             >
@@ -262,7 +262,7 @@ export function PlayerFormSheet({
               onChange={(e) => setCustomSport(e.target.value)}
               maxLength={40}
               placeholder="যেমন: ব্যাডমিন্টন"
-              className="mt-2 min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 text-sm text-[#10231C] focus:border-orange-500 focus:outline-none"
+              className="mt-2 min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 text-sm text-[#10231C] focus:border-emerald-500 focus:outline-none"
             />
           )}
         </div>
@@ -280,7 +280,7 @@ export function PlayerFormSheet({
               onChange={(e) => setJerseyNumber(e.target.value)}
               maxLength={6}
               placeholder="যেমন: 10"
-              className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 text-sm font-bold tabular-nums text-[#10231C] focus:border-orange-500 focus:outline-none"
+              className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 text-sm font-bold tabular-nums text-[#10231C] focus:border-emerald-500 focus:outline-none"
             />
           </div>
           <div>
@@ -291,7 +291,7 @@ export function PlayerFormSheet({
               id="plr-status"
               value={status}
               onChange={(e) => setStatus(e.target.value as PlayerStatus)}
-              className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-3 text-sm text-[#10231C] focus:border-orange-500 focus:outline-none"
+              className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-3 text-sm text-[#10231C] focus:border-emerald-500 focus:outline-none"
             >
               {Object.values(PlayerStatus).map((st) => (
                 <option key={st} value={st}>
@@ -323,7 +323,7 @@ export function PlayerFormSheet({
                 ? 'যেমন: স্ট্রাইকার'
                 : 'যেমন: অলরাউন্ডার'
             }
-            className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 text-sm text-[#10231C] focus:border-orange-500 focus:outline-none"
+            className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 text-sm text-[#10231C] focus:border-emerald-500 focus:outline-none"
           />
           {suggestions.length > 0 && (
             <div className="mt-2 flex flex-wrap gap-1.5">
@@ -334,7 +334,7 @@ export function PlayerFormSheet({
                   onClick={() => setPosition(sug)}
                   className={`rounded-full px-3 py-1 text-xs font-semibold border ${
                     position === sug
-                      ? 'border-orange-500 bg-orange-100 text-orange-900'
+                      ? 'border-emerald-500 bg-emerald-100 text-emerald-900'
                       : 'border-[#10231C]/12 bg-white text-[#47635A]'
                   }`}
                 >
@@ -353,7 +353,7 @@ export function PlayerFormSheet({
             id="plr-team"
             value={teamId}
             onChange={(e) => setTeamId(e.target.value)}
-            className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-3.5 text-sm text-[#10231C] focus:border-orange-500 focus:outline-none"
+            className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-3.5 text-sm text-[#10231C] focus:border-emerald-500 focus:outline-none"
           >
             <option value="">দল নেই</option>
             {sportTeams.map((t) => (
@@ -481,7 +481,7 @@ export function TeamFormSheet({
             type="submit"
             form="sports-team-form"
             disabled={saving}
-            className="tap-scale min-h-[50px] rounded-2xl bg-orange-600 text-sm font-bold text-white hover:bg-orange-700 disabled:opacity-60"
+            className="tap-scale min-h-[50px] rounded-2xl bg-emerald-600 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
           >
             {saving ? 'সংরক্ষণ হচ্ছে…' : 'সংরক্ষণ করুন'}
           </button>
@@ -506,7 +506,7 @@ export function TeamFormSheet({
             onChange={(e) => setName(e.target.value)}
             maxLength={120}
             placeholder="যেমন: বানবাড়িয়া জিনিয়াস ক্রিকেট দল"
-            className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 text-sm text-[#10231C] focus:border-orange-500 focus:outline-none"
+            className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 text-sm text-[#10231C] focus:border-emerald-500 focus:outline-none"
           />
         </div>
 
@@ -535,7 +535,7 @@ export function TeamFormSheet({
                   }}
                   className={`tap-scale min-h-[44px] rounded-full border px-4 text-sm font-semibold ${
                     active
-                      ? 'border-orange-600 bg-orange-600 text-white'
+                      ? 'border-emerald-600 bg-emerald-600 text-white'
                       : 'border-[#10231C]/12 bg-white text-[#10231C]'
                   }`}
                 >
@@ -561,7 +561,7 @@ export function TeamFormSheet({
               onChange={(e) => setCustomSport(e.target.value)}
               maxLength={40}
               placeholder="যেমন: ব্যাডমিন্টন"
-              className="mt-2 min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 text-sm text-[#10231C] focus:border-orange-500 focus:outline-none"
+              className="mt-2 min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 text-sm text-[#10231C] focus:border-emerald-500 focus:outline-none"
             />
           )}
         </div>
@@ -575,7 +575,7 @@ export function TeamFormSheet({
               id="team-cap"
               value={captainPlayerId}
               onChange={(e) => setCaptainPlayerId(e.target.value)}
-              className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-3 text-sm text-[#10231C] focus:border-orange-500 focus:outline-none"
+              className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-3 text-sm text-[#10231C] focus:border-emerald-500 focus:outline-none"
             >
               <option value="">নির্বাচন করুন…</option>
               {eligiblePlayers.map((p) => (
@@ -593,7 +593,7 @@ export function TeamFormSheet({
               id="team-vc"
               value={viceCaptainPlayerId}
               onChange={(e) => setViceCaptainPlayerId(e.target.value)}
-              className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-3 text-sm text-[#10231C] focus:border-orange-500 focus:outline-none"
+              className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-3 text-sm text-[#10231C] focus:border-emerald-500 focus:outline-none"
             >
               <option value="">নেই</option>
               {eligiblePlayers
@@ -618,7 +618,7 @@ export function TeamFormSheet({
                 aria-label={c.label}
                 title={c.label}
                 className={`tap-scale h-10 w-10 rounded-full border-2 transition-transform ${
-                  color === c.value ? 'scale-110 border-[#10231C] ring-2 ring-orange-200' : 'border-white shadow-xs'
+                  color === c.value ? 'scale-110 border-[#10231C] ring-2 ring-emerald-200' : 'border-white shadow-xs'
                 }`}
                 style={{ backgroundColor: c.value }}
               />
@@ -637,7 +637,7 @@ export function TeamFormSheet({
             onChange={(e) => setDescription(e.target.value)}
             maxLength={500}
             placeholder="যেমন: গ্রামের প্রীতি ও চ্যালেঞ্জ ম্যাচের মূল দল"
-            className="w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 py-2.5 text-sm text-[#10231C] focus:border-orange-500 focus:outline-none"
+            className="w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 py-2.5 text-sm text-[#10231C] focus:border-emerald-500 focus:outline-none"
           />
         </div>
       </form>
@@ -834,7 +834,7 @@ export function MatchFormSheet({
                   }}
                   className={`tap-scale min-h-[44px] rounded-full border px-4 text-sm font-semibold ${
                     active
-                      ? 'border-orange-600 bg-orange-600 text-white'
+                      ? 'border-emerald-600 bg-emerald-600 text-white'
                       : 'border-[#10231C]/12 bg-white text-[#10231C]'
                   }`}
                 >
@@ -860,7 +860,7 @@ export function MatchFormSheet({
               onChange={(e) => setCustomSport(e.target.value)}
               maxLength={40}
               placeholder="যেমন: ব্যাডমিন্টন"
-              className="mt-2 min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 text-sm text-[#10231C] focus:border-orange-500 focus:outline-none"
+              className="mt-2 min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 text-sm text-[#10231C] focus:border-emerald-500 focus:outline-none"
             />
           )}
         </div>
@@ -873,7 +873,7 @@ export function MatchFormSheet({
             id="mtc-team"
             value={teamId}
             onChange={(e) => setTeamId(e.target.value)}
-            className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-3.5 text-sm text-[#10231C] focus:border-orange-500 focus:outline-none"
+            className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-3.5 text-sm text-[#10231C] focus:border-emerald-500 focus:outline-none"
           >
             <option value="">ক্লাব দল</option>
             {sportTeams.map((t) => (
@@ -895,7 +895,7 @@ export function MatchFormSheet({
             onChange={(e) => setOpponent(e.target.value)}
             maxLength={120}
             placeholder="যেমন: সবুজ সংঘ"
-            className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 text-sm text-[#10231C] focus:border-orange-500 focus:outline-none"
+            className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 text-sm text-[#10231C] focus:border-emerald-500 focus:outline-none"
           />
         </div>
 
@@ -908,7 +908,7 @@ export function MatchFormSheet({
               id="mtc-date"
               value={date}
               onChange={(val) => setDate(val)}
-              className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-3 text-sm text-[#10231C] focus:border-orange-500 focus:outline-none"
+              className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-3 text-sm text-[#10231C] focus:border-emerald-500 focus:outline-none"
             />
           </div>
           <div>
@@ -942,7 +942,7 @@ export function MatchFormSheet({
             onChange={(e) => setVenue(e.target.value)}
             maxLength={200}
             placeholder="যেমন: বানবাড়িয়া হাই স্কুল মাঠ"
-            className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 text-sm text-[#10231C] focus:border-orange-500 focus:outline-none"
+            className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 text-sm text-[#10231C] focus:border-emerald-500 focus:outline-none"
           />
         </div>
 
@@ -955,7 +955,7 @@ export function MatchFormSheet({
               id="mtc-type"
               value={matchType}
               onChange={(e) => setMatchType(e.target.value as MatchType)}
-              className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-3 text-sm text-[#10231C] focus:border-orange-500 focus:outline-none"
+              className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-3 text-sm text-[#10231C] focus:border-emerald-500 focus:outline-none"
             >
               {Object.values(MatchType).map((t) => (
                 <option key={t} value={t}>
@@ -973,7 +973,7 @@ export function MatchFormSheet({
                 id="mtc-status"
                 value={status}
                 onChange={(e) => setStatus(e.target.value as MatchStatus)}
-                className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-3 text-sm text-[#10231C] focus:border-orange-500 focus:outline-none"
+                className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-3 text-sm text-[#10231C] focus:border-emerald-500 focus:outline-none"
               >
                 {Object.values(MatchStatus).map((st) => (
                   <option key={st} value={st}>
@@ -997,12 +997,12 @@ export function MatchFormSheet({
               onChange={(e) => setStatusReason(e.target.value)}
               maxLength={300}
               placeholder="যেমন: বৃষ্টির কারণে মাঠ খেলার উপযোগী নয়"
-              className="w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 py-2.5 text-sm text-[#10231C] focus:border-orange-500 focus:outline-none"
+              className="w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 py-2.5 text-sm text-[#10231C] focus:border-emerald-500 focus:outline-none"
             />
           </div>
         )}
 
-        <label className="flex min-h-[48px] cursor-pointer items-center gap-3 rounded-2xl border border-orange-200 bg-orange-50/70 px-4 py-2.5">
+        <label className="flex min-h-[48px] cursor-pointer items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 px-4 py-2.5">
           <input
             type="checkbox"
             checked={postNotice}
@@ -1010,8 +1010,8 @@ export function MatchFormSheet({
             className="h-5 w-5 rounded accent-orange-600"
           />
           <div>
-            <p className="text-sm font-bold text-orange-900">নোটিশ দিন</p>
-            <p className="text-xs text-orange-800/80">
+            <p className="text-sm font-bold text-emerald-900">নোটিশ দিন</p>
+            <p className="text-xs text-emerald-800/80">
               {editing?.linkedNoticeId
                 ? 'সংরক্ষণের সাথে যুক্ত খেলা নোটিশটি হালনাগাদ হবে।'
                 : 'নোটিশ বোর্ডে এই ম্যাচের একটি খেলা নোটিশ স্বয়ংক্রিয়ভাবে পোস্ট হবে।'}

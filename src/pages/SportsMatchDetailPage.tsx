@@ -462,7 +462,7 @@ export function SportsMatchDetailPage({ onToast }: SportsMatchDetailPageProps) {
               onClick={() => setEditMatchOpen(true)}
               className="tap-scale inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-white bg-white/90 px-3.5 text-sm font-semibold text-[#10231C]"
             >
-              <Pencil className="h-4 w-4 text-orange-600" />
+              <Pencil className="h-4 w-4 text-emerald-600" />
               <span>সম্পাদনা</span>
             </button>
             {!match.resultSaved && effStatus !== MatchStatus.CANCELLED && (
@@ -486,7 +486,7 @@ export function SportsMatchDetailPage({ onToast }: SportsMatchDetailPageProps) {
       <div className="glass-surface rounded-[24px] p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="rounded-full bg-orange-100 px-2.5 py-0.5 text-xs font-bold text-orange-800">
+            <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-800">
               {match.sport}
             </span>
             <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-[#47635A]">
@@ -508,7 +508,7 @@ export function SportsMatchDetailPage({ onToast }: SportsMatchDetailPageProps) {
         <div className="mt-2.5 space-y-1 text-sm text-[#47635A]">
           <p className="font-semibold tabular-nums">{formatMeetingDateTimeBnEn(match.dateTime)}</p>
           <p className="flex items-center gap-1.5">
-            <MapPin className="h-4 w-4 shrink-0 text-orange-600" />
+            <MapPin className="h-4 w-4 shrink-0 text-emerald-600" />
             <span>{match.venue}</span>
           </p>
         </div>
@@ -524,7 +524,7 @@ export function SportsMatchDetailPage({ onToast }: SportsMatchDetailPageProps) {
           {match.teamId && (
             <Link
               to={`/sports/teams/${match.teamId}`}
-              className="inline-flex min-h-[38px] items-center gap-1 rounded-full bg-orange-50 border border-orange-200 px-3 text-xs font-bold text-orange-800"
+              className="inline-flex min-h-[38px] items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-3 text-xs font-bold text-emerald-800"
             >
               <span>দলের পেজ</span>
               <ExternalLink className="h-3 w-3" />
@@ -533,7 +533,7 @@ export function SportsMatchDetailPage({ onToast }: SportsMatchDetailPageProps) {
           {match.linkedNoticeId && (
             <Link
               to={`/notices/${match.linkedNoticeId}`}
-              className="inline-flex min-h-[38px] items-center gap-1 rounded-full bg-sky-50 border border-sky-200 px-3 text-xs font-bold text-sky-800"
+              className="inline-flex min-h-[38px] items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-3 text-xs font-bold text-emerald-800"
             >
               <span>খেলা নোটিশ</span>
               <ExternalLink className="h-3 w-3" />
@@ -555,7 +555,7 @@ export function SportsMatchDetailPage({ onToast }: SportsMatchDetailPageProps) {
                 });
                 navigate('/sms');
               }}
-              className="inline-flex min-h-[38px] items-center gap-1 rounded-full border border-sky-200 bg-sky-50 px-3 text-xs font-bold text-sky-800 hover:bg-sky-100"
+              className="inline-flex min-h-[38px] items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-3 text-xs font-bold text-emerald-800 hover:bg-emerald-100"
             >
               <MessageSquareText className="h-3.5 w-3.5" />
               <span>খেলোয়াড়দের SMS করুন</span>
@@ -585,7 +585,7 @@ export function SportsMatchDetailPage({ onToast }: SportsMatchDetailPageProps) {
         <div className="glass-surface overflow-hidden rounded-[24px] p-5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Trophy className="h-5 w-5 text-orange-600" />
+              <Trophy className="h-5 w-5 text-emerald-600" />
               <h2 className="text-base font-bold text-[#10231C]">ম্যাচের ফলাফল</h2>
             </div>
             <span
@@ -613,8 +613,8 @@ export function SportsMatchDetailPage({ onToast }: SportsMatchDetailPageProps) {
           </div>
 
           {match.result.manOfTheMatchName && (
-            <div className="mt-3 flex items-center gap-2 rounded-2xl border border-orange-200 bg-orange-50 px-3.5 py-2.5 text-sm font-bold text-orange-900">
-              <Award className="h-4.5 w-4.5 shrink-0 text-orange-600" />
+            <div className="mt-3 flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm font-bold text-emerald-900">
+              <Award className="h-4.5 w-4.5 shrink-0 text-emerald-600" />
               <span>ম্যান অব দ্য ম্যাচ: {match.result.manOfTheMatchName}</span>
             </div>
           )}
@@ -643,7 +643,7 @@ export function SportsMatchDetailPage({ onToast }: SportsMatchDetailPageProps) {
             <button
               type="button"
               onClick={openResultSheet}
-              className="tap-scale mt-3 inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-2xl border border-orange-200 bg-orange-50 text-sm font-bold text-orange-800"
+              className="tap-scale mt-3 inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-2xl border border-emerald-200 bg-emerald-50 text-sm font-bold text-emerald-800"
             >
               <Pencil className="h-4 w-4" />
               <span>ফলাফল সংশোধন করুন</span>
@@ -678,7 +678,7 @@ export function SportsMatchDetailPage({ onToast }: SportsMatchDetailPageProps) {
           <button
             type="button"
             onClick={openResultSheet}
-            className="tap-scale flex min-h-[52px] w-full items-center justify-center gap-2 rounded-[22px] bg-orange-600 text-base font-bold text-white shadow-md shadow-orange-600/20 hover:bg-orange-700"
+            className="tap-scale flex min-h-[52px] w-full items-center justify-center gap-2 rounded-[22px] bg-emerald-600 text-base font-bold text-white shadow-md shadow-emerald-600/20 hover:bg-emerald-700"
           >
             <Trophy className="h-5 w-5" />
             <span>ফলাফল দিন</span>
@@ -690,7 +690,7 @@ export function SportsMatchDetailPage({ onToast }: SportsMatchDetailPageProps) {
       <div className="space-y-2.5">
         <div className="flex items-center justify-between px-1">
           <div className="flex items-center gap-2">
-            <Users className="h-4.5 w-4.5 text-orange-600" />
+            <Users className="h-4.5 w-4.5 text-emerald-600" />
             <h2 className="text-base font-bold text-[#10231C]">
               একাদশ / স্কোয়াড ({match.squad.length})
             </h2>
@@ -704,7 +704,7 @@ export function SportsMatchDetailPage({ onToast }: SportsMatchDetailPageProps) {
             <button
               type="button"
               onClick={openSquadSheet}
-              className="tap-scale inline-flex min-h-[40px] items-center gap-1 rounded-full bg-orange-100 px-3.5 text-xs font-bold text-orange-800"
+              className="tap-scale inline-flex min-h-[40px] items-center gap-1 rounded-full bg-emerald-100 px-3.5 text-xs font-bold text-emerald-800"
             >
               <Pencil className="h-3.5 w-3.5" />
               <span>{match.squad.length > 0 ? 'পরিবর্তন' : 'নির্বাচন'}</span>
@@ -727,7 +727,7 @@ export function SportsMatchDetailPage({ onToast }: SportsMatchDetailPageProps) {
                   className="list-card tap-scale flex items-center justify-between gap-3 rounded-[18px] p-3 hover:bg-white"
                 >
                   <div className="flex min-w-0 items-center gap-2.5">
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-orange-600 text-xs font-bold tabular-nums text-white">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-xs font-bold tabular-nums text-white">
                       {s.jerseyNumber}
                     </span>
                     <div className="min-w-0">
@@ -736,7 +736,7 @@ export function SportsMatchDetailPage({ onToast }: SportsMatchDetailPageProps) {
                           {s.playerName}
                         </p>
                         {s.isCaptain && (
-                          <span className="rounded-full bg-orange-100 px-1.5 py-0.5 text-[10px] font-bold text-orange-800">
+                          <span className="rounded-full bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800">
                             C
                           </span>
                         )}
@@ -961,7 +961,7 @@ export function SportsMatchDetailPage({ onToast }: SportsMatchDetailPageProps) {
               type="button"
               disabled={squadBusy}
               onClick={() => void handleSaveSquad()}
-              className="tap-scale min-h-[48px] rounded-2xl bg-orange-600 text-sm font-bold text-white"
+              className="tap-scale min-h-[48px] rounded-2xl bg-emerald-600 text-sm font-bold text-white"
             >
               {squadBusy ? 'সংরক্ষণ হচ্ছে…' : `সংরক্ষণ (${draftSquad.length})`}
             </button>
@@ -982,7 +982,7 @@ export function SportsMatchDetailPage({ onToast }: SportsMatchDetailPageProps) {
                   key={p.id}
                   className={`rounded-2xl border p-2.5 transition-colors ${
                     selected
-                      ? 'border-orange-400 bg-orange-50/70'
+                      ? 'border-emerald-400 bg-emerald-50/70'
                       : 'border-[#10231C]/10 bg-white'
                   }`}
                 >
@@ -995,7 +995,7 @@ export function SportsMatchDetailPage({ onToast }: SportsMatchDetailPageProps) {
                       <span
                         className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border ${
                           selected
-                            ? 'border-orange-600 bg-orange-600 text-white'
+                            ? 'border-emerald-600 bg-emerald-600 text-white'
                             : 'border-slate-300 bg-white'
                         }`}
                       >
@@ -1030,8 +1030,8 @@ export function SportsMatchDetailPage({ onToast }: SportsMatchDetailPageProps) {
                         onClick={() => toggleSquadCaptain(p.id)}
                         className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${
                           entry.isCaptain
-                            ? 'bg-orange-600 text-white'
-                            : 'bg-white border border-orange-200 text-orange-800'
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-white border border-emerald-200 text-emerald-800'
                         }`}
                       >
                         {entry.isCaptain ? 'অধিনায়ক ✓' : 'অধিনায়ক'}
@@ -1065,7 +1065,7 @@ export function SportsMatchDetailPage({ onToast }: SportsMatchDetailPageProps) {
               type="submit"
               form="sports-result-form"
               disabled={resultBusy || photoBusy}
-              className="tap-scale min-h-[50px] rounded-2xl bg-orange-600 text-sm font-bold text-white disabled:opacity-60"
+              className="tap-scale min-h-[50px] rounded-2xl bg-emerald-600 text-sm font-bold text-white disabled:opacity-60"
             >
               {resultBusy ? 'সংরক্ষণ হচ্ছে…' : 'সংরক্ষণ করুন'}
             </button>
@@ -1108,7 +1108,7 @@ export function SportsMatchDetailPage({ onToast }: SportsMatchDetailPageProps) {
                 onChange={(e) => setOurScore(e.target.value)}
                 maxLength={60}
                 placeholder={isFootball ? 'যেমন: 3' : 'যেমন: 185/6 (20 ওভার)'}
-                className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-3 text-sm font-semibold tabular-nums text-[#10231C] focus:border-orange-500 focus:outline-none"
+                className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-3 text-sm font-semibold tabular-nums text-[#10231C] focus:border-emerald-500 focus:outline-none"
               />
             </div>
             <div>
@@ -1122,7 +1122,7 @@ export function SportsMatchDetailPage({ onToast }: SportsMatchDetailPageProps) {
                 onChange={(e) => setOpponentScore(e.target.value)}
                 maxLength={60}
                 placeholder={isFootball ? 'যেমন: 1' : 'যেমন: 170/8 (20 ওভার)'}
-                className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-3 text-sm font-semibold tabular-nums text-[#10231C] focus:border-orange-500 focus:outline-none"
+                className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-3 text-sm font-semibold tabular-nums text-[#10231C] focus:border-emerald-500 focus:outline-none"
               />
             </div>
           </div>
@@ -1168,7 +1168,7 @@ export function SportsMatchDetailPage({ onToast }: SportsMatchDetailPageProps) {
                   id="res-motm"
                   value={motmId}
                   onChange={(e) => setMotmId(e.target.value)}
-                  className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-3 text-sm text-[#10231C] focus:border-orange-500 focus:outline-none"
+                  className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-3 text-sm text-[#10231C] focus:border-emerald-500 focus:outline-none"
                 >
                   <option value="">নির্বাচন করুন…</option>
                   {match.squad.map((s) => (
@@ -1180,8 +1180,8 @@ export function SportsMatchDetailPage({ onToast }: SportsMatchDetailPageProps) {
               </div>
 
               {(isCricket || isFootball) && (
-                <div className="space-y-2 rounded-2xl border border-orange-200 bg-orange-50/50 p-3">
-                  <p className="text-xs font-bold text-orange-900">
+                <div className="space-y-2 rounded-2xl border border-emerald-200 bg-emerald-50/50 p-3">
+                  <p className="text-xs font-bold text-emerald-900">
                     খেলোয়াড়ের পরিসংখ্যান (ঐচ্ছিক — ফাঁকা রাখলে হিসাব হবে না)
                   </p>
                   {match.squad.map((s) => {
@@ -1258,7 +1258,7 @@ export function SportsMatchDetailPage({ onToast }: SportsMatchDetailPageProps) {
               onChange={(e) => setSummary(e.target.value)}
               maxLength={1000}
               placeholder="যেমন: শেষ ওভারে দারুণ বোলিংয়ে জয় নিশ্চিত হয়েছে।"
-              className="w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 py-2.5 text-sm text-[#10231C] focus:border-orange-500 focus:outline-none"
+              className="w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 py-2.5 text-sm text-[#10231C] focus:border-emerald-500 focus:outline-none"
             />
           </div>
 
@@ -1290,7 +1290,7 @@ export function SportsMatchDetailPage({ onToast }: SportsMatchDetailPageProps) {
                 type="button"
                 disabled={photoBusy}
                 onClick={() => photoInputRef.current?.click()}
-                className="tap-scale flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-orange-300 bg-orange-50/50 text-sm font-semibold text-orange-800"
+                className="tap-scale flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-emerald-300 bg-emerald-50/50 text-sm font-semibold text-emerald-800"
               >
                 <Camera className="h-4 w-4" />
                 <span>{photoBusy ? 'ছবি প্রস্তুত হচ্ছে…' : 'ফলাফলের ছবি যোগ করুন (ঐচ্ছিক)'}</span>

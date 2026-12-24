@@ -151,7 +151,7 @@ export function PollDetailPage({
         <p className="text-base font-bold text-[#10231C]">মতামত ভোটটি পাওয়া যায়নি</p>
         <Link
           to="/elections?tab=polls"
-          className="inline-flex min-h-[48px] items-center gap-2 rounded-2xl bg-violet-600 px-5 text-sm font-bold text-white"
+          className="inline-flex min-h-[48px] items-center gap-2 rounded-2xl bg-emerald-600 px-5 text-sm font-bold text-white"
         >
           <ArrowLeft className="h-4 w-4" />
           <span>তালিকায় ফিরুন</span>
@@ -201,7 +201,7 @@ export function PollDetailPage({
       </Link>
 
       <section className="glass-surface overflow-hidden rounded-[24px]">
-        <div className="bg-gradient-to-br from-violet-700 via-violet-600 to-indigo-600 p-5 text-white">
+        <div className="bg-gradient-to-br from-emerald-700 via-emerald-600 to-emerald-600 p-5 text-white">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="inline-flex items-center gap-1 rounded-full bg-white/20 px-2.5 py-0.5 text-xs font-bold">
               {isSecret ? (
@@ -228,7 +228,7 @@ export function PollDetailPage({
           <h1 className="mt-2.5 break-words text-xl font-bold leading-snug sm:text-2xl">
             {poll.question}
           </h1>
-          <p className="mt-2 text-xs text-violet-100 tabular-nums">
+          <p className="mt-2 text-xs text-emerald-100 tabular-nums">
             শেষ তারিখ: {formatDateShortBnEn(poll.endDate)}
             {isSecret ? ` · মোট ভোট: ${secretTurnout} জন` : ''}
           </p>
@@ -239,7 +239,7 @@ export function PollDetailPage({
           <div
             className={`px-4 py-3 text-xs font-medium border-b ${
               isSecret
-                ? 'bg-violet-50 text-violet-900 border-violet-100'
+                ? 'bg-emerald-50 text-emerald-900 border-emerald-100'
                 : 'bg-amber-50 text-amber-950 border-amber-200'
             }`}
           >
@@ -270,7 +270,7 @@ export function PollDetailPage({
                   className={`tap-scale flex min-h-[60px] w-full items-center justify-between gap-3 rounded-[20px] border-2 bg-white px-4 py-3.5 text-left shadow-sm transition-all ${
                     selected
                       ? 'border-emerald-500 bg-emerald-50/60 ring-2 ring-emerald-400/50'
-                      : 'border-transparent hover:border-violet-200'
+                      : 'border-transparent hover:border-emerald-200'
                   }`}
                 >
                   <span className="break-words text-base font-bold text-[#10231C]">
@@ -294,7 +294,7 @@ export function PollDetailPage({
             type="button"
             disabled={!selectedOptionId || submitting}
             onClick={() => void handleSubmitVote()}
-            className="tap-scale flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-violet-600 px-5 text-base font-bold text-white shadow-md shadow-violet-600/25 disabled:opacity-45"
+            className="tap-scale flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-5 text-base font-bold text-white shadow-md shadow-emerald-600/25 disabled:opacity-45"
           >
             <CheckCircle2 className="h-5 w-5" />
             <span>
@@ -381,7 +381,7 @@ export function PollDetailPage({
       {poll.linkedNoticeId && (
         <Link
           to={`/notices/${poll.linkedNoticeId}`}
-          className="list-card tap-scale block rounded-[20px] px-4 py-3 text-sm font-bold text-violet-700"
+          className="list-card tap-scale block rounded-[20px] px-4 py-3 text-sm font-bold text-emerald-700"
         >
           যুক্ত নোটিশটি দেখুন →
         </Link>

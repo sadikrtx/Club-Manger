@@ -156,7 +156,7 @@ export function SportsPage({ tab, onToast }: SportsPageProps) {
       {/* Header + Add */}
       <div className="glass-surface flex items-center justify-between gap-3 rounded-[22px] p-4">
         <div className="flex min-w-0 items-center gap-3">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-orange-100 text-orange-600">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#ECFDF5] text-[#065F46]">
             <Trophy className="h-5 w-5" />
           </div>
           <div className="min-w-0">
@@ -203,7 +203,7 @@ export function SportsPage({ tab, onToast }: SportsPageProps) {
         (nextUpcomingMatch ? (
           <Link
             to={`/sports/matches/${nextUpcomingMatch.id}`}
-            className="tap-scale block overflow-hidden rounded-[24px] bg-gradient-to-br from-[#065F46] via-[#059669] to-[#0D9488] p-5 text-white shadow-lg shadow-emerald-700/20"
+            className="tap-scale block overflow-hidden rounded-[22px] bg-[#065F46] p-5 text-white shadow-sm"
           >
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-1 text-xs font-bold">
@@ -304,7 +304,7 @@ export function SportsPage({ tab, onToast }: SportsPageProps) {
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="rounded-full bg-orange-100 px-2.5 py-0.5 text-[11px] font-bold text-orange-800">
+                      <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
                         {m.sport}
                       </span>
                       <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-[#47635A]">
@@ -326,7 +326,7 @@ export function SportsPage({ tab, onToast }: SportsPageProps) {
                   </p>
                   <div className="mt-1 flex items-center justify-between gap-2 text-xs text-[#47635A]">
                     <span className="flex min-w-0 items-center gap-1">
-                      <MapPin className="h-3.5 w-3.5 shrink-0 text-orange-600" />
+                      <MapPin className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
                       <span className="truncate">{m.venue}</span>
                     </span>
                     <ChevronRight className="h-4 w-4 shrink-0" />
@@ -360,7 +360,7 @@ export function SportsPage({ tab, onToast }: SportsPageProps) {
                   className="list-card card-hover tap-scale flex h-full flex-col rounded-[22px] p-4 transition-colors hover:bg-white"
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <span className="rounded-full bg-orange-100 px-2.5 py-0.5 text-[11px] font-bold text-orange-800">
+                    <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
                       {m.sport}
                     </span>
                     {outMeta && (
@@ -426,7 +426,7 @@ export function SportsPage({ tab, onToast }: SportsPageProps) {
                       className="h-12 w-12 shrink-0 rounded-full border border-white object-cover"
                     />
                   ) : (
-                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-orange-100 text-base font-bold text-orange-700">
+                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-base font-bold text-emerald-700">
                       {p.memberName.slice(0, 1) || <UserRound className="h-5 w-5" />}
                     </div>
                   )}
@@ -443,7 +443,7 @@ export function SportsPage({ tab, onToast }: SportsPageProps) {
                       )}
                     </div>
                     <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-                      <span className="rounded-full bg-orange-50 px-2 py-0.5 text-[11px] font-semibold text-orange-800">
+                      <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
                         {p.sport}
                       </span>
                       {p.position && (

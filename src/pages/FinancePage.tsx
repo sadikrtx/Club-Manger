@@ -11,6 +11,7 @@ import {
   ShieldCheck,
   Wallet,
 } from 'lucide-react';
+import { EmptyState } from '../components/DesignSystem';
 import { EntryDetailSheet } from '../components/EntryDetailSheet';
 import { EntryFormSheet } from '../components/EntryFormSheet';
 import { EntryRowCard } from '../components/EntryRowCard';
@@ -21,7 +22,6 @@ import { useFinance } from '../context/FinanceContext';
 import { formatDateBnEn, formatMoney } from '../lib/finance';
 import {
   ENTRY_TYPE_META,
-  FUND_COLORS,
   MoneyEntryType,
   type MoneyEntryRecord,
 } from '../types/finance';
@@ -49,7 +49,7 @@ export function FinanceSegments({
   return (
     <nav
       aria-label="হিসাবের বিভাগ"
-      className="glass-surface grid grid-cols-4 gap-1 rounded-2xl p-1"
+      className="list-card grid grid-cols-4 gap-1 rounded-xl p-1"
     >
       {items.map((item) => {
         const isCurrent = active === item.key;
@@ -57,10 +57,10 @@ export function FinanceSegments({
           <Link
             key={item.key}
             to={item.to}
-            className={`tap-scale flex min-h-[46px] items-center justify-center rounded-xl px-1 text-center text-[13px] font-bold whitespace-nowrap transition-colors sm:text-sm ${
+            className={`tap-scale flex min-h-[42px] items-center justify-center rounded-lg px-1 text-center text-[13px] font-semibold whitespace-nowrap transition-colors sm:text-sm ${
               isCurrent
-                ? 'bg-[#065F46] text-white shadow-sm'
-                : 'text-[#47635A] hover:text-[#10231C]'
+                ? 'bg-[#059669] text-white'
+                : 'text-[#47635A] hover:bg-[#F3F6F5] hover:text-[#10231C]'
             }`}
           >
             {item.label}
@@ -124,57 +124,79 @@ export function FinancePage({ onToast }: FinancePageProps) {
 
       {/* Hero Row: 2:1 on desktop, stacked on mobile */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <section className="overflow-hidden rounded-[24px] bg-gradient-to-br from-[#065F46] via-[#059669] to-[#0D9488] p-5 text-white shadow-lg shadow-[#065F46]/25 sm:p-6 lg:col-span-2 lg:flex lg:flex-col lg:justify-between">
+        <section className="overflow-hidden rounded-[22px] bg-[#065F46] p-5 text-white sm:p-6 lg:col-span-2 lg:flex lg:flex-col lg:justify-between">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <p className="text-sm font-medium text-emerald-100">মোট ব্যালেন্স</p>
-              <h1 className="mt-1 text-3xl font-bold tracking-tight tabular-nums sm:text-4xl lg:text-5xl">
+              <p className="mt-1 text-3xl font-bold tracking-tight tabular-nums sm:text-4xl lg:text-5xl">
                 {formatMoney(totals.totalBalance)}
-              </h1>
+              </p>
             </div>
             <div className="flex items-center gap-2">
               {canManageFinance && (
                 <button
                   type="button"
                   onClick={() => setQuickAddOpen(true)}
-                  className="tap-scale hidden lg:inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-white px-4 text-sm font-bold text-[#065F46] shadow-sm hover:bg-emerald-50"
+                  className="tap-scale hidden lg:inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-white px-4 text-sm font-semibold text-[#065F46] hover:bg-emerald-50"
                 >
                   <Plus className="h-4 w-4" />
                   <span>নতুন লেনদেন</span>
                 </button>
               )}
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white/18 text-white">
-                <Wallet className="h-6 w-6" />
-              </div>
             </div>
           </div>
 
-          <div className="mt-5 grid grid-cols-2 gap-3">
+          {/* Income vs Expense visual comparison bars */}
+          <div className="mt-5 grid grid-cols-2 gap-3 border-t border-white/15 pt-4">
             <button
               type="button"
               onClick={() => navigate('/finance/entries?type=income')}
-              className="tap-scale rounded-2xl border border-white/25 bg-white/14 p-3.5 text-left transition hover:bg-white/20"
+              className="tap-scale rounded-xl bg-white/10 p-3 text-left transition hover:bg-white/15"
             >
-              <div className="flex items-center gap-1.5 text-xs font-medium text-emerald-50">
-                <ArrowDownLeft className="h-4 w-4 shrink-0" />
+              <div className="flex items-center gap-1.5 text-xs text-emerald-100">
+                <ArrowDownLeft className="h-3.5 w-3.5 shrink-0" />
                 <span>এই মাসের আয়</span>
               </div>
               <p className="mt-1 text-lg font-bold tabular-nums text-white sm:text-xl">
                 {formatMoney(totals.monthIncome)}
               </p>
+              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-white/15">
+                <div
+                  className="h-full rounded-full bg-emerald-300"
+                  style={{
+                    width: `${
+                      totals.monthIncome + totals.monthExpense > 0
+                        ? Math.round((totals.monthIncome / (totals.monthIncome + totals.monthExpense)) * 100)
+                        : 0
+                    }%`,
+                  }}
+                />
+              </div>
             </button>
             <button
               type="button"
               onClick={() => navigate('/finance/entries?type=expense')}
-              className="tap-scale rounded-2xl border border-white/25 bg-white/14 p-3.5 text-left transition hover:bg-white/20"
+              className="tap-scale rounded-xl bg-white/10 p-3 text-left transition hover:bg-white/15"
             >
-              <div className="flex items-center gap-1.5 text-xs font-medium text-emerald-50">
-                <ArrowUpRight className="h-4 w-4 shrink-0" />
+              <div className="flex items-center gap-1.5 text-xs text-emerald-100">
+                <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
                 <span>এই মাসের ব্যয়</span>
               </div>
               <p className="mt-1 text-lg font-bold tabular-nums text-white sm:text-xl">
                 {formatMoney(totals.monthExpense)}
               </p>
+              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-white/15">
+                <div
+                  className="h-full rounded-full bg-rose-300"
+                  style={{
+                    width: `${
+                      totals.monthIncome + totals.monthExpense > 0
+                        ? Math.round((totals.monthExpense / (totals.monthIncome + totals.monthExpense)) * 100)
+                        : 0
+                    }%`,
+                  }}
+                />
+              </div>
             </button>
           </div>
         </section>
@@ -302,20 +324,17 @@ export function FinancePage({ onToast }: FinancePageProps) {
             const bal = summary?.balance ?? 0;
             const mIn = summary?.monthIn ?? 0;
             const mOut = summary?.monthOut ?? 0;
-            const col = FUND_COLORS[fund.color] || FUND_COLORS.emerald;
 
             return (
               <button
                 key={fund.id}
                 type="button"
                 onClick={() => navigate(`/finance/funds/${fund.id}`)}
-                className="list-card card-hover tap-scale flex flex-col justify-between gap-3 rounded-[22px] p-4 text-left hover:bg-white"
+                className="list-card tap-scale flex flex-col justify-between gap-3 rounded-[20px] p-4 text-left transition-colors hover:border-[#059669]/35"
               >
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex min-w-0 items-center gap-3">
-                    <div
-                      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${col.circleBg} ${col.circleText}`}
-                    >
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#ECFDF5] text-[#059669]">
                       <Landmark className="h-5 w-5" />
                     </div>
                     <div className="min-w-0">
@@ -359,24 +378,17 @@ export function FinancePage({ onToast }: FinancePageProps) {
         {loading ? (
           <SkeletonCards count={3} />
         ) : recentEntries.length === 0 ? (
-          <div className="list-card rounded-[22px] p-8 text-center">
-            <p className="text-base font-bold text-[#10231C]">এখনো কোনো লেনদেন নেই</p>
-            <p className="mt-1 text-sm text-[#47635A]">
-              {canManageFinance
+          <EmptyState
+            icon={Wallet}
+            title="এখনো কোনো লেনদেন নেই"
+            description={
+              canManageFinance
                 ? 'প্রথম আয়, ব্যয় বা শুরুর ব্যালেন্স যোগ করে হিসাব শুরু করুন।'
-                : 'সভাপতি বা ক্যাশিয়ার লেনদেন যোগ করলে এখানে দেখা যাবে।'}
-            </p>
-            {canManageFinance && (
-              <button
-                type="button"
-                onClick={() => setQuickAddOpen(true)}
-                className="tap-scale mt-4 inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#059669] px-5 text-sm font-bold text-white shadow-sm hover:bg-[#065F46]"
-              >
-                <Plus className="h-4 w-4" />
-                <span>নতুন লেনদেন যোগ করুন</span>
-              </button>
-            )}
-          </div>
+                : 'সভাপতি বা ক্যাশিয়ার লেনদেন যোগ করলে এখানে দেখা যাবে।'
+            }
+            ctaLabel={canManageFinance ? 'নতুন লেনদেন যোগ করুন' : undefined}
+            onCtaClick={canManageFinance ? () => setQuickAddOpen(true) : undefined}
+          />
         ) : (
           <>
             <div className="space-y-2.5 lg:hidden">

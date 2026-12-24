@@ -133,7 +133,7 @@ export function MeetingFormSheet({
             type="button"
             onClick={() => void handleSubmit()}
             disabled={submitting}
-            className="tap-scale min-h-[50px] rounded-2xl bg-gradient-to-r from-violet-600 to-indigo-600 px-4 text-base font-bold text-white shadow-sm hover:from-violet-700 hover:to-indigo-700 disabled:opacity-60"
+            className="tap-scale min-h-[50px] rounded-2xl bg-gradient-to-r from-emerald-600 to-emerald-600 px-4 text-base font-bold text-white shadow-sm hover:from-emerald-700 hover:to-emerald-700 disabled:opacity-60"
           >
             {submitting
               ? 'সংরক্ষণ হচ্ছে…'
@@ -161,7 +161,7 @@ export function MeetingFormSheet({
             onChange={(e) => setTitle(e.target.value)}
             maxLength={NOTICE_FIELD_LIMITS.TITLE_MAX}
             placeholder="যেমন: মাসিক কার্যনির্বাহী সভা"
-            className="w-full min-h-[50px] rounded-2xl border border-[#10231C]/15 bg-white px-4 text-base text-[#10231C] placeholder:text-[#47635A]/60 focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-200"
+            className="w-full min-h-[50px] rounded-2xl border border-[#10231C]/15 bg-white px-4 text-base text-[#10231C] placeholder:text-[#47635A]/60 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-200"
           />
         </div>
 
@@ -173,7 +173,7 @@ export function MeetingFormSheet({
             <BanglaDateInput
               value={date}
               onChange={(val) => setDate(val)}
-              className="w-full min-h-[50px] rounded-2xl border border-[#10231C]/15 bg-white px-4 text-base text-[#10231C] focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-200"
+              className="w-full min-h-[50px] rounded-2xl border border-[#10231C]/15 bg-white px-4 text-base text-[#10231C] focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-200"
             />
           </div>
           <div>
@@ -205,7 +205,7 @@ export function MeetingFormSheet({
             onChange={(e) => setPlace(e.target.value)}
             maxLength={NOTICE_FIELD_LIMITS.PLACE_MAX}
             placeholder="যেমন: বানবাড়িয়া ক্লাব অফিস কক্ষ"
-            className="w-full min-h-[50px] rounded-2xl border border-[#10231C]/15 bg-white px-4 text-base text-[#10231C] placeholder:text-[#47635A]/60 focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-200"
+            className="w-full min-h-[50px] rounded-2xl border border-[#10231C]/15 bg-white px-4 text-base text-[#10231C] placeholder:text-[#47635A]/60 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-200"
           />
         </div>
 
@@ -266,8 +266,8 @@ export function MeetingFormSheet({
                   onClick={() => setAudience(scope)}
                   className={`tap-scale min-h-[48px] rounded-2xl border px-3 text-sm font-bold transition-colors ${
                     selected
-                      ? 'border-violet-600 bg-violet-600 text-white shadow-sm'
-                      : 'border-[#10231C]/12 bg-white text-[#47635A] hover:bg-violet-50'
+                      ? 'border-emerald-600 bg-emerald-600 text-white shadow-sm'
+                      : 'border-[#10231C]/12 bg-white text-[#47635A] hover:bg-emerald-50'
                   }`}
                 >
                   {AUDIENCE_LABEL[scope]}
@@ -276,7 +276,7 @@ export function MeetingFormSheet({
             })}
           </div>
           {audience === AudienceScope.COMMITTEE && (
-            <p className="mt-1.5 text-xs font-medium text-violet-800">
+            <p className="mt-1.5 text-xs font-medium text-emerald-800">
               শুধু কমিটির সদস্যরাই এই সভা ও সংযুক্ত নোটিশ দেখতে পাবেন।
             </p>
           )}

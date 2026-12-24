@@ -84,8 +84,8 @@ export function EventsPage({ onToast }: EventsPageProps) {
       <section className="glass-surface rounded-[24px] p-5">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-rose-100 text-rose-600">
-              <CalendarHeart className="h-6 w-6" />
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#ECFDF5] text-[#065F46]">
+              <CalendarHeart className="h-5 w-5" />
             </div>
             <div className="min-w-0">
               <h1 className="text-2xl font-bold text-[#10231C]">অনুষ্ঠান</h1>

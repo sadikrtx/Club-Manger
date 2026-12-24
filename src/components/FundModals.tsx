@@ -33,8 +33,8 @@ export function QuickAddActionSheet({
     { type: MoneyEntryType.INCOME, label: 'আয় যোগ করুন', sub: 'যেকোনো আয় নথিভুক্ত করুন', icon: ArrowDownLeft, cls: 'bg-emerald-100 text-emerald-700' },
     { type: MoneyEntryType.EXPENSE, label: 'ব্যয় যোগ করুন', sub: 'খরচ ও ভাউচার সংরক্ষণ করুন', icon: ArrowUpRight, cls: 'bg-rose-100 text-rose-700' },
     { type: MoneyEntryType.DONATION, label: 'অনুদান', sub: 'দাতার অনুদান যোগ করুন', icon: HeartHandshake, cls: 'bg-teal-100 text-teal-700' },
-    { type: MoneyEntryType.CHANDA, label: 'চাঁদা আদায়', sub: 'সদস্যের মাসিক চাঁদা গ্রহণ', icon: Wallet, cls: 'bg-sky-100 text-sky-700' },
-    { type: MoneyEntryType.TRANSFER, label: 'তহবিল স্থানান্তর', sub: 'এক তহবিল থেকে অন্য তহবিলে স্থানান্তর', icon: ArrowLeftRight, cls: 'bg-blue-100 text-blue-700' },
+    { type: MoneyEntryType.CHANDA, label: 'চাঁদা আদায়', sub: 'সদস্যের মাসিক চাঁদা গ্রহণ', icon: Wallet, cls: 'bg-emerald-100 text-emerald-700' },
+    { type: MoneyEntryType.TRANSFER, label: 'তহবিল স্থানান্তর', sub: 'এক তহবিল থেকে অন্য তহবিলে স্থানান্তর', icon: ArrowLeftRight, cls: 'bg-emerald-100 text-emerald-700' },
   ];
 
   return (

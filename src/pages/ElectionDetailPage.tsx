@@ -203,7 +203,7 @@ export function ElectionDetailPage({
         <p className="text-base font-bold text-[#10231C]">নির্বাচনটি পাওয়া যায়নি</p>
         <Link
           to="/elections"
-          className="inline-flex min-h-[48px] items-center gap-2 rounded-2xl bg-violet-600 px-5 text-sm font-bold text-white"
+          className="inline-flex min-h-[48px] items-center gap-2 rounded-2xl bg-emerald-600 px-5 text-sm font-bold text-white"
         >
           <ArrowLeft className="h-4 w-4" />
           <span>তালিকায় ফিরুন</span>
@@ -265,21 +265,21 @@ export function ElectionDetailPage({
             <p className="text-sm text-[#47635A]">
               গোপন ব্যালটে আপনার পছন্দ নিরাপদে আলাদা করে জমা নেওয়া হয়েছে। গোপনীয়তার স্বার্থে আপনার দেওয়া পছন্দ আর দেখানো হবে না।
             </p>
-            <div className="rounded-2xl bg-violet-50 p-4">
-              <p className="text-xs font-bold text-violet-700">মোট ভোট পড়েছে</p>
-              <p className="mt-1 text-2xl font-bold tabular-nums text-violet-900">
+            <div className="rounded-2xl bg-emerald-50 p-4">
+              <p className="text-xs font-bold text-emerald-700">মোট ভোট পড়েছে</p>
+              <p className="mt-1 text-2xl font-bold tabular-nums text-emerald-900">
                 {turnout} / {election.voterCount} জন ({turnoutPct}%)
               </p>
-              <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-violet-200">
+              <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-emerald-200">
                 <div
-                  className="h-full rounded-full bg-violet-600 transition-all"
+                  className="h-full rounded-full bg-emerald-600 transition-all"
                   style={{ width: `${turnoutPct}%` }}
                 />
               </div>
             </div>
             <Link
               to={`/elections/${election.id}`}
-              className="tap-scale flex min-h-[50px] w-full items-center justify-center rounded-2xl bg-violet-600 px-5 text-base font-bold text-white"
+              className="tap-scale flex min-h-[50px] w-full items-center justify-center rounded-2xl bg-emerald-600 px-5 text-base font-bold text-white"
             >
               নির্বাচনের পাতায় ফিরুন
             </Link>
@@ -306,7 +306,7 @@ export function ElectionDetailPage({
           </p>
           <Link
             to={`/elections/${election.id}`}
-            className="inline-flex min-h-[48px] items-center justify-center rounded-2xl bg-violet-600 px-5 text-sm font-bold text-white"
+            className="inline-flex min-h-[48px] items-center justify-center rounded-2xl bg-emerald-600 px-5 text-sm font-bold text-white"
           >
             নির্বাচনের পাতায় ফিরুন
           </Link>
@@ -348,15 +348,15 @@ export function ElectionDetailPage({
             <ArrowLeft className="h-4 w-4" />
             <span>{stepIndex > 0 ? 'আগের পদ' : 'ফিরুন'}</span>
           </button>
-          <span className="rounded-full bg-violet-100 px-3 py-1.5 text-xs font-bold tabular-nums text-violet-800">
+          <span className="rounded-full bg-emerald-100 px-3 py-1.5 text-xs font-bold tabular-nums text-emerald-800">
             {isReviewStep ? 'চূড়ান্ত যাচাই' : `ধাপ ${stepIndex + 1} / ${totalPosts}`}
           </span>
         </div>
 
         {/* Progress bar */}
-        <div className="h-2 overflow-hidden rounded-full bg-violet-100">
+        <div className="h-2 overflow-hidden rounded-full bg-emerald-100">
           <div
-            className="h-full rounded-full bg-violet-600 transition-all"
+            className="h-full rounded-full bg-emerald-600 transition-all"
             style={{
               width: `${Math.round(((stepIndex + 1) / (totalPosts + 1)) * 100)}%`,
             }}
@@ -372,7 +372,7 @@ export function ElectionDetailPage({
         {!isReviewStep && currentPost ? (
           <div className="space-y-3">
             <div className="glass-surface rounded-[24px] p-5">
-              <div className="inline-flex items-center gap-1.5 rounded-full bg-violet-100 px-3 py-1 text-xs font-bold text-violet-800">
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-800">
                 <Lock className="h-3.5 w-3.5" />
                 <span>গোপন ব্যালট</span>
               </div>
@@ -400,17 +400,17 @@ export function ElectionDetailPage({
                     className={`tap-scale flex w-full items-center gap-3.5 rounded-[22px] border-2 bg-white p-4 text-left shadow-sm transition-all ${
                       selected
                         ? 'border-emerald-500 ring-2 ring-emerald-400/50 bg-emerald-50/60'
-                        : 'border-transparent hover:border-violet-200'
+                        : 'border-transparent hover:border-emerald-200'
                     }`}
                   >
-                    <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-violet-50 text-3xl font-bold text-violet-800">
+                    <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-emerald-50 text-3xl font-bold text-emerald-800">
                       {cand.symbol}
                     </div>
                     <MemberAvatar
                       photoUrl={photoMap[cand.memberId]}
                       name={cand.name}
                       size="md"
-                      tintClass="bg-violet-100 text-violet-700"
+                      tintClass="bg-emerald-100 text-emerald-700"
                     />
                     <div className="min-w-0 flex-1">
                       <p className="break-words text-base font-bold text-[#10231C]">
@@ -473,7 +473,7 @@ export function ElectionDetailPage({
               type="button"
               disabled={currentChoice === undefined}
               onClick={() => setStepIndex((s) => s + 1)}
-              className="tap-scale flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-violet-600 px-5 text-base font-bold text-white shadow-md shadow-violet-600/25 disabled:opacity-45"
+              className="tap-scale flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-5 text-base font-bold text-white shadow-md shadow-emerald-600/25 disabled:opacity-45"
             >
               <span>
                 {stepIndex + 1 < totalPosts ? 'পরবর্তী পদ' : 'চূড়ান্ত যাচাই করুন'}
@@ -502,7 +502,7 @@ export function ElectionDetailPage({
                     className="flex items-center justify-between gap-3 py-3.5"
                   >
                     <div className="min-w-0">
-                      <p className="text-xs font-bold text-violet-700">{post.title}</p>
+                      <p className="text-xs font-bold text-emerald-700">{post.title}</p>
                       <p className="mt-0.5 break-words text-base font-bold text-[#10231C]">
                         {cand ? `${cand.symbol} ${cand.name}` : 'ভোট দেব না'}
                       </p>
@@ -510,7 +510,7 @@ export function ElectionDetailPage({
                     <button
                       type="button"
                       onClick={() => setStepIndex(idx)}
-                      className="tap-scale min-h-[40px] shrink-0 rounded-xl bg-violet-50 px-3 text-xs font-bold text-violet-700"
+                      className="tap-scale min-h-[40px] shrink-0 rounded-xl bg-emerald-50 px-3 text-xs font-bold text-emerald-700"
                     >
                       বদলান
                     </button>
@@ -568,7 +568,7 @@ export function ElectionDetailPage({
 
       {/* Hero summary */}
       <section className="glass-surface overflow-hidden rounded-[24px]">
-        <div className="bg-gradient-to-br from-violet-700 via-violet-600 to-indigo-600 p-5 text-white">
+        <div className="bg-gradient-to-br from-emerald-700 via-emerald-600 to-emerald-600 p-5 text-white">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold ${meta.badgeBg} ${meta.badgeText}`}>
               <span className={`h-2 w-2 rounded-full ${meta.dotBg}`} />
@@ -586,7 +586,7 @@ export function ElectionDetailPage({
           <h1 className="mt-2.5 break-words text-2xl font-bold leading-snug">
             {election.name}
           </h1>
-          <div className="mt-2 space-y-0.5 text-xs text-violet-100 tabular-nums">
+          <div className="mt-2 space-y-0.5 text-xs text-emerald-100 tabular-nums">
             {election.nominationEndDate && (
               <p>মনোনয়ন শেষ: {formatDateShortBnEn(election.nominationEndDate)}</p>
             )}
@@ -598,23 +598,23 @@ export function ElectionDetailPage({
         {/* Turnout-only meter during voting */}
         {effStatus === ElectionStatus.VOTING && (
           <div className="space-y-3 p-4">
-            <div className="rounded-2xl bg-violet-50 p-4 space-y-2">
-              <div className="flex items-center justify-between gap-2 text-sm font-bold text-violet-950">
+            <div className="rounded-2xl bg-emerald-50 p-4 space-y-2">
+              <div className="flex items-center justify-between gap-2 text-sm font-bold text-emerald-950">
                 <span className="inline-flex items-center gap-1.5">
-                  <Lock className="h-4 w-4 text-violet-700" />
+                  <Lock className="h-4 w-4 text-emerald-700" />
                   ভোট পড়েছে (গোপন ব্যালট)
                 </span>
                 <span className="tabular-nums">
                   {turnout} / {election.voterCount} জন ({turnoutPct}%)
                 </span>
               </div>
-              <div className="h-3 overflow-hidden rounded-full bg-violet-200">
+              <div className="h-3 overflow-hidden rounded-full bg-emerald-200">
                 <div
-                  className="h-full rounded-full bg-violet-600 transition-all"
+                  className="h-full rounded-full bg-emerald-600 transition-all"
                   style={{ width: `${turnoutPct}%` }}
                 />
               </div>
-              <p className="text-xs text-violet-800">
+              <p className="text-xs text-emerald-800">
                 ভোট চলাকালীন সভাপতি বা কমিটিসহ কেউই কোনো প্রার্থীর ভোটসংখ্যা দেখতে পারবেন না। ভোট শেষ হলে ফলাফল প্রকাশ হবে।
               </p>
             </div>
@@ -631,7 +631,7 @@ export function ElectionDetailPage({
             ) : (
               <Link
                 to={`/elections/${election.id}/vote`}
-                className="tap-scale flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl bg-violet-600 px-5 text-base font-bold text-white shadow-lg shadow-violet-600/25"
+                className="tap-scale flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-5 text-base font-bold text-white shadow-lg shadow-emerald-600/25"
               >
                 <Vote className="h-5 w-5" />
                 <span>এখনই ভোট দিন</span>
@@ -658,7 +658,7 @@ export function ElectionDetailPage({
       {/* Honest voter note when started */}
       {election.unaccountedMemberCount > 0 &&
         (effStatus === ElectionStatus.VOTING || effStatus === ElectionStatus.PUBLISHED) && (
-          <div className="rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3 text-xs text-sky-900">
+          <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-900">
             ভোটার তালিকা স্থির করার সময় {election.unaccountedMemberCount} জন সক্রিয় সদস্যের অনুমোদিত লগইন অ্যাকাউন্ট না থাকায় তাঁরা অ্যাপের মাধ্যমে ভোট দিতে পারবেন না। প্রক্সি ভোটের ব্যবস্থা নেই।
           </div>
         )}
@@ -699,7 +699,7 @@ export function ElectionDetailPage({
                       setDefaultPostId(election.posts[0]?.id);
                       setCandidateSheetOpen(true);
                     }}
-                    className="tap-scale flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-violet-100 px-4 text-sm font-bold text-violet-800"
+                    className="tap-scale flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-emerald-100 px-4 text-sm font-bold text-emerald-800"
                   >
                     <Plus className="h-4 w-4" />
                     <span>প্রার্থী যোগ করুন</span>
@@ -707,7 +707,7 @@ export function ElectionDetailPage({
                   <button
                     type="button"
                     onClick={() => void openStartVotingPreview()}
-                    className="tap-scale flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-violet-600 px-4 text-sm font-bold text-white"
+                    className="tap-scale flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-4 text-sm font-bold text-white"
                   >
                     <Play className="h-4 w-4" />
                     <span>ভোট শুরু করুন</span>
@@ -925,7 +925,7 @@ export function ElectionDetailPage({
                           setDefaultPostId(post.id);
                           setCandidateSheetOpen(true);
                         }}
-                        className="tap-scale inline-flex min-h-[38px] items-center gap-1 rounded-xl bg-violet-100 px-3 text-xs font-bold text-violet-800"
+                        className="tap-scale inline-flex min-h-[38px] items-center gap-1 rounded-xl bg-emerald-100 px-3 text-xs font-bold text-emerald-800"
                       >
                         <Plus className="h-3.5 w-3.5" />
                         <span>প্রার্থী</span>
@@ -957,7 +957,7 @@ export function ElectionDetailPage({
                             photoUrl={photoMap[cand.memberId]}
                             name={cand.name}
                             size="md"
-                            tintClass="bg-violet-100 text-violet-700"
+                            tintClass="bg-emerald-100 text-emerald-700"
                           />
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-1.5">
@@ -1077,7 +1077,7 @@ export function ElectionDetailPage({
                 )
                 .finally(() => setStartingVoting(false));
             }}
-            className="tap-scale flex min-h-[50px] w-full items-center justify-center rounded-2xl bg-violet-600 px-5 text-base font-bold text-white disabled:opacity-50"
+            className="tap-scale flex min-h-[50px] w-full items-center justify-center rounded-2xl bg-emerald-600 px-5 text-base font-bold text-white disabled:opacity-50"
           >
             {startingVoting ? 'শুরু হচ্ছে...' : 'ভোটগ্রহণ নিশ্চিত ও শুরু করুন'}
           </button>
@@ -1089,15 +1089,15 @@ export function ElectionDetailPage({
           </p>
         ) : eligibilityPreview ? (
           <div className="space-y-3">
-            <div className="rounded-2xl bg-violet-50 p-4 text-center">
-              <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-violet-100 text-violet-700">
+            <div className="rounded-2xl bg-emerald-50 p-4 text-center">
+              <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
                 <Users className="h-5 w-5" />
               </div>
-              <p className="mt-2 text-xs font-bold text-violet-700">মোট যোগ্য ভোটার</p>
-              <p className="text-3xl font-bold tabular-nums text-violet-950">
+              <p className="mt-2 text-xs font-bold text-emerald-700">মোট যোগ্য ভোটার</p>
+              <p className="text-3xl font-bold tabular-nums text-emerald-950">
                 {eligibilityPreview.eligibleUsers.length} জন
               </p>
-              <p className="mt-1 text-xs text-violet-800">
+              <p className="mt-1 text-xs text-emerald-800">
                 মোট সক্রিয় সদস্য: {eligibilityPreview.totalActiveMembers} জন
               </p>
             </div>

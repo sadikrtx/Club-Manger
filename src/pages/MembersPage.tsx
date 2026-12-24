@@ -13,6 +13,7 @@ import {
   Mail,
   MapPin,
   MessageSquareText,
+  MoreHorizontal,
   Pencil,
   Phone,
   Plus,
@@ -102,6 +103,7 @@ export function MembersPage({ onToast }: MembersPageProps) {
   const [repairMonth, setRepairMonth] = useState(() => new Date().toISOString().slice(0, 7));
   const [repairBusy, setRepairBusy] = useState(false);
   const [repairErr, setRepairErr] = useState<string | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
   const currentMonth = getCurrentMonth();
   const monthlyFee = chandaSettings?.amount ?? 0;
 
@@ -111,15 +113,15 @@ export function MembersPage({ onToast }: MembersPageProps) {
     const info = getChandaStatusForMonth(ledger, currentMonth, monthlyFee);
     switch (info.status) {
       case 'paid':
-        return { label: 'পরিশোধিত', cls: 'bg-emerald-100 text-emerald-800' };
+        return { label: 'পরিশোধিত', cls: 'bg-[#ECFDF5] text-[#065F46]' };
       case 'advance':
-        return { label: 'অগ্রিম', cls: 'bg-sky-100 text-sky-800' };
+        return { label: 'অগ্রিম', cls: 'bg-[#ECFDF5] text-[#065F46]' };
       case 'partial':
-        return { label: `বাকি ${formatMoney(info.due)}`, cls: 'bg-amber-100 text-amber-800' };
+        return { label: `বাকি ${formatMoney(info.due)}`, cls: 'bg-amber-50 text-amber-800' };
       case 'exempt':
-        return { label: 'প্রযোজ্য নয়', cls: 'bg-slate-100 text-slate-600' };
+        return { label: 'প্রযোজ্য নয়', cls: 'bg-[#F3F6F5] text-[#47635A]' };
       default:
-        return { label: `বকেয়া ${formatMoney(info.due)}`, cls: 'bg-rose-100 text-rose-800' };
+        return { label: `বকেয়া ${formatMoney(info.due)}`, cls: 'bg-rose-50 text-rose-700' };
     }
   };
 
@@ -268,150 +270,114 @@ export function MembersPage({ onToast }: MembersPageProps) {
 
   return (
     <div className="space-y-4">
-      {/* Top Glass Summary Card (blue accent) */}
-      <section className="glass-surface rounded-[24px] p-5">
+      {/* Clean Summary & Actions Header (one primary CTA + ⋯ menu) */}
+      <section className="list-card rounded-[20px] p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-blue-100 text-blue-700">
-              <Users className="h-6 w-6" />
-            </div>
-            <div className="min-w-0">
-              <h1 className="text-2xl font-bold leading-snug text-[#065F46]">
-                সদস্য তালিকা
-              </h1>
-              <p className="text-sm text-[#47635A]">
-                ক্লাবের নিবন্ধিত সদস্য ও কমিটি তথ্য
-              </p>
-            </div>
+          {/* Segment Switcher: List vs Committee */}
+          <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#F3F6F5] p-1">
+            <button
+              type="button"
+              onClick={() => setViewMode('list')}
+              className={`tap-scale min-h-[38px] rounded-lg px-4 text-sm font-semibold transition-colors ${
+                viewMode === 'list'
+                  ? 'bg-white text-[#10231C] shadow-xs'
+                  : 'text-[#47635A] hover:text-[#10231C]'
+              }`}
+            >
+              তালিকা ({activeMembers.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('committee')}
+              className={`tap-scale min-h-[38px] rounded-lg px-4 text-sm font-semibold transition-colors ${
+                viewMode === 'committee'
+                  ? 'bg-white text-[#10231C] shadow-xs'
+                  : 'text-[#47635A] hover:text-[#10231C]'
+              }`}
+            >
+              কমিটি ({committeeCount})
+            </button>
           </div>
+
           {canManage && (
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setImportOpen(true)}
-                className="tap-scale inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl border border-[#059669]/25 bg-emerald-50 px-3.5 text-xs font-bold text-[#065F46] hover:bg-emerald-100"
-              >
-                <Upload className="h-4 w-4" />
-                <span>CSV ইম্পোর্ট</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  downloadCsv(
-                    `club-members-${new Date().toISOString().slice(0, 10)}.csv`,
-                    ['memberNumber', 'name', 'role', 'mobile', 'email', 'bloodGroup', 'address', 'status', 'joinedDate'],
-                    members.map((m) => [
-                      m.memberNumber,
-                      m.name,
-                      (ROLE_META[m.role] || ROLE_META[ClubRole.MEMBER]).label,
-                      m.mobile,
-                      m.email || '',
-                      getBloodGroupLabel(m.bloodGroup),
-                      m.address || '',
-                      m.status,
-                      m.joinedDate || '',
-                    ]),
-                  );
-                  onToast('success', 'সদস্য তালিকা CSV ডাউনলোড হয়েছে।');
-                }}
-                className="tap-scale inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl border border-[#10231C]/12 bg-white px-3.5 text-xs font-bold text-[#10231C] hover:bg-emerald-50"
-              >
-                <Download className="h-4 w-4" />
-                <span>CSV এক্সপোর্ট</span>
-              </button>
-              <Link
-                to="/members/directory-print"
-                className="tap-scale inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl border border-[#10231C]/12 bg-white px-3.5 text-xs font-bold text-[#10231C] hover:bg-emerald-50"
-              >
-                <Printer className="h-4 w-4" />
-                <span>প্রিন্ট / PDF</span>
-              </Link>
+            <div className="flex items-center gap-2">
+              {newThisMonthCount > 0 && (
+                <span className="hidden text-xs font-medium text-[#47635A] sm:inline">
+                  এই মাসে নতুন: <strong className="tabular-nums text-[#10231C]">{newThisMonthCount}</strong>
+                </span>
+              )}
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setMenuOpen((v) => !v)}
+                  aria-label="আরও অপশন"
+                  className="tap-scale flex h-10 w-10 items-center justify-center rounded-xl border border-[#10231C]/12 bg-white text-[#47635A] hover:bg-[#F3F6F5] hover:text-[#10231C]"
+                >
+                  <MoreHorizontal className="h-5 w-5" />
+                </button>
+                {menuOpen && (
+                  <div className="absolute right-0 top-12 z-30 w-52 overflow-hidden rounded-2xl border border-[#10231C]/10 bg-white p-1.5 shadow-lg">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        setImportOpen(true);
+                      }}
+                      className="flex min-h-[42px] w-full items-center gap-2.5 rounded-xl px-3 text-left text-sm font-medium text-[#10231C] hover:bg-[#F3F6F5]"
+                    >
+                      <Upload className="h-4 w-4 text-[#059669]" />
+                      <span>CSV ইম্পোর্ট</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        downloadCsv(
+                          `club-members-${new Date().toISOString().slice(0, 10)}.csv`,
+                          ['memberNumber', 'name', 'role', 'mobile', 'email', 'bloodGroup', 'address', 'status', 'joinedDate'],
+                          members.map((m) => [
+                            m.memberNumber,
+                            m.name,
+                            (ROLE_META[m.role] || ROLE_META[ClubRole.MEMBER]).label,
+                            m.mobile,
+                            m.email || '',
+                            getBloodGroupLabel(m.bloodGroup),
+                            m.address || '',
+                            m.status,
+                            m.joinedDate || '',
+                          ]),
+                        );
+                        onToast('success', 'সদস্য তালিকা CSV ডাউনলোড হয়েছে।');
+                      }}
+                      className="flex min-h-[42px] w-full items-center gap-2.5 rounded-xl px-3 text-left text-sm font-medium text-[#10231C] hover:bg-[#F3F6F5]"
+                    >
+                      <Download className="h-4 w-4 text-[#059669]" />
+                      <span>CSV এক্সপোর্ট</span>
+                    </button>
+                    <Link
+                      to="/members/directory-print"
+                      onClick={() => setMenuOpen(false)}
+                      className="flex min-h-[42px] w-full items-center gap-2.5 rounded-xl px-3 text-sm font-medium text-[#10231C] hover:bg-[#F3F6F5]"
+                    >
+                      <Printer className="h-4 w-4 text-[#059669]" />
+                      <span>প্রিন্ট / PDF</span>
+                    </Link>
+                  </div>
+                )}
+              </div>
               <button
                 type="button"
                 onClick={() => {
                   setEditingMember(null);
                   setAddOpen(true);
                 }}
-                className="tap-scale hidden lg:inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-[#059669] px-5 text-sm font-bold text-white shadow-sm hover:bg-[#065F46]"
+                className="tap-scale inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#059669] px-4 text-sm font-semibold text-white hover:bg-[#065F46]"
               >
                 <UserPlus className="h-4 w-4" />
                 <span>নতুন সদস্য</span>
               </button>
             </div>
           )}
-        </div>
-
-        {/* Clickable Live Real Counts */}
-        <div className="mt-4 grid grid-cols-3 gap-2.5">
-          <button
-            type="button"
-            onClick={() => {
-              setViewMode('list');
-              setFilter('all');
-            }}
-            className="tap-scale rounded-2xl border border-white bg-white/75 px-3 py-3 text-center transition hover:bg-white hover:shadow-xs"
-          >
-            <p className="text-2xl font-bold tabular-nums text-[#10231C]">
-              {activeMembers.length}
-            </p>
-            <p className="mt-0.5 text-[11px] font-semibold leading-tight text-[#47635A]">
-              মোট সক্রিয়
-            </p>
-          </button>
-          <button
-            type="button"
-            onClick={() => setViewMode('committee')}
-            className="tap-scale rounded-2xl border border-white bg-white/75 px-3 py-3 text-center transition hover:bg-white hover:shadow-xs"
-          >
-            <p className="text-2xl font-bold tabular-nums text-[#10231C]">
-              {committeeCount}
-            </p>
-            <p className="mt-0.5 text-[11px] font-semibold leading-tight text-[#47635A]">
-              কমিটি
-            </p>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setViewMode('list');
-              setFilter('all');
-              setSortBy('newest');
-            }}
-            className="tap-scale rounded-2xl border border-white bg-white/75 px-3 py-3 text-center transition hover:bg-white hover:shadow-xs"
-          >
-            <p className="text-2xl font-bold tabular-nums text-[#10231C]">
-              {newThisMonthCount}
-            </p>
-            <p className="mt-0.5 text-[11px] font-semibold leading-tight text-[#47635A]">
-              এই মাসে নতুন
-            </p>
-          </button>
-        </div>
-
-        {/* Segment Switcher: List vs Committee */}
-        <div className="mt-4 grid grid-cols-2 gap-1.5 rounded-2xl bg-[#065F46]/8 p-1">
-          <button
-            type="button"
-            onClick={() => setViewMode('list')}
-            className={`tap-scale min-h-[48px] rounded-xl px-3 text-sm font-bold transition-colors ${
-              viewMode === 'list'
-                ? 'bg-[#059669] text-white shadow-sm'
-                : 'text-[#47635A] hover:text-[#10231C]'
-            }`}
-          >
-            সদস্য তালিকা
-          </button>
-          <button
-            type="button"
-            onClick={() => setViewMode('committee')}
-            className={`tap-scale min-h-[48px] rounded-xl px-3 text-sm font-bold transition-colors ${
-              viewMode === 'committee'
-                ? 'bg-[#059669] text-white shadow-sm'
-                : 'text-[#47635A] hover:text-[#10231C]'
-            }`}
-          >
-            কমিটি
-          </button>
         </div>
       </section>
 
@@ -510,20 +476,21 @@ export function MembersPage({ onToast }: MembersPageProps) {
 
       {viewMode === 'list' ? (
         <>
-          {/* Search + Filter Chips + Desktop Sort */}
+          {/* Search + Filter Chips + Desktop Sort (hidden until members exist) */}
+          {members.length > 0 && (
           <section className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div className="relative lg:w-80 xl:w-96">
               <Search
-                className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-[#47635A]"
+                className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#47635A]"
                 aria-hidden="true"
               />
               <input
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="যেমন: নাম, মোবাইল বা BGSC-001"
+                placeholder="নাম, মোবাইল বা নম্বর খুঁজুন"
                 aria-label="সদস্য খুঁজুন"
-                className="min-h-[50px] w-full rounded-2xl border border-white bg-white/90 pl-12 pr-12 text-base text-[#10231C] shadow-sm placeholder:text-[#47635A]/60 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 lg:min-h-[44px] lg:text-sm"
+                className="min-h-[44px] w-full rounded-xl border border-[#10231C]/12 bg-white pl-10 pr-10 text-sm text-[#10231C] placeholder:text-[#47635A]/60 focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/15"
               />
               {searchQuery && (
                 <button
@@ -591,6 +558,7 @@ export function MembersPage({ onToast }: MembersPageProps) {
               </div>
             </div>
           </section>
+          )}
 
           {/* Member Cards */}
           <section className={filteredMembers.length > 0 && !loading ? (density === 'compact' ? 'space-y-2' : 'grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3 lg:gap-4') : 'w-full'}>
@@ -598,10 +566,10 @@ export function MembersPage({ onToast }: MembersPageProps) {
               <SkeletonCards count={6} />
             ) : filteredMembers.length === 0 ? (
               <div className="list-card rounded-[22px] p-8 text-center">
-                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-blue-100 text-blue-700">
-                  <Users className="h-7 w-7" />
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#ECFDF5] text-[#065F46]">
+                  <Users className="h-6 w-6" />
                 </div>
-                <p className="mt-3 text-lg font-bold text-[#10231C]">
+                <p className="mt-3 text-base font-bold text-[#10231C]">
                   {members.length === 0
                     ? 'এখনো কোনো সদস্য যুক্ত করা হয়নি'
                     : searchQuery.trim()
@@ -623,7 +591,7 @@ export function MembersPage({ onToast }: MembersPageProps) {
                   <button
                     type="button"
                     onClick={() => setSearchQuery('')}
-                    className="tap-scale mt-4 inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl border border-blue-200 bg-white px-5 text-sm font-bold text-blue-700 hover:bg-blue-50"
+                    className="tap-scale mt-4 inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[#10231C]/12 bg-white px-4 text-sm font-semibold text-[#10231C] hover:bg-[#F3F6F5]"
                   >
                     <X className="h-4 w-4" />
                     <span>সার্চ মুছুন</span>
@@ -634,9 +602,9 @@ export function MembersPage({ onToast }: MembersPageProps) {
                     <button
                       type="button"
                       onClick={() => setAddOpen(true)}
-                      className="tap-scale mt-5 inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#059669] px-5 text-sm font-bold text-white shadow-sm hover:bg-[#065F46]"
+                      className="tap-scale mt-4 inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#059669] px-5 text-sm font-bold text-white shadow-sm hover:bg-[#065F46]"
                     >
-                      <UserPlus className="h-5 w-5" />
+                      <UserPlus className="h-4 w-4" />
                       <span>সদস্য যুক্ত করুন</span>
                     </button>
                   )
@@ -924,7 +892,7 @@ export function MembersPage({ onToast }: MembersPageProps) {
                     setEditingMember(m);
                     setAddOpen(true);
                   }}
-                  className="tap-scale flex min-h-[46px] w-full items-center justify-center gap-2 rounded-2xl border border-blue-200 bg-blue-50 text-sm font-bold text-blue-800 hover:bg-blue-100"
+                  className="tap-scale flex min-h-[46px] w-full items-center justify-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 text-sm font-bold text-emerald-800 hover:bg-emerald-100"
                 >
                   <Pencil className="h-4 w-4" />
                   <span>তথ্য সম্পাদনা করুন</span>

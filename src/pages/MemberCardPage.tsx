@@ -145,7 +145,7 @@ export function MemberCardPage({ ownOnly = false }: { ownOnly?: boolean }) {
           <span>ফিরে যান</span>
         </Link>
         <div className="rounded-[24px] bg-white/95 p-6 text-center shadow-sm">
-          <UserCircle2 className="mx-auto h-12 w-12 text-blue-300" />
+          <UserCircle2 className="mx-auto h-12 w-12 text-emerald-300" />
           <h2 className="mt-3 text-lg font-bold text-[#10231C]">
             {ownOnly
               ? 'আপনার সদস্য কার্ড এখনো যুক্ত হয়নি'
@@ -373,7 +373,7 @@ export function MemberCardPage({ ownOnly = false }: { ownOnly?: boolean }) {
             <div className="flex min-w-0 flex-1 flex-col justify-between gap-1.5">
               {/* Top: Avatar + Name + Role + Number + Blood pill */}
               <div className="flex min-w-0 items-start gap-2.5 sm:gap-3.5">
-                <div className="aspect-square w-[21%] min-w-[46px] max-w-[82px] shrink-0 overflow-hidden rounded-full bg-blue-100 ring-2 ring-white shadow-md sm:ring-4">
+                <div className="aspect-square w-[21%] min-w-[46px] max-w-[82px] shrink-0 overflow-hidden rounded-full bg-emerald-100 ring-2 ring-white shadow-md sm:ring-4">
                   {photoUrl ? (
                     <img
                       src={photoUrl}
@@ -381,7 +381,7 @@ export function MemberCardPage({ ownOnly = false }: { ownOnly?: boolean }) {
                       className="h-full w-full object-cover"
                     />
                   ) : (
-                    <div className="flex h-full w-full items-center justify-center text-[clamp(16px,5vw,30px)] font-bold text-blue-900">
+                    <div className="flex h-full w-full items-center justify-center text-[clamp(16px,5vw,30px)] font-bold text-emerald-900">
                       {(targetMember.name.trim()[0] || '?').toUpperCase()}
                     </div>
                   )}

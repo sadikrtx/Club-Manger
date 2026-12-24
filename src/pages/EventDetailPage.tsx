@@ -554,9 +554,9 @@ export function EventDetailPage({ onToast }: EventDetailPageProps) {
                 {formatMoney(Math.abs(fin.net))}
               </p>
             </div>
-            <div className="rounded-xl bg-sky-50 p-3 border border-sky-100">
-              <p className="text-xs text-sky-800">উপস্থিতি + অতিথি</p>
-              <p className="mt-0.5 text-base font-bold tabular-nums text-sky-900">
+            <div className="rounded-xl bg-emerald-50 p-3 border border-emerald-100">
+              <p className="text-xs text-emerald-800">উপস্থিতি + অতিথি</p>
+              <p className="mt-0.5 text-base font-bold tabular-nums text-emerald-900">
                 {presentCount} + {event.guestCount}
               </p>
             </div>

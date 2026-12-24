@@ -93,10 +93,10 @@ export const ROLE_META: Record<ClubRole, RoleMeta> = {
     dashboardTitle: 'সহ-সভাপতি ড্যাশবোর্ড',
     dashboardSubtitle: 'সভাপতির অনুপস্থিতিতে ও সাংগঠনিক কাজে নেতৃত্ব ও সহযোগিতা করুন।',
     icon: ShieldCheck,
-    circleBg: 'bg-teal-100',
-    circleText: 'text-teal-700',
-    badgeText: 'text-teal-800',
-    badgeBg: 'bg-teal-100/90',
+    circleBg: 'bg-[#ECFDF5]',
+    circleText: 'text-[#065F46]',
+    badgeText: 'text-[#065F46]',
+    badgeBg: 'bg-[#ECFDF5]',
     duties: [
       {
         title: 'সভাপতির সহযোগিতা',
@@ -116,10 +116,10 @@ export const ROLE_META: Record<ClubRole, RoleMeta> = {
     dashboardTitle: 'সাধারণ সম্পাদক ড্যাশবোর্ড',
     dashboardSubtitle: 'ক্লাবের প্রশাসনিক সমন্বয় ও দাপ্তরিক কার্যক্রমের মূল কেন্দ্রবিন্দু।',
     icon: ClipboardList,
-    circleBg: 'bg-blue-100',
-    circleText: 'text-blue-700',
-    badgeText: 'text-blue-800',
-    badgeBg: 'bg-blue-100/90',
+    circleBg: 'bg-[#ECFDF5]',
+    circleText: 'text-[#065F46]',
+    badgeText: 'text-[#065F46]',
+    badgeBg: 'bg-[#ECFDF5]',
     duties: [
       {
         title: 'দাপ্তরিক নথি ও কার্যবিবরণী',
@@ -144,10 +144,10 @@ export const ROLE_META: Record<ClubRole, RoleMeta> = {
     dashboardTitle: 'যুগ্ম সম্পাদক ড্যাশবোর্ড',
     dashboardSubtitle: 'সাধারণ সম্পাদকের সাথে সমন্বয় করে ক্লাবের কার্যক্রম এগিয়ে নিন।',
     icon: ClipboardList,
-    circleBg: 'bg-indigo-100',
-    circleText: 'text-indigo-700',
-    badgeText: 'text-indigo-800',
-    badgeBg: 'bg-indigo-100/90',
+    circleBg: 'bg-[#F3F6F5]',
+    circleText: 'text-[#065F46]',
+    badgeText: 'text-[#065F46]',
+    badgeBg: 'bg-[#F3F6F5]',
     duties: [
       {
         title: 'সমন্বয় ও সহায়তা',
@@ -162,10 +162,10 @@ export const ROLE_META: Record<ClubRole, RoleMeta> = {
     dashboardTitle: 'সহকারী সম্পাদক ড্যাশবোর্ড',
     dashboardSubtitle: 'ক্লাবের দাপ্তরিক ও সামাজিক আয়োজনে কার্যকর ভূমিকা রাখুন।',
     icon: ClipboardList,
-    circleBg: 'bg-cyan-100',
-    circleText: 'text-cyan-700',
-    badgeText: 'text-cyan-800',
-    badgeBg: 'bg-cyan-100/90',
+    circleBg: 'bg-[#F3F6F5]',
+    circleText: 'text-[#065F46]',
+    badgeText: 'text-[#065F46]',
+    badgeBg: 'bg-[#F3F6F5]',
     duties: [
       {
         title: 'আয়োজন ও সমন্বয়',
@@ -180,10 +180,10 @@ export const ROLE_META: Record<ClubRole, RoleMeta> = {
     dashboardTitle: 'ক্যাশিয়ার ড্যাশবোর্ড',
     dashboardSubtitle: 'ক্লাবের আর্থিক শৃঙ্খলা ও স্বচ্ছ হিসাব ব্যবস্থাপনার দায়িত্বপ্রাপ্ত।',
     icon: Wallet,
-    circleBg: 'bg-amber-100',
-    circleText: 'text-amber-700',
-    badgeText: 'text-amber-800',
-    badgeBg: 'bg-amber-100/90',
+    circleBg: 'bg-[#ECFDF5]',
+    circleText: 'text-[#065F46]',
+    badgeText: 'text-[#065F46]',
+    badgeBg: 'bg-[#ECFDF5]',
     duties: [
       {
         title: 'আর্থিক স্বচ্ছতা ও জবাবদিহিতা',
@@ -208,10 +208,10 @@ export const ROLE_META: Record<ClubRole, RoleMeta> = {
     dashboardTitle: 'ক্রীড়া সম্পাদক ড্যাশবোর্ড',
     dashboardSubtitle: 'ক্লাবের খেলাধুলা, শারীরিক সুস্থতা ও দলীয় চেতনার নেতৃত্ব আপনার হাতে।',
     icon: Trophy,
-    circleBg: 'bg-orange-100',
-    circleText: 'text-orange-700',
-    badgeText: 'text-orange-800',
-    badgeBg: 'bg-orange-100/90',
+    circleBg: 'bg-[#F3F6F5]',
+    circleText: 'text-[#065F46]',
+    badgeText: 'text-[#065F46]',
+    badgeBg: 'bg-[#F3F6F5]',
     duties: [
       {
         title: 'ক্রীড়া সংস্কৃতি গড়ে তোলা',
@@ -236,10 +236,10 @@ export const ROLE_META: Record<ClubRole, RoleMeta> = {
     dashboardTitle: 'সমাজকল্যাণ সম্পাদক ড্যাশবোর্ড',
     dashboardSubtitle: 'মানবিক সহায়তা, শিক্ষা ও সামাজিক দায়বদ্ধতার কাজে আপনি পথপ্রদর্শক।',
     icon: HeartHandshake,
-    circleBg: 'bg-rose-100',
-    circleText: 'text-rose-700',
-    badgeText: 'text-rose-800',
-    badgeBg: 'bg-rose-100/90',
+    circleBg: 'bg-[#F3F6F5]',
+    circleText: 'text-[#065F46]',
+    badgeText: 'text-[#065F46]',
+    badgeBg: 'bg-[#F3F6F5]',
     duties: [
       {
         title: 'মানবিক ও সামাজিক উদ্যোগ',
@@ -282,10 +282,10 @@ export const ROLE_META: Record<ClubRole, RoleMeta> = {
     dashboardTitle: 'সদস্য ড্যাশবোর্ড',
     dashboardSubtitle: 'ক্লাবের প্রাণশক্তি হিসেবে গঠনমূলক অংশগ্রহণই আপনার সবচেয়ে বড় অবদান।',
     icon: UserCheck,
-    circleBg: 'bg-sky-100',
-    circleText: 'text-sky-700',
-    badgeText: 'text-sky-800',
-    badgeBg: 'bg-sky-100/90',
+    circleBg: 'bg-[#F3F6F5]',
+    circleText: 'text-[#47635A]',
+    badgeText: 'text-[#47635A]',
+    badgeBg: 'bg-[#F3F6F5]',
     duties: [
       {
         title: 'সক্রিয় অংশগ্রহণ ও সহযোগিতা',

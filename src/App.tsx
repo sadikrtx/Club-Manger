@@ -95,6 +95,16 @@ import { PermissionsMatrixPage } from './pages/PermissionsMatrixPage';
 import { AuditLogPage } from './pages/AuditLogPage';
 import { BackupExportPage } from './pages/BackupExportPage';
 import { PublicPageSettingsPage } from './pages/PublicPageSettingsPage';
+import { CalendarPlannerPage } from './pages/CalendarPlannerPage';
+import { TasksPage } from './pages/TasksPage';
+import { FundraisingPage } from './pages/FundraisingPage';
+import { AchievementsLeaderboardPage } from './pages/AchievementsLeaderboardPage';
+import { ClubAssetsPage } from './pages/ClubAssetsPage';
+import { AlumniDirectoryPage } from './pages/AlumniDirectoryPage';
+import { VolunteerRosterPage } from './pages/VolunteerRosterPage';
+import { InsightsAnalyticsPage } from './pages/InsightsAnalyticsPage';
+import { HelpSetupPage } from './pages/HelpSetupPage';
+import { LibraryPage } from './pages/LibraryPage';
 import { AccountStatus, COMMITTEE_ROLES, ClubRole } from './types/club';
 
 const KNOWN_PROTECTED_PREFIXES = [
@@ -132,6 +142,15 @@ const KNOWN_PROTECTED_PREFIXES = [
   '/backup',
   '/assets',
   '/public-page',
+  '/calendar',
+  '/tasks',
+  '/fundraising',
+  '/achievements',
+  '/alumni',
+  '/volunteers',
+  '/insights',
+  '/help',
+  '/library',
 ];
 
 function isSafeInternalPath(path: string | null): path is string {
@@ -654,8 +673,17 @@ function AppRoutes() {
               <Route path="/permissions" element={<PermissionsMatrixPage />} />
               <Route path="/audit-log" element={<AuditLogPage />} />
               <Route path="/backup" element={<BackupExportPage onToast={showToast} />} />
-              <Route path="/assets" element={<InventoryPage onToast={showToast} />} />
+              <Route path="/assets" element={<ClubAssetsPage onToast={showToast} />} />
               <Route path="/public-page" element={<PublicPageSettingsPage onToast={showToast} />} />
+              <Route path="/calendar" element={<CalendarPlannerPage onToast={showToast} />} />
+              <Route path="/tasks" element={<TasksPage onToast={showToast} />} />
+              <Route path="/fundraising" element={<FundraisingPage onToast={showToast} />} />
+              <Route path="/achievements" element={<AchievementsLeaderboardPage onToast={showToast} />} />
+              <Route path="/alumni" element={<AlumniDirectoryPage onToast={showToast} />} />
+              <Route path="/volunteers" element={<VolunteerRosterPage onToast={showToast} />} />
+              <Route path="/insights" element={<InsightsAnalyticsPage />} />
+              <Route path="/help" element={<HelpSetupPage />} />
+              <Route path="/library" element={<LibraryPage onToast={showToast} />} />
               <Route path="*" element={<NotFoundPage />} />
             </Routes>
             <Toast toast={toast} onDismiss={() => setToast(null)} />

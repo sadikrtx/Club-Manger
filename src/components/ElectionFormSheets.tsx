@@ -148,7 +148,7 @@ export function ElectionFormSheet({
           type="button"
           disabled={saving}
           onClick={() => void handleSave()}
-          className="tap-scale flex min-h-[50px] w-full items-center justify-center rounded-2xl bg-violet-600 px-5 text-base font-bold text-white shadow-md shadow-violet-600/25 disabled:opacity-60"
+          className="tap-scale flex min-h-[50px] w-full items-center justify-center rounded-2xl bg-emerald-600 px-5 text-base font-bold text-white shadow-md shadow-emerald-600/25 disabled:opacity-60"
         >
           {saving ? 'সংরক্ষণ হচ্ছে...' : 'নির্বাচন তৈরি করুন'}
         </button>
@@ -171,7 +171,7 @@ export function ElectionFormSheet({
             onChange={(e) => setName(e.target.value)}
             maxLength={ELECTION_FIELD_LIMITS.NAME_MAX}
             placeholder="যেমন: কমিটি নির্বাচন 2027"
-            className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 text-base text-[#10231C] focus:border-violet-500 focus:outline-none"
+            className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 text-base text-[#10231C] focus:border-emerald-500 focus:outline-none"
           />
         </div>
 
@@ -185,7 +185,7 @@ export function ElectionFormSheet({
             onChange={(e) => setTerm(e.target.value)}
             maxLength={ELECTION_FIELD_LIMITS.TERM_MAX}
             placeholder="যেমন: 2027–2028"
-            className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 text-base text-[#10231C] focus:border-violet-500 focus:outline-none"
+            className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 text-base text-[#10231C] focus:border-emerald-500 focus:outline-none"
           />
         </div>
 
@@ -196,7 +196,7 @@ export function ElectionFormSheet({
           <BanglaDateInput
             value={nominationEndDate}
             onChange={(val) => setNominationEndDate(val)}
-            className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 text-base text-[#10231C] focus:border-violet-500 focus:outline-none"
+            className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 text-base text-[#10231C] focus:border-emerald-500 focus:outline-none"
           />
         </div>
 
@@ -208,7 +208,7 @@ export function ElectionFormSheet({
             <BanglaDateInput
               value={votingStartDate}
               onChange={(val) => setVotingStartDate(val)}
-              className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-3 text-sm text-[#10231C] focus:border-violet-500 focus:outline-none"
+              className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-3 text-sm text-[#10231C] focus:border-emerald-500 focus:outline-none"
             />
           </div>
           <div>
@@ -219,7 +219,7 @@ export function ElectionFormSheet({
               type="time"
               value={votingStartTime}
               onChange={(e) => setVotingStartTime(e.target.value)}
-              className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-3 text-sm text-[#10231C] focus:border-violet-500 focus:outline-none"
+              className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-3 text-sm text-[#10231C] focus:border-emerald-500 focus:outline-none"
             />
           </div>
         </div>
@@ -232,7 +232,7 @@ export function ElectionFormSheet({
             <BanglaDateInput
               value={votingEndDate}
               onChange={(val) => setVotingEndDate(val)}
-              className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-3 text-sm text-[#10231C] focus:border-violet-500 focus:outline-none"
+              className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-3 text-sm text-[#10231C] focus:border-emerald-500 focus:outline-none"
             />
           </div>
           <div>
@@ -243,7 +243,7 @@ export function ElectionFormSheet({
               type="time"
               value={votingEndTime}
               onChange={(e) => setVotingEndTime(e.target.value)}
-              className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-3 text-sm text-[#10231C] focus:border-violet-500 focus:outline-none"
+              className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-3 text-sm text-[#10231C] focus:border-emerald-500 focus:outline-none"
             />
           </div>
         </div>
@@ -260,7 +260,7 @@ export function ElectionFormSheet({
                   onClick={() => toggleDefault(post.id)}
                   className={`tap-scale min-h-[44px] rounded-2xl border px-3.5 text-sm font-bold transition-colors ${
                     active
-                      ? 'border-violet-600 bg-violet-600 text-white'
+                      ? 'border-emerald-600 bg-emerald-600 text-white'
                       : 'border-[#10231C]/15 bg-white text-[#47635A]'
                   }`}
                 >
@@ -275,7 +275,7 @@ export function ElectionFormSheet({
               {customPosts.map((cp, idx) => (
                 <span
                   key={`${cp}-${idx}`}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-2xl bg-violet-100 pl-3 pr-1.5 text-sm font-bold text-violet-800"
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-2xl bg-emerald-100 pl-3 pr-1.5 text-sm font-bold text-emerald-800"
                 >
                   <span>{cp}</span>
                   <button
@@ -300,12 +300,12 @@ export function ElectionFormSheet({
               onChange={(e) => setNewCustomPost(e.target.value)}
               maxLength={ELECTION_FIELD_LIMITS.POST_TITLE_MAX}
               placeholder="যেমন: সহ-সভাপতি"
-              className="min-h-[48px] flex-1 rounded-2xl border border-[#10231C]/15 bg-white px-4 text-sm text-[#10231C] focus:border-violet-500 focus:outline-none"
+              className="min-h-[48px] flex-1 rounded-2xl border border-[#10231C]/15 bg-white px-4 text-sm text-[#10231C] focus:border-emerald-500 focus:outline-none"
             />
             <button
               type="button"
               onClick={addCustomPost}
-              className="tap-scale flex min-h-[48px] shrink-0 items-center gap-1 rounded-2xl bg-violet-100 px-4 text-sm font-bold text-violet-800"
+              className="tap-scale flex min-h-[48px] shrink-0 items-center gap-1 rounded-2xl bg-emerald-100 px-4 text-sm font-bold text-emerald-800"
             >
               <Plus className="h-4 w-4" />
               <span>যোগ</span>
@@ -410,7 +410,7 @@ export function CandidateFormSheet({
           type="button"
           disabled={saving || availableMembers.length === 0}
           onClick={() => void handleSave()}
-          className="tap-scale flex min-h-[50px] w-full items-center justify-center rounded-2xl bg-violet-600 px-5 text-base font-bold text-white shadow-md shadow-violet-600/25 disabled:opacity-60"
+          className="tap-scale flex min-h-[50px] w-full items-center justify-center rounded-2xl bg-emerald-600 px-5 text-base font-bold text-white shadow-md shadow-emerald-600/25 disabled:opacity-60"
         >
           {saving ? 'যোগ হচ্ছে...' : 'প্রার্থী সংরক্ষণ করুন'}
         </button>
@@ -428,7 +428,7 @@ export function CandidateFormSheet({
           <select
             value={postId}
             onChange={(e) => setPostId(e.target.value)}
-            className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 text-base text-[#10231C] focus:border-violet-500 focus:outline-none"
+            className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 text-base text-[#10231C] focus:border-emerald-500 focus:outline-none"
           >
             {election.posts.map((p) => (
               <option key={p.id} value={p.id}>
@@ -450,7 +450,7 @@ export function CandidateFormSheet({
             <select
               value={memberId}
               onChange={(e) => setMemberId(e.target.value)}
-              className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 text-base text-[#10231C] focus:border-violet-500 focus:outline-none"
+              className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 text-base text-[#10231C] focus:border-emerald-500 focus:outline-none"
             >
               <option value="">সদস্য বেছে নিন...</option>
               {availableMembers.map((m) => (
@@ -474,7 +474,7 @@ export function CandidateFormSheet({
                 onClick={() => setSymbol(sym)}
                 className={`tap-scale flex h-12 w-12 items-center justify-center rounded-2xl border text-2xl ${
                   symbol === sym
-                    ? 'border-violet-600 bg-violet-100 ring-2 ring-violet-500'
+                    ? 'border-emerald-600 bg-emerald-100 ring-2 ring-emerald-500'
                     : 'border-[#10231C]/12 bg-white'
                 }`}
               >
@@ -488,7 +488,7 @@ export function CandidateFormSheet({
             onChange={(e) => setSymbol(e.target.value)}
             maxLength={ELECTION_FIELD_LIMITS.SYMBOL_MAX}
             placeholder="যেমন: ⚽ বা বই"
-            className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 text-base text-[#10231C] focus:border-violet-500 focus:outline-none"
+            className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 text-base text-[#10231C] focus:border-emerald-500 focus:outline-none"
           />
         </div>
 
@@ -502,7 +502,7 @@ export function CandidateFormSheet({
             maxLength={ELECTION_FIELD_LIMITS.STATEMENT_MAX}
             rows={3}
             placeholder="যেমন: ক্লাবের সবাইকে নিয়ে স্বচ্ছভাবে কাজ করতে চাই।"
-            className="w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 py-3 text-sm text-[#10231C] focus:border-violet-500 focus:outline-none"
+            className="w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 py-3 text-sm text-[#10231C] focus:border-emerald-500 focus:outline-none"
           />
           <p className="mt-1 text-right text-xs text-[#47635A] tabular-nums">
             {statement.length}/{ELECTION_FIELD_LIMITS.STATEMENT_MAX}
@@ -617,7 +617,7 @@ export function PollFormSheet({
           type="button"
           disabled={saving}
           onClick={() => void handleSave()}
-          className="tap-scale flex min-h-[50px] w-full items-center justify-center rounded-2xl bg-violet-600 px-5 text-base font-bold text-white shadow-md shadow-violet-600/25 disabled:opacity-60"
+          className="tap-scale flex min-h-[50px] w-full items-center justify-center rounded-2xl bg-emerald-600 px-5 text-base font-bold text-white shadow-md shadow-emerald-600/25 disabled:opacity-60"
         >
           {saving ? 'প্রকাশ হচ্ছে...' : 'মতামত ভোট চালু করুন'}
         </button>
@@ -640,7 +640,7 @@ export function PollFormSheet({
             maxLength={ELECTION_FIELD_LIMITS.POLL_QUESTION_MAX}
             rows={2}
             placeholder="যেমন: আগামী পিকনিক কোথায় হবে?"
-            className="w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 py-3 text-base text-[#10231C] focus:border-violet-500 focus:outline-none"
+            className="w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 py-3 text-base text-[#10231C] focus:border-emerald-500 focus:outline-none"
           />
         </div>
 
@@ -657,7 +657,7 @@ export function PollFormSheet({
                   onChange={(e) => updateOption(idx, e.target.value)}
                   maxLength={ELECTION_FIELD_LIMITS.POLL_OPTION_MAX}
                   placeholder={`যেমন: বিকল্প ${idx + 1}`}
-                  className="min-h-[48px] flex-1 rounded-2xl border border-[#10231C]/15 bg-white px-4 text-sm text-[#10231C] focus:border-violet-500 focus:outline-none"
+                  className="min-h-[48px] flex-1 rounded-2xl border border-[#10231C]/15 bg-white px-4 text-sm text-[#10231C] focus:border-emerald-500 focus:outline-none"
                 />
                 {options.length > ELECTION_FIELD_LIMITS.POLL_OPTIONS_MIN && (
                   <button
@@ -676,7 +676,7 @@ export function PollFormSheet({
             <button
               type="button"
               onClick={addOption}
-              className="tap-scale mt-2 inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl bg-violet-100 px-4 text-sm font-bold text-violet-800"
+              className="tap-scale mt-2 inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl bg-emerald-100 px-4 text-sm font-bold text-emerald-800"
             >
               <Plus className="h-4 w-4" />
               <span>আরও বিকল্প যোগ</span>
@@ -692,7 +692,7 @@ export function PollFormSheet({
             value={endDate}
             min={getTodayLocalDate()}
             onChange={(val) => setEndDate(val)}
-            className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 text-base text-[#10231C] focus:border-violet-500 focus:outline-none"
+            className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 text-base text-[#10231C] focus:border-emerald-500 focus:outline-none"
           />
         </div>
 
@@ -709,7 +709,7 @@ export function PollFormSheet({
                 onClick={() => setAudience(item.value)}
                 className={`tap-scale min-h-[48px] rounded-2xl border text-sm font-bold ${
                   audience === item.value
-                    ? 'border-violet-600 bg-violet-600 text-white'
+                    ? 'border-emerald-600 bg-emerald-600 text-white'
                     : 'border-[#10231C]/15 bg-white text-[#47635A]'
                 }`}
               >
@@ -732,7 +732,7 @@ export function PollFormSheet({
                 onClick={() => setResultVisibility(item.value)}
                 className={`tap-scale min-h-[48px] rounded-2xl border text-sm font-bold ${
                   resultVisibility === item.value
-                    ? 'border-violet-600 bg-violet-600 text-white'
+                    ? 'border-emerald-600 bg-emerald-600 text-white'
                     : 'border-[#10231C]/15 bg-white text-[#47635A]'
                 }`}
               >
@@ -753,7 +753,7 @@ export function PollFormSheet({
               }}
               className={`tap-scale flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl border text-sm font-bold ${
                 privacy === PollPrivacy.SECRET
-                  ? 'border-violet-600 bg-violet-600 text-white'
+                  ? 'border-emerald-600 bg-emerald-600 text-white'
                   : 'border-[#10231C]/15 bg-white text-[#47635A]'
               }`}
             >
@@ -860,7 +860,7 @@ export function PollSuggestionSheet({
           type="button"
           disabled={saving}
           onClick={() => void handleSave()}
-          className="tap-scale flex min-h-[50px] w-full items-center justify-center rounded-2xl bg-violet-600 px-5 text-base font-bold text-white disabled:opacity-60"
+          className="tap-scale flex min-h-[50px] w-full items-center justify-center rounded-2xl bg-emerald-600 px-5 text-base font-bold text-white disabled:opacity-60"
         >
           {saving ? 'পাঠানো হচ্ছে...' : 'প্রস্তাবনা পাঠান'}
         </button>
@@ -878,7 +878,7 @@ export function PollSuggestionSheet({
           maxLength={ELECTION_FIELD_LIMITS.SUGGESTION_MAX}
           rows={3}
           placeholder="যেমন: আগামী মাসে ক্লাবের জার্সির রঙ কী হবে?"
-          className="w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 py-3 text-base text-[#10231C] focus:border-violet-500 focus:outline-none"
+          className="w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 py-3 text-base text-[#10231C] focus:border-emerald-500 focus:outline-none"
         />
         <p className="text-right text-xs text-[#47635A] tabular-nums">
           {text.length}/{ELECTION_FIELD_LIMITS.SUGGESTION_MAX}
@@ -949,7 +949,7 @@ export function ReasonConfirmSheet({
           disabled={saving}
           onClick={() => void handleConfirm()}
           className={`tap-scale flex min-h-[50px] w-full items-center justify-center rounded-2xl px-5 text-base font-bold text-white disabled:opacity-60 ${
-            danger ? 'bg-rose-600' : 'bg-violet-600'
+            danger ? 'bg-rose-600' : 'bg-emerald-600'
           }`}
         >
           {saving ? 'অপেক্ষা করুন...' : confirmLabel}
@@ -968,7 +968,7 @@ export function ReasonConfirmSheet({
           maxLength={ELECTION_FIELD_LIMITS.REASON_MAX}
           rows={3}
           placeholder={placeholder}
-          className="w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 py-3 text-base text-[#10231C] focus:border-violet-500 focus:outline-none"
+          className="w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 py-3 text-base text-[#10231C] focus:border-emerald-500 focus:outline-none"
         />
       </div>
     </BottomSheet>
@@ -1033,7 +1033,7 @@ export function ReVoteSheet({
           type="button"
           disabled={saving}
           onClick={() => void handleSave()}
-          className="tap-scale flex min-h-[50px] w-full items-center justify-center rounded-2xl bg-violet-600 px-5 text-base font-bold text-white disabled:opacity-60"
+          className="tap-scale flex min-h-[50px] w-full items-center justify-center rounded-2xl bg-emerald-600 px-5 text-base font-bold text-white disabled:opacity-60"
         >
           {saving ? 'তৈরি হচ্ছে...' : 'পুনঃভোট তৈরি করুন'}
         </button>

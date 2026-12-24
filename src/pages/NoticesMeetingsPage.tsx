@@ -110,8 +110,8 @@ export function NoticesMeetingsPage({ onToast }: NoticesMeetingsPageProps) {
       <section className="glass-surface rounded-[24px] p-5">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700">
-              <Megaphone className="h-6 w-6" />
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#ECFDF5] text-[#065F46]">
+              <Megaphone className="h-5 w-5" />
             </div>
             <div className="min-w-0">
               <h1 className="text-2xl font-bold leading-snug text-[#10231C]">
@@ -347,7 +347,7 @@ export function NoticesMeetingsPage({ onToast }: NoticesMeetingsPageProps) {
                       )}
 
                       {notice.audience === AudienceScope.COMMITTEE && (
-                        <span className="rounded-full bg-violet-50 px-2.5 py-0.5 text-xs font-semibold text-violet-700">
+                        <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
                           {AUDIENCE_LABEL[AudienceScope.COMMITTEE]}
                         </span>
                       )}
@@ -449,7 +449,7 @@ export function NoticesMeetingsPage({ onToast }: NoticesMeetingsPageProps) {
             <SkeletonCards count={4} />
           ) : visibleMeetings.length === 0 ? (
             <div className="list-card rounded-[22px] p-8 text-center">
-              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-violet-100 text-violet-700">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
                 <CalendarClock className="h-7 w-7" />
               </div>
               <h2 className="mt-3 text-lg font-bold text-[#10231C]">
@@ -489,7 +489,7 @@ export function NoticesMeetingsPage({ onToast }: NoticesMeetingsPageProps) {
                     className="glass-surface card-hover tap-scale flex h-full flex-col overflow-hidden rounded-[22px] hover:bg-white/85"
                   >
                     {/* Solid violet-to-indigo gradient header strip */}
-                    <div className="bg-gradient-to-r from-violet-600 to-indigo-600 px-4 py-3 text-white">
+                    <div className="bg-gradient-to-r from-emerald-600 to-emerald-600 px-4 py-3 text-white">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="inline-flex items-center gap-1.5 text-sm font-bold tabular-nums">
                           <CalendarClock className="h-4 w-4 shrink-0" />
@@ -510,14 +510,14 @@ export function NoticesMeetingsPage({ onToast }: NoticesMeetingsPageProps) {
                           {meeting.title}
                         </h2>
                         {meeting.audience === AudienceScope.COMMITTEE && (
-                          <span className="shrink-0 rounded-full bg-violet-50 px-2.5 py-0.5 text-xs font-semibold text-violet-700">
+                          <span className="shrink-0 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
                             {AUDIENCE_LABEL[AudienceScope.COMMITTEE]}
                           </span>
                         )}
                       </div>
 
                       <p className="mt-1.5 flex items-start gap-1.5 text-sm text-[#47635A]">
-                        <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-violet-600" />
+                        <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
                         <span className="break-words">{meeting.place}</span>
                       </p>
 

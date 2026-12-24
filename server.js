@@ -373,7 +373,14 @@ function pruneIdempotencyCache() {
 }
 async function startServer() {
   const app = express();
-  app.use(express.json({ limit: "512kb" }));
+  app.use(
+    express.json({
+      limit: "512kb",
+      verify: (req, _res, buf) => {
+        req.rawBody = buf;
+      }
+    })
+  );
   app.use("/api", (_req, res, next) => {
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("X-Content-Type-Options", "nosniff");
@@ -673,17 +680,738 @@ async function startServer() {
       });
     }
   });
+  const CLUB_VAULT_FILE = path.resolve(process.cwd(), ".club-vault.json");
+  const OWNER_CLUB_ID = "banbaria-genius-student-club";
+  function getClubVaultKey() {
+    const material = process.env.CLUB_VAULT_SECRET || process.env.SMS_VAULT_SECRET || `club-manager-vault:${fbConfig.projectId}:${fbConfig.firestoreDatabaseId}`;
+    return crypto.createHash("sha256").update(material).digest();
+  }
+  function readClubVaultMap() {
+    try {
+      if (!fs.existsSync(CLUB_VAULT_FILE)) return {};
+      return JSON.parse(fs.readFileSync(CLUB_VAULT_FILE, "utf8"));
+    } catch {
+      return {};
+    }
+  }
+  function writeClubVaultMap(map) {
+    fs.writeFileSync(CLUB_VAULT_FILE, JSON.stringify(map), { encoding: "utf8", mode: 384 });
+  }
+  function encryptClubSecret(clubId, secretName, plaintext) {
+    const key = crypto.createHash("sha256").update(`${getClubVaultKey().toString("hex")}:${clubId}:${secretName}`).digest();
+    const iv = crypto.randomBytes(12);
+    const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
+    const encrypted = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]);
+    const tag = cipher.getAuthTag();
+    return {
+      iv: iv.toString("base64"),
+      tag: tag.toString("base64"),
+      data: encrypted.toString("base64"),
+      mask: maskKey(plaintext),
+      updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+    };
+  }
+  async function verifyClubPresident(req, clubId) {
+    const caller = await verifyCaller(req);
+    if (!caller) return null;
+    if (clubId === OWNER_CLUB_ID) {
+      return caller.status === "approved" && caller.role === "president" ? caller : null;
+    }
+    try {
+      const mUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+        fbConfig.projectId
+      )}/databases/${encodeURIComponent(
+        fbConfig.firestoreDatabaseId
+      )}/documents/clubMemberships/${encodeURIComponent(`${caller.uid}_${clubId}`)}`;
+      const mRes = await fetch(mUrl, {
+        headers: { Authorization: `Bearer ${caller.idToken}` }
+      });
+      if (!mRes.ok) return null;
+      const mData = await mRes.json();
+      const fields = mData.fields || {};
+      const role = fsString(fields.role);
+      const status = fsString(fields.status);
+      if (status === "active" && role === "president") {
+        return caller;
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }
+  function isValidClubIdParam(id) {
+    return /^[a-zA-Z0-9_-]{3,128}$/.test(id);
+  }
+  app.get("/api/clubs/:clubId/secrets/status", async (req, res) => {
+    const clubId = String(req.params.clubId || "").trim();
+    if (!isValidClubIdParam(clubId)) {
+      res.status(400).json({ error: "\u0985\u09AC\u09C8\u09A7 \u0995\u09CD\u09B2\u09BE\u09AC \u0986\u0987\u09A1\u09BF\u0964" });
+      return;
+    }
+    const caller = await verifyClubPresident(req, clubId);
+    if (!caller) {
+      res.status(403).json({ error: "\u09B6\u09C1\u09A7\u09C1 \u09B8\u0982\u09B6\u09CD\u09B2\u09BF\u09B7\u09CD\u099F \u0995\u09CD\u09B2\u09BE\u09AC\u09C7\u09B0 \u09B8\u09AD\u09BE\u09AA\u09A4\u09BF \u098F\u0987 \u09B8\u09C7\u099F\u09BF\u0982\u09B8 \u09A6\u09C7\u0996\u09A4\u09C7 \u09AA\u09BE\u09B0\u09AC\u09C7\u09A8\u0964" });
+      return;
+    }
+    const map = readClubVaultMap();
+    const entry = map[clubId] || {};
+    res.json({
+      sendxConfigured: Boolean(entry.sendx?.mask),
+      sendxMask: entry.sendx?.mask || "",
+      payverifyConfigured: Boolean(entry.payverify?.mask),
+      payverifyMask: entry.payverify?.mask || ""
+    });
+  });
+  app.post("/api/clubs/:clubId/secrets", async (req, res) => {
+    const clubId = String(req.params.clubId || "").trim();
+    if (!isValidClubIdParam(clubId)) {
+      res.status(400).json({ error: "\u0985\u09AC\u09C8\u09A7 \u0995\u09CD\u09B2\u09BE\u09AC \u0986\u0987\u09A1\u09BF\u0964" });
+      return;
+    }
+    const caller = await verifyClubPresident(req, clubId);
+    if (!caller) {
+      res.status(403).json({ error: "\u09B6\u09C1\u09A7\u09C1 \u09B8\u0982\u09B6\u09CD\u09B2\u09BF\u09B7\u09CD\u099F \u0995\u09CD\u09B2\u09BE\u09AC\u09C7\u09B0 \u09B8\u09AD\u09BE\u09AA\u09A4\u09BF \u0997\u09CB\u09AA\u09A8 \u0995\u09C0 \u09B8\u0982\u09B0\u0995\u09CD\u09B7\u09A3 \u0995\u09B0\u09A4\u09C7 \u09AA\u09BE\u09B0\u09AC\u09C7\u09A8\u0964" });
+      return;
+    }
+    const secretType = String(req.body?.type || "");
+    const rawValue = typeof req.body?.value === "string" ? req.body.value.trim() : "";
+    if (secretType !== "sendx" && secretType !== "payverify") {
+      res.status(400).json({ error: "\u0985\u09AC\u09C8\u09A7 \u09B8\u09C7\u099F\u09BF\u0982\u09B8\u09C7\u09B0 \u09A7\u09B0\u09A8\u0964" });
+      return;
+    }
+    if (!rawValue || rawValue.length < 8 || rawValue.length > 240) {
+      res.status(400).json({ error: "\u09B8\u09A0\u09BF\u0995 API Key \u09B2\u09BF\u0996\u09C1\u09A8\u0964" });
+      return;
+    }
+    if (secretType === "sendx" && !rawValue.startsWith("sxb_")) {
+      res.status(400).json({ error: "SendX API Key \u0985\u09AC\u09B6\u09CD\u09AF\u0987 sxb_ \u09A6\u09BF\u09AF\u09BC\u09C7 \u09B6\u09C1\u09B0\u09C1 \u09B9\u09A4\u09C7 \u09B9\u09AC\u09C7\u0964" });
+      return;
+    }
+    try {
+      const map = readClubVaultMap();
+      const prev = map[clubId] || {};
+      prev[secretType] = encryptClubSecret(clubId, secretType, rawValue);
+      map[clubId] = prev;
+      writeClubVaultMap(map);
+      res.json({
+        ok: true,
+        type: secretType,
+        configured: true,
+        mask: prev[secretType]?.mask || ""
+      });
+    } catch {
+      res.status(500).json({ error: "\u09B8\u09BE\u09B0\u09CD\u09AD\u09BE\u09B0\u09C7 \u0995\u09C0 \u09B8\u0982\u09B0\u0995\u09CD\u09B7\u09A3 \u0995\u09B0\u09BE \u09AF\u09BE\u09AF\u09BC\u09A8\u09BF\u0964" });
+    }
+  });
+  const PLAN_PRICE_MAP = {
+    starter: { name: "Starter", monthly: 199, yearly: 1990 },
+    standard: { name: "Standard", monthly: 399, yearly: 3990 },
+    vip: { name: "VIP", monthly: 699, yearly: 6990 }
+  };
+  const pendingBillingSessions = /* @__PURE__ */ new Map();
+  const processedPayVerifyEvents = /* @__PURE__ */ new Set();
+  app.post("/api/billing/checkout", async (req, res) => {
+    const clubId = typeof req.body?.clubId === "string" ? req.body.clubId.trim() : "";
+    const planId = typeof req.body?.planId === "string" ? req.body.planId.trim().toLowerCase() : "";
+    const billingCycle = req.body?.billingCycle === "yearly" ? "yearly" : "monthly";
+    if (!isValidClubIdParam(clubId)) {
+      res.status(400).json({ error: "\u0985\u09AC\u09C8\u09A7 \u0995\u09CD\u09B2\u09BE\u09AC \u0986\u0987\u09A1\u09BF\u0964" });
+      return;
+    }
+    if (clubId === OWNER_CLUB_ID) {
+      res.status(400).json({ error: "\u09AE\u09BE\u09B2\u09BF\u0995\u09C7\u09B0 \u09A8\u09BF\u099C\u09B8\u09CD\u09AC \u0995\u09CD\u09B2\u09BE\u09AC \u0986\u099C\u09C0\u09AC\u09A8 \u09AB\u09CD\u09B0\u09BF \u2014 \u09AA\u09C7\u09AE\u09C7\u09A8\u09CD\u099F \u09AA\u09CD\u09B0\u09AF\u09BC\u09CB\u099C\u09A8 \u09A8\u09C7\u0987\u0964" });
+      return;
+    }
+    const caller = await verifyClubPresident(req, clubId);
+    if (!caller) {
+      res.status(403).json({ error: "\u09B6\u09C1\u09A7\u09C1 \u0995\u09CD\u09B2\u09BE\u09AC\u09C7\u09B0 \u09B8\u09AD\u09BE\u09AA\u09A4\u09BF \u09B8\u09BE\u09AC\u09B8\u09CD\u0995\u09CD\u09B0\u09BF\u09AA\u09B6\u09A8 \u09AA\u09C7\u09AE\u09C7\u09A8\u09CD\u099F \u09B6\u09C1\u09B0\u09C1 \u0995\u09B0\u09A4\u09C7 \u09AA\u09BE\u09B0\u09AC\u09C7\u09A8\u0964" });
+      return;
+    }
+    let planInfo = PLAN_PRICE_MAP[planId];
+    try {
+      const pUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+        fbConfig.projectId
+      )}/databases/${encodeURIComponent(fbConfig.firestoreDatabaseId)}/documents/plans/${encodeURIComponent(planId)}`;
+      const pRes = await fetch(pUrl);
+      if (pRes.ok) {
+        const pData = await pRes.json();
+        const fields = pData.fields || {};
+        const monthly = Number(fields.monthlyPrice?.integerValue ?? fields.monthlyPrice?.doubleValue ?? 0);
+        const yearly = Number(fields.yearlyPrice?.integerValue ?? fields.yearlyPrice?.doubleValue ?? 0);
+        const name = fields.name?.stringValue || planInfo?.name || planId;
+        if (monthly > 0 && yearly > 0) {
+          planInfo = { name, monthly, yearly };
+        }
+      }
+    } catch {
+    }
+    if (!planInfo) {
+      res.status(400).json({ error: "\u09A8\u09BF\u09B0\u09CD\u09AC\u09BE\u099A\u09BF\u09A4 \u09AA\u09CD\u09B2\u09CD\u09AF\u09BE\u09A8\u099F\u09BF \u09B8\u09A0\u09BF\u0995 \u09A8\u09AF\u09BC\u0964" });
+      return;
+    }
+    const amount = billingCycle === "yearly" ? planInfo.yearly : planInfo.monthly;
+    const payverifyBase = (process.env.PAYVERIFY_API_BASE || "").trim().replace(/\/+$/, "");
+    const payverifyKey = (process.env.PAYVERIFY_STORE_KEY || "").trim();
+    const sessionId = `pv_${crypto.randomBytes(12).toString("hex")}`;
+    pendingBillingSessions.set(sessionId, {
+      sessionId,
+      clubId,
+      planId,
+      billingCycle,
+      amount,
+      status: "pending",
+      createdAt: Date.now()
+    });
+    if (!payverifyBase || !payverifyKey) {
+      res.status(200).json({
+        ok: true,
+        configured: false,
+        sessionId,
+        amount,
+        currency: "BDT",
+        planName: planInfo.name,
+        billingCycle,
+        message: "PayVerify \u09AA\u09C7\u09AE\u09C7\u09A8\u09CD\u099F \u0997\u09C7\u099F\u0993\u09AF\u09BC\u09C7 \u098F\u0996\u09A8\u09CB \u09B8\u09BE\u09B0\u09CD\u09AD\u09BE\u09B0\u09C7 \u09AF\u09C1\u0995\u09CD\u09A4 \u0995\u09B0\u09BE \u09B9\u09AF\u09BC\u09A8\u09BF\u0964 \u0986\u09AA\u09BE\u09A4\u09A4 \u09B8\u09C1\u09AA\u09BE\u09B0 \u0985\u09CD\u09AF\u09BE\u09A1\u09AE\u09BF\u09A8\u09C7\u09B0 \u09AE\u09BE\u09A7\u09CD\u09AF\u09AE\u09C7 \u09AE\u09CD\u09AF\u09BE\u09A8\u09C1\u09AF\u09BC\u09BE\u09B2 \u0985\u09CD\u09AF\u09BE\u0995\u09CD\u099F\u09BF\u09AD\u09C7\u09B6\u09A8 \u0985\u09A5\u09AC\u09BE \u09B8\u09BE\u09B0\u09CD\u09AD\u09BE\u09B0\u09C7 PAYVERIFY_STORE_KEY \u09AF\u09C1\u0995\u09CD\u09A4 \u0995\u09B0\u09C7 \u0985\u09A8\u09B2\u09BE\u0987\u09A8 \u09AA\u09C7\u09AE\u09C7\u09A8\u09CD\u099F \u099A\u09BE\u09B2\u09C1 \u0995\u09B0\u09C1\u09A8\u0964"
+      });
+      return;
+    }
+    try {
+      const origin = (process.env.APP_URL || "").replace(/\/+$/, "");
+      const pvRes = await fetch(`${payverifyBase}/api/v1/checkout`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${payverifyKey}`,
+          "Content-Type": "application/json",
+          Accept: "application/json"
+        },
+        body: JSON.stringify({
+          reference_id: sessionId,
+          amount,
+          currency: "BDT",
+          description: `${planInfo.name} (${billingCycle === "yearly" ? "\u09AC\u09BE\u09B0\u09CD\u09B7\u09BF\u0995" : "\u09AE\u09BE\u09B8\u09BF\u0995"})`,
+          metadata: { clubId, planId, billingCycle, presidentUid: caller.uid },
+          success_url: origin ? `${origin}/club-app?billing=return&session=${sessionId}` : void 0,
+          cancel_url: origin ? `${origin}/club-app?billing=cancel&session=${sessionId}` : void 0,
+          webhook_url: origin ? `${origin}/api/webhooks/payverify` : void 0
+        })
+      });
+      const pvData = await pvRes.json().catch(() => ({}));
+      const checkoutUrl = pvData.checkout_url || pvData.payment_url || pvData.url || "";
+      if (!pvRes.ok || !checkoutUrl) {
+        pendingBillingSessions.delete(sessionId);
+        res.status(502).json({
+          error: pvData.message || "PayVerify \u09AA\u09C7\u09AE\u09C7\u09A8\u09CD\u099F \u09B8\u09C7\u09B6\u09A8 \u09A4\u09C8\u09B0\u09BF \u0995\u09B0\u09BE \u09AF\u09BE\u09AF\u09BC\u09A8\u09BF\u0964 \u09AA\u09B0\u09C7 \u0986\u09AC\u09BE\u09B0 \u099A\u09C7\u09B7\u09CD\u099F\u09BE \u0995\u09B0\u09C1\u09A8\u0964"
+        });
+        return;
+      }
+      res.json({
+        ok: true,
+        configured: true,
+        sessionId,
+        checkoutUrl,
+        amount,
+        currency: "BDT",
+        planName: planInfo.name,
+        billingCycle
+      });
+    } catch {
+      pendingBillingSessions.delete(sessionId);
+      res.status(502).json({ error: "PayVerify \u09B8\u09BE\u09B0\u09CD\u09AD\u09BE\u09B0\u09C7\u09B0 \u09B8\u09BE\u09A5\u09C7 \u09B8\u0982\u09AF\u09CB\u0997 \u09AC\u09CD\u09AF\u09B0\u09CD\u09A5 \u09B9\u09AF\u09BC\u09C7\u099B\u09C7\u0964" });
+    }
+  });
+  app.post("/api/billing/cancel", async (req, res) => {
+    const sessionId = typeof req.body?.sessionId === "string" ? req.body.sessionId.trim() : "";
+    const session = pendingBillingSessions.get(sessionId);
+    if (!session) {
+      res.json({ ok: true, status: "cancelled" });
+      return;
+    }
+    const caller = await verifyClubPresident(req, session.clubId);
+    if (!caller) {
+      res.status(403).json({ error: "\u0985\u09A8\u09C1\u09AE\u09A4\u09BF \u09A8\u09C7\u0987\u0964" });
+      return;
+    }
+    if (session.status === "pending") {
+      session.status = "cancelled";
+      pendingBillingSessions.set(sessionId, session);
+    }
+    res.json({ ok: true, sessionId, status: session.status });
+  });
+  const pendingDuesSessions = /* @__PURE__ */ new Map();
+  app.post("/api/dues/checkout", async (req, res) => {
+    const caller = await verifyCaller(req);
+    if (!caller || caller.status !== "approved") {
+      res.status(401).json({ error: "\u0985\u09A8\u09B2\u09BE\u0987\u09A8\u09C7 \u099A\u09BE\u0981\u09A6\u09BE \u09A6\u09BF\u09A4\u09C7 \u0985\u09A8\u09C1\u09AE\u09CB\u09A6\u09BF\u09A4 \u0985\u09CD\u09AF\u09BE\u0995\u09BE\u0989\u09A8\u09CD\u099F\u09C7 \u09B2\u0997\u0987\u09A8 \u0995\u09B0\u09C1\u09A8\u0964" });
+      return;
+    }
+    const memberId = typeof req.body?.memberId === "string" ? req.body.memberId.trim() : "";
+    const memberName = typeof req.body?.memberName === "string" ? req.body.memberName.trim().slice(0, 120) : caller.name;
+    const month = typeof req.body?.month === "string" ? req.body.month.trim() : "";
+    const fundId = typeof req.body?.fundId === "string" && /^[a-zA-Z0-9_-]{1,64}$/.test(req.body.fundId.trim()) ? req.body.fundId.trim() : "main";
+    const amount = Number(req.body?.amount);
+    if (!memberId || !/^\d{4}-\d{2}$/.test(month) || !Number.isFinite(amount) || amount <= 0 || amount > 1e6) {
+      res.status(400).json({ error: "\u099A\u09BE\u0981\u09A6\u09BE\u09B0 \u09A4\u09A5\u09CD\u09AF \u09B8\u09A0\u09BF\u0995 \u09A8\u09AF\u09BC\u0964" });
+      return;
+    }
+    const payverifyBase = (process.env.PAYVERIFY_API_BASE || "").trim().replace(/\/+$/, "");
+    const payverifyKey = (process.env.PAYVERIFY_STORE_KEY || "").trim();
+    const sessionId = `dues_${crypto.randomBytes(12).toString("hex")}`;
+    pendingDuesSessions.set(sessionId, {
+      sessionId,
+      ownerUid: caller.uid,
+      memberId,
+      memberName,
+      month,
+      amount: Math.round(amount),
+      fundId,
+      status: "pending",
+      createdAt: Date.now()
+    });
+    if (!payverifyBase || !payverifyKey) {
+      res.status(200).json({
+        ok: true,
+        configured: false,
+        sessionId,
+        amount: Math.round(amount),
+        currency: "BDT",
+        month,
+        message: "PayVerify \u0985\u09A8\u09B2\u09BE\u0987\u09A8 \u0997\u09C7\u099F\u0993\u09AF\u09BC\u09C7 \u098F\u0996\u09A8\u09CB \u09B8\u09BE\u09B0\u09CD\u09AD\u09BE\u09B0\u09C7 \u0995\u09A8\u09AB\u09BF\u0997\u09BE\u09B0 \u0995\u09B0\u09BE \u09B9\u09AF\u09BC\u09A8\u09BF\u0964 \u0986\u09AA\u09BE\u09A4\u09A4 \u09AC\u09BF\u0995\u09BE\u09B6/\u09A8\u0997\u09A6/\u0995\u09CD\u09AF\u09BE\u09B6-\u098F \u0995\u09CD\u09AF\u09BE\u09B6\u09BF\u09AF\u09BC\u09BE\u09B0\u09C7\u09B0 \u09AE\u09BE\u09A7\u09CD\u09AF\u09AE\u09C7 \u09AA\u09B0\u09BF\u09B6\u09CB\u09A7 \u0995\u09B0\u09C1\u09A8\u0964"
+      });
+      return;
+    }
+    try {
+      const origin = (process.env.APP_URL || "").replace(/\/+$/, "");
+      const pvRes = await fetch(`${payverifyBase}/api/v1/checkout`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${payverifyKey}`,
+          "Content-Type": "application/json",
+          Accept: "application/json"
+        },
+        body: JSON.stringify({
+          reference_id: sessionId,
+          amount: Math.round(amount),
+          currency: "BDT",
+          description: `\u09AE\u09BE\u09B8\u09BF\u0995 \u099A\u09BE\u0981\u09A6\u09BE (${month}) \u2014 ${memberName}`,
+          metadata: { kind: "dues", memberId, month, fundId, payerUid: caller.uid },
+          success_url: origin ? `${origin}/finance/dues?dues=return&session=${sessionId}` : void 0,
+          cancel_url: origin ? `${origin}/finance/dues?dues=cancel&session=${sessionId}` : void 0,
+          webhook_url: origin ? `${origin}/api/webhooks/payverify` : void 0
+        })
+      });
+      const pvData = await pvRes.json().catch(() => ({}));
+      const checkoutUrl = pvData.checkout_url || pvData.payment_url || pvData.url || "";
+      if (!pvRes.ok || !checkoutUrl) {
+        pendingDuesSessions.delete(sessionId);
+        res.status(502).json({
+          error: pvData.message || "PayVerify \u09AA\u09C7\u09AE\u09C7\u09A8\u09CD\u099F \u09B8\u09C7\u09B6\u09A8 \u09A4\u09C8\u09B0\u09BF \u0995\u09B0\u09BE \u09AF\u09BE\u09AF\u09BC\u09A8\u09BF\u0964"
+        });
+        return;
+      }
+      res.json({
+        ok: true,
+        configured: true,
+        sessionId,
+        checkoutUrl,
+        amount: Math.round(amount),
+        currency: "BDT",
+        month
+      });
+    } catch {
+      pendingDuesSessions.delete(sessionId);
+      res.status(502).json({ error: "PayVerify \u09B8\u09BE\u09B0\u09CD\u09AD\u09BE\u09B0\u09C7\u09B0 \u09B8\u09BE\u09A5\u09C7 \u09B8\u0982\u09AF\u09CB\u0997 \u09AC\u09CD\u09AF\u09B0\u09CD\u09A5 \u09B9\u09AF\u09BC\u09C7\u099B\u09C7\u0964" });
+    }
+  });
+  app.post("/api/dues/cancel", async (req, res) => {
+    const caller = await verifyCaller(req);
+    if (!caller) {
+      res.status(401).json({ error: "\u09B2\u0997\u0987\u09A8 \u09AA\u09CD\u09B0\u09AF\u09BC\u09CB\u099C\u09A8\u0964" });
+      return;
+    }
+    const sessionId = typeof req.body?.sessionId === "string" ? req.body.sessionId.trim() : "";
+    const session = pendingDuesSessions.get(sessionId);
+    if (session && session.ownerUid !== caller.uid) {
+      res.status(403).json({ error: "\u0985\u09A8\u09C1\u09AE\u09A4\u09BF \u09A8\u09C7\u0987\u0964" });
+      return;
+    }
+    if (session && session.status === "pending") {
+      session.status = "cancelled";
+      pendingDuesSessions.set(sessionId, session);
+    }
+    res.json({ ok: true, sessionId, status: session?.status || "cancelled" });
+  });
+  app.get("/api/dues/session/:sessionId", async (req, res) => {
+    const caller = await verifyCaller(req);
+    if (!caller) {
+      res.status(401).json({ error: "\u09B2\u0997\u0987\u09A8 \u09AA\u09CD\u09B0\u09AF\u09BC\u09CB\u099C\u09A8\u0964" });
+      return;
+    }
+    const sessionId = String(req.params.sessionId || "").trim();
+    const session = pendingDuesSessions.get(sessionId);
+    if (!session) {
+      res.status(404).json({ error: "\u09AA\u09C7\u09AE\u09C7\u09A8\u09CD\u099F \u09B8\u09C7\u09B6\u09A8 \u09AA\u09BE\u0993\u09AF\u09BC\u09BE \u09AF\u09BE\u09AF\u09BC\u09A8\u09BF\u0964" });
+      return;
+    }
+    if (session.ownerUid !== caller.uid && !COMMITTEE_ROLES.has(caller.role)) {
+      res.status(403).json({ error: "\u0985\u09A8\u09C1\u09AE\u09A4\u09BF \u09A8\u09C7\u0987\u0964" });
+      return;
+    }
+    res.json({ ok: true, session });
+  });
+  app.post("/api/webhooks/payverify", (req, res) => {
+    const secret = (process.env.PAYVERIFY_WEBHOOK_SECRET || "").trim();
+    if (!secret) {
+      res.status(503).json({ error: "Webhook secret not configured" });
+      return;
+    }
+    const rawBody = req.rawBody;
+    const providedSig = String(
+      req.headers["x-payverify-signature"] || req.headers["x-webhook-signature"] || ""
+    ).trim().replace(/^sha256=/, "");
+    if (!rawBody || !providedSig) {
+      res.status(401).json({ error: "Missing signature" });
+      return;
+    }
+    const expectedSig = crypto.createHmac("sha256", secret).update(rawBody).digest("hex");
+    const a = Buffer.from(providedSig, "hex");
+    const b = Buffer.from(expectedSig, "hex");
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+      res.status(401).json({ error: "Invalid signature" });
+      return;
+    }
+    const eventType = String(req.body?.event || req.body?.type || "").trim();
+    const eventId = String(req.body?.id || req.body?.event_id || req.body?.reference_id || "").trim();
+    if (eventType !== "payment.confirmed") {
+      res.json({ received: true, ignored: true });
+      return;
+    }
+    if (!eventId || processedPayVerifyEvents.has(eventId)) {
+      res.json({ received: true, deduplicated: true });
+      return;
+    }
+    processedPayVerifyEvents.add(eventId);
+    const refId = String(req.body?.reference_id || req.body?.data?.reference_id || "").trim();
+    const billingSession = pendingBillingSessions.get(refId);
+    if (billingSession && billingSession.status === "pending") {
+      billingSession.status = "confirmed";
+      pendingBillingSessions.set(refId, billingSession);
+    }
+    const duesSession = pendingDuesSessions.get(refId);
+    if (duesSession && duesSession.status === "pending") {
+      duesSession.status = "confirmed";
+      pendingDuesSessions.set(refId, duesSession);
+    }
+    res.json({
+      received: true,
+      activated: Boolean(billingSession || duesSession),
+      kind: duesSession ? "dues" : billingSession ? "billing" : "unknown",
+      eventId
+    });
+  });
+  let seoCache = null;
+  let seoSlugsCache = null;
+  const imageBlobCache = /* @__PURE__ */ new Map();
+  function escapeHtmlAttr(str) {
+    return str.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+  function escapeXml(str) {
+    return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+  }
+  function getRequestOrigin(req) {
+    const envUrl = (process.env.APP_URL || "").trim().replace(/\/+$/, "");
+    if (envUrl && envUrl.startsWith("http")) return envUrl;
+    const proto = String(req.headers["x-forwarded-proto"] || req.protocol || "https").split(",")[0].trim();
+    const host = String(req.headers["x-forwarded-host"] || req.headers.host || "localhost:3000").split(",")[0].trim();
+    return `${proto}://${host}`;
+  }
+  async function fetchPublicSeoSettings() {
+    if (seoCache && Date.now() - seoCache.fetchedAt < 15e3) {
+      return seoCache;
+    }
+    const defaults = {
+      fetchedAt: Date.now(),
+      appName: "Club Manager",
+      seoTitle: "Club Manager \u2014 \u09AC\u09BE\u0982\u09B2\u09BE\u09A6\u09C7\u09B6\u09C7\u09B0 \u0995\u09CD\u09B2\u09BE\u09AC \u0993 \u09B8\u0982\u0997\u09A0\u09A8 \u09AC\u09CD\u09AF\u09AC\u09B8\u09CD\u09A5\u09BE\u09AA\u09A8\u09BE \u0985\u09CD\u09AF\u09BE\u09AA",
+      seoDescription: "\u09AF\u09C7\u0995\u09CB\u09A8\u09CB \u0995\u09CD\u09B2\u09BE\u09AC \u09AC\u09BE \u09B8\u0982\u0997\u09A0\u09A8\u09C7\u09B0 \u09B8\u09A6\u09B8\u09CD\u09AF \u09A4\u09BE\u09B2\u09BF\u0995\u09BE, \u09AE\u09BE\u09B8\u09BF\u0995 \u099A\u09BE\u0981\u09A6\u09BE, \u09A4\u09B9\u09AC\u09BF\u09B2 \u09B9\u09BF\u09B8\u09BE\u09AC, \u09A8\u09CB\u099F\u09BF\u09B6, \u0996\u09C7\u09B2\u09BE\u09A7\u09C1\u09B2\u09BE, \u099F\u09C1\u09B0\u09CD\u09A8\u09BE\u09AE\u09C7\u09A8\u09CD\u099F \u0993 \u099A\u09CD\u09AF\u09BE\u099F \u09AA\u09B0\u09BF\u099A\u09BE\u09B2\u09A8\u09BE \u0995\u09B0\u09C1\u09A8 \u098F\u0995 \u09A8\u09BF\u09B0\u09BE\u09AA\u09A6 \u0985\u09CD\u09AF\u09BE\u09AA\u09C7\u0964",
+      seoKeywords: "club manager bangladesh, \u0995\u09CD\u09B2\u09BE\u09AC \u09AE\u09CD\u09AF\u09BE\u09A8\u09C7\u099C\u09BE\u09B0, \u0995\u09CD\u09B2\u09BE\u09AC \u09B9\u09BF\u09B8\u09BE\u09AC \u0985\u09CD\u09AF\u09BE\u09AA, \u09B8\u09A6\u09B8\u09CD\u09AF \u09A4\u09BE\u09B2\u09BF\u0995\u09BE, \u099A\u09BE\u0981\u09A6\u09BE \u09AC\u09CD\u09AF\u09AC\u09B8\u09CD\u09A5\u09BE\u09AA\u09A8\u09BE",
+      canonicalUrl: "",
+      hasOgImage: false,
+      hasFavicon: false,
+      landingEnabled: true
+    };
+    try {
+      const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+        fbConfig.projectId
+      )}/databases/${encodeURIComponent(fbConfig.firestoreDatabaseId)}/documents/platformSettings/public`;
+      const res = await fetch(url);
+      if (!res.ok) {
+        seoCache = defaults;
+        return defaults;
+      }
+      const data = await res.json();
+      const f = data.fields || {};
+      const appName = fsString(f.appName) || defaults.appName;
+      seoCache = {
+        fetchedAt: Date.now(),
+        appName,
+        seoTitle: fsString(f.seoTitle) || `${appName} \u2014 \u09AC\u09BE\u0982\u09B2\u09BE\u09A6\u09C7\u09B6\u09C7\u09B0 \u0995\u09CD\u09B2\u09BE\u09AC \u0993 \u09B8\u0982\u0997\u09A0\u09A8 \u09AC\u09CD\u09AF\u09AC\u09B8\u09CD\u09A5\u09BE\u09AA\u09A8\u09BE \u0985\u09CD\u09AF\u09BE\u09AA`,
+        seoDescription: fsString(f.seoDescription) || fsString(f.tagline) || defaults.seoDescription,
+        seoKeywords: fsString(f.seoKeywords) || defaults.seoKeywords,
+        canonicalUrl: fsString(f.canonicalUrl),
+        hasOgImage: fsBool(f.hasOgImage, false),
+        hasFavicon: fsBool(f.hasFavicon, false),
+        landingEnabled: fsBool(f.landingEnabled, true)
+      };
+      return seoCache;
+    } catch {
+      return defaults;
+    }
+  }
+  async function fetchPublicImageDoc(docId) {
+    const cached = imageBlobCache.get(docId);
+    if (cached && Date.now() - cached.fetchedAt < 3e4) {
+      return { mime: cached.mime, buf: cached.buf };
+    }
+    try {
+      const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+        fbConfig.projectId
+      )}/databases/${encodeURIComponent(fbConfig.firestoreDatabaseId)}/documents/platformSettings/${docId}`;
+      const res = await fetch(url);
+      if (!res.ok) return null;
+      const data = await res.json();
+      const dataUrl = fsString(data.fields?.dataUrl);
+      const match = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl);
+      if (!match) return null;
+      const entry = {
+        fetchedAt: Date.now(),
+        mime: match[1],
+        buf: Buffer.from(match[2], "base64")
+      };
+      imageBlobCache.set(docId, entry);
+      return { mime: entry.mime, buf: entry.buf };
+    } catch {
+      return null;
+    }
+  }
+  async function fetchPublicClubSlugs() {
+    if (seoSlugsCache && Date.now() - seoSlugsCache.fetchedAt < 6e4) {
+      return seoSlugsCache.slugs;
+    }
+    const slugs = /* @__PURE__ */ new Set(["banbaria"]);
+    try {
+      const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+        fbConfig.projectId
+      )}/databases/${encodeURIComponent(fbConfig.firestoreDatabaseId)}/documents/clubSlugs?pageSize=200`;
+      const res = await fetch(url);
+      if (res.ok) {
+        const data = await res.json();
+        for (const doc of data.documents || []) {
+          const active = fsBool(doc.fields?.active, true);
+          const slug = fsString(doc.fields?.slug) || String(doc.name || "").split("/").pop() || "";
+          if (active && /^[a-z0-9-]{2,60}$/.test(slug)) {
+            slugs.add(slug);
+          }
+        }
+      }
+    } catch {
+    }
+    const list = [...slugs];
+    seoSlugsCache = { fetchedAt: Date.now(), slugs: list };
+    return list;
+  }
+  function injectSeoIntoHtml(html, seo, req) {
+    const origin = getRequestOrigin(req);
+    const canonicalBase = (seo.canonicalUrl || origin).replace(/\/+$/, "");
+    const safePath = req.path && req.path.startsWith("/") ? req.path : "/";
+    const canonical = `${canonicalBase}${safePath === "/" ? "/" : safePath}`;
+    const title = escapeHtmlAttr(seo.seoTitle);
+    const desc = escapeHtmlAttr(seo.seoDescription);
+    const keywords = escapeHtmlAttr(seo.seoKeywords);
+    const siteName = escapeHtmlAttr(seo.appName);
+    const ogImageUrl = seo.hasOgImage ? `${origin}/og-image.jpg` : "";
+    const faviconUrl = seo.hasFavicon ? `${origin}/favicon.png` : "";
+    let out = html.replace(/<title>[\s\S]*?<\/title>/i, `<title>${title}</title>`).replace(
+      /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/i,
+      `<meta name="description" content="${desc}" />`
+    ).replace(
+      /<meta\s+name="keywords"\s+content="[^"]*"\s*\/?>/i,
+      `<meta name="keywords" content="${keywords}" />`
+    ).replace(
+      /<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/i,
+      `<meta property="og:title" content="${title}" />`
+    ).replace(
+      /<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/i,
+      `<meta property="og:description" content="${desc}" />`
+    ).replace(
+      /<meta\s+property="og:site_name"\s+content="[^"]*"\s*\/?>/i,
+      `<meta property="og:site_name" content="${siteName}" />`
+    ).replace(
+      /<meta\s+name="twitter:title"\s+content="[^"]*"\s*\/?>/i,
+      `<meta name="twitter:title" content="${title}" />`
+    ).replace(
+      /<meta\s+name="twitter:description"\s+content="[^"]*"\s*\/?>/i,
+      `<meta name="twitter:description" content="${desc}" />`
+    );
+    const extraTags = [
+      `<link rel="canonical" href="${escapeHtmlAttr(canonical)}" />`,
+      `<meta property="og:url" content="${escapeHtmlAttr(canonical)}" />`
+    ];
+    if (ogImageUrl) {
+      extraTags.push(
+        `<meta property="og:image" content="${escapeHtmlAttr(ogImageUrl)}" />`,
+        `<meta name="twitter:image" content="${escapeHtmlAttr(ogImageUrl)}" />`
+      );
+    }
+    if (faviconUrl) {
+      extraTags.push(`<link rel="icon" type="image/png" href="${escapeHtmlAttr(faviconUrl)}" />`);
+    }
+    const jsonLd = JSON.stringify({
+      "@context": "https://schema.org",
+      "@type": "WebApplication",
+      name: seo.appName,
+      applicationCategory: "BusinessApplication",
+      operatingSystem: "All",
+      description: seo.seoDescription,
+      url: canonical
+    }).replace(/</g, "\\u003c");
+    extraTags.push(`<script id="club-manager-jsonld" type="application/ld+json">${jsonLd}</script>`);
+    out = out.replace("</head>", `    ${extraTags.join("\n    ")}
+  </head>`);
+    return out;
+  }
+  app.get("/robots.txt", async (req, res) => {
+    const seo = await fetchPublicSeoSettings();
+    const base = (seo.canonicalUrl || getRequestOrigin(req)).replace(/\/+$/, "");
+    const body = [
+      "User-agent: *",
+      "Allow: /",
+      "Allow: /c/",
+      "Allow: /verify",
+      "Allow: /apply",
+      "Allow: /create-club",
+      "Disallow: /admin",
+      "Disallow: /admin-login",
+      "Disallow: /home",
+      "Disallow: /members",
+      "Disallow: /finance",
+      "Disallow: /chat",
+      "Disallow: /settings",
+      "Disallow: /profile",
+      "Disallow: /approvals",
+      "Disallow: /api/",
+      `Sitemap: ${base}/sitemap.xml`,
+      ""
+    ].join("\n");
+    res.setHeader("Content-Type", "text/plain; charset=utf-8");
+    res.setHeader("Cache-Control", "public, max-age=300");
+    res.send(body);
+  });
+  app.get("/sitemap.xml", async (req, res) => {
+    const seo = await fetchPublicSeoSettings();
+    const base = (seo.canonicalUrl || getRequestOrigin(req)).replace(/\/+$/, "");
+    const today = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+    const urls = [
+      { loc: `${base}/`, priority: "1.0", changefreq: "weekly" },
+      { loc: `${base}/create-club`, priority: "0.8", changefreq: "monthly" },
+      { loc: `${base}/verify`, priority: "0.6", changefreq: "monthly" },
+      { loc: `${base}/apply`, priority: "0.7", changefreq: "monthly" }
+    ];
+    const slugs = await fetchPublicClubSlugs();
+    for (const s of slugs) {
+      urls.push({
+        loc: `${base}/c/${encodeURIComponent(s)}`,
+        priority: "0.8",
+        changefreq: "weekly"
+      });
+      urls.push({
+        loc: `${base}/c/${encodeURIComponent(s)}/apply`,
+        priority: "0.6",
+        changefreq: "monthly"
+      });
+    }
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${urls.map(
+      (u) => `  <url>
+    <loc>${escapeXml(u.loc)}</loc>
+    <lastmod>${today}</lastmod>
+    <changefreq>${u.changefreq}</changefreq>
+    <priority>${u.priority}</priority>
+  </url>`
+    ).join("\n")}
+</urlset>
+`;
+    res.setHeader("Content-Type", "application/xml; charset=utf-8");
+    res.setHeader("Cache-Control", "public, max-age=300");
+    res.send(xml);
+  });
+  app.get("/og-image.jpg", async (_req, res) => {
+    const img = await fetchPublicImageDoc("ogImage") || await fetchPublicImageDoc("logo");
+    if (!img) {
+      res.status(404).end();
+      return;
+    }
+    res.setHeader("Content-Type", img.mime);
+    res.setHeader("Cache-Control", "public, max-age=300");
+    res.send(img.buf);
+  });
+  app.get("/favicon.png", async (_req, res) => {
+    const img = await fetchPublicImageDoc("favicon") || await fetchPublicImageDoc("logo");
+    if (!img) {
+      res.status(404).end();
+      return;
+    }
+    res.setHeader("Content-Type", img.mime);
+    res.setHeader("Cache-Control", "public, max-age=300");
+    res.send(img.buf);
+  });
+  app.post("/api/seo/invalidate", async (req, res) => {
+    const caller = await verifyCaller(req);
+    if (!caller) {
+      res.status(401).json({ error: "\u09B2\u0997\u0987\u09A8 \u09AA\u09CD\u09B0\u09AF\u09BC\u09CB\u099C\u09A8\u0964" });
+      return;
+    }
+    seoCache = null;
+    seoSlugsCache = null;
+    imageBlobCache.clear();
+    res.json({ ok: true });
+  });
   if (process.env.NODE_ENV !== "production") {
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: "spa"
     });
+    app.get("*", async (req, res, next) => {
+      const accept = String(req.headers.accept || "");
+      if (!accept.includes("text/html") || req.path.startsWith("/api/") || req.path.startsWith("/@") || req.path.startsWith("/src/") || req.path.startsWith("/node_modules/") || /\.[a-z0-9]{1,8}$/i.test(req.path)) {
+        next();
+        return;
+      }
+      try {
+        const indexPath = path.resolve(process.cwd(), "index.html");
+        let html = fs.readFileSync(indexPath, "utf8");
+        html = await vite.transformIndexHtml(req.originalUrl, html);
+        const seo = await fetchPublicSeoSettings();
+        html = injectSeoIntoHtml(html, seo, req);
+        res.status(200).setHeader("Content-Type", "text/html; charset=utf-8").end(html);
+      } catch (err) {
+        next(err);
+      }
+    });
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(process.cwd(), "dist");
-    app.use(express.static(distDir));
-    app.get("*", (_req, res) => {
-      res.sendFile(path.join(distDir, "index.html"));
+    app.use(express.static(distDir, { index: false }));
+    app.get("*", async (req, res) => {
+      try {
+        const indexPath = path.join(distDir, "index.html");
+        const raw = fs.readFileSync(indexPath, "utf8");
+        const seo = await fetchPublicSeoSettings();
+        const html = injectSeoIntoHtml(raw, seo, req);
+        res.status(200).setHeader("Content-Type", "text/html; charset=utf-8").send(html);
+      } catch {
+        res.sendFile(path.join(distDir, "index.html"));
+      }
     });
   }
   app.listen(PORT, "0.0.0.0", () => {

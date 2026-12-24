@@ -199,7 +199,7 @@ export function InventoryItemDetailPage({ onToast }: InventoryItemDetailPageProp
             <button
               type="button"
               onClick={() => setEditOpen(true)}
-              className="tap-scale inline-flex min-h-[44px] items-center gap-1 rounded-full border border-orange-200 bg-white px-3.5 text-xs font-bold text-orange-700"
+              className="tap-scale inline-flex min-h-[44px] items-center gap-1 rounded-full border border-emerald-200 bg-white px-3.5 text-xs font-bold text-emerald-700"
             >
               <Pencil className="h-3.5 w-3.5" />
               <span>সম্পাদনা</span>
@@ -245,7 +245,7 @@ export function InventoryItemDetailPage({ onToast }: InventoryItemDetailPageProp
               className="h-20 w-20 shrink-0 rounded-2xl border border-white object-cover shadow-xs"
             />
           ) : (
-            <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-orange-100 text-orange-600">
+            <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-600">
               <Package className="h-9 w-9" />
             </div>
           )}
@@ -255,7 +255,7 @@ export function InventoryItemDetailPage({ onToast }: InventoryItemDetailPageProp
               {item.name}
             </h1>
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="rounded-full bg-orange-100 px-2.5 py-0.5 text-[11px] font-bold text-orange-800">
+              <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
                 {item.category}
               </span>
               <span
@@ -277,7 +277,7 @@ export function InventoryItemDetailPage({ onToast }: InventoryItemDetailPageProp
             </div>
             {item.location && (
               <p className="flex items-center gap-1 text-xs text-[#47635A]">
-                <MapPin className="h-3.5 w-3.5 shrink-0 text-orange-600" />
+                <MapPin className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
                 <span className="break-words">{item.location}</span>
               </p>
             )}
@@ -298,15 +298,15 @@ export function InventoryItemDetailPage({ onToast }: InventoryItemDetailPageProp
               {item.goodQty}
             </p>
           </div>
-          <div className="rounded-2xl bg-sky-50/90 p-3 text-center border border-sky-200">
-            <p className="text-[11px] font-medium text-sky-800">বাইরে গেছে</p>
-            <p className="mt-0.5 text-xl font-bold tabular-nums text-sky-800">
+          <div className="rounded-2xl bg-emerald-50/90 p-3 text-center border border-emerald-200">
+            <p className="text-[11px] font-medium text-emerald-800">বাইরে গেছে</p>
+            <p className="mt-0.5 text-xl font-bold tabular-nums text-emerald-800">
               {outQty}
             </p>
           </div>
-          <div className="rounded-2xl bg-orange-50/90 p-3 text-center border border-orange-200">
-            <p className="text-[11px] font-medium text-orange-800">হাতে আছে</p>
-            <p className="mt-0.5 text-xl font-bold tabular-nums text-orange-700">
+          <div className="rounded-2xl bg-emerald-50/90 p-3 text-center border border-emerald-200">
+            <p className="text-[11px] font-medium text-emerald-800">হাতে আছে</p>
+            <p className="mt-0.5 text-xl font-bold tabular-nums text-emerald-700">
               {onHandQty}
             </p>
           </div>
@@ -343,7 +343,7 @@ export function InventoryItemDetailPage({ onToast }: InventoryItemDetailPageProp
               type="button"
               onClick={() => setIssueOpen(true)}
               disabled={onHandQty === 0 || item.archived}
-              className="tap-scale flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl bg-orange-600 px-3 text-xs font-bold text-white hover:bg-orange-700 disabled:opacity-50"
+              className="tap-scale flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl bg-emerald-600 px-3 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
             >
               <ArrowUpRight className="h-4 w-4" />
               <span>জিনিস দিন</span>
@@ -370,7 +370,7 @@ export function InventoryItemDetailPage({ onToast }: InventoryItemDetailPageProp
               <button
                 type="button"
                 onClick={() => setAdjustOpen(true)}
-                className="tap-scale flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl border border-orange-200 bg-white px-3 text-xs font-bold text-orange-800 hover:bg-orange-50"
+                className="tap-scale flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl border border-emerald-200 bg-white px-3 text-xs font-bold text-emerald-800 hover:bg-emerald-50"
               >
                 <SlidersHorizontal className="h-4 w-4" />
                 <span>মজুদ ঠিক করুন</span>
@@ -396,7 +396,7 @@ export function InventoryItemDetailPage({ onToast }: InventoryItemDetailPageProp
             onClick={() => setTab(t.key)}
             className={`tap-scale min-h-[42px] rounded-full px-3.5 text-xs font-bold ${
               tab === t.key
-                ? 'bg-orange-600 text-white'
+                ? 'bg-emerald-600 text-white'
                 : 'border border-white bg-white/90 text-[#47635A]'
             }`}
           >
@@ -429,7 +429,7 @@ export function InventoryItemDetailPage({ onToast }: InventoryItemDetailPageProp
                       <div className="flex flex-wrap items-center gap-1.5">
                         <Link
                           to={`/members/${iss.memberId}`}
-                          className="text-sm font-bold text-[#10231C] hover:text-orange-700"
+                          className="text-sm font-bold text-[#10231C] hover:text-emerald-700"
                         >
                           {iss.memberName}
                         </Link>
@@ -454,7 +454,7 @@ export function InventoryItemDetailPage({ onToast }: InventoryItemDetailPageProp
                       {iss.playerId && iss.playerLabel && (
                         <Link
                           to={`/sports/players/${iss.playerId}`}
-                          className="mt-1 inline-flex items-center gap-1 rounded-full border border-orange-200 bg-orange-50 px-2 py-0.5 text-[10px] font-bold text-orange-800"
+                          className="mt-1 inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-800"
                         >
                           <Shirt className="h-3 w-3" />
                           <span>{iss.playerLabel}</span>
@@ -466,7 +466,7 @@ export function InventoryItemDetailPage({ onToast }: InventoryItemDetailPageProp
                       {iss.matchId && iss.matchName && (
                         <Link
                           to={`/sports/matches/${iss.matchId}`}
-                          className="mt-1 inline-flex text-[11px] font-bold text-orange-700 hover:underline"
+                          className="mt-1 inline-flex text-[11px] font-bold text-emerald-700 hover:underline"
                         >
                           ম্যাচ: {iss.matchName}
                         </Link>
@@ -477,7 +477,7 @@ export function InventoryItemDetailPage({ onToast }: InventoryItemDetailPageProp
                       <button
                         type="button"
                         onClick={() => setReturningIssue(iss)}
-                        className="tap-scale inline-flex min-h-[42px] shrink-0 items-center gap-1 rounded-xl bg-orange-600 px-3 text-xs font-bold text-white hover:bg-orange-700"
+                        className="tap-scale inline-flex min-h-[42px] shrink-0 items-center gap-1 rounded-xl bg-emerald-600 px-3 text-xs font-bold text-white hover:bg-emerald-700"
                       >
                         <RotateCcw className="h-3.5 w-3.5" />
                         <span>ফেরত নিন</span>
@@ -680,7 +680,7 @@ export function InventoryItemDetailPage({ onToast }: InventoryItemDetailPageProp
           ) : (
             itemAdjustments.map((a) => (
               <article key={a.id} className="list-card rounded-[22px] p-4 space-y-1.5">
-                <div className="flex items-center gap-2 text-xs font-bold text-orange-800">
+                <div className="flex items-center gap-2 text-xs font-bold text-emerald-800">
                   <History className="h-4 w-4" />
                   <span>{a.actorName}</span>
                   {a.createdAt && (

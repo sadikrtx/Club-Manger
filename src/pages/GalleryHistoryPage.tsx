@@ -695,7 +695,7 @@ export function GalleryHistoryPage({
                       item.kind === 'founded'
                         ? 'bg-emerald-600'
                         : item.kind === 'committee'
-                          ? 'bg-violet-600'
+                          ? 'bg-emerald-600'
                           : 'bg-amber-500'
                     }`}
                   />
@@ -737,9 +737,9 @@ export function GalleryHistoryPage({
                       {item.members.map((m, i) => (
                         <div
                           key={`${item.id}_${i}`}
-                          className="rounded-xl bg-violet-50/70 px-3 py-1.5 text-xs"
+                          className="rounded-xl bg-emerald-50/70 px-3 py-1.5 text-xs"
                         >
-                          <span className="font-semibold text-violet-800">{m.postTitle}:</span>{' '}
+                          <span className="font-semibold text-emerald-800">{m.postTitle}:</span>{' '}
                           <span className="font-bold text-[#10231C]">{m.name}</span>
                         </div>
                       ))}

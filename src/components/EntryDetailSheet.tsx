@@ -162,7 +162,7 @@ export function EntryDetailSheet({
               : entry.type === MoneyEntryType.EXPENSE
                 ? 'bg-rose-50 text-rose-800'
                 : entry.type === MoneyEntryType.TRANSFER
-                  ? 'bg-blue-50 text-blue-800'
+                  ? 'bg-emerald-50 text-emerald-800'
                   : 'bg-emerald-50 text-[#065F46]'
           }`}
         >
@@ -182,7 +182,7 @@ export function EntryDetailSheet({
             </div>
           )}
           {entry.requestId && (
-            <div className="mt-2 inline-flex items-center rounded-full bg-sky-100 px-3 py-0.5 text-xs font-bold text-sky-900">
+            <div className="mt-2 inline-flex items-center rounded-full bg-emerald-100 px-3 py-0.5 text-xs font-bold text-emerald-900">
               অনুমোদিত খরচের আবেদন থেকে পরিশোধিত
             </div>
           )}
@@ -202,7 +202,7 @@ export function EntryDetailSheet({
               <Link
                 to={`/sports/matches/${entry.matchId}`}
                 onClick={handleClose}
-                className="inline-flex items-center rounded-full border border-orange-200 bg-orange-50 px-3 py-1 text-xs font-bold text-orange-800 hover:bg-orange-100"
+                className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-800 hover:bg-emerald-100"
               >
                 ম্যাচ: {entry.matchName}
               </Link>
@@ -213,7 +213,7 @@ export function EntryDetailSheet({
               <Link
                 to={`/sports/inventory/${entry.inventoryItemId}`}
                 onClick={handleClose}
-                className="inline-flex items-center rounded-full border border-orange-200 bg-orange-50 px-3 py-1 text-xs font-bold text-orange-800 hover:bg-orange-100"
+                className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-800 hover:bg-emerald-100"
               >
                 জিনিস: {entry.inventoryItemName}
               </Link>

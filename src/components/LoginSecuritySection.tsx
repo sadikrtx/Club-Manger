@@ -355,12 +355,12 @@ export function LoginSecuritySection({ onToast }: LoginSecuritySectionProps) {
 
       {/* Pending transfer banner */}
       {pendingTransfer && (
-        <div className="mt-3 rounded-2xl border border-sky-200 bg-sky-50/90 p-3.5">
+        <div className="mt-3 rounded-2xl border border-emerald-200 bg-emerald-50/90 p-3.5">
           <div className="flex items-start gap-2.5">
-            <ArrowRightLeft className="mt-0.5 h-5 w-5 shrink-0 text-sky-700" />
+            <ArrowRightLeft className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" />
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-bold text-sky-950">ইমেইল স্থানান্তর অপেক্ষমাণ</p>
-              <p className="mt-0.5 break-all text-xs leading-relaxed text-sky-900">
+              <p className="text-sm font-bold text-emerald-950">ইমেইল স্থানান্তর অপেক্ষমাণ</p>
+              <p className="mt-0.5 break-all text-xs leading-relaxed text-emerald-900">
                 <strong>{pendingTransfer.oldEmail}</strong> → <strong>{pendingTransfer.newEmail}</strong>। নতুন Gmail-এ পাঠানো লিংকে ক্লিক করে নিশ্চিত করুন। নিশ্চিত না হওয়া পর্যন্ত পুরোনো ইমেইল চালু থাকবে।
               </p>
               <div className="mt-2.5 flex flex-wrap gap-2">
@@ -368,7 +368,7 @@ export function LoginSecuritySection({ onToast }: LoginSecuritySectionProps) {
                   type="button"
                   disabled={reloadBusy}
                   onClick={() => void handleReloadStatus()}
-                  className="tap-scale inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-sky-700 px-3 text-xs font-bold text-white hover:bg-sky-800 disabled:opacity-60"
+                  className="tap-scale inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-emerald-700 px-3 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-60"
                 >
                   <RefreshCw className={`h-3.5 w-3.5 ${reloadBusy ? 'animate-spin' : ''}`} />
                   <span>নিশ্চিত হয়েছে কি না দেখুন</span>
@@ -377,7 +377,7 @@ export function LoginSecuritySection({ onToast }: LoginSecuritySectionProps) {
                   type="button"
                   disabled={cancelTransferBusy}
                   onClick={() => void handleCancelTransfer()}
-                  className="tap-scale inline-flex min-h-[38px] items-center rounded-xl border border-sky-300 bg-white px-3 text-xs font-semibold text-sky-900 hover:bg-sky-100 disabled:opacity-60"
+                  className="tap-scale inline-flex min-h-[38px] items-center rounded-xl border border-emerald-300 bg-white px-3 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 disabled:opacity-60"
                 >
                   {cancelTransferBusy ? 'বাতিল হচ্ছে…' : 'বাতিল করুন'}
                 </button>

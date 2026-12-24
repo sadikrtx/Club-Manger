@@ -1,28 +1,60 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Bell,
   CalendarClock,
   CheckCheck,
+  CheckCircle2,
   Droplet,
+  HandHelping,
   Megaphone,
   MessageCircle,
   Settings,
   ShieldAlert,
 } from 'lucide-react';
+import {
+  arrayUnion,
+  collection,
+  doc,
+  onSnapshot,
+  query,
+  updateDoc,
+  where,
+  type Timestamp,
+} from 'firebase/firestore';
+import { db } from '../lib/firebase';
 import { useAuth } from '../context/AuthContext';
+import { useCardApplication } from '../context/CardApplicationContext';
 import { useMembers } from '../context/MembersContext';
 import { useNoticeMeeting } from '../context/NoticeMeetingContext';
+import { usePlatform } from '../context/PlatformContext';
 import { useSettings } from '../context/SettingsContext';
-import { useCardApplication } from '../context/CardApplicationContext';
 import { logClubAudit } from '../lib/audit';
+import { resolveEffectiveClubId } from '../lib/clubScope';
 import { buildBloodNeedBroadcastText, buildWhatsAppShareUrl } from '../lib/share';
 import {
+  COMMITTEE_ROLES,
+  ClubRole,
   MEMBER_BLOOD_GROUPS,
   MemberStatus,
   OFFICIAL_CLUB_NAME_BN,
   type MemberBloodGroup,
 } from '../types/club';
+
+interface ClubNotificationDoc {
+  id: string;
+  clubId: string;
+  recipientUid: string;
+  audience: 'all' | 'committee' | 'user';
+  type: 'approval' | 'task' | 'mention' | 'volunteer' | 'reminder' | 'notice';
+  title: string;
+  body: string;
+  linkTo: string;
+  readByUids: string[];
+  createdBy: string;
+  createdByName: string;
+  createdAt?: Timestamp | null;
+}
 
 interface NotificationsPageProps {
   onToast: (type: 'success' | 'error', text: string) => void;
@@ -30,11 +62,21 @@ interface NotificationsPageProps {
 
 export function NotificationsPage({ onToast }: NotificationsPageProps) {
   const { firebaseUser, profile, clubProfile, pendingCount } = useAuth();
+  const { activeClubId } = usePlatform();
+  const effectiveClubId = resolveEffectiveClubId(activeClubId);
   const { members } = useMembers();
   const { notices, meetings, unreadNoticeCount, readNoticeIds, markNoticeRead } =
     useNoticeMeeting();
   const { pendingApplicationsCount, isManager } = useCardApplication();
   const { notifPrefs } = useSettings();
+
+  const role = profile?.role as ClubRole | undefined;
+  const isCommittee = Boolean(role && COMMITTEE_ROLES.includes(role));
+  const uid = firebaseUser?.uid || '';
+
+  const [allNotifs, setAllNotifs] = useState<ClubNotificationDoc[]>([]);
+  const [committeeNotifs, setCommitteeNotifs] = useState<ClubNotificationDoc[]>([]);
+  const [personalNotifs, setPersonalNotifs] = useState<ClubNotificationDoc[]>([]);
 
   const [bloodGroup, setBloodGroup] = useState<MemberBloodGroup>('O+');
   const [hospital, setHospital] = useState('');
@@ -48,6 +90,71 @@ export function NotificationsPage({ onToast }: NotificationsPageProps) {
       return true;
     }
   });
+
+  // Audience-aligned Firestore listeners so list rule conditions always pass
+  useEffect(() => {
+    if (!uid) return;
+    const unsubAll = onSnapshot(
+      query(
+        collection(db, 'clubNotifications'),
+        where('clubId', '==', effectiveClubId),
+        where('audience', '==', 'all'),
+      ),
+      (snap) => {
+        setAllNotifs(snap.docs.map((d) => d.data() as ClubNotificationDoc));
+      },
+      () => {},
+    );
+
+    const unsubCommittee = isCommittee
+      ? onSnapshot(
+          query(
+            collection(db, 'clubNotifications'),
+            where('clubId', '==', effectiveClubId),
+            where('audience', '==', 'committee'),
+          ),
+          (snap) => {
+            setCommitteeNotifs(snap.docs.map((d) => d.data() as ClubNotificationDoc));
+          },
+          () => {},
+        )
+      : () => {};
+
+    const unsubUser = onSnapshot(
+      query(
+        collection(db, 'clubNotifications'),
+        where('clubId', '==', effectiveClubId),
+        where('audience', '==', 'user'),
+        where('recipientUid', '==', uid),
+      ),
+      (snap) => {
+        setPersonalNotifs(snap.docs.map((d) => d.data() as ClubNotificationDoc));
+      },
+      () => {},
+    );
+
+    return () => {
+      unsubAll();
+      unsubCommittee();
+      unsubUser();
+    };
+  }, [effectiveClubId, isCommittee, uid]);
+
+  const mergedClubNotifs = useMemo(() => {
+    const map = new Map<string, ClubNotificationDoc>();
+    [...personalNotifs, ...committeeNotifs, ...allNotifs].forEach((n) => {
+      map.set(n.id, n);
+    });
+    return Array.from(map.values()).sort(
+      (a, b) =>
+        (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0),
+    );
+  }, [allNotifs, committeeNotifs, personalNotifs]);
+
+  const unreadClubNotifs = useMemo(
+    () => mergedClubNotifs.filter((n) => !uid || !n.readByUids?.includes(uid)),
+    [mergedClubNotifs, uid],
+  );
 
   const toggleDonorAvailability = () => {
     const next = !donorAvailable;
@@ -74,7 +181,8 @@ export function NotificationsPage({ onToast }: NotificationsPageProps) {
   const feedItems = useMemo(() => {
     const items: Array<{
       id: string;
-      type: 'notice' | 'meeting' | 'approval';
+      kind: 'club_notif' | 'notice' | 'meeting' | 'approval';
+      notifDoc?: ClubNotificationDoc;
       title: string;
       subtitle: string;
       to: string;
@@ -85,7 +193,7 @@ export function NotificationsPage({ onToast }: NotificationsPageProps) {
     if (notifPrefs.approvals && isManager && pendingApplicationsCount > 0) {
       items.push({
         id: 'pending-apps',
-        type: 'approval',
+        kind: 'approval',
         title: `${pendingApplicationsCount}টি নতুন সদস্য আবেদন অপেক্ষমাণ`,
         subtitle: 'যাচাই ও অনুমোদনের জন্য ক্লিক করুন',
         to: '/applications',
@@ -95,18 +203,31 @@ export function NotificationsPage({ onToast }: NotificationsPageProps) {
     if (notifPrefs.approvals && pendingCount > 0) {
       items.push({
         id: 'pending-join',
-        type: 'approval',
+        kind: 'approval',
         title: `${pendingCount}টি অ্যাকাউন্ট প্রবেশ অনুরোধ অপেক্ষমাণ`,
         subtitle: 'অনুমোদন প্যানেলে দেখুন',
         to: '/approvals',
         unread: true,
       });
     }
+
+    mergedClubNotifs.slice(0, 20).forEach((n) => {
+      items.push({
+        id: `cn_${n.id}`,
+        kind: 'club_notif',
+        notifDoc: n,
+        title: n.title,
+        subtitle: n.body || n.createdByName,
+        to: n.linkTo || '/notifications',
+        unread: Boolean(uid && !n.readByUids?.includes(uid)),
+      });
+    });
+
     if (notifPrefs.notices) {
       notices.slice(0, 12).forEach((n) => {
         items.push({
           id: `n_${n.id}`,
-          type: 'notice',
+          kind: 'notice',
           title: n.title,
           subtitle: n.body.slice(0, 90),
           to: `/notices/${n.id}`,
@@ -119,7 +240,7 @@ export function NotificationsPage({ onToast }: NotificationsPageProps) {
       meetings.slice(0, 6).forEach((m) => {
         items.push({
           id: `m_${m.id}`,
-          type: 'meeting',
+          kind: 'meeting',
           title: `সভা: ${m.title}`,
           subtitle: `স্থান: ${m.place}`,
           to: `/meetings/${m.id}`,
@@ -134,16 +255,27 @@ export function NotificationsPage({ onToast }: NotificationsPageProps) {
     isManager,
     pendingApplicationsCount,
     pendingCount,
+    mergedClubNotifs,
     notices,
     meetings,
     readNoticeIds,
+    uid,
   ]);
 
+  const markNotifDocRead = async (n: ClubNotificationDoc) => {
+    if (!uid || n.readByUids?.includes(uid)) return;
+    await updateDoc(doc(db, 'clubNotifications', n.id), {
+      readByUids: arrayUnion(uid),
+    }).catch(() => {});
+  };
+
   const handleMarkAllRead = async () => {
-    const unread = notices.filter((n) => !readNoticeIds.has(n.id));
-    if (unread.length === 0) return;
-    await Promise.all(unread.map((n) => markNoticeRead(n)));
-    onToast('success', 'সব নোটিশ পঠিত হিসেবে চিহ্নিত হয়েছে।');
+    const unreadNotices = notices.filter((n) => !readNoticeIds.has(n.id));
+    await Promise.all([
+      ...unreadNotices.map((n) => markNoticeRead(n)),
+      ...unreadClubNotifs.map((n) => markNotifDocRead(n)),
+    ]);
+    onToast('success', 'সব বিজ্ঞপ্তি ও নোটিশ পঠিত হিসেবে চিহ্নিত হয়েছে।');
   };
 
   const handleBloodBroadcast = (e: FormEvent) => {
@@ -174,22 +306,24 @@ export function NotificationsPage({ onToast }: NotificationsPageProps) {
     onToast('success', `WhatsApp বার্তা প্রস্তুত হয়েছে (${matchingDonors.length} জন ${bloodGroup} দাতা)।`);
   };
 
+  const totalUnread = unreadNoticeCount + unreadClubNotifs.length;
+
   return (
     <div className="space-y-5 pb-8">
       <section className="glass-surface rounded-[24px] p-5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-100 text-[#065F46]">
+          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#ECFDF5] text-[#065F46]">
             <Bell className="h-6 w-6" />
           </div>
           <div>
-            <h1 className="text-xl font-bold text-[#10231C]">বিজ্ঞপ্তি ও রক্তের ডাক</h1>
+            <h1 className="text-xl font-bold text-[#10231C]">নোটিফিকেশন সেন্টার</h1>
             <p className="text-xs text-[#47635A]">
-              অপঠিত নোটিশ: {unreadNoticeCount}টি · পছন্দের ধরন সেটিংস থেকে পরিবর্তন করুন।
+              অপঠিত বিজ্ঞপ্তি: {totalUnread}টি · কাজ, স্বেচ্ছাসেবী, অনুমোদন ও নোটিশ এক ইনবক্সে।
             </p>
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
-          {unreadNoticeCount > 0 && (
+          {totalUnread > 0 && (
             <button
               type="button"
               onClick={() => void handleMarkAllRead()}
@@ -228,7 +362,7 @@ export function NotificationsPage({ onToast }: NotificationsPageProps) {
             onClick={toggleDonorAvailability}
             className={`tap-scale min-h-[42px] rounded-xl border px-3.5 text-xs font-bold ${
               donorAvailable
-                ? 'border-emerald-200 bg-emerald-50 text-[#065F46]'
+                ? 'border-emerald-200 bg-[#ECFDF5] text-[#065F46]'
                 : 'border-slate-200 bg-slate-100 text-slate-700'
             }`}
           >
@@ -286,9 +420,9 @@ export function NotificationsPage({ onToast }: NotificationsPageProps) {
         </form>
       </section>
 
-      {/* Feed */}
+      {/* Unified Inbox Feed */}
       <section className="list-card rounded-[24px] p-5 space-y-3">
-        <h2 className="text-base font-bold text-[#10231C]">সাম্প্রতিক বিজ্ঞপ্তি</h2>
+        <h2 className="text-base font-bold text-[#10231C]">সব বিজ্ঞপ্তি ও রিমাইন্ডার</h2>
         {feedItems.length === 0 ? (
           <p className="text-sm text-[#47635A]">কোনো নতুন বিজ্ঞপ্তি নেই।</p>
         ) : (
@@ -298,20 +432,28 @@ export function NotificationsPage({ onToast }: NotificationsPageProps) {
                 key={item.id}
                 className="flex flex-wrap items-center justify-between gap-3 py-3"
               >
-                <Link to={item.to} className="flex min-w-0 flex-1 items-start gap-3">
+                <Link
+                  to={item.to}
+                  onClick={() => {
+                    if (item.notifDoc) void markNotifDocRead(item.notifDoc);
+                  }}
+                  className="flex min-w-0 flex-1 items-start gap-3"
+                >
                   <div
                     className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
-                      item.type === 'approval'
+                      item.kind === 'approval'
                         ? 'bg-amber-100 text-amber-800'
-                        : item.type === 'meeting'
-                          ? 'bg-emerald-100 text-[#065F46]'
-                          : 'bg-sky-100 text-sky-800'
+                        : 'bg-[#ECFDF5] text-[#065F46]'
                     }`}
                   >
-                    {item.type === 'approval' ? (
+                    {item.kind === 'approval' ? (
                       <ShieldAlert className="h-5 w-5" />
-                    ) : item.type === 'meeting' ? (
+                    ) : item.kind === 'meeting' ? (
                       <CalendarClock className="h-5 w-5" />
+                    ) : item.notifDoc?.type === 'volunteer' ? (
+                      <HandHelping className="h-5 w-5" />
+                    ) : item.notifDoc?.type === 'task' ? (
+                      <CheckCircle2 className="h-5 w-5" />
                     ) : (
                       <Megaphone className="h-5 w-5" />
                     )}
@@ -326,12 +468,21 @@ export function NotificationsPage({ onToast }: NotificationsPageProps) {
                     <p className="truncate text-xs text-[#47635A]">{item.subtitle}</p>
                   </div>
                 </Link>
+                {item.notifDoc && item.unread && (
+                  <button
+                    type="button"
+                    onClick={() => void markNotifDocRead(item.notifDoc!)}
+                    className="min-h-[36px] rounded-xl border border-[#10231C]/12 bg-white px-2.5 text-xs font-bold text-[#065F46]"
+                  >
+                    পঠিত
+                  </button>
+                )}
                 {item.shareText && (
                   <a
                     href={buildWhatsAppShareUrl(item.shareText)}
                     target="_blank"
                     rel="noreferrer"
-                    className="tap-scale inline-flex min-h-[40px] shrink-0 items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-3 text-xs font-bold text-[#065F46]"
+                    className="tap-scale inline-flex min-h-[40px] shrink-0 items-center gap-1 rounded-xl border border-emerald-200 bg-[#ECFDF5] px-3 text-xs font-bold text-[#065F46]"
                   >
                     <MessageCircle className="h-3.5 w-3.5" />
                     <span>WhatsApp</span>

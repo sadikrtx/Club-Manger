@@ -69,7 +69,7 @@ export function ChatPage() {
                   className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${
                     isCommitteeRoom
                       ? 'bg-emerald-100 text-[#065F46]'
-                      : 'bg-sky-100 text-sky-700'
+                      : 'bg-emerald-100 text-emerald-700'
                   }`}
                 >
                   {meta.id === ChatRoomId.COMMITTEE ? (

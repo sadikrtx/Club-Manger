@@ -4,6 +4,7 @@ import QRCode from 'qrcode';
 import {
   AlertCircle,
   ArrowLeft,
+  Award,
   CalendarHeart,
   CheckCircle2,
   Copy,
@@ -12,6 +13,8 @@ import {
   MessageCircle,
   QrCode,
   Send,
+  Sparkles,
+  UserPlus,
   Users,
 } from 'lucide-react';
 import { collection, doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
@@ -31,9 +34,12 @@ interface PublicClubSnapshot {
   district?: string;
   about?: string;
   logoUrl?: string;
+  coverUrl?: string;
   committee?: Array<{ name: string; roleLabel: string; photoUrl?: string }>;
   upcomingEvents?: Array<{ name: string; date: string; place?: string }>;
   gallery?: Array<{ title: string; imageUrl: string }>;
+  achievements?: Array<{ title: string; recipientName: string; awardedDate: string }>;
+  sponsors?: Array<{ name: string; logoDataUrl?: string }>;
 }
 
 /**
@@ -215,44 +221,56 @@ export function ClubSlugPublicPage() {
     >
       <div className="space-y-5">
         {/* Club Hero & Share Controls */}
-        <section className="glass-surface rounded-[24px] p-5 sm:p-7 text-center space-y-4">
-          <div className="flex flex-col items-center">
-            <BrandMark logoUrl={snapshot?.logoUrl} size="md" />
-            <h1 className="mt-3 text-2xl font-bold text-[#065F46]">{titleBn}</h1>
-            <p className="text-xs text-[#47635A]">{titleEn} · {district}</p>
-            {snapshot?.about && (
-              <p className="mt-3 max-w-xl text-sm leading-relaxed text-[#10231C]">
-                {snapshot.about}
-              </p>
-            )}
-          </div>
+        <section className="glass-surface overflow-hidden rounded-[24px] text-center">
+          {snapshot?.coverUrl && (
+            <img src={snapshot.coverUrl} alt={titleBn} className="h-44 w-full object-cover" />
+          )}
+          <div className="space-y-4 p-5 sm:p-7">
+            <div className="flex flex-col items-center">
+              <BrandMark logoUrl={snapshot?.logoUrl} size="md" />
+              <h1 className="mt-3 text-2xl font-bold text-[#065F46]">{titleBn}</h1>
+              <p className="text-xs text-[#47635A]">{titleEn} · {district}</p>
+              {snapshot?.about && (
+                <p className="mt-3 max-w-xl text-sm leading-relaxed text-[#10231C]">
+                  {snapshot.about}
+                </p>
+              )}
+            </div>
 
-          <div className="flex flex-wrap justify-center gap-2">
-            <button
-              type="button"
-              onClick={() => void handleCopy()}
-              className="tap-scale inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#059669] px-4 text-xs font-bold text-white"
-            >
-              <Copy className="h-4 w-4" />
-              <span>{copied ? 'কপি হয়েছে' : 'লিংক কপি'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setQrOpen(true)}
-              className="tap-scale inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#059669]/25 bg-emerald-50 px-4 text-xs font-bold text-[#065F46]"
-            >
-              <QrCode className="h-4 w-4" />
-              <span>QR কোড</span>
-            </button>
-            <a
-              href={buildWhatsAppShareUrl(`${titleBn}-এর পাবলিক পেজ ও সদস্য আবেদন: ${pageUrl}`)}
-              target="_blank"
-              rel="noreferrer"
-              className="tap-scale inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#10231C]/12 bg-white px-4 text-xs font-bold text-[#065F46]"
-            >
-              <MessageCircle className="h-4 w-4" />
-              <span>WhatsApp</span>
-            </a>
+            <div className="flex flex-wrap justify-center gap-2">
+              <a
+                href="#join-club-form"
+                className="tap-scale inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#059669] px-4 text-xs font-bold text-white"
+              >
+                <UserPlus className="h-4 w-4" />
+                <span>সদস্য হিসেবে যোগ দিন</span>
+              </a>
+              <button
+                type="button"
+                onClick={() => void handleCopy()}
+                className="tap-scale inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#059669]/25 bg-emerald-50 px-4 text-xs font-bold text-[#065F46]"
+              >
+                <Copy className="h-4 w-4" />
+                <span>{copied ? 'কপি হয়েছে' : 'লিংক কপি'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setQrOpen(true)}
+                className="tap-scale inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#10231C]/12 bg-white px-4 text-xs font-bold text-[#065F46]"
+              >
+                <QrCode className="h-4 w-4" />
+                <span>QR কোড</span>
+              </button>
+              <a
+                href={buildWhatsAppShareUrl(`${titleBn}-এর পাবলিক পেজ ও সদস্য আবেদন: ${pageUrl}`)}
+                target="_blank"
+                rel="noreferrer"
+                className="tap-scale inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#10231C]/12 bg-white px-4 text-xs font-bold text-[#065F46]"
+              >
+                <MessageCircle className="h-4 w-4" />
+                <span>WhatsApp</span>
+              </a>
+            </div>
           </div>
         </section>
 
@@ -328,8 +346,50 @@ export function ClubSlugPublicPage() {
           </section>
         )}
 
+        {/* Public Achievements & Sponsors */}
+        {snapshot?.achievements && snapshot.achievements.length > 0 && (
+          <section className="glass-surface rounded-[24px] p-5 space-y-3">
+            <div className="flex items-center gap-2">
+              <Award className="h-5 w-5 text-[#059669]" />
+              <h2 className="text-base font-bold text-[#10231C]">অর্জন ও সম্মাননা</h2>
+            </div>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {snapshot.achievements.map((aw, idx) => (
+                <div key={`${aw.title}_${idx}`} className="rounded-2xl border border-[#10231C]/8 bg-white/80 p-3">
+                  <p className="text-sm font-bold text-[#10231C]">{aw.title}</p>
+                  <p className="text-xs text-[#47635A]">
+                    {aw.recipientName}{aw.awardedDate ? ` · ${aw.awardedDate}` : ''}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {snapshot?.sponsors && snapshot.sponsors.length > 0 && (
+          <section className="glass-surface rounded-[24px] p-5 space-y-3">
+            <div className="flex items-center gap-2">
+              <Sparkles className="h-5 w-5 text-[#059669]" />
+              <h2 className="text-base font-bold text-[#10231C]">সহযোগী স্পন্সর</h2>
+            </div>
+            <div className="flex flex-wrap gap-2.5">
+              {snapshot.sponsors.map((sp, idx) => (
+                <div
+                  key={`${sp.name}_${idx}`}
+                  className="inline-flex items-center gap-2 rounded-2xl border border-[#10231C]/10 bg-white px-3.5 py-2 text-xs font-bold text-[#10231C]"
+                >
+                  {sp.logoDataUrl && (
+                    <img src={sp.logoDataUrl} alt={sp.name} className="h-5 w-5 rounded object-cover" />
+                  )}
+                  <span>{sp.name}</span>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
         {/* Member Application Form */}
-        <section className="glass-surface rounded-[24px] p-5 sm:p-8">
+        <section id="join-club-form" className="glass-surface rounded-[24px] p-5 sm:p-8">
           <h2 className="text-center text-lg font-bold text-[#065F46]">
             নতুন সদস্য আবেদন ফর্ম
           </h2>

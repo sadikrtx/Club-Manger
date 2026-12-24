@@ -127,7 +127,7 @@ export function BirthdaysPage() {
                       to={`/members/${member.id}`}
                       className="flex min-w-0 flex-1 items-center gap-3"
                     >
-                      <div className="h-12 w-12 shrink-0 overflow-hidden rounded-full bg-blue-100">
+                      <div className="h-12 w-12 shrink-0 overflow-hidden rounded-full bg-emerald-100">
                         {photoUrl ? (
                           <img
                             src={photoUrl}
@@ -135,7 +135,7 @@ export function BirthdaysPage() {
                             className="h-full w-full object-cover"
                           />
                         ) : (
-                          <div className="flex h-full w-full items-center justify-center text-lg font-bold text-blue-900">
+                          <div className="flex h-full w-full items-center justify-center text-lg font-bold text-emerald-900">
                             {(member.name.trim()[0] || '?').toUpperCase()}
                           </div>
                         )}
@@ -152,7 +152,7 @@ export function BirthdaysPage() {
                     {member.mobile && (
                       <a
                         href={`tel:${member.mobile}`}
-                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-700 border border-blue-200"
+                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200"
                         aria-label="কল করুন"
                       >
                         <Phone className="h-4 w-4" />

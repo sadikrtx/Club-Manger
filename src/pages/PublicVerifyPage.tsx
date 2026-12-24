@@ -72,7 +72,7 @@ export function PublicVerifyPage() {
       <div className="w-full max-w-[400px] space-y-4">
         {loading ? (
           <div className="rounded-[26px] border border-white bg-white/95 p-8 text-center shadow-lg">
-            <div className="mx-auto h-9 w-9 animate-spin rounded-full border-3 border-blue-200 border-t-blue-700" />
+            <div className="mx-auto h-9 w-9 animate-spin rounded-full border-3 border-emerald-200 border-t-blue-700" />
             <p className="mt-3 text-sm font-semibold text-[#47635A]">
               কার্ড যাচাই করা হচ্ছে…
             </p>
@@ -90,7 +90,7 @@ export function PublicVerifyPage() {
             </p>
             <Link
               to="/apply"
-              className="mt-5 inline-flex min-h-[48px] w-full items-center justify-center rounded-2xl bg-blue-700 px-4 text-sm font-bold text-white"
+              className="mt-5 inline-flex min-h-[48px] w-full items-center justify-center rounded-2xl bg-emerald-700 px-4 text-sm font-bold text-white"
             >
               নতুন সদস্য আবেদন
             </Link>
@@ -117,7 +117,7 @@ export function PublicVerifyPage() {
                 </div>
               </div>
 
-              <div className="mx-auto mt-5 h-24 w-24 overflow-hidden rounded-full bg-blue-100 ring-4 ring-white shadow-md">
+              <div className="mx-auto mt-5 h-24 w-24 overflow-hidden rounded-full bg-emerald-100 ring-4 ring-white shadow-md">
                 {record.hasPhoto && record.photoDataUrl ? (
                   <img
                     src={record.photoDataUrl}
@@ -125,7 +125,7 @@ export function PublicVerifyPage() {
                     className="h-full w-full object-cover"
                   />
                 ) : (
-                  <div className="flex h-full w-full items-center justify-center text-3xl font-bold text-blue-900">
+                  <div className="flex h-full w-full items-center justify-center text-3xl font-bold text-emerald-900">
                     {(record.name.trim()[0] || '?').toUpperCase()}
                   </div>
                 )}

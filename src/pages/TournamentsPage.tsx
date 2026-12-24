@@ -56,7 +56,7 @@ export function TournamentsPage({
       {/* Header */}
       <div className="glass-surface flex items-center justify-between gap-3 rounded-[22px] p-4">
         <div className="flex min-w-0 items-center gap-3">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-orange-100 text-orange-600">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-600">
             <Trophy className="h-5 w-5" />
           </div>
           <div className="min-w-0">
@@ -129,7 +129,7 @@ export function TournamentsPage({
         <SkeletonCards count={4} />
       ) : filtered.length === 0 ? (
         <div className="list-card rounded-[22px] p-8 text-center">
-          <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-orange-100 text-orange-600">
+          <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
             <Trophy className="h-7 w-7" />
           </div>
           <p className="text-base font-bold text-[#10231C]">
@@ -144,7 +144,7 @@ export function TournamentsPage({
             <button
               type="button"
               onClick={() => setCreateOpen(true)}
-              className="tap-scale mt-4 inline-flex min-h-[48px] items-center gap-1.5 rounded-full bg-orange-600 px-5 text-sm font-bold text-white"
+              className="tap-scale mt-4 inline-flex min-h-[48px] items-center gap-1.5 rounded-full bg-emerald-600 px-5 text-sm font-bold text-white"
             >
               <Plus className="h-4 w-4" />
               <span>টুর্নামেন্ট তৈরি করুন</span>
@@ -169,7 +169,7 @@ export function TournamentsPage({
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="rounded-full bg-orange-100 px-2.5 py-0.5 text-[11px] font-bold text-orange-800">
+                    <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
                       {trn.sport}
                     </span>
                     <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-[#47635A]">
@@ -189,7 +189,7 @@ export function TournamentsPage({
 
                 <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#47635A]">
                   <span className="inline-flex items-center gap-1 tabular-nums">
-                    <Users className="h-3.5 w-3.5 text-orange-600" />
+                    <Users className="h-3.5 w-3.5 text-emerald-600" />
                     {teams.length} দল
                   </span>
                   <span className="tabular-nums">
@@ -197,7 +197,7 @@ export function TournamentsPage({
                   </span>
                   {trn.startDate && (
                     <span className="inline-flex items-center gap-1 tabular-nums">
-                      <Calendar className="h-3.5 w-3.5 text-orange-600" />
+                      <Calendar className="h-3.5 w-3.5 text-emerald-600" />
                       {formatDateBnEn(trn.startDate)}
                     </span>
                   )}
@@ -205,7 +205,7 @@ export function TournamentsPage({
 
                 {trn.venue && (
                   <p className="mt-1 flex items-center gap-1 text-xs text-[#47635A]">
-                    <MapPin className="h-3.5 w-3.5 shrink-0 text-orange-600" />
+                    <MapPin className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
                     <span className="truncate">{trn.venue}</span>
                   </p>
                 )}

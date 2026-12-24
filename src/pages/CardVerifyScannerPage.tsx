@@ -192,7 +192,7 @@ export function CardVerifyScannerPage() {
       case 'paid':
         return { label: 'পরিশোধিত', cls: 'bg-emerald-100 text-emerald-800' };
       case 'advance':
-        return { label: 'অগ্রিম', cls: 'bg-sky-100 text-sky-800' };
+        return { label: 'অগ্রিম', cls: 'bg-emerald-100 text-emerald-800' };
       case 'partial':
         return {
           label: `আংশিক (বাকি ${formatMoney(ownChanda.due)})`,
@@ -253,7 +253,7 @@ export function CardVerifyScannerPage() {
           <button
             type="button"
             onClick={() => void startCamera()}
-            className="flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl bg-blue-700 px-4 text-sm font-bold text-white shadow-sm"
+            className="flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl bg-emerald-700 px-4 text-sm font-bold text-white shadow-sm"
           >
             <Camera className="h-5 w-5" />
             <span>ক্যামেরা দিয়ে QR স্ক্যান করুন</span>
@@ -281,7 +281,7 @@ export function CardVerifyScannerPage() {
             value={manualNumber}
             onChange={(e) => setManualNumber(e.target.value)}
             placeholder="যেমন: BGSC-001"
-            className="min-h-[48px] min-w-0 flex-1 rounded-2xl border border-[#10231C]/15 bg-white px-4 text-sm text-[#10231C] focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+            className="min-h-[48px] min-w-0 flex-1 rounded-2xl border border-[#10231C]/15 bg-white px-4 text-sm text-[#10231C] focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
           />
           <button
             type="submit"
@@ -310,10 +310,10 @@ export function CardVerifyScannerPage() {
       )}
 
       {outcome?.kind === 'valid' && (
-        <section className="overflow-hidden rounded-[24px] border border-blue-200 bg-white shadow-md">
+        <section className="overflow-hidden rounded-[24px] border border-emerald-200 bg-white shadow-md">
           <div className="bg-gradient-to-r from-[#0f2964] to-[#057a55] p-4 text-white">
             <div className="flex items-center gap-3.5">
-              <div className="h-16 w-16 shrink-0 overflow-hidden rounded-full bg-blue-100 ring-2 ring-white">
+              <div className="h-16 w-16 shrink-0 overflow-hidden rounded-full bg-emerald-100 ring-2 ring-white">
                 {displayPhoto ? (
                   <img
                     src={displayPhoto}
@@ -321,7 +321,7 @@ export function CardVerifyScannerPage() {
                     className="h-full w-full object-cover"
                   />
                 ) : (
-                  <div className="flex h-full w-full items-center justify-center text-2xl font-bold text-blue-900">
+                  <div className="flex h-full w-full items-center justify-center text-2xl font-bold text-emerald-900">
                     {(displayName.trim()[0] || '?').toUpperCase()}
                   </div>
                 )}
@@ -359,8 +359,8 @@ export function CardVerifyScannerPage() {
 
             {/* Committee-only read-only info */}
             {resolvedMember && (
-              <div className="space-y-2 rounded-2xl border border-blue-100 bg-blue-50/70 p-3.5">
-                <p className="text-[11px] font-bold text-blue-800">
+              <div className="space-y-2 rounded-2xl border border-emerald-100 bg-emerald-50/70 p-3.5">
+                <p className="text-[11px] font-bold text-emerald-800">
                   শুধু কমিটির জন্য (শুধু দেখার জন্য)
                 </p>
                 <div className="flex items-center justify-between gap-2">
@@ -369,13 +369,13 @@ export function CardVerifyScannerPage() {
                   </span>
                   <a
                     href={`tel:${resolvedMember.mobile}`}
-                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-blue-700 px-3 text-xs font-bold text-white"
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-emerald-700 px-3 text-xs font-bold text-white"
                   >
                     <Phone className="h-3.5 w-3.5" />
                     <span>কল করুন</span>
                   </a>
                 </div>
-                <div className="flex items-center justify-between gap-2 border-t border-blue-200/70 pt-2">
+                <div className="flex items-center justify-between gap-2 border-t border-emerald-200/70 pt-2">
                   <span className="flex items-center gap-1.5 text-xs font-semibold text-[#47635A]">
                     <Wallet className="h-4 w-4 text-emerald-700" />
                     <span>এই মাসের চাঁদা</span>

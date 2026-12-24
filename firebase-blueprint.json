@@ -1426,6 +1426,50 @@
     "/inventoryAdjustments/{adjustmentId}": {
       "schema": { "$ref": "#/entities/InventoryAdjustment" },
       "description": "Audit log of manual stock adjustments (president/sports_secretary only)."
+    },
+    "/clubTasks/{taskId}": {
+      "schema": { "type": "object" },
+      "description": "Club-isolated assigned tasks with status, priority, due date, and notification reminders."
+    },
+    "/fundraisingCampaigns/{campaignId}": {
+      "schema": { "type": "object" },
+      "description": "Club-isolated fundraising campaigns with target amounts and sponsor logos."
+    },
+    "/fundraisingDonations/{donId}": {
+      "schema": { "type": "object" },
+      "description": "Club-isolated campaign donations paired atomically with moneyEntries."
+    },
+    "/clubMonthlyHonors/{honorId}": {
+      "schema": { "type": "object" },
+      "description": "Monthly member/player/contributor honors and leaderboard awards."
+    },
+    "/clubAssetsItems/{assetId}": {
+      "schema": { "type": "object" },
+      "description": "Club-wide non-sports assets (chairs, sound, tents, books, equipment)."
+    },
+    "/clubAssetIssues/{issueId}": {
+      "schema": { "type": "object" },
+      "description": "Issue/return records for club-wide assets."
+    },
+    "/clubAlumni/{alumniId}": {
+      "schema": { "type": "object" },
+      "description": "Alumni directory with batch year and contact permission."
+    },
+    "/volunteerSlots/{slotId}": {
+      "schema": { "type": "object" },
+      "description": "Event-day volunteer duty sign-up slots and reminders."
+    },
+    "/clubNotifications/{notifId}": {
+      "schema": { "type": "object" },
+      "description": "Unified club notification inbox items."
+    },
+    "/libraryBooks/{bookId}": {
+      "schema": { "type": "object" },
+      "description": "Club library book and resource catalog."
+    },
+    "/libraryLoans/{loanId}": {
+      "schema": { "type": "object" },
+      "description": "Library book borrowing and overdue records."
     }
   }
 }

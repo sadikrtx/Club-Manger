@@ -79,7 +79,7 @@ export function PendingDecisionsPage({ onToast }: PendingDecisionsPageProps) {
                 <div className="flex flex-wrap items-center gap-2">
                   <Link
                     to={`/meetings/${d.meetingId}`}
-                    className="inline-flex items-center gap-1 rounded-full bg-violet-100 px-2.5 py-0.5 text-xs font-bold text-violet-800 hover:bg-violet-200"
+                    className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-800 hover:bg-emerald-200"
                   >
                     <CalendarClock className="h-3 w-3 shrink-0" />
                     <span className="max-w-[200px] truncate">{d.meetingTitle}</span>

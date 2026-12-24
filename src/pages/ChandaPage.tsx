@@ -302,11 +302,11 @@ export function ChandaPage({ onToast }: ChandaPageProps) {
                         ? 'আগামী মাস'
                         : 'প্রযোজ্য নয়';
                   badgeCls = isFutureMonth
-                    ? 'bg-sky-50 text-sky-800'
+                    ? 'bg-emerald-50 text-emerald-800'
                     : 'bg-slate-100 text-slate-700';
                 } else if (st.status === 'advance') {
                   badgeLabel = `অগ্রিম ${formatMoney(st.carryInAdvance || st.advanceOut)}`;
-                  badgeCls = 'bg-blue-100 text-blue-800';
+                  badgeCls = 'bg-emerald-100 text-emerald-800';
                   subText = 'আগের মাসের অগ্রিম থেকে পরিশোধিত';
                 } else if (st.status === 'paid') {
                   badgeLabel = 'পরিশোধিত';
@@ -338,7 +338,7 @@ export function ChandaPage({ onToast }: ChandaPageProps) {
                       photoUrl={member.hasPhoto ? photoMap[member.id] : null}
                       name={member.name}
                       size="md"
-                      tintClass="bg-sky-100 text-sky-700"
+                      tintClass="bg-emerald-100 text-emerald-700"
                     />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-base font-bold text-[#10231C]">
@@ -393,11 +393,11 @@ export function ChandaPage({ onToast }: ChandaPageProps) {
                               ? 'আগামী মাস'
                               : 'প্রযোজ্য নয়';
                         badgeCls = isFutureMonth
-                          ? 'bg-sky-50 text-sky-800'
+                          ? 'bg-emerald-50 text-emerald-800'
                           : 'bg-slate-100 text-slate-700';
                       } else if (st.status === 'advance') {
                         badgeLabel = 'অগ্রিম';
-                        badgeCls = 'bg-blue-100 text-blue-800';
+                        badgeCls = 'bg-emerald-100 text-emerald-800';
                       } else if (st.status === 'paid') {
                         badgeLabel = 'পরিশোধিত';
                         badgeCls = 'bg-emerald-100 text-emerald-800';
@@ -414,7 +414,7 @@ export function ChandaPage({ onToast }: ChandaPageProps) {
                                 photoUrl={member.hasPhoto ? photoMap[member.id] : null}
                                 name={member.name}
                                 size="sm"
-                                tintClass="bg-sky-100 text-sky-700"
+                                tintClass="bg-emerald-100 text-emerald-700"
                               />
                               <div className="min-w-0">
                                 <p className="truncate font-bold text-[#10231C]">{member.name}</p>

@@ -114,7 +114,7 @@ export function InventoryPage({ onToast }: InventoryPageProps) {
       {/* Header + Add */}
       <div className="glass-surface flex items-center justify-between gap-3 rounded-[22px] p-4">
         <div className="flex min-w-0 items-center gap-3">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-orange-100 text-orange-600">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-600">
             <Trophy className="h-5 w-5" />
           </div>
           <div className="min-w-0">
@@ -191,17 +191,17 @@ export function InventoryPage({ onToast }: InventoryPageProps) {
         <div className="grid grid-cols-2 divide-x divide-[#10231C]/8 bg-white/80">
           <Link
             to="/sports/inventory/issues"
-            className="tap-scale flex min-h-[54px] items-center justify-between gap-2 px-4 py-2 hover:bg-orange-50/70"
+            className="tap-scale flex min-h-[54px] items-center justify-between gap-2 px-4 py-2 hover:bg-emerald-50/70"
           >
             <span className="flex items-center gap-2 text-sm font-bold text-[#10231C]">
-              <ClipboardList className="h-4 w-4 text-orange-600" />
+              <ClipboardList className="h-4 w-4 text-emerald-600" />
               <span>বাইরে আছে</span>
             </span>
             <span
               className={`rounded-full px-2 py-0.5 text-xs font-bold tabular-nums ${
                 summary.overdueCount > 0
                   ? 'bg-rose-100 text-rose-800'
-                  : 'bg-sky-100 text-sky-800'
+                  : 'bg-emerald-100 text-emerald-800'
               }`}
             >
               {summary.outQty}
@@ -209,10 +209,10 @@ export function InventoryPage({ onToast }: InventoryPageProps) {
           </Link>
           <Link
             to="/sports/inventory/buy"
-            className="tap-scale flex min-h-[54px] items-center justify-between gap-2 px-4 py-2 hover:bg-orange-50/70"
+            className="tap-scale flex min-h-[54px] items-center justify-between gap-2 px-4 py-2 hover:bg-emerald-50/70"
           >
             <span className="flex items-center gap-2 text-sm font-bold text-[#10231C]">
-              <ShoppingBag className="h-4 w-4 text-orange-600" />
+              <ShoppingBag className="h-4 w-4 text-emerald-600" />
               <span>কিনতে হবে</span>
             </span>
             <span
@@ -252,7 +252,7 @@ export function InventoryPage({ onToast }: InventoryPageProps) {
       {/* Search & Sort Row */}
       <div className="flex items-center gap-2">
         <div className="list-card flex min-h-[48px] flex-1 items-center gap-2 rounded-full px-4">
-          <Search className="h-4 w-4 shrink-0 text-orange-600" />
+          <Search className="h-4 w-4 shrink-0 text-emerald-600" />
           <input
             type="search"
             value={search}
@@ -288,7 +288,7 @@ export function InventoryPage({ onToast }: InventoryPageProps) {
         <SkeletonCards count={4} />
       ) : filteredItems.length === 0 ? (
         <div className="list-card rounded-[22px] p-8 text-center">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-orange-100 text-orange-600">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
             <Package className="h-6 w-6" />
           </div>
           <p className="mt-3 text-base font-bold text-[#10231C]">
@@ -305,7 +305,7 @@ export function InventoryPage({ onToast }: InventoryPageProps) {
             <button
               type="button"
               onClick={() => setAddOpen(true)}
-              className="tap-scale mt-4 inline-flex min-h-[48px] items-center gap-1.5 rounded-full bg-orange-600 px-5 text-sm font-bold text-white shadow-sm"
+              className="tap-scale mt-4 inline-flex min-h-[48px] items-center gap-1.5 rounded-full bg-emerald-600 px-5 text-sm font-bold text-white shadow-sm"
             >
               <Plus className="h-4 w-4" />
               <span>নতুন জিনিস যোগ করুন</span>
@@ -336,7 +336,7 @@ export function InventoryPage({ onToast }: InventoryPageProps) {
                     className="h-16 w-16 shrink-0 rounded-2xl border border-white object-cover"
                   />
                 ) : (
-                  <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-orange-100 text-orange-600">
+                  <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-600">
                     <Package className="h-7 w-7" />
                   </div>
                 )}
@@ -354,7 +354,7 @@ export function InventoryPage({ onToast }: InventoryPageProps) {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="rounded-full bg-orange-50 px-2 py-0.5 text-[10px] font-bold text-orange-800">
+                    <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
                       {it.category}
                     </span>
                     <span
@@ -378,7 +378,7 @@ export function InventoryPage({ onToast }: InventoryPageProps) {
                   <p className="text-xs font-semibold tabular-nums text-[#47635A]">
                     মোট {it.totalQty} ·{' '}
                     <span className="text-emerald-700">ভালো আছে {it.goodQty}</span> ·{' '}
-                    <span className={outQty > 0 ? 'text-sky-700' : ''}>
+                    <span className={outQty > 0 ? 'text-emerald-700' : ''}>
                       বাইরে গেছে {outQty}
                     </span>
                   </p>

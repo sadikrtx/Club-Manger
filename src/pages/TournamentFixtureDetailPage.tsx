@@ -354,7 +354,7 @@ export function TournamentFixtureDetailPage({
       </div>
 
       {/* Match Header Card */}
-      <section className="rounded-[26px] bg-gradient-to-br from-orange-600 via-orange-600 to-amber-600 p-5 text-white shadow-lg shadow-orange-600/20">
+      <section className="rounded-[26px] bg-gradient-to-br from-emerald-600 via-emerald-600 to-amber-600 p-5 text-white shadow-lg shadow-emerald-600/20">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="rounded-full bg-white/20 px-3 py-1 text-xs font-bold">
@@ -377,7 +377,7 @@ export function TournamentFixtureDetailPage({
 
         <h1 className="mt-3 text-xl font-bold leading-snug">
           {fixture.homeTeamName || 'নির্ধারিত হয়নি'}{' '}
-          <span className="text-orange-200">VS</span>{' '}
+          <span className="text-emerald-200">VS</span>{' '}
           {fixture.awayTeamName || 'নির্ধারিত হয়নি'}
         </h1>
 
@@ -386,7 +386,7 @@ export function TournamentFixtureDetailPage({
             <p className="text-2xl font-extrabold tabular-nums">
               {fixture.result.homeScore} — {fixture.result.awayScore}
             </p>
-            <p className="mt-1 text-xs font-bold text-orange-50">
+            <p className="mt-1 text-xs font-bold text-emerald-50">
               {winnerName
                 ? `জয়ী: ${winnerName}${
                     fixture.result.tieBreakNote
@@ -408,7 +408,7 @@ export function TournamentFixtureDetailPage({
           </div>
         )}
 
-        <div className="mt-3 space-y-1 text-xs text-orange-50">
+        <div className="mt-3 space-y-1 text-xs text-emerald-50">
           <p className="flex items-center gap-1.5 tabular-nums">
             <Calendar className="h-3.5 w-3.5" />
             {fixture.dateTime
@@ -428,7 +428,7 @@ export function TournamentFixtureDetailPage({
       {fixture.linkedMatchId && hasClubTeam && (
         <Link
           to={`/sports/matches/${fixture.linkedMatchId}`}
-          className="list-card tap-scale flex min-h-[54px] items-center justify-between gap-3 rounded-[20px] px-4 text-sm font-bold text-orange-800"
+          className="list-card tap-scale flex min-h-[54px] items-center justify-between gap-3 rounded-[20px] px-4 text-sm font-bold text-emerald-800"
         >
           <span>ক্লাব ম্যাচ পেজ (স্কোয়াড, ছবি ও ম্যাচ খরচ)</span>
           <ExternalLink className="h-4 w-4 shrink-0" />
@@ -524,7 +524,7 @@ export function TournamentFixtureDetailPage({
                     className="flex items-center justify-between gap-2 rounded-xl bg-white/80 px-3 py-2 text-xs"
                   >
                     <span className="font-bold text-[#10231C]">{ps.memberName}</span>
-                    <span className="font-semibold tabular-nums text-orange-700">
+                    <span className="font-semibold tabular-nums text-emerald-700">
                       {parts.join(' · ')}
                     </span>
                   </div>
@@ -538,18 +538,18 @@ export function TournamentFixtureDetailPage({
       {/* Correction History (Always visible when corrected) */}
       {fixture.result?.corrections && fixture.result.corrections.length > 0 && (
         <section className="list-card space-y-2.5 rounded-[22px] p-4">
-          <h2 className="flex items-center gap-1.5 text-sm font-bold text-sky-800">
+          <h2 className="flex items-center gap-1.5 text-sm font-bold text-emerald-800">
             <History className="h-4 w-4" />
             <span>সংশোধনের ইতিহাস ({fixture.result.corrections.length})</span>
           </h2>
           {fixture.result.corrections.map((c, idx) => (
             <div
               key={`${c.changedAtMs}_${idx}`}
-              className="rounded-xl border border-sky-200 bg-sky-50/70 p-3 text-xs text-sky-950"
+              className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-xs text-emerald-950"
             >
               <p className="font-bold">{c.summary}</p>
-              <p className="mt-0.5 text-sky-900">কারণ: {c.reason}</p>
-              <p className="mt-0.5 text-[11px] text-sky-700">
+              <p className="mt-0.5 text-emerald-900">কারণ: {c.reason}</p>
+              <p className="mt-0.5 text-[11px] text-emerald-700">
                 {c.changedByName} · {formatMsBnEn(c.changedAtMs)}
               </p>
             </div>

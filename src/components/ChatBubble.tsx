@@ -150,7 +150,7 @@ export function ChatBubble({
       id={`chat-msg-${message.id}`}
       className={`group flex w-full items-end gap-2 transition-colors ${
         isOwn ? 'justify-end' : 'justify-start'
-      } ${highlighted ? 'rounded-2xl bg-sky-100/75 p-1 -mx-1' : ''}`}
+      } ${highlighted ? 'rounded-2xl bg-emerald-100/75 p-1 -mx-1' : ''}`}
     >
       {/* Others' avatar */}
       {!isOwn && (
@@ -165,7 +165,7 @@ export function ChatBubble({
             ) : (
               <div
                 className={`flex h-8 w-8 items-center justify-center rounded-full border border-white text-xs font-bold shadow-xs ${
-                  roleMeta ? `${roleMeta.circleBg} ${roleMeta.circleText}` : 'bg-sky-100 text-sky-800'
+                  roleMeta ? `${roleMeta.circleBg} ${roleMeta.circleText}` : 'bg-emerald-100 text-emerald-800'
                 }`}
               >
                 {senderInitial}
@@ -199,7 +199,7 @@ export function ChatBubble({
         onTouchCancel={handleTouchEnd}
       >
         {swipeOffset > 18 && (
-          <div className="pointer-events-none absolute -left-8 top-1/2 -translate-y-1/2 text-sky-600">
+          <div className="pointer-events-none absolute -left-8 top-1/2 -translate-y-1/2 text-emerald-600">
             <CornerUpLeft className="h-4 w-4" />
           </div>
         )}
@@ -236,10 +236,10 @@ export function ChatBubble({
               className={`mb-1.5 block w-full rounded-xl border-l-2 px-2.5 py-1.5 text-left text-[12px] transition-opacity hover:opacity-90 ${
                 isOwn
                   ? 'border-white/85 bg-[#065F46]/65 text-emerald-50'
-                  : 'border-sky-500 bg-sky-50/90 text-[#10231C]'
+                  : 'border-emerald-500 bg-emerald-50/90 text-[#10231C]'
               }`}
             >
-              <p className={`truncate text-[11px] font-bold ${isOwn ? 'text-white' : 'text-sky-700'}`}>
+              <p className={`truncate text-[11px] font-bold ${isOwn ? 'text-white' : 'text-emerald-700'}`}>
                 {message.replyToSenderName || 'বার্তা'}
               </p>
               <p className={`truncate ${replyDeleted ? 'italic opacity-80' : 'opacity-90'}`}>

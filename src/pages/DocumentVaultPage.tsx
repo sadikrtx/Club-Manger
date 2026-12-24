@@ -4,6 +4,7 @@ import {
   ExternalLink,
   FileText,
   FolderOpen,
+  History,
   Plus,
   Search,
   Upload,
@@ -17,24 +18,39 @@ import {
   query,
   serverTimestamp,
   updateDoc,
+  where,
   type Timestamp,
 } from 'firebase/firestore';
 import { BottomSheet } from '../components/BottomSheet';
+import { EmptyState } from '../components/DesignSystem';
 import { db } from '../lib/firebase';
 import { useAuth } from '../context/AuthContext';
+import { usePlatform } from '../context/PlatformContext';
 import { logClubAudit } from '../lib/audit';
+import { resolveEffectiveClubId } from '../lib/clubScope';
 import { getSaveErrorMessage } from '../lib/errors';
 import { formatTimestampBnEn } from '../lib/finance';
 import { COMMITTEE_ROLES, ClubRole } from '../types/club';
+import { OWNER_CLUB_ID } from '../types/platform';
 
-type DocCategory = 'constitution' | 'registration' | 'minutes' | 'audit' | 'other';
+type DocCategory =
+  | 'constitution'
+  | 'registration'
+  | 'minutes'
+  | 'letters'
+  | 'receipts'
+  | 'audit'
+  | 'other';
 
 interface ClubDocumentRecord {
   id: string;
+  clubId?: string;
   title: string;
   category: DocCategory;
   visibility: 'all' | 'committee';
   description: string;
+  versionLabel?: string;
+  versionNote?: string;
   fileUrl: string;
   fileName: string;
   dataUrl: string;
@@ -48,6 +64,8 @@ const CATEGORY_LABELS: Record<DocCategory, string> = {
   constitution: 'গঠনতন্ত্র ও বিধিমালা',
   registration: 'নিবন্ধন ও লাইসেন্স',
   minutes: 'সভার কার্যবিবরণী',
+  letters: 'চিঠিপত্র ও স্মারক',
+  receipts: 'রসিদ ও ভাউচার',
   audit: 'আর্থিক অডিট রিপোর্ট',
   other: 'অন্যান্য দলিল',
 };
@@ -58,6 +76,8 @@ interface DocumentVaultPageProps {
 
 export function DocumentVaultPage({ onToast }: DocumentVaultPageProps) {
   const { profile, firebaseUser } = useAuth();
+  const { activeClubId } = usePlatform();
+  const effectiveClubId = resolveEffectiveClubId(activeClubId);
   const role = profile?.role as ClubRole | undefined;
   const isCommittee = Boolean(role && COMMITTEE_ROLES.includes(role));
 
@@ -67,32 +87,46 @@ export function DocumentVaultPage({ onToast }: DocumentVaultPageProps) {
   const [showArchived, setShowArchived] = useState(false);
 
   const [formOpen, setFormOpen] = useState(false);
+  const [editingVersionDoc, setEditingVersionDoc] = useState<ClubDocumentRecord | null>(null);
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState<DocCategory>('constitution');
   const [visibility, setVisibility] = useState<'all' | 'committee'>('all');
   const [description, setDescription] = useState('');
+  const [versionLabel, setVersionLabel] = useState('v1.0');
+  const [versionNote, setVersionNote] = useState('');
   const [fileUrl, setFileUrl] = useState('');
   const [fileName, setFileName] = useState('');
   const [dataUrl, setDataUrl] = useState('');
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    const qDocs = query(collection(db, 'clubDocuments'), orderBy('createdAt', 'desc'));
+    const qDocs =
+      effectiveClubId === OWNER_CLUB_ID
+        ? query(collection(db, 'clubDocuments'), orderBy('createdAt', 'desc'))
+        : query(
+            collection(db, 'clubDocuments'),
+            where('clubId', '==', effectiveClubId),
+          );
     const unsub = onSnapshot(
       qDocs,
       (snap) => {
         const list: ClubDocumentRecord[] = [];
         snap.forEach((d) => {
-          list.push({ id: d.id, ...(d.data() as Omit<ClubDocumentRecord, 'id'>) });
+          const data = d.data() as Omit<ClubDocumentRecord, 'id'>;
+          if (!data.clubId && effectiveClubId !== OWNER_CLUB_ID) return;
+          if (data.clubId && data.clubId !== effectiveClubId) return;
+          list.push({ id: d.id, ...data });
         });
+        list.sort(
+          (a, b) =>
+            (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0),
+        );
         setDocs(list);
       },
-      () => {
-        // permission/index fallback
-      },
+      () => {},
     );
     return () => unsub();
-  }, []);
+  }, [effectiveClubId]);
 
   const visibleDocs = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -105,12 +139,41 @@ export function DocumentVaultPage({ onToast }: DocumentVaultPageProps) {
         return (
           item.title.toLowerCase().includes(q) ||
           item.description.toLowerCase().includes(q) ||
+          (item.versionLabel || '').toLowerCase().includes(q) ||
           (CATEGORY_LABELS[item.category] || '').toLowerCase().includes(q)
         );
       }
       return true;
     });
   }, [docs, isCommittee, showArchived, catFilter, search]);
+
+  const openCreateModal = () => {
+    setEditingVersionDoc(null);
+    setTitle('');
+    setCategory('constitution');
+    setVisibility('all');
+    setDescription('');
+    setVersionLabel('v1.0');
+    setVersionNote('');
+    setFileUrl('');
+    setFileName('');
+    setDataUrl('');
+    setFormOpen(true);
+  };
+
+  const openVersionModal = (item: ClubDocumentRecord) => {
+    setEditingVersionDoc(item);
+    setTitle(item.title);
+    setCategory(item.category);
+    setVisibility(item.visibility);
+    setDescription(item.description || '');
+    setVersionLabel(item.versionLabel || 'v1.1');
+    setVersionNote('');
+    setFileUrl(item.fileUrl || '');
+    setFileName(item.fileName || '');
+    setDataUrl(item.dataUrl || '');
+    setFormOpen(true);
+  };
 
   const handleFilePick = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -159,36 +222,62 @@ export function DocumentVaultPage({ onToast }: DocumentVaultPageProps) {
 
     setBusy(true);
     try {
-      const ref = await addDoc(collection(db, 'clubDocuments'), {
-        title: title.trim().slice(0, 140),
-        category,
-        visibility,
-        description: description.trim().slice(0, 500),
-        fileUrl: fileUrl.trim().slice(0, 400),
-        fileName: fileName.slice(0, 140),
-        dataUrl,
-        archived: false,
-        uploadedByUid: firebaseUser.uid,
-        uploadedByName: profile.name || 'কমিটি',
-        createdAt: serverTimestamp(),
-      });
-      void logClubAudit({
-        action: 'document_uploaded',
-        category: 'document',
-        targetId: ref.id,
-        targetName: title.trim(),
-        summary: `নথি যুক্ত: ${title.trim()} (${CATEGORY_LABELS[category]})`,
-        actorUid: firebaseUser.uid,
-        actorName: profile.name || 'কমিটি',
-        actorRole: profile.role || '',
-      });
-      setTitle('');
-      setDescription('');
-      setFileUrl('');
-      setFileName('');
-      setDataUrl('');
+      if (editingVersionDoc) {
+        await updateDoc(doc(db, 'clubDocuments', editingVersionDoc.id), {
+          title: title.trim().slice(0, 140),
+          category,
+          visibility,
+          description: description.trim().slice(0, 500),
+          versionLabel: versionLabel.trim().slice(0, 30) || 'v1.1',
+          versionNote: versionNote.trim().slice(0, 200),
+          fileUrl: fileUrl.trim().slice(0, 400),
+          fileName: fileName.slice(0, 140),
+          dataUrl,
+          updatedAt: serverTimestamp(),
+        });
+        void logClubAudit({
+          action: 'document_version_updated',
+          category: 'document',
+          targetId: editingVersionDoc.id,
+          targetName: title.trim(),
+          summary: `নথির সংস্করণ আপডেট (${versionLabel.trim() || 'v1.1'}): ${title.trim()}`,
+          actorUid: firebaseUser.uid,
+          actorName: profile.name || 'কমিটি',
+          actorRole: profile.role || '',
+        });
+        onToast('success', 'নথির নতুন সংস্করণ সংরক্ষিত হয়েছে।');
+      } else {
+        const ref = await addDoc(collection(db, 'clubDocuments'), {
+          clubId: effectiveClubId,
+          title: title.trim().slice(0, 140),
+          category,
+          visibility,
+          description: description.trim().slice(0, 500),
+          versionLabel: versionLabel.trim().slice(0, 30) || 'v1.0',
+          versionNote: versionNote.trim().slice(0, 200),
+          fileUrl: fileUrl.trim().slice(0, 400),
+          fileName: fileName.slice(0, 140),
+          dataUrl,
+          archived: false,
+          uploadedByUid: firebaseUser.uid,
+          uploadedByName: profile.name || 'কমিটি',
+          createdAt: serverTimestamp(),
+        });
+        void logClubAudit({
+          action: 'document_uploaded',
+          category: 'document',
+          targetId: ref.id,
+          targetName: title.trim(),
+          summary: `নথি যুক্ত: ${title.trim()} (${CATEGORY_LABELS[category]})`,
+          actorUid: firebaseUser.uid,
+          actorName: profile.name || 'কমিটি',
+          actorRole: profile.role || '',
+        });
+        onToast('success', 'নথি ডকুমেন্ট ভল্টে সংরক্ষিত হয়েছে।');
+      }
+
       setFormOpen(false);
-      onToast('success', 'নথি ডকুমেন্ট ভল্টে সংরক্ষিত হয়েছে।');
+      setEditingVersionDoc(null);
     } catch (err) {
       onToast('error', getSaveErrorMessage(err));
     } finally {
@@ -224,21 +313,21 @@ export function DocumentVaultPage({ onToast }: DocumentVaultPageProps) {
       <section className="glass-surface rounded-[24px] p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-100 text-[#065F46]">
+            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#ECFDF5] text-[#065F46]">
               <FolderOpen className="h-6 w-6" />
             </div>
             <div>
-              <h1 className="text-xl font-bold text-[#10231C]">ডকুমেন্ট ভল্ট</h1>
+              <h1 className="text-xl font-bold text-[#10231C]">নথি ও আর্কাইভ</h1>
               <p className="text-xs text-[#47635A]">
-                গঠনতন্ত্র, নিবন্ধন, কার্যবিবরণী ও অডিট রিপোর্ট — কোনো নথি স্থায়ীভাবে মুছে ফেলা হয় না।
+                গঠনতন্ত্র, নিবন্ধন, কার্যবিবরণী, চিঠিপত্র, রসিদ ও অডিট রিপোর্ট — কোনো নথি স্থায়ীভাবে মুছে ফেলা হয় না।
               </p>
             </div>
           </div>
           {isCommittee && (
             <button
               type="button"
-              onClick={() => setFormOpen(true)}
-              className="tap-scale inline-flex min-h-[48px] items-center gap-2 rounded-2xl bg-[#059669] px-4 text-sm font-bold text-white hover:bg-[#047857]"
+              onClick={openCreateModal}
+              className="tap-scale inline-flex min-h-[48px] items-center gap-2 rounded-2xl bg-[#059669] px-4 text-sm font-bold text-white hover:bg-[#065F46]"
             >
               <Plus className="h-4 w-4" />
               <span>নতুন নথি</span>
@@ -246,53 +335,59 @@ export function DocumentVaultPage({ onToast }: DocumentVaultPageProps) {
           )}
         </div>
 
-        <div className="flex flex-col gap-2.5 sm:flex-row">
-          <div className="relative flex-1">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#47635A]" />
-            <input
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="নথির নাম বা বিবরণ খুঁজুন…"
-              className="min-h-[48px] w-full rounded-xl border border-[#10231C]/12 bg-white pl-10 pr-4 text-sm text-[#10231C]"
-            />
-          </div>
-          <select
-            value={catFilter}
-            onChange={(e) => setCatFilter(e.target.value as 'all' | DocCategory)}
-            className="min-h-[48px] rounded-xl border border-[#10231C]/12 bg-white px-3 text-sm font-semibold text-[#10231C]"
-          >
-            <option value="all">সব ধরন</option>
-            {(Object.keys(CATEGORY_LABELS) as DocCategory[]).map((k) => (
-              <option key={k} value={k}>
-                {CATEGORY_LABELS[k]}
-              </option>
-            ))}
-          </select>
-          {isCommittee && (
-            <button
-              type="button"
-              onClick={() => setShowArchived((v) => !v)}
-              className={`min-h-[48px] shrink-0 rounded-xl border px-3.5 text-xs font-bold ${
-                showArchived
-                  ? 'border-[#059669] bg-[#059669] text-white'
-                  : 'border-[#10231C]/12 bg-white text-[#47635A]'
-              }`}
+        {(docs.length > 0 || search || catFilter !== 'all' || showArchived) && (
+          <div className="flex flex-col gap-2.5 sm:flex-row">
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#47635A]" />
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="নথির নাম, সংস্করণ বা বিবরণ খুঁজুন…"
+                className="min-h-[48px] w-full rounded-xl border border-[#10231C]/12 bg-white pl-10 pr-4 text-sm text-[#10231C]"
+              />
+            </div>
+            <select
+              value={catFilter}
+              onChange={(e) => setCatFilter(e.target.value as 'all' | DocCategory)}
+              className="min-h-[48px] rounded-xl border border-[#10231C]/12 bg-white px-3 text-sm font-semibold text-[#10231C]"
             >
-              {showArchived ? 'আর্কাইভ দেখছেন' : 'আর্কাইভ দেখুন'}
-            </button>
-          )}
-        </div>
+              <option value="all">সব ফোল্ডার</option>
+              {(Object.keys(CATEGORY_LABELS) as DocCategory[]).map((k) => (
+                <option key={k} value={k}>
+                  {CATEGORY_LABELS[k]}
+                </option>
+              ))}
+            </select>
+            {isCommittee && (
+              <button
+                type="button"
+                onClick={() => setShowArchived((v) => !v)}
+                className={`min-h-[48px] shrink-0 rounded-xl border px-3.5 text-xs font-bold ${
+                  showArchived
+                    ? 'border-[#059669] bg-[#059669] text-white'
+                    : 'border-[#10231C]/12 bg-white text-[#47635A]'
+                }`}
+              >
+                {showArchived ? 'আর্কাইভ দেখছেন' : 'আর্কাইভ দেখুন'}
+              </button>
+            )}
+          </div>
+        )}
       </section>
 
       {visibleDocs.length === 0 ? (
-        <div className="list-card rounded-[24px] p-10 text-center">
-          <FileText className="mx-auto h-10 w-10 text-emerald-400" />
-          <p className="mt-3 text-base font-bold text-[#10231C]">কোনো নথি পাওয়া যায়নি</p>
-          <p className="mt-1 text-sm text-[#47635A]">
-            {isCommittee ? 'উপরের "নতুন নথি" বাটন থেকে ক্লাবের গুরুত্বপূর্ণ PDF বা দলিল যুক্ত করুন।' : 'কমিটি নথি যুক্ত করলে এখানে দেখা যাবে।'}
-          </p>
-        </div>
+        <EmptyState
+          icon={FileText}
+          title="কোনো নথি পাওয়া যায়নি"
+          description={
+            isCommittee
+              ? 'ক্লাবের গঠনতন্ত্র, নিবন্ধন, চিঠিপত্র, রসিদ ও অডিট রিপোর্ট নিরাপদে সংরক্ষণ করুন।'
+              : 'কমিটি নথি যুক্ত করলে এখানে দেখা যাবে।'
+          }
+          ctaLabel={isCommittee ? 'প্রথম নথি যুক্ত করুন' : undefined}
+          onCtaClick={isCommittee ? openCreateModal : undefined}
+        />
       ) : (
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
           {visibleDocs.map((item) => {
@@ -301,9 +396,14 @@ export function DocumentVaultPage({ onToast }: DocumentVaultPageProps) {
               <article key={item.id} className="list-card flex flex-col justify-between gap-3 rounded-[22px] p-5">
                 <div className="space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
-                    <span className="rounded-lg bg-emerald-50 px-2.5 py-0.5 text-[#065F46]">
+                    <span className="rounded-lg bg-[#ECFDF5] px-2.5 py-0.5 text-[#065F46]">
                       {CATEGORY_LABELS[item.category] || 'দলিল'}
                     </span>
+                    {item.versionLabel && (
+                      <span className="rounded-lg bg-[#F3F6F5] px-2 py-0.5 tabular-nums text-[#065F46]">
+                        {item.versionLabel}
+                      </span>
+                    )}
                     <span className="rounded-lg bg-slate-100 px-2.5 py-0.5 text-slate-700">
                       {item.visibility === 'committee' ? 'শুধু কমিটি' : 'সবার জন্য'}
                     </span>
@@ -316,6 +416,11 @@ export function DocumentVaultPage({ onToast }: DocumentVaultPageProps) {
                   <h2 className="text-base font-bold text-[#10231C]">{item.title}</h2>
                   {item.description && (
                     <p className="text-xs leading-relaxed text-[#47635A]">{item.description}</p>
+                  )}
+                  {item.versionNote && (
+                    <p className="text-[11px] font-semibold text-[#065F46]">
+                      সংস্করণ নোট: {item.versionNote}
+                    </p>
                   )}
                   <p className="text-[11px] text-[#47635A]">
                     আপলোড: {item.uploadedByName}
@@ -330,21 +435,31 @@ export function DocumentVaultPage({ onToast }: DocumentVaultPageProps) {
                       target="_blank"
                       rel="noreferrer"
                       download={item.dataUrl ? item.fileName || `${item.title}.pdf` : undefined}
-                      className="tap-scale inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#059669] px-4 text-xs font-bold text-white hover:bg-[#047857]"
+                      className="tap-scale inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#059669] px-4 text-xs font-bold text-white hover:bg-[#065F46]"
                     >
                       <ExternalLink className="h-4 w-4" />
                       <span>{item.dataUrl ? 'নথি খুলুন / ডাউনলোড' : 'PDF / লিংক খুলুন'}</span>
                     </a>
                   )}
                   {isCommittee && (
-                    <button
-                      type="button"
-                      onClick={() => void toggleArchive(item)}
-                      className="tap-scale inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#10231C]/12 bg-white px-3.5 text-xs font-bold text-[#47635A]"
-                    >
-                      <Archive className="h-4 w-4" />
-                      <span>{item.archived ? 'পুনরুদ্ধার' : 'আর্কাইভ'}</span>
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => openVersionModal(item)}
+                        className="tap-scale inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#10231C]/12 bg-white px-3 text-xs font-bold text-[#065F46] hover:bg-[#ECFDF5]"
+                      >
+                        <History className="h-4 w-4" />
+                        <span>নতুন সংস্করণ</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void toggleArchive(item)}
+                        className="tap-scale inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#10231C]/12 bg-white px-3 text-xs font-bold text-[#47635A]"
+                      >
+                        <Archive className="h-4 w-4" />
+                        <span>{item.archived ? 'পুনরুদ্ধার' : 'আর্কাইভ'}</span>
+                      </button>
+                    </>
                   )}
                 </div>
               </article>
@@ -356,7 +471,7 @@ export function DocumentVaultPage({ onToast }: DocumentVaultPageProps) {
       <BottomSheet
         open={formOpen}
         onClose={() => !busy && setFormOpen(false)}
-        title="ডকুমেন্ট ভল্টে নতুন নথি"
+        title={editingVersionDoc ? 'নথির নতুন সংস্করণ আপডেট' : 'ডকুমেন্ট ভল্টে নতুন নথি'}
         subtitle="৬০০KB পর্যন্ত সরাসরি আপলোড অথবা Google Drive / PDF লিংক"
       >
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -373,7 +488,7 @@ export function DocumentVaultPage({ onToast }: DocumentVaultPageProps) {
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1 block text-xs font-bold text-[#10231C]">ধরন</label>
+              <label className="mb-1 block text-xs font-bold text-[#10231C]">ফোল্ডার</label>
               <select
                 value={category}
                 onChange={(e) => setCategory(e.target.value as DocCategory)}
@@ -396,6 +511,28 @@ export function DocumentVaultPage({ onToast }: DocumentVaultPageProps) {
                 <option value="all">সব সদস্য</option>
                 <option value="committee">শুধু কমিটি</option>
               </select>
+            </div>
+          </div>
+          <div className="grid grid-cols-3 gap-3">
+            <div>
+              <label className="mb-1 block text-xs font-bold text-[#10231C]">সংস্করণ</label>
+              <input
+                type="text"
+                value={versionLabel}
+                onChange={(e) => setVersionLabel(e.target.value)}
+                placeholder="v1.0"
+                className="min-h-[44px] w-full rounded-xl border border-[#10231C]/15 bg-white px-3 text-sm"
+              />
+            </div>
+            <div className="col-span-2">
+              <label className="mb-1 block text-xs font-bold text-[#10231C]">সংস্করণ নোট (ঐচ্ছিক)</label>
+              <input
+                type="text"
+                value={versionNote}
+                onChange={(e) => setVersionNote(e.target.value)}
+                placeholder="কী পরিবর্তন হয়েছে সংক্ষেপে"
+                className="min-h-[44px] w-full rounded-xl border border-[#10231C]/15 bg-white px-3 text-sm"
+              />
             </div>
           </div>
           <div>
@@ -436,7 +573,7 @@ export function DocumentVaultPage({ onToast }: DocumentVaultPageProps) {
             disabled={busy}
             className="min-h-[50px] w-full rounded-2xl bg-[#059669] text-sm font-bold text-white disabled:opacity-60"
           >
-            {busy ? 'সংরক্ষণ হচ্ছে…' : 'সংরক্ষণ করুন'}
+            {busy ? 'সংরক্ষণ হচ্ছে…' : editingVersionDoc ? 'সংস্করণ আপডেট করুন' : 'সংরক্ষণ করুন'}
           </button>
         </form>
       </BottomSheet>

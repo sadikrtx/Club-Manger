@@ -18,7 +18,7 @@ export function MemberAvatar({
   photoUrl,
   name,
   size = 'md',
-  tintClass = 'bg-blue-100 text-blue-700',
+  tintClass = 'bg-emerald-100 text-emerald-700',
 }: MemberAvatarProps) {
   const [broken, setBroken] = useState(false);
   useEffect(() => {

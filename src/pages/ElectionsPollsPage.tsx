@@ -107,7 +107,7 @@ export function ElectionsPollsPage({
     <div className="space-y-4">
       {/* Header */}
       <section className="glass-surface overflow-hidden rounded-[24px]">
-        <div className="bg-gradient-to-br from-[#065F46] via-[#059669] to-[#047857] p-5 text-white">
+        <div className="bg-[#065F46] p-5 text-white">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <div className="inline-flex items-center gap-1.5 rounded-full bg-white/18 px-3 py-1 text-xs font-bold text-emerald-50">
@@ -206,7 +206,7 @@ export function ElectionsPollsPage({
 
           {elections.length === 0 ? (
             <div className="list-card rounded-[22px] p-8 text-center">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-violet-100 text-violet-700">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#ECFDF5] text-[#065F46]">
                 <Vote className="h-6 w-6" />
               </div>
               <h2 className="mt-3 text-base font-bold text-[#10231C]">
@@ -335,7 +335,7 @@ export function ElectionsPollsPage({
 
           {polls.length === 0 ? (
             <div className="list-card rounded-[22px] p-8 text-center">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-violet-100 text-violet-700">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
                 <BarChart3 className="h-6 w-6" />
               </div>
               <h2 className="mt-3 text-base font-bold text-[#10231C]">
@@ -365,7 +365,7 @@ export function ElectionsPollsPage({
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="inline-flex items-center gap-1 rounded-full bg-violet-100 px-2.5 py-0.5 text-xs font-bold text-violet-800">
+                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-800">
                               {isSecret ? (
                                 <>
                                   <Lock className="h-3 w-3" />
@@ -446,7 +446,7 @@ export function ElectionsPollsPage({
         <div className="space-y-3">
           {committeeHistory.length === 0 ? (
             <div className="list-card rounded-[22px] p-8 text-center">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-violet-100 text-violet-700">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
                 <History className="h-6 w-6" />
               </div>
               <h2 className="mt-3 text-base font-bold text-[#10231C]">
@@ -461,7 +461,7 @@ export function ElectionsPollsPage({
             {committeeHistory.map((hist) => (
               <article key={hist.id} className="list-card rounded-[22px] p-4 space-y-3">
                 <div>
-                  <span className="rounded-full bg-violet-100 px-2.5 py-0.5 text-xs font-bold text-violet-800">
+                  <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-800">
                     {hist.term}
                   </span>
                   <h3 className="mt-2 text-base font-bold text-[#10231C]">
@@ -488,7 +488,7 @@ export function ElectionsPollsPage({
                             {m.memberNumber}
                           </p>
                         </div>
-                        <span className="shrink-0 rounded-full bg-white px-2.5 py-1 text-xs font-bold text-violet-700 border border-violet-100">
+                        <span className="shrink-0 rounded-full bg-white px-2.5 py-1 text-xs font-bold text-emerald-700 border border-emerald-100">
                           {m.roleLabel}
                         </span>
                       </div>
@@ -522,7 +522,7 @@ export function ElectionsPollsPage({
 
           {pollSuggestions.length === 0 ? (
             <div className="list-card rounded-[22px] p-8 text-center">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-violet-100 text-violet-700">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
                 <Lightbulb className="h-6 w-6" />
               </div>
               <h2 className="mt-3 text-base font-bold text-[#10231C]">
@@ -568,7 +568,7 @@ export function ElectionsPollsPage({
                   {s.status === PollSuggestionStatus.CONVERTED && s.linkedPollId && (
                     <Link
                       to={`/polls/${s.linkedPollId}`}
-                      className="inline-flex items-center gap-1 text-xs font-bold text-violet-700 hover:underline"
+                      className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 hover:underline"
                     >
                       <span>মতামত ভোট দেখুন</span>
                       <ArrowRight className="h-3.5 w-3.5" />

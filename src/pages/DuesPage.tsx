@@ -301,21 +301,21 @@ export function DuesPage({ onToast }: DuesPageProps) {
     <div className="space-y-4">
       <Link
         to="/finance/chanda"
-        className="tap-scale inline-flex min-h-[48px] items-center gap-2 rounded-2xl border border-white bg-white/85 px-4 text-sm font-semibold text-[#10231C] shadow-sm"
+        className="tap-scale inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-[#10231C]/10 bg-white px-3.5 text-sm font-semibold text-[#10231C] hover:bg-[#F3F6F5]"
       >
         <ArrowLeft className="h-4 w-4" />
         <span>চাঁদা</span>
       </Link>
 
       {/* Total Due Card */}
-      <section className="glass-surface rounded-[24px] p-5 space-y-3.5">
+      <section className="glass-surface flex flex-col gap-3 rounded-[22px] p-5 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3.5">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700">
-            <AlertCircle className="h-6 w-6" />
+          <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${totalDueAmount > 0 ? 'bg-amber-50 text-amber-700' : 'bg-[#ECFDF5] text-[#065F46]'}`}>
+            <AlertCircle className="h-5 w-5" />
           </div>
           <div>
-            <p className="text-sm font-semibold text-[#47635A]">মোট বকেয়া চাঁদা</p>
-            <h1 className="text-3xl font-bold tabular-nums text-amber-800">
+            <p className="text-xs font-semibold text-[#47635A]">মোট বকেয়া চাঁদা</p>
+            <h1 className={`text-2xl font-bold tabular-nums sm:text-3xl ${totalDueAmount > 0 ? 'text-amber-800' : 'text-[#065F46]'}`}>
               {formatMoney(totalDueAmount)}
             </h1>
           </div>
@@ -324,7 +324,7 @@ export function DuesPage({ onToast }: DuesPageProps) {
           <button
             type="button"
             onClick={openDueSmsAll}
-            className="tap-scale flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl border border-[#065F46]/25 bg-emerald-50 px-4 text-sm font-bold text-[#065F46] hover:bg-emerald-100"
+            className="tap-scale flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#059669] px-4 text-sm font-bold text-white hover:bg-[#065F46]"
           >
             <MessageSquareText className="h-4 w-4" />
             <span>সবাইকে SMS রিমাইন্ডার</span>
@@ -383,7 +383,7 @@ export function DuesPage({ onToast }: DuesPageProps) {
                       photoUrl={member.hasPhoto ? photoMap[member.id] : null}
                       name={member.name}
                       size="md"
-                      tintClass="bg-amber-100 text-amber-700"
+                      tintClass="bg-[#F3F6F5] text-[#47635A]"
                     />
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">

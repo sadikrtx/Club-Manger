@@ -605,12 +605,12 @@ export function EntryFormSheet({
           </div>
         )}
         {isMatchTagged && activeMatchName && (
-          <div className="rounded-2xl border border-orange-200 bg-orange-50/90 px-4 py-2.5 text-xs font-semibold text-orange-900">
+          <div className="rounded-2xl border border-emerald-200 bg-emerald-50/90 px-4 py-2.5 text-xs font-semibold text-emerald-900">
             ম্যাচের সাথে যুক্ত: <span className="font-bold">{activeMatchName}</span>
           </div>
         )}
         {isTournamentTagged && activeTournamentName && (
-          <div className="rounded-2xl border border-orange-200 bg-orange-50/90 px-4 py-2.5 text-xs font-semibold text-orange-900">
+          <div className="rounded-2xl border border-emerald-200 bg-emerald-50/90 px-4 py-2.5 text-xs font-semibold text-emerald-900">
             টুর্নামেন্টের সাথে যুক্ত:{' '}
             <span className="font-bold">{activeTournamentName}</span>
             {activeTournamentTeamName ? (
@@ -781,14 +781,14 @@ export function EntryFormSheet({
                       onClick={() => setToFundId(f.id)}
                       className={`tap-scale min-h-[48px] rounded-2xl border px-3.5 py-1.5 text-left transition-colors ${
                         active
-                          ? 'border-blue-600 bg-blue-700 text-white'
+                          ? 'border-emerald-600 bg-emerald-700 text-white'
                           : 'border-[#10231C]/12 bg-white text-[#10231C]'
                       }`}
                     >
                       <span className="block text-sm font-bold leading-tight">{f.name}</span>
                       <span
                         className={`block text-[11px] tabular-nums ${
-                          active ? 'text-blue-100' : 'text-[#47635A]'
+                          active ? 'text-emerald-100' : 'text-[#47635A]'
                         }`}
                       >
                         {formatMoney(bal)}

@@ -308,9 +308,9 @@ export function SocialActivityDetailPage() {
               {formatMoney(money.expense)}
             </p>
           </div>
-          <div className="rounded-2xl bg-sky-50 px-3 py-2.5">
-            <p className="text-[11px] text-sky-700">নিট</p>
-            <p className="text-[15px] font-bold text-sky-900">
+          <div className="rounded-2xl bg-emerald-50 px-3 py-2.5">
+            <p className="text-[11px] text-emerald-700">নিট</p>
+            <p className="text-[15px] font-bold text-emerald-900">
               {formatMoney(money.net)}
             </p>
           </div>

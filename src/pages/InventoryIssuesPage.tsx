@@ -147,14 +147,14 @@ export function InventoryIssuesPage({ onToast }: InventoryIssuesPageProps) {
                       prev === group.memberId ? null : group.memberId,
                     )
                   }
-                  className="tap-scale flex w-full items-center justify-between gap-3 p-4 text-left hover:bg-orange-50/40"
+                  className="tap-scale flex w-full items-center justify-between gap-3 p-4 text-left hover:bg-emerald-50/40"
                 >
                   <div className="flex min-w-0 items-center gap-3">
                     <div
                       className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${
                         hasOverdue
                           ? 'bg-rose-100 text-rose-700'
-                          : 'bg-orange-100 text-orange-700'
+                          : 'bg-emerald-100 text-emerald-700'
                       }`}
                     >
                       <UserRound className="h-5 w-5" />
@@ -188,7 +188,7 @@ export function InventoryIssuesPage({ onToast }: InventoryIssuesPageProps) {
                     <div className="flex flex-wrap items-center justify-between gap-2 px-1">
                       <Link
                         to={`/members/${group.memberId}`}
-                        className="text-xs font-bold text-blue-700 hover:underline"
+                        className="text-xs font-bold text-emerald-700 hover:underline"
                       >
                         সদস্য প্রোফাইল দেখুন →
                       </Link>
@@ -218,7 +218,7 @@ export function InventoryIssuesPage({ onToast }: InventoryIssuesPageProps) {
                             <div className="min-w-0">
                               <Link
                                 to={`/sports/inventory/${iss.itemId}`}
-                                className="text-sm font-bold text-[#10231C] hover:text-orange-700"
+                                className="text-sm font-bold text-[#10231C] hover:text-emerald-700"
                               >
                                 {iss.itemName} × {iss.qtyOpen}টি
                               </Link>
@@ -244,7 +244,7 @@ export function InventoryIssuesPage({ onToast }: InventoryIssuesPageProps) {
                               {iss.playerId && iss.playerLabel && (
                                 <Link
                                   to={`/sports/players/${iss.playerId}`}
-                                  className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-orange-50 px-2 py-0.5 text-[10px] font-bold text-orange-800 border border-orange-200"
+                                  className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-800 border border-emerald-200"
                                 >
                                   <Shirt className="h-3 w-3" />
                                   <span>{iss.playerLabel}</span>
@@ -258,7 +258,7 @@ export function InventoryIssuesPage({ onToast }: InventoryIssuesPageProps) {
                               {iss.matchId && iss.matchName && (
                                 <Link
                                   to={`/sports/matches/${iss.matchId}`}
-                                  className="mt-1 inline-flex text-[11px] font-bold text-orange-700 hover:underline"
+                                  className="mt-1 inline-flex text-[11px] font-bold text-emerald-700 hover:underline"
                                 >
                                   ম্যাচ: {iss.matchName}
                                 </Link>
@@ -269,7 +269,7 @@ export function InventoryIssuesPage({ onToast }: InventoryIssuesPageProps) {
                               <button
                                 type="button"
                                 onClick={() => setReturningIssue(iss)}
-                                className="tap-scale inline-flex min-h-[42px] shrink-0 items-center gap-1 rounded-xl bg-orange-600 px-3 text-xs font-bold text-white hover:bg-orange-700"
+                                className="tap-scale inline-flex min-h-[42px] shrink-0 items-center gap-1 rounded-xl bg-emerald-600 px-3 text-xs font-bold text-white hover:bg-emerald-700"
                               >
                                 <RotateCcw className="h-3.5 w-3.5" />
                                 <span>ফেরত নিন</span>

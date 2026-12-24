@@ -144,7 +144,7 @@ export function MeetingDetailPage({ onToast }: MeetingDetailPageProps) {
         </Link>
 
         <div className="list-card rounded-[22px] p-8 text-center">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-violet-100 text-violet-700">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
             <CalendarClock className="h-7 w-7" />
           </div>
           <h1 className="mt-3 text-xl font-bold text-[#10231C]">সভা পাওয়া যায়নি</h1>
@@ -302,7 +302,7 @@ export function MeetingDetailPage({ onToast }: MeetingDetailPageProps) {
 
       {/* Hero Card with Solid Violet-to-Indigo Header */}
       <section className="glass-surface overflow-hidden rounded-[24px]">
-        <div className="bg-gradient-to-r from-violet-600 to-indigo-600 px-5 py-5 text-white">
+        <div className="bg-gradient-to-r from-emerald-600 to-emerald-600 px-5 py-5 text-white">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 text-sm font-bold tabular-nums">
               <CalendarClock className="h-4 w-4 shrink-0" />
@@ -319,7 +319,7 @@ export function MeetingDetailPage({ onToast }: MeetingDetailPageProps) {
             {meeting.title}
           </h1>
 
-          <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs font-semibold text-violet-100">
+          <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs font-semibold text-emerald-100">
             <span className="rounded-full bg-white/18 px-2.5 py-0.5 text-white">
               {AUDIENCE_LABEL[meeting.audience]}
             </span>
@@ -329,7 +329,7 @@ export function MeetingDetailPage({ onToast }: MeetingDetailPageProps) {
 
         <div className="space-y-4 p-5">
           <div className="flex items-start gap-2.5 text-sm text-[#10231C]">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-violet-100 text-violet-700">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
               <MapPin className="h-4 w-4" />
             </div>
             <div>
@@ -373,7 +373,7 @@ export function MeetingDetailPage({ onToast }: MeetingDetailPageProps) {
                   });
                   navigate('/sms');
                 }}
-                className="tap-scale inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-2xl border border-sky-200 bg-sky-50 px-4 text-sm font-bold text-sky-800 hover:bg-sky-100"
+                className="tap-scale inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 text-sm font-bold text-emerald-800 hover:bg-emerald-100"
               >
                 <MessageSquareText className="h-4 w-4" />
                 <span>সদস্যদের SMS করুন</span>
@@ -383,7 +383,7 @@ export function MeetingDetailPage({ onToast }: MeetingDetailPageProps) {
                   <button
                     type="button"
                     onClick={() => setEditOpen(true)}
-                    className="tap-scale inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-2xl border border-violet-300 bg-white px-4 text-sm font-bold text-violet-800 hover:bg-violet-50"
+                    className="tap-scale inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-2xl border border-emerald-300 bg-white px-4 text-sm font-bold text-emerald-800 hover:bg-emerald-50"
                   >
                     <Pencil className="h-4 w-4" />
                     <span>সম্পাদনা</span>
@@ -407,7 +407,7 @@ export function MeetingDetailPage({ onToast }: MeetingDetailPageProps) {
       <section className="list-card rounded-[22px] p-5 space-y-4">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-violet-100 text-violet-700">
+            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
               <Users className="h-5 w-5" />
             </div>
             <div>
@@ -539,7 +539,7 @@ export function MeetingDetailPage({ onToast }: MeetingDetailPageProps) {
                 value={attSearch}
                 onChange={(e) => setAttSearch(e.target.value)}
                 placeholder="যেমন: সদস্যের নাম বা নম্বর খুঁজুন"
-                className="w-full min-h-[46px] rounded-xl border border-[#10231C]/12 bg-white pl-9 pr-3 text-sm text-[#10231C] focus:border-violet-500 focus:outline-none"
+                className="w-full min-h-[46px] rounded-xl border border-[#10231C]/12 bg-white pl-9 pr-3 text-sm text-[#10231C] focus:border-emerald-500 focus:outline-none"
               />
             </div>
 
@@ -696,7 +696,7 @@ export function MeetingDetailPage({ onToast }: MeetingDetailPageProps) {
                       className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
                         done
                           ? 'bg-emerald-100 text-emerald-800'
-                          : 'bg-sky-100 text-sky-800'
+                          : 'bg-emerald-100 text-emerald-800'
                       }`}
                     >
                       {done ? 'সম্পন্ন' : 'বাকি'}

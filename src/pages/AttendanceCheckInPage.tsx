@@ -7,6 +7,7 @@ import {
   Check,
   CheckCircle2,
   ClipboardCheck,
+  Download,
   Search,
   UserCheck,
   Users,
@@ -27,10 +28,13 @@ import { useAuth } from '../context/AuthContext';
 import { useEvents } from '../context/EventsContext';
 import { useMembers } from '../context/MembersContext';
 import { useNoticeMeeting } from '../context/NoticeMeetingContext';
+import { usePlatform } from '../context/PlatformContext';
 import { logClubAudit } from '../lib/audit';
+import { resolveEffectiveClubId } from '../lib/clubScope';
 import { getSaveErrorMessage } from '../lib/errors';
-import { formatDateBnEn } from '../lib/finance';
+import { formatDateBnEn, formatMonthLabel } from '../lib/finance';
 import { MemberStatus, COMMITTEE_ROLES, ClubRole, type MemberRecord } from '../types/club';
+import { OWNER_CLUB_ID } from '../types/platform';
 import {
   extractVerifyTokenFromScan,
   type MemberCardVerifyRecord,
@@ -42,6 +46,7 @@ type SessionType = 'meeting' | 'event' | 'practice';
 
 interface PracticeAttendanceDoc {
   id: string;
+  clubId?: string;
   sessionKey: string;
   sessionType: SessionType;
   sessionLabel: string;
@@ -62,6 +67,8 @@ interface AttendanceCheckInPageProps {
 export function AttendanceCheckInPage({ onToast }: AttendanceCheckInPageProps) {
   const [searchParams] = useSearchParams();
   const { profile, firebaseUser } = useAuth();
+  const { activeClubId } = usePlatform();
+  const effectiveClubId = resolveEffectiveClubId(activeClubId);
   const { members } = useMembers();
   const { meetings, attendanceByMeeting, setAttendanceStatus } = useNoticeMeeting();
   const { events } = useEvents();
@@ -86,6 +93,7 @@ export function AttendanceCheckInPage({ onToast }: AttendanceCheckInPageProps) {
   const [practiceTitle, setPracticeTitle] = useState('অনুশীলন / সাধারণ কার্যক্রম');
 
   const [tab, setTab] = useState<'scan' | 'manual' | 'stats'>('scan');
+  const [reportMonth, setReportMonth] = useState<string>('all');
   const [search, setSearch] = useState('');
   const [cameraActive, setCameraActive] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
@@ -141,15 +149,21 @@ export function AttendanceCheckInPage({ onToast }: AttendanceCheckInPageProps) {
     return `${practiceTitle.trim() || 'অনুশীলন'} (${formatDateBnEn(practiceDate)})`;
   }, [sessionType, meetings, selectedMeetingId, events, selectedEventId, practiceTitle, practiceDate]);
 
-  // Listen to custom attendance records (for event/practice and cross-session % summary)
+  // Listen to custom attendance records scoped to current club
   useEffect(() => {
-    const qAll = query(collection(db, 'attendanceRecords'));
+    const qAll =
+      effectiveClubId === OWNER_CLUB_ID
+        ? query(collection(db, 'attendanceRecords'))
+        : query(collection(db, 'attendanceRecords'), where('clubId', '==', effectiveClubId));
     const unsub = onSnapshot(
       qAll,
       (snap) => {
         const list: PracticeAttendanceDoc[] = [];
         snap.forEach((d) => {
-          list.push({ id: d.id, ...(d.data() as Omit<PracticeAttendanceDoc, 'id'>) });
+          const data = d.data() as Omit<PracticeAttendanceDoc, 'id'>;
+          if (!data.clubId && effectiveClubId !== OWNER_CLUB_ID) return;
+          if (data.clubId && data.clubId !== effectiveClubId) return;
+          list.push({ id: d.id, ...data });
         });
         setAllCustomRecords(list);
       },
@@ -158,23 +172,31 @@ export function AttendanceCheckInPage({ onToast }: AttendanceCheckInPageProps) {
       },
     );
     return () => unsub();
-  }, []);
+  }, [effectiveClubId]);
 
   useEffect(() => {
     if (!currentSessionKey || sessionType === 'meeting') {
       setSessionRecords({});
       return;
     }
-    const qSess = query(
-      collection(db, 'attendanceRecords'),
-      where('sessionKey', '==', currentSessionKey),
-    );
+    const qSess =
+      effectiveClubId === OWNER_CLUB_ID
+        ? query(
+            collection(db, 'attendanceRecords'),
+            where('sessionKey', '==', currentSessionKey),
+          )
+        : query(
+            collection(db, 'attendanceRecords'),
+            where('clubId', '==', effectiveClubId),
+            where('sessionKey', '==', currentSessionKey),
+          );
     const unsub = onSnapshot(
       qSess,
       (snap) => {
         const map: Record<string, PracticeAttendanceDoc> = {};
         snap.forEach((d) => {
           const data = d.data() as Omit<PracticeAttendanceDoc, 'id'>;
+          if (data.clubId && data.clubId !== effectiveClubId) return;
           map[data.memberId] = { id: d.id, ...data };
         });
         setSessionRecords(map);
@@ -182,7 +204,7 @@ export function AttendanceCheckInPage({ onToast }: AttendanceCheckInPageProps) {
       () => {},
     );
     return () => unsub();
-  }, [currentSessionKey, sessionType]);
+  }, [currentSessionKey, sessionType, effectiveClubId]);
 
   const stopCamera = async () => {
     const inst = scannerRef.current;
@@ -249,6 +271,7 @@ export function AttendanceCheckInPage({ onToast }: AttendanceCheckInPageProps) {
       } else {
         const docId = `${currentSessionKey}__${member.id}`.replace(/[^a-zA-Z0-9_-]/g, '_');
         await setDoc(doc(db, 'attendanceRecords', docId), {
+          clubId: effectiveClubId,
           sessionKey: currentSessionKey,
           sessionType,
           sessionLabel: currentSessionLabel.slice(0, 140),
@@ -365,7 +388,20 @@ export function AttendanceCheckInPage({ onToast }: AttendanceCheckInPageProps) {
   const presentCount = activeMembers.filter((m) => isMemberPresent(m.id)).length;
   const absentCount = activeMembers.filter((m) => isMemberAbsent(m.id)).length;
 
-  // Per-member attendance % across meetings + custom event/practice sessions
+  const availableMonths = useMemo(() => {
+    const months = new Set<string>();
+    meetings.forEach((m) => {
+      const ym = (m.date || '').slice(0, 7);
+      if (/^\d{4}-\d{2}$/.test(ym)) months.add(ym);
+    });
+    allCustomRecords.forEach((r) => {
+      const ym = (r.date || '').slice(0, 7);
+      if (/^\d{4}-\d{2}$/.test(ym)) months.add(ym);
+    });
+    return Array.from(months).sort((a, b) => b.localeCompare(a));
+  }, [meetings, allCustomRecords]);
+
+  // Per-member attendance % across meetings + custom event/practice sessions (optionally filtered by month)
   const memberStats = useMemo(() => {
     const sessionSet = new Set<string>();
     const map: Record<string, { present: number; total: number }> = {};
@@ -374,7 +410,11 @@ export function AttendanceCheckInPage({ onToast }: AttendanceCheckInPageProps) {
       map[m.id] = { present: 0, total: 0 };
     }
 
+    const meetingDateById = new Map(meetings.map((m) => [m.id, m.date || '']));
+
     Object.entries(attendanceByMeeting).forEach(([meetingId, recMap]) => {
+      const mDate = meetingDateById.get(meetingId) || '';
+      if (reportMonth !== 'all' && !mDate.startsWith(reportMonth)) return;
       const entries = Object.values(recMap);
       if (entries.length === 0) return;
       sessionSet.add(`meeting_${meetingId}`);
@@ -388,6 +428,7 @@ export function AttendanceCheckInPage({ onToast }: AttendanceCheckInPageProps) {
     });
 
     allCustomRecords.forEach((rec) => {
+      if (reportMonth !== 'all' && !(rec.date || '').startsWith(reportMonth)) return;
       sessionSet.add(rec.sessionKey);
       if (!map[rec.memberId]) return;
       map[rec.memberId].total += 1;
@@ -402,10 +443,31 @@ export function AttendanceCheckInPage({ onToast }: AttendanceCheckInPageProps) {
       rows: activeMembers.map((member) => {
         const st = map[member.id] || { present: 0, total: 0 };
         const pct = st.total > 0 ? Math.round((st.present / st.total) * 100) : 0;
-        return { member, ...st, pct };
+        const eligible = st.total > 0 ? pct >= 60 : true;
+        return { member, ...st, pct, eligible };
       }),
     };
-  }, [activeMembers, attendanceByMeeting, allCustomRecords]);
+  }, [activeMembers, attendanceByMeeting, allCustomRecords, meetings, reportMonth]);
+
+  const exportStatsCsv = () => {
+    const header = ['Member Number', 'Name', 'Present', 'Total Sessions', 'Percentage', 'Eligibility'];
+    const lines = memberStats.rows.map((r) => [
+      `"${r.member.memberNumber}"`,
+      `"${r.member.name.replace(/"/g, '""')}"`,
+      r.present,
+      r.total,
+      `${r.pct}%`,
+      r.total === 0 ? 'নতুন/সেশন নেই' : r.eligible ? 'যোগ্য (≥60%)' : 'কম উপস্থিতি (<60%)',
+    ]);
+    const csv = [header.join(','), ...lines.map((l) => l.join(','))].join('\n');
+    const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `attendance-${reportMonth}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   return (
     <div className="space-y-4 pb-8">
@@ -696,37 +758,79 @@ export function AttendanceCheckInPage({ onToast }: AttendanceCheckInPageProps) {
 
       {tab === 'stats' && (
         <section className="list-card rounded-[24px] p-5 space-y-4">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <Users className="h-5 w-5 text-[#059669]" />
-              <h2 className="text-base font-bold text-[#10231C]">সদস্যভিত্তিক উপস্থিতির হার</h2>
+              <div>
+                <h2 className="text-base font-bold text-[#10231C]">মাসিক ও সার্বিক উপস্থিতির হার</h2>
+                <p className="text-xs text-[#47635A]">
+                  মোট সেশন: {memberStats.totalSessions} · নির্বাচন ও টুর্নামেন্টে ৬০%+ উপস্থিতি সুপারিশকৃত
+                </p>
+              </div>
             </div>
-            <span className="text-xs font-bold tabular-nums text-[#47635A]">
-              মোট সেশন: {memberStats.totalSessions}
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={reportMonth}
+                onChange={(e) => setReportMonth(e.target.value)}
+                aria-label="মাস নির্বাচন"
+                className="min-h-[42px] rounded-xl border border-[#10231C]/12 bg-white px-3 text-xs font-semibold text-[#10231C]"
+              >
+                <option value="all">সব মাস (মোট)</option>
+                {availableMonths.map((ym) => (
+                  <option key={ym} value={ym}>
+                    {formatMonthLabel(ym)}
+                  </option>
+                ))}
+              </select>
+              {memberStats.rows.length > 0 && (
+                <button
+                  type="button"
+                  onClick={exportStatsCsv}
+                  className="tap-scale inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#10231C]/12 bg-white px-3 text-xs font-bold text-[#065F46] hover:bg-[#ECFDF5]"
+                >
+                  <Download className="h-4 w-4" />
+                  <span>রিপোর্ট CSV</span>
+                </button>
+              )}
+            </div>
           </div>
 
           {memberStats.rows.length === 0 ? (
             <p className="text-sm text-[#47635A]">কোনো সক্রিয় সদস্য পাওয়া যায়নি।</p>
           ) : (
             <div className="divide-y divide-[#10231C]/8">
-              {memberStats.rows.map(({ member, present, total, pct }) => (
+              {memberStats.rows.map(({ member, present, total, pct, eligible }) => (
                 <div key={member.id} className="space-y-1.5 py-3">
-                  <div className="flex items-center justify-between gap-2 text-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
                     <div className="min-w-0">
                       <p className="truncate font-bold text-[#10231C]">{member.name}</p>
                       <p className="text-xs tabular-nums text-[#47635A]">
                         {member.memberNumber} · উপস্থিত {present}/{total}
                       </p>
                     </div>
-                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold tabular-nums text-[#065F46]">
-                      <UserCheck className="h-3.5 w-3.5" />
-                      {pct}%
-                    </span>
+                    <div className="flex items-center gap-2">
+                      {total > 0 && (
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                            eligible
+                              ? 'bg-[#ECFDF5] text-[#065F46]'
+                              : 'bg-amber-50 text-amber-800'
+                          }`}
+                        >
+                          {eligible ? 'নির্বাচন/টুর্নামেন্ট যোগ্য' : 'উপস্থিতি কম (<৬০%)'}
+                        </span>
+                      )}
+                      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold tabular-nums text-[#065F46]">
+                        <UserCheck className="h-3.5 w-3.5" />
+                        {pct}%
+                      </span>
+                    </div>
                   </div>
-                  <div className="h-2 w-full overflow-hidden rounded-full bg-emerald-100">
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-[#10231C]/8">
                     <div
-                      className="h-full rounded-full bg-[#059669] transition-all"
+                      className={`h-full rounded-full transition-all ${
+                        total > 0 && !eligible ? 'bg-amber-500' : 'bg-[#059669]'
+                      }`}
                       style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
                     />
                   </div>
