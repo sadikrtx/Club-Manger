@@ -386,8 +386,21 @@ export function AttendanceCheckInPage({ onToast }: AttendanceCheckInPageProps) {
     );
   }, [activeMembers, search]);
 
+  const todayIso = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  const selectedSessionDate = useMemo(() => {
+    if (sessionType === 'meeting') {
+      return meetings.find((m) => m.id === selectedMeetingId)?.date || '';
+    }
+    if (sessionType === 'event') {
+      return events.find((e) => e.id === selectedEventId)?.date || '';
+    }
+    return practiceDate;
+  }, [sessionType, meetings, selectedMeetingId, events, selectedEventId, practiceDate]);
+
   const presentCount = activeMembers.filter((m) => isMemberPresent(m.id)).length;
   const absentCount = activeMembers.filter((m) => isMemberAbsent(m.id)).length;
+  const hasRecordedToday =
+    selectedSessionDate === todayIso && (presentCount > 0 || absentCount > 0);
 
   const availableMonths = useMemo(() => {
     const months = new Set<string>();
@@ -503,7 +516,7 @@ export function AttendanceCheckInPage({ onToast }: AttendanceCheckInPageProps) {
               }}
               className={`tap-scale min-h-[48px] rounded-2xl border text-sm font-bold transition-colors ${
                 sessionType === opt.key
-                  ? 'border-[#059669] bg-[#059669] text-white'
+                  ? 'border-[#059669]/40 bg-[#ECFDF5] text-[#065F46]'
                   : 'border-[#10231C]/12 bg-white text-[#47635A]'
               }`}
             >
@@ -565,25 +578,33 @@ export function AttendanceCheckInPage({ onToast }: AttendanceCheckInPageProps) {
           </div>
         )}
 
-        {/* Quick stats — hidden when no attendance recorded yet for this session */}
-        {presentCount > 0 || absentCount > 0 ? (
+        {/* Quick stats — hidden when there is no recorded session today or any counter is zero */}
+        {hasRecordedToday ? (
           <div className="grid grid-cols-3 gap-2">
-            <div className="rounded-2xl border border-white bg-white/80 p-3 text-center">
-              <p className="text-[11px] font-semibold text-[#47635A]">সক্রিয় সদস্য</p>
-              <p className="text-xl font-bold tabular-nums text-[#10231C]">{activeMembers.length}</p>
-            </div>
-            <div className="rounded-2xl border border-emerald-100 bg-emerald-50 p-3 text-center">
-              <p className="text-[11px] font-semibold text-emerald-800">উপস্থিত</p>
-              <p className="text-xl font-bold tabular-nums text-emerald-800">{presentCount}</p>
-            </div>
-            <div className="rounded-2xl border border-rose-100 bg-rose-50 p-3 text-center">
-              <p className="text-[11px] font-semibold text-rose-800">অনুপস্থিত</p>
-              <p className="text-xl font-bold tabular-nums text-rose-800">{absentCount}</p>
-            </div>
+            {activeMembers.length > 0 && (
+              <div className="rounded-2xl border border-white bg-white/80 p-3 text-center">
+                <p className="text-[11px] font-semibold text-[#47635A]">সক্রিয় সদস্য</p>
+                <p className="text-xl font-bold tabular-nums text-[#10231C]">{activeMembers.length}</p>
+              </div>
+            )}
+            {presentCount > 0 && (
+              <div className="rounded-2xl border border-emerald-100 bg-emerald-50 p-3 text-center">
+                <p className="text-[11px] font-semibold text-emerald-800">উপস্থিত</p>
+                <p className="text-xl font-bold tabular-nums text-emerald-800">{presentCount}</p>
+              </div>
+            )}
+            {absentCount > 0 && (
+              <div className="rounded-2xl border border-rose-100 bg-rose-50 p-3 text-center">
+                <p className="text-[11px] font-semibold text-rose-800">অনুপস্থিত</p>
+                <p className="text-xl font-bold tabular-nums text-rose-800">{absentCount}</p>
+              </div>
+            )}
           </div>
         ) : (
           <p className="rounded-xl bg-[#F4F7F6] px-3.5 py-2.5 text-xs font-medium text-[#47635A]">
-            এই সেশনের হাজিরা এখনো শুরু হয়নি — নিচে QR স্ক্যান বা টিক তালিকা ব্যবহার করুন।
+            {selectedSessionDate === todayIso
+              ? 'আজকের সেশনের হাজিরা এখনো শুরু হয়নি — নিচে QR স্ক্যান বা টিক তালিকা ব্যবহার করুন।'
+              : 'আজকের তারিখে কোনো সেশন নির্বাচিত নেই — সেশন বেছে নিলে বা হাজিরা নিলে পরিসংখ্যান দেখা যাবে।'}
           </p>
         )}
       </section>
@@ -594,7 +615,7 @@ export function AttendanceCheckInPage({ onToast }: AttendanceCheckInPageProps) {
           type="button"
           onClick={() => setTab('scan')}
           className={`min-h-[48px] rounded-xl text-sm font-bold ${
-            tab === 'scan' ? 'bg-[#059669] text-white shadow-sm' : 'text-[#47635A]'
+            tab === 'scan' ? 'bg-white text-[#065F46] shadow-xs' : 'text-[#47635A]'
           }`}
         >
           QR স্ক্যান
@@ -606,7 +627,7 @@ export function AttendanceCheckInPage({ onToast }: AttendanceCheckInPageProps) {
             setTab('manual');
           }}
           className={`min-h-[48px] rounded-xl text-sm font-bold ${
-            tab === 'manual' ? 'bg-[#059669] text-white shadow-sm' : 'text-[#47635A]'
+            tab === 'manual' ? 'bg-white text-[#065F46] shadow-xs' : 'text-[#47635A]'
           }`}
         >
           টিক তালিকা
@@ -618,7 +639,7 @@ export function AttendanceCheckInPage({ onToast }: AttendanceCheckInPageProps) {
             setTab('stats');
           }}
           className={`min-h-[48px] rounded-xl text-sm font-bold ${
-            tab === 'stats' ? 'bg-[#059669] text-white shadow-sm' : 'text-[#47635A]'
+            tab === 'stats' ? 'bg-white text-[#065F46] shadow-xs' : 'text-[#47635A]'
           }`}
         >
           শতকরা হার (%)

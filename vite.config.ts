@@ -20,6 +20,14 @@ export default defineConfig(() => {
             return;
           }
           const distDir = path.resolve(__dirname, 'dist');
+          const publicDir = path.resolve(__dirname, 'public');
+          for (const staticName of ['robots.txt', 'sitemap.xml']) {
+            const srcFile = path.resolve(publicDir, staticName);
+            const destFile = path.resolve(distDir, staticName);
+            if (fs.existsSync(srcFile) && fs.existsSync(distDir)) {
+              fs.copyFileSync(srcFile, destFile);
+            }
+          }
           const srcAssets = path.resolve(__dirname, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {

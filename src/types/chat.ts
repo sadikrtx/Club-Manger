@@ -26,7 +26,7 @@ export interface ChatRoomMeta {
 
 export const CHAT_GENERAL_ROOM: ChatRoomMeta = {
   id: ChatRoomId.GENERAL,
-  name: 'সবার চ্যাট',
+  name: 'সাধারণ চ্যাট',
   subtitle: 'ক্লাবের সব সদস্যদের দলগত আলোচনা',
 };
 

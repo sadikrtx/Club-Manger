@@ -213,7 +213,15 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
     setSearchQuery('');
     setSearchPool(null);
     setHighlightedId(null);
-  }, [roomId]);
+    try {
+      localStorage.setItem('clubmanager_last_chat_room', roomId);
+      if (uid) {
+        localStorage.setItem(`clubmanager_last_chat_room_${uid}`, roomId);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [roomId, uid]);
 
   // Clean up object URL on unmount
   useEffect(() => {
@@ -685,9 +693,9 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
               )}
             </div>
             <div className="min-w-0">
-              <h1 className="truncate text-[15px] font-bold text-[#10231C]">
+              <h2 className="truncate text-[15px] font-bold text-[#10231C]">
                 {meta.name}
-              </h1>
+              </h2>
               <p className="truncate text-[11px] text-[#47635A]">
                 {isMuted
                   ? 'শব্দ বন্ধ আছে'
@@ -748,26 +756,26 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
           </div>
         </div>
 
-        {/* Mobile Room Switcher for Committee Members (since /chat auto-opens সবার চ্যাট) */}
+        {/* Mobile Room Switcher for Committee Members (remembered on /chat) */}
         {isCommittee && (
           <div className="mt-2 grid grid-cols-2 gap-1.5 border-t border-[#10231C]/8 pt-2 lg:hidden">
             <Link
               to="/chat/general"
-              className={`flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-bold transition-colors ${
+              className={`flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border px-2.5 text-xs font-bold transition-colors ${
                 roomId === ChatRoomId.GENERAL
-                  ? 'bg-[#059669] text-white'
-                  : 'bg-[#F3F6F5] text-[#47635A] hover:text-[#10231C]'
+                  ? 'border-[#059669]/40 bg-[#ECFDF5] text-[#065F46]'
+                  : 'border-transparent bg-[#F3F6F5] text-[#47635A] hover:text-[#10231C]'
               }`}
             >
               <Users className="h-3.5 w-3.5 shrink-0" />
-              <span>সবার চ্যাট</span>
+              <span>সাধারণ চ্যাট</span>
             </Link>
             <Link
               to="/chat/committee"
-              className={`flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-bold transition-colors ${
+              className={`flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border px-2.5 text-xs font-bold transition-colors ${
                 roomId === ChatRoomId.COMMITTEE
-                  ? 'bg-[#059669] text-white'
-                  : 'bg-[#F3F6F5] text-[#47635A] hover:text-[#10231C]'
+                  ? 'border-[#059669]/40 bg-[#ECFDF5] text-[#065F46]'
+                  : 'border-transparent bg-[#F3F6F5] text-[#47635A] hover:text-[#10231C]'
               }`}
             >
               <Lock className="h-3.5 w-3.5 shrink-0" />

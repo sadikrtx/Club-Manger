@@ -7,7 +7,6 @@ import {
   ChevronRight,
   MapPin,
   Plus,
-  Search,
   Shield,
   Trophy,
   UserRound,
@@ -22,6 +21,7 @@ import {
 } from '../components/SportsFormSheets';
 import { useMembers } from '../context/MembersContext';
 import { useSports } from '../context/SportsContext';
+import { useTournament } from '../context/TournamentContext';
 import { formatMeetingDateTimeBnEn } from '../lib/datetime';
 import { toBanglaDigits } from '../lib/format';
 import {
@@ -34,6 +34,11 @@ import {
   calculateTeamSummary,
   getEffectiveMatchStatus,
 } from '../types/sports';
+import {
+  TournamentFormat,
+  TournamentStatus,
+  calculateTournamentTable,
+} from '../types/tournament';
 
 export type SportsViewTab = 'upcoming' | 'results' | 'players' | 'teams';
 
@@ -69,8 +74,13 @@ export function SportsPage({ tab, onToast }: SportsPageProps) {
     getTeamById,
     getPlayerById,
   } = useSports();
+  const {
+    tournaments,
+    getTeamsForTournament,
+    getFixturesForTournament,
+  } = useTournament();
 
-  const [search, setSearch] = useState('');
+  const search = '';
   const [showArchivedTeams, setShowArchivedTeams] = useState(false);
   const [showRemovedPlayers, setShowRemovedPlayers] = useState(false);
 
@@ -164,13 +174,36 @@ export function SportsPage({ tab, onToast }: SportsPageProps) {
         ? 'নতুন দল'
         : 'নতুন ম্যাচ';
 
-  const heroTeamColor = nextUpcomingMatch
-    ? getTeamById(nextUpcomingMatch.teamId)?.color || '#10B981'
+  const featuredTournament = useMemo(() => {
+    const eligible = tournaments.filter(
+      (t) =>
+        t.status !== TournamentStatus.CANCELLED &&
+        t.format !== TournamentFormat.KNOCKOUT,
+    );
+    return (
+      eligible.find((t) => t.status === TournamentStatus.ONGOING) ||
+      eligible[0] ||
+      null
+    );
+  }, [tournaments]);
+
+  const featuredStandings = useMemo(() => {
+    if (!featuredTournament) return [];
+    const tTeams = getTeamsForTournament(featuredTournament.id);
+    const tFixtures = getFixturesForTournament(featuredTournament.id);
+    return calculateTournamentTable(featuredTournament, tTeams, tFixtures).slice(0, 5);
+  }, [featuredTournament, getTeamsForTournament, getFixturesForTournament]);
+
+  const latestResultMatch = resultMatches[0] || null;
+  const scoreboardMatch =
+    tab === 'results' ? latestResultMatch : nextUpcomingMatch;
+  const heroTeamColor = scoreboardMatch
+    ? getTeamById(scoreboardMatch.teamId)?.color || '#10B981'
     : '#10B981';
 
   return (
     <div className="space-y-4">
-      {/* Compact Navigation Chips + Single Context Create Action (no duplicate H1/search on desktop) */}
+      {/* Compact Navigation Chips + Single Mobile Create Action (no duplicate H1/search) */}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="-mx-1 flex min-w-0 flex-1 gap-2 overflow-x-auto no-scrollbar px-1 pb-0.5">
           {TAB_ITEMS.map((item) => {
@@ -179,10 +212,10 @@ export function SportsPage({ tab, onToast }: SportsPageProps) {
               <Link
                 key={item.key}
                 to={item.to}
-                className={`tap-scale inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-full px-4 text-sm font-bold whitespace-nowrap transition-colors ${
+                className={`tap-scale inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-full border px-4 text-sm font-bold whitespace-nowrap transition-colors ${
                   active
-                    ? 'bg-[#059669] text-white shadow-sm shadow-emerald-600/20'
-                    : 'border border-white bg-white/90 text-[#47635A] hover:text-[#10231C]'
+                    ? 'border-[#059669]/40 bg-[#ECFDF5] text-[#065F46]'
+                    : 'border-white bg-white/90 text-[#47635A] hover:text-[#10231C]'
                 }`}
               >
                 {item.label}
@@ -195,9 +228,7 @@ export function SportsPage({ tab, onToast }: SportsPageProps) {
           <button
             type="button"
             onClick={handleAddClick}
-            className={`tap-scale inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl bg-[#059669] px-4 text-sm font-bold text-white shadow-sm hover:bg-[#065F46] ${
-              tab === 'upcoming' || tab === 'results' ? 'lg:hidden' : ''
-            }`}
+            className="tap-scale inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl bg-[#059669] px-4 text-sm font-bold text-white shadow-sm hover:bg-[#065F46] lg:hidden"
           >
             <Plus className="h-4 w-4" />
             <span>{addButtonLabel}</span>
@@ -205,25 +236,36 @@ export function SportsPage({ tab, onToast }: SportsPageProps) {
         )}
       </div>
 
-      {/* Hero Scoreboard Card: Next Upcoming Match (ONLY shown when a match exists — avoids duplicate empty cards) */}
-      {tab === 'upcoming' && nextUpcomingMatch && (
-        <Link
-          to={`/sports/matches/${nextUpcomingMatch.id}`}
-          className="tap-scale block overflow-hidden rounded-[24px] bg-gradient-to-br from-[#065F46] to-[#022C22] p-5 text-white shadow-md"
-        >
+      {/* Always-Styled Dark Emerald Scoreboard Band (Upcoming & Results) */}
+      {(tab === 'upcoming' || tab === 'results') && (
+        <section className="overflow-hidden rounded-[24px] bg-gradient-to-br from-[#065F46] to-[#022C22] p-5 text-white shadow-md">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-lg bg-white/15 px-2.5 py-1 text-xs font-bold">
               <CalendarClock className="h-3.5 w-3.5" />
-              <span>পরবর্তী ম্যাচ · {nextUpcomingMatch.sport}</span>
+              <span>
+                {scoreboardMatch
+                  ? `${tab === 'results' ? 'সর্বশেষ ফলাফল' : 'পরবর্তী ম্যাচ'} · ${scoreboardMatch.sport}`
+                  : tab === 'results'
+                    ? 'ফলাফল স্কোরবোর্ড'
+                    : 'ম্যাচ স্কোরবোর্ড'}
+              </span>
             </span>
-            <div className="flex items-center gap-1.5">
-              <span className="rounded-lg bg-white/12 px-2.5 py-1 text-[11px] font-semibold">
-                {MATCH_TYPE_META[nextUpcomingMatch.matchType]?.label}
+            {scoreboardMatch ? (
+              <div className="flex items-center gap-1.5">
+                <span className="rounded-lg bg-white/12 px-2.5 py-1 text-[11px] font-semibold">
+                  {MATCH_TYPE_META[scoreboardMatch.matchType]?.label}
+                </span>
+                <span className="rounded-lg bg-emerald-400/20 px-2.5 py-1 text-[11px] font-bold text-emerald-100">
+                  {tab === 'results' && scoreboardMatch.result
+                    ? MATCH_OUTCOME_META[scoreboardMatch.result.outcome].label
+                    : MATCH_STATUS_META[getEffectiveMatchStatus(scoreboardMatch)].label}
+                </span>
+              </div>
+            ) : (
+              <span className="rounded-lg bg-white/12 px-2.5 py-1 text-[11px] font-semibold text-emerald-100">
+                সূচি প্রস্তুত
               </span>
-              <span className="rounded-lg bg-emerald-400/20 px-2.5 py-1 text-[11px] font-bold text-emerald-100">
-                {MATCH_STATUS_META[getEffectiveMatchStatus(nextUpcomingMatch)].label}
-              </span>
-            </div>
+            )}
           </div>
 
           <div className="mt-4 grid grid-cols-[1fr_auto_1fr] items-center gap-3 rounded-2xl bg-black/20 px-4 py-4">
@@ -235,8 +277,13 @@ export function SportsPage({ tab, onToast }: SportsPageProps) {
                 <Shield className="h-5 w-5" />
               </div>
               <p className="mt-2 line-clamp-2 text-sm font-bold leading-snug sm:text-base">
-                {nextUpcomingMatch.teamName}
+                {scoreboardMatch ? scoreboardMatch.teamName : 'আমাদের দল'}
               </p>
+              {tab === 'results' && scoreboardMatch?.result && (
+                <p className="mt-1 text-2xl font-extrabold tabular-nums text-emerald-200">
+                  {toBanglaDigits(scoreboardMatch.result.ourScore)}
+                </p>
+              )}
             </div>
 
             <div className="flex flex-col items-center px-2">
@@ -247,37 +294,48 @@ export function SportsPage({ tab, onToast }: SportsPageProps) {
 
             <div className="flex min-w-0 flex-col items-center text-center">
               <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/15 text-sm font-extrabold text-white ring-2 ring-white/20">
-                {nextUpcomingMatch.opponent.slice(0, 1) || 'প্র'}
+                {scoreboardMatch ? scoreboardMatch.opponent.slice(0, 1) || 'প্র' : 'প্র'}
               </div>
               <p className="mt-2 line-clamp-2 text-sm font-bold leading-snug sm:text-base">
-                {nextUpcomingMatch.opponent}
+                {scoreboardMatch ? scoreboardMatch.opponent : 'প্রতিপক্ষ দল'}
               </p>
+              {tab === 'results' && scoreboardMatch?.result && (
+                <p className="mt-1 text-2xl font-extrabold tabular-nums text-white">
+                  {toBanglaDigits(scoreboardMatch.result.opponentScore)}
+                </p>
+              )}
             </div>
           </div>
 
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-100 sm:text-sm">
-            <span className="font-semibold tabular-nums">
-              {formatMeetingDateTimeBnEn(nextUpcomingMatch.dateTime)}
-            </span>
-            <span className="flex min-w-0 items-center gap-1.5">
-              <MapPin className="h-4 w-4 shrink-0" />
-              <span className="truncate">{nextUpcomingMatch.venue}</span>
-            </span>
-          </div>
-        </Link>
+          {scoreboardMatch ? (
+            <Link
+              to={`/sports/matches/${scoreboardMatch.id}`}
+              className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-100 hover:text-white sm:text-sm"
+            >
+              <span className="font-semibold tabular-nums">
+                {formatMeetingDateTimeBnEn(scoreboardMatch.dateTime)}
+              </span>
+              <span className="flex min-w-0 items-center gap-1.5">
+                <MapPin className="h-4 w-4 shrink-0" />
+                <span className="truncate">{scoreboardMatch.venue}</span>
+              </span>
+            </Link>
+          ) : (
+            <div className="mt-3 rounded-xl border border-white/12 bg-black/20 px-4 py-3 text-center">
+              <p className="text-sm font-bold text-white">
+                {tab === 'results' ? 'এখনো কোনো ফলাফল নেই' : 'কোনো আসন্ন ম্যাচ নেই'}
+              </p>
+              <p className="mt-0.5 text-xs text-emerald-100/85">
+                {tab === 'results'
+                  ? 'ম্যাচ শেষ হওয়ার পর ফলাফল সংরক্ষণ করলে স্কোরকার্ড এখানে দেখা যাবে।'
+                  : canEditSports
+                    ? 'নতুন ম্যাচ যোগ করতে উপরের "+ নতুন" মেনু ব্যবহার করুন।'
+                    : 'বর্তমানে কোনো আসন্ন বা নির্ধারিত ম্যাচ তালিকায় নেই।'}
+              </p>
+            </div>
+          )}
+        </section>
       )}
-
-      {/* Search (mobile-only since desktop uses global top-bar search) */}
-      <div className="list-card flex min-h-[46px] items-center gap-2.5 rounded-xl px-4 lg:hidden">
-        <Search className="h-4 w-4 shrink-0 text-[#059669]" />
-        <input
-          type="search"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="খেলোয়াড়, দল বা প্রতিপক্ষ খুঁজুন…"
-          className="w-full min-w-0 bg-transparent text-sm text-[#10231C] placeholder:text-[#47635A]/65 focus:outline-none"
-        />
-      </div>
 
       {/* Toggle archived / removed where relevant */}
       {tab === 'teams' && teams.some((t) => t.archived) && (
@@ -308,17 +366,7 @@ export function SportsPage({ tab, onToast }: SportsPageProps) {
       {loading ? (
         <SkeletonCards count={3} />
       ) : tab === 'upcoming' ? (
-        upcomingMatches.length === 0 ? (
-          <EmptyState
-            icon={Trophy}
-            title="কোনো আসন্ন ম্যাচ নেই"
-            description={
-              canEditSports
-                ? 'নতুন ম্যাচ যোগ করতে উপরের "+ নতুন" মেনু ব্যবহার করুন।'
-                : 'বর্তমানে কোনো আসন্ন বা নির্ধারিত ম্যাচ তালিকায় নেই।'
-            }
-          />
-        ) : (
+        upcomingMatches.length === 0 ? null : (
           <div className="space-y-3 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0 xl:grid-cols-3">
             {upcomingMatches.map((m) => {
               const eff = getEffectiveMatchStatus(m);
@@ -388,13 +436,7 @@ export function SportsPage({ tab, onToast }: SportsPageProps) {
           </div>
         )
       ) : tab === 'results' ? (
-        resultMatches.length === 0 ? (
-          <EmptyState
-            icon={Trophy}
-            title="এখনো কোনো ফলাফল নেই"
-            description="ম্যাচ শেষ হওয়ার পর ফলাফল সংরক্ষণ করলে স্কোরবোর্ড এখানে দেখা যাবে।"
-          />
-        ) : (
+        resultMatches.length === 0 ? null : (
           <div className="space-y-3 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0 xl:grid-cols-3">
             {resultMatches.map((m) => {
               const outMeta = m.result ? MATCH_OUTCOME_META[m.result.outcome] : null;
@@ -568,7 +610,7 @@ export function SportsPage({ tab, onToast }: SportsPageProps) {
                     )}
                   </div>
 
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#059669] text-sm font-bold tabular-nums text-white shadow-xs">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#059669]/25 bg-[#ECFDF5] text-sm font-bold tabular-nums text-[#065F46]">
                     {p.jerseyNumber}
                   </div>
                 </Link>
@@ -648,6 +690,57 @@ export function SportsPage({ tab, onToast }: SportsPageProps) {
             );
           })}
         </div>
+      )}
+
+      {/* Styled Points Table Band (Upcoming & Results) */}
+      {!loading && (tab === 'upcoming' || tab === 'results') && (
+        <section className="list-card overflow-hidden rounded-[22px]">
+          <div className="flex items-center justify-between gap-2 border-b border-[#10231C]/8 px-4 py-3">
+            <div className="flex items-center gap-2 min-w-0">
+              <Trophy className="h-4 w-4 shrink-0 text-[#059669]" />
+              <h2 className="truncate text-sm font-bold text-[#10231C]">
+                {featuredTournament ? `${featuredTournament.name} · পয়েন্ট টেবিল` : 'টুর্নামেন্ট পয়েন্ট টেবিল'}
+              </h2>
+            </div>
+            <Link
+              to={featuredTournament ? `/sports/tournaments/${featuredTournament.id}/table` : '/sports/tournaments'}
+              className="shrink-0 text-xs font-bold text-[#059669] hover:underline"
+            >
+              {featuredTournament ? 'পূর্ণ টেবিল' : 'টুর্নামেন্ট'}
+            </Link>
+          </div>
+          <div className="grid grid-cols-[26px_minmax(0,1fr)_32px_32px_32px_32px_38px] items-center gap-1.5 bg-[#064E3B] px-4 py-2 text-[11px] font-bold text-emerald-50">
+            <span className="text-center">#</span>
+            <span>দল</span>
+            <span className="text-center">ম্যা</span>
+            <span className="text-center">জ</span>
+            <span className="text-center">ড্র</span>
+            <span className="text-center">হা</span>
+            <span className="text-right">প.</span>
+          </div>
+          {featuredStandings.length > 0 ? (
+            <div className="divide-y divide-[#10231C]/8">
+              {featuredStandings.map((row) => (
+                <div
+                  key={row.entryId}
+                  className="grid grid-cols-[26px_minmax(0,1fr)_32px_32px_32px_32px_38px] items-center gap-1.5 bg-white px-4 py-2.5 text-xs"
+                >
+                  <span className="text-center font-bold tabular-nums text-[#47635A]">{toBanglaDigits(row.rank)}</span>
+                  <span className="truncate font-bold text-[#10231C]">{row.teamName}</span>
+                  <span className="text-center tabular-nums text-[#47635A]">{toBanglaDigits(row.played)}</span>
+                  <span className="text-center font-bold tabular-nums text-[#059669]">{toBanglaDigits(row.won)}</span>
+                  <span className="text-center tabular-nums text-[#47635A]">{toBanglaDigits(row.drawn)}</span>
+                  <span className="text-center tabular-nums text-rose-700">{toBanglaDigits(row.lost)}</span>
+                  <span className="text-right font-extrabold tabular-nums text-[#065F46]">{toBanglaDigits(row.points)}</span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="px-4 py-3 text-center text-xs text-[#47635A]">
+              টুর্নামেন্টের ম্যাচ সম্পন্ন হলে পয়েন্ট টেবিল স্বয়ংক্রিয়ভাবে এখানে সাজানো থাকবে।
+            </div>
+          )}
+        </section>
       )}
 
       {/* Bottom Sheet Forms */}

@@ -174,6 +174,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
 
@@ -201,6 +202,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     setSearchOpen(false);
+    setMobileSearchOpen(false);
     setSearchQuery('');
     setQuickAddOpen(false);
     setNotifOpen(false);
@@ -446,11 +448,11 @@ export function AppShell({ children }: { children: ReactNode }) {
                                 : location.pathname.startsWith('/social/activities/')
                                   ? 'কার্যক্রমের বিস্তারিত'
                                   : location.pathname === '/chat/general'
-                                    ? 'সবার চ্যাট'
+                                    ? 'সাধারণ চ্যাট'
                                     : location.pathname === '/chat/committee'
                                       ? isCommittee
                                         ? 'কমিটি চ্যাট'
-                                        : 'সবার চ্যাট'
+                                        : 'সাধারণ চ্যাট'
                                       : location.pathname.endsWith('/vote') &&
                                           location.pathname.startsWith('/elections/')
                                         ? 'ভোট দিন'
@@ -647,17 +649,141 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </aside>
 
-      {/* Mobile Compact Opaque Header (≤767px) */}
-      <header className="header-opaque sticky top-0 z-30 flex h-13 items-center justify-between gap-3 rounded-none border-x-0 border-t-0 px-4 md:hidden print:hidden">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <BrandMark logoUrl={clubLogoUrl} size="sm" className="!h-8 !w-8" />
-          <span className="truncate text-[15px] font-bold text-[#10231C]">
-            {pageTitle}
-          </span>
+      {/* Mobile & Tablet Compact Opaque Header (<1024px) */}
+      <header className="header-opaque sticky top-0 z-30 rounded-none border-x-0 border-t-0 lg:hidden print:hidden md:pl-60">
+        <div className="flex h-13 items-center justify-between gap-3 px-4">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <BrandMark logoUrl={clubLogoUrl} size="sm" className="!h-8 !w-8 md:hidden" />
+            <span className="truncate text-[15px] font-bold text-[#10231C]">
+              {pageTitle}
+            </span>
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setMobileSearchOpen((v) => !v);
+                if (mobileSearchOpen) setSearchQuery('');
+              }}
+              aria-label="খুঁজুন"
+              className={`flex h-9 w-9 items-center justify-center rounded-xl border transition-colors ${
+                mobileSearchOpen
+                  ? 'border-[#059669]/40 bg-[#ECFDF5] text-[#065F46]'
+                  : 'border-[#10231C]/10 bg-white text-[#47635A]'
+              }`}
+            >
+              <Search className="h-4 w-4" />
+            </button>
+            <Link
+              to="/notifications"
+              aria-label="বিজ্ঞপ্তি"
+              className="relative flex h-9 w-9 items-center justify-center rounded-xl border border-[#10231C]/10 bg-white text-[#47635A]"
+            >
+              <Bell className="h-4 w-4" />
+              {totalNotificationCount > 0 && (
+                <span className="absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-bold leading-none text-white tabular-nums">
+                  {totalNotificationCount > 99 ? '99+' : totalNotificationCount}
+                </span>
+              )}
+            </Link>
+            <span className="hidden shrink-0 whitespace-nowrap pl-1 text-xs font-medium text-[#47635A] sm:inline">
+              {roleMeta.label}
+            </span>
+          </div>
         </div>
-        <span className="shrink-0 whitespace-nowrap text-xs font-medium text-[#47635A]">
-          {roleMeta.label}
-        </span>
+        {mobileSearchOpen && (
+          <div className="border-t border-[#10231C]/8 bg-white px-4 py-2.5">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#47635A]" />
+              <input
+                type="search"
+                autoFocus
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={t('সদস্য, নোটিশ, অনুষ্ঠান বা খেলা খুঁজুন...', 'Search members, notices, events or sports...')}
+                className="h-10 w-full rounded-xl border border-[#10231C]/12 bg-[#F4F7F6] pl-9 pr-9 text-sm text-[#10231C] placeholder:text-[#47635A]/70 focus:border-[#059669] focus:bg-white focus:outline-none"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="খোঁজ মুছুন"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#47635A]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+            {searchQuery.trim().length > 0 && (
+              <div className="mt-2 max-h-64 space-y-2 overflow-y-auto rounded-xl border border-[#10231C]/8 bg-white p-2 shadow-sm">
+                {!hasSearchHits ? (
+                  <p className="py-3 text-center text-xs text-[#47635A]">কিছু পাওয়া যায়নি</p>
+                ) : (
+                  <>
+                    {searchResults.members.map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => {
+                          navigate(`/members/${m.id}`);
+                          setMobileSearchOpen(false);
+                          setSearchQuery('');
+                        }}
+                        className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left hover:bg-[#ECFDF5]"
+                      >
+                        <span className="truncate text-sm font-semibold text-[#10231C]">{m.name}</span>
+                        <span className="ml-2 shrink-0 text-xs text-[#47635A] tabular-nums">{m.memberNumber}</span>
+                      </button>
+                    ))}
+                    {searchResults.notices.map((n) => (
+                      <button
+                        key={n.id}
+                        type="button"
+                        onClick={() => {
+                          navigate(`/notices/${n.id}`);
+                          setMobileSearchOpen(false);
+                          setSearchQuery('');
+                        }}
+                        className="flex w-full items-center rounded-lg px-2.5 py-2 text-left hover:bg-[#ECFDF5]"
+                      >
+                        <span className="truncate text-sm font-medium text-[#10231C]">{n.title}</span>
+                      </button>
+                    ))}
+                    {searchResults.events.map((ev) => (
+                      <button
+                        key={ev.id}
+                        type="button"
+                        onClick={() => {
+                          navigate(`/events/${ev.id}`);
+                          setMobileSearchOpen(false);
+                          setSearchQuery('');
+                        }}
+                        className="flex w-full items-center rounded-lg px-2.5 py-2 text-left hover:bg-[#ECFDF5]"
+                      >
+                        <span className="truncate text-sm font-medium text-[#10231C]">{ev.name}</span>
+                      </button>
+                    ))}
+                    {searchResults.sports.map((sp) => (
+                      <button
+                        key={sp.id}
+                        type="button"
+                        onClick={() => {
+                          navigate(sp.to);
+                          setMobileSearchOpen(false);
+                          setSearchQuery('');
+                        }}
+                        className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left hover:bg-[#ECFDF5]"
+                      >
+                        <span className="truncate text-sm font-medium text-[#10231C]">{sp.title}</span>
+                        <span className="shrink-0 text-[11px] text-[#47635A]">{sp.subtitle}</span>
+                      </button>
+                    ))}
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+        )}
       </header>
 
       {/* Right Column (Desktop Top Bar + Main Content) */}
@@ -826,6 +952,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                     {[
                       { label: t('নতুন সদস্য', 'Add Member'), to: '/members?add=1', icon: Users },
                       { label: t('নতুন লেনদেন', 'New Entry'), to: '/finance/entries', icon: Wallet },
+                      { label: t('নতুন কাজ', 'New Task'), to: '/tasks', icon: CheckSquare },
                       { label: t('নতুন নোটিশ', 'New Notice'), to: '/notices?add=1', icon: Megaphone },
                       { label: t('নতুন অনুষ্ঠান', 'New Event'), to: '/events?add=1', icon: CalendarHeart },
                       { label: t('নতুন ম্যাচ', 'New Match'), to: '/sports?add=1', icon: Trophy },

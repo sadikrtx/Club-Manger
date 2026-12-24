@@ -499,7 +499,7 @@ function DashboardShell({
                         onClick={() => void handleQuickRsvp(RsvpChoice.YES)}
                         className={`min-h-[38px] rounded-lg border text-xs font-semibold transition-colors disabled:opacity-50 ${
                           myRsvp === RsvpChoice.YES
-                            ? 'border-[#059669] bg-[#059669] text-white'
+                            ? 'border-[#059669] bg-[#ECFDF5] text-[#065F46]'
                             : 'border-[#10231C]/12 bg-white text-[#10231C] hover:bg-[#ECFDF5]'
                         }`}
                       >

@@ -482,10 +482,10 @@ export function CalendarPlannerPage({
             key={f.key}
             type="button"
             onClick={() => setFilterKind(f.key)}
-            className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-full px-3.5 text-xs font-semibold transition-colors ${
+            className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-full border px-3.5 text-xs font-semibold transition-colors ${
               filterKind === f.key
-                ? 'bg-[#059669] text-white'
-                : 'border border-[#10231C]/10 bg-white text-[#47635A] hover:text-[#10231C]'
+                ? 'border-[#059669]/40 bg-[#ECFDF5] text-[#065F46]'
+                : 'border-[#10231C]/10 bg-white text-[#47635A] hover:text-[#10231C]'
             }`}
           >
             {f.label}
@@ -538,7 +538,7 @@ export function CalendarPlannerPage({
                     <span
                       className={`inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold tabular-nums ${
                         isToday
-                          ? 'bg-[#059669] text-white'
+                          ? 'border-2 border-[#059669] bg-[#ECFDF5] text-[#065F46]'
                           : isFriday
                             ? 'text-[#065F46]'
                             : 'text-[#10231C]'
@@ -588,7 +588,7 @@ export function CalendarPlannerPage({
                   >
                     <span
                       className={`inline-flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold tabular-nums ${
-                        isToday ? 'bg-[#059669] text-white' : 'text-[#10231C]'
+                        isToday ? 'border-2 border-[#059669] bg-[#ECFDF5] text-[#065F46]' : 'text-[#10231C]'
                       }`}
                     >
                       {toBnDigits(cell.day)}

@@ -53,49 +53,36 @@ export function TournamentsPage({
 
   return (
     <div className="space-y-4">
-      {/* Header */}
-      <div className="glass-surface flex items-center justify-between gap-3 rounded-[22px] p-4">
-        <div className="flex min-w-0 items-center gap-3">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-600">
-            <Trophy className="h-5 w-5" />
-          </div>
-          <div className="min-w-0">
-            <h1 className="truncate text-lg font-bold text-[#10231C]">টুর্নামেন্ট</h1>
-            <p className="truncate text-xs text-[#47635A]">
-              দল এন্ট্রি, সূচি, পয়েন্ট টেবিল ও চ্যাম্পিয়ন
-            </p>
-          </div>
+      {/* Compact Sports Segment Navigation + Single Mobile Create Button */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="-mx-1 flex min-w-0 flex-1 gap-2 overflow-x-auto no-scrollbar px-1 pb-0.5">
+          {SPORTS_TABS.map((item) => {
+            const active = item.key === 'tournaments';
+            return (
+              <Link
+                key={item.key}
+                to={item.to}
+                className={`tap-scale inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-full border px-4 text-sm font-bold whitespace-nowrap transition-colors ${
+                  active
+                    ? 'border-[#059669]/40 bg-[#ECFDF5] text-[#065F46]'
+                    : 'border-white bg-white/85 text-[#47635A] hover:text-[#10231C]'
+                }`}
+              >
+                {item.label}
+              </Link>
+            );
+          })}
         </div>
         {canEditTournament && (
           <button
             type="button"
             onClick={() => setCreateOpen(true)}
-            className="tap-scale inline-flex min-h-[48px] shrink-0 items-center gap-1.5 rounded-full bg-[#059669] px-4 text-sm font-bold text-white shadow-md shadow-[#059669]/20 hover:bg-[#065F46]"
+            className="tap-scale inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl bg-[#059669] px-4 text-sm font-bold text-white shadow-sm hover:bg-[#065F46] lg:hidden"
           >
             <Plus className="h-4 w-4" />
-            <span>নতুন</span>
+            <span>নতুন টুর্নামেন্ট</span>
           </button>
         )}
-      </div>
-
-      {/* Sports Segment Navigation */}
-      <div className="flex flex-wrap gap-2">
-        {SPORTS_TABS.map((item) => {
-          const active = item.key === 'tournaments';
-          return (
-            <Link
-              key={item.key}
-              to={item.to}
-              className={`tap-scale inline-flex min-h-[48px] items-center rounded-full px-4 text-sm font-bold transition-colors ${
-                active
-                  ? 'bg-[#059669] text-white shadow-sm shadow-[#059669]/20'
-                  : 'border border-white bg-white/85 text-[#47635A] hover:text-[#10231C]'
-              }`}
-            >
-              {item.label}
-            </Link>
-          );
-        })}
       </div>
 
       {/* Status Filter Chips */}
@@ -113,10 +100,10 @@ export function TournamentsPage({
               key={chip.key}
               type="button"
               onClick={() => setStatusFilter(chip.key)}
-              className={`tap-scale min-h-[48px] rounded-full px-4 text-xs font-bold ${
+              className={`tap-scale min-h-[40px] rounded-full border px-4 text-xs font-bold transition-colors ${
                 active
-                  ? 'bg-[#065F46] text-white'
-                  : 'border border-white bg-white/80 text-[#47635A]'
+                  ? 'border-[#059669]/40 bg-[#ECFDF5] text-[#065F46]'
+                  : 'border-white bg-white/80 text-[#47635A]'
               }`}
             >
               {chip.label}
@@ -129,7 +116,7 @@ export function TournamentsPage({
         <SkeletonCards count={4} />
       ) : filtered.length === 0 ? (
         <div className="list-card rounded-[22px] p-8 text-center">
-          <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
+          <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-[#065F46]">
             <Trophy className="h-7 w-7" />
           </div>
           <p className="text-base font-bold text-[#10231C]">
@@ -137,19 +124,9 @@ export function TournamentsPage({
           </p>
           <p className="mt-1 text-xs leading-relaxed text-[#47635A]">
             {canEditTournament
-              ? 'লিগ, নকআউট বা লিগ + নকআউট টুর্নামেন্ট তৈরি করতে নিচের বাটনে ট্যাপ করুন।'
+              ? 'লিগ, নকআউট বা লিগ + নকআউট টুর্নামেন্ট তৈরি করতে উপরের বাটন ব্যবহার করুন।'
               : 'ক্রীড়া সম্পাদক নতুন টুর্নামেন্ট তৈরি করলে এখানে দেখা যাবে।'}
           </p>
-          {canEditTournament && (
-            <button
-              type="button"
-              onClick={() => setCreateOpen(true)}
-              className="tap-scale mt-4 inline-flex min-h-[48px] items-center gap-1.5 rounded-full bg-emerald-600 px-5 text-sm font-bold text-white"
-            >
-              <Plus className="h-4 w-4" />
-              <span>টুর্নামেন্ট তৈরি করুন</span>
-            </button>
-          )}
         </div>
       ) : (
         <div className="space-y-3">

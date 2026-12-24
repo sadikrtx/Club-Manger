@@ -216,7 +216,7 @@ export function LandingPage({ initialSection }: LandingPageProps) {
           </div>
         </div>
 
-        {/* Right Showcase: Authentic Desktop + Mobile Club Dashboard Device Mockup */}
+        {/* Right Showcase: Authentic CSS-Built Bangla Dashboard Preview Mockup (explicitly labeled preview, zero fake claims) */}
         <div className="mt-10 lg:col-span-7 lg:mt-0">
           <div className="relative pb-4 sm:pb-8 sm:pr-4">
             {/* Desktop Dashboard Frame */}
@@ -227,15 +227,15 @@ export function LandingPage({ initialSection }: LandingPageProps) {
                   <BrandMark logoUrl={platformLogoUrl} size="sm" className="!h-6 !w-6" />
                   <span className="text-xs font-bold text-[#065F46]">{platformSettings.appName}</span>
                 </div>
-                <span className="rounded-lg border border-[#10231C]/8 bg-white px-2.5 py-1 text-[11px] font-medium text-[#47635A]">
-                  clubmanager-bd.web.app/home
+                <span className="rounded-md border border-[#059669]/25 bg-[#ECFDF5] px-2.5 py-0.5 text-[10px] font-bold text-[#065F46]">
+                  ড্যাশবোর্ড প্রিভিউ · নমুনা
                 </span>
               </div>
 
-              {/* Dashboard App Grid */}
+              {/* Dashboard App Grid: Sidebar + Stats + CSS Chart */}
               <div className="grid grid-cols-12 bg-[#F4F7F6]">
-                {/* Left Mini Sidebar */}
-                <aside className="col-span-4 hidden border-r border-[#10231C]/8 bg-white p-3 sm:block">
+                {/* Left Mini Bangla Sidebar */}
+                <aside className="col-span-4 hidden flex-col justify-between border-r border-[#10231C]/8 bg-white p-3 sm:flex">
                   <div className="space-y-1">
                     {[
                       { label: 'হোম', active: true },
@@ -243,7 +243,7 @@ export function LandingPage({ initialSection }: LandingPageProps) {
                       { label: 'হিসাব ও চাঁদা', active: false },
                       { label: 'ক্যালেন্ডার', active: false },
                       { label: 'খেলাধুলা', active: false },
-                      { label: 'সবার চ্যাট', active: false },
+                      { label: 'সাধারণ চ্যাট', active: false },
                     ].map((row) => (
                       <div
                         key={row.label}
@@ -257,46 +257,90 @@ export function LandingPage({ initialSection }: LandingPageProps) {
                       </div>
                     ))}
                   </div>
+                  <div className="rounded-xl bg-[#F4F7F6] p-2 text-[10px] text-[#47635A]">
+                    <p className="font-bold text-[#10231C]">নমুনা প্রিভিউ</p>
+                    <p>আপনার ক্লাবের নিজস্ব ডেটা</p>
+                  </div>
                 </aside>
 
-                {/* Main Workspace Canvas */}
+                {/* Main Workspace Canvas: Stats + CSS Chart + Today Tasks */}
                 <div className="col-span-12 space-y-3 p-4 sm:col-span-8">
-                  {/* Deep Emerald Treasury Card */}
-                  <div className="rounded-2xl bg-gradient-to-br from-[#059669] to-[#064E3B] p-4 text-white">
-                    <div className="flex items-center justify-between">
+                  {/* Top Summary Card (no fake numeric claims) */}
+                  <div className="rounded-2xl bg-gradient-to-br from-[#065F46] to-[#022C22] p-3.5 text-white">
+                    <div className="flex items-center justify-between gap-2">
                       <span className="text-[11px] font-medium text-emerald-100">
-                        মোট তহবিল ব্যালেন্স
+                        তহবিল ও চাঁদা হিসাব
                       </span>
                       <span className="rounded-md bg-white/15 px-2 py-0.5 text-[10px] font-bold">
-                        হালনাগাদ
+                        নমুনা প্রিভিউ
                       </span>
                     </div>
-                    <p className="mt-1 text-2xl font-extrabold tabular-nums tracking-tight">
-                      ৳ ১,৪৮,৫০০
-                    </p>
-                    <div className="mt-2.5 grid grid-cols-2 gap-2 border-t border-white/15 pt-2.5 text-[11px]">
-                      <div>
-                        <span className="text-emerald-100/80">এই মাসের আয়</span>
-                        <p className="font-bold tabular-nums">+ ৳ ৩২,৪০০</p>
+                    <div className="mt-2.5 grid grid-cols-3 gap-2">
+                      <div className="rounded-xl bg-white/10 p-2">
+                        <p className="text-[10px] text-emerald-100/85">মোট জের</p>
+                        <p className="mt-0.5 text-xs font-bold">তহবিল অনুযায়ী</p>
                       </div>
-                      <div>
-                        <span className="text-emerald-100/80">সক্রিয় সদস্য</span>
-                        <p className="font-bold tabular-nums">৮৪ জন (৯২% পরিশোধিত)</p>
+                      <div className="rounded-xl bg-white/10 p-2">
+                        <p className="text-[10px] text-emerald-100/85">চাঁদা আদায়</p>
+                        <p className="mt-0.5 text-xs font-bold">বিকাশ ও নগদ</p>
+                      </div>
+                      <div className="rounded-xl bg-white/10 p-2">
+                        <p className="text-[10px] text-emerald-100/85">সদস্য ও হাজিরা</p>
+                        <p className="mt-0.5 text-xs font-bold">QR চেক-ইন</p>
                       </div>
                     </div>
                   </div>
 
-                  {/* Today Feed Preview */}
+                  {/* CSS-Built Monthly Income vs Expense Chart */}
                   <div className="rounded-2xl border border-[#10231C]/8 bg-white p-3">
-                    <div className="flex items-center justify-between pb-2">
-                      <span className="text-xs font-bold text-[#10231C]">আজকের ক্লাব</span>
-                      <span className="text-[11px] font-semibold text-[#059669]">৩টি কাজ</span>
+                    <div className="flex items-center justify-between gap-2 pb-2">
+                      <span className="text-xs font-bold text-[#10231C]">
+                        মাসিক আয়-ব্যয় চিত্র (নমুনা)
+                      </span>
+                      <div className="flex items-center gap-2.5 text-[10px] font-semibold text-[#47635A]">
+                        <span className="inline-flex items-center gap-1">
+                          <span className="h-2 w-2 rounded-xs bg-[#059669]" /> আয়
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <span className="h-2 w-2 rounded-xs bg-[#CBD5E1]" /> ব্যয়
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-6 items-end gap-2 border-b border-[#10231C]/10 pt-2">
+                      {[
+                        { month: 'জুলা', inH: 'h-10', outH: 'h-6' },
+                        { month: 'আগ', inH: 'h-12', outH: 'h-7' },
+                        { month: 'সেপ্টে', inH: 'h-9', outH: 'h-5' },
+                        { month: 'অক্টো', inH: 'h-14', outH: 'h-8' },
+                        { month: 'নভে', inH: 'h-11', outH: 'h-6' },
+                        { month: 'ডিসে', inH: 'h-16', outH: 'h-7' },
+                      ].map((bar) => (
+                        <div key={bar.month} className="flex flex-col items-center">
+                          <div className="flex h-16 items-end gap-1">
+                            <div className={`w-2.5 rounded-t-sm bg-[#059669] ${bar.inH}`} />
+                            <div className={`w-2.5 rounded-t-sm bg-[#CBD5E1] ${bar.outH}`} />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="mt-1.5 grid grid-cols-6 gap-2 text-center text-[10px] font-medium text-[#47635A]">
+                      {['জুলা', 'আগ', 'সেপ্টে', 'অক্টো', 'নভে', 'ডিসে'].map((m) => (
+                        <span key={m}>{m}</span>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Actionable Feed Preview */}
+                  <div className="rounded-2xl border border-[#10231C]/8 bg-white p-3">
+                    <div className="flex items-center justify-between pb-1.5">
+                      <span className="text-xs font-bold text-[#10231C]">ক্লাব কার্যক্রম (প্রিভিউ)</span>
+                      <span className="text-[10px] font-semibold text-[#065F46]">দৈনন্দিন ফ্লো</span>
                     </div>
                     <div className="space-y-1.5">
                       {[
-                        { title: 'কমিটি মাসিক সভা ও কার্যবিবরণী', sub: 'আজ বিকাল ৪:৩০ · উপস্থিতি ও RSVP' },
-                        { title: 'ফুটবল টুর্নামেন্ট ম্যাচ #৪', sub: 'শুক্রবার · স্কোরকার্ড ও পয়েন্ট টেবিল' },
-                        { title: '৩টি নতুন সদস্য আবেদন অপেক্ষমাণ', sub: 'সভাপতির অনুমোদনের জন্য প্রস্তুত' },
+                        { title: 'মাসিক সভা ও উপস্থিতি', sub: 'QR চেক-ইন, কার্যবিবরণী ও RSVP' },
+                        { title: 'খেলাধুলা ও টুর্নামেন্ট', sub: 'স্কোরবোর্ড, সূচি ও পয়েন্ট টেবিল' },
                       ].map((item) => (
                         <div
                           key={item.title}
@@ -319,19 +363,19 @@ export function LandingPage({ initialSection }: LandingPageProps) {
             <div className="mt-4 rounded-2xl border border-[#10231C]/12 bg-white p-3.5 shadow-lg sm:absolute sm:bottom-0 sm:right-0 sm:mt-0 sm:w-56">
               <div className="flex items-center justify-between border-b border-[#10231C]/8 pb-2">
                 <div>
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#059669]">
+                  <p className="text-[10px] font-bold tracking-wide text-[#059669]">
                     ডিজিটাল সদস্য কার্ড
                   </p>
-                  <p className="text-xs font-bold text-[#10231C]">রাফি আহমেদ · #০১৪</p>
+                  <p className="text-xs font-bold text-[#10231C]">সদস্য আইডি · নমুনা</p>
                 </div>
                 <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#ECFDF5] text-[#065F46]">
                   <QrCode className="h-5 w-5" />
                 </div>
               </div>
               <div className="mt-2 flex items-center justify-between text-[11px]">
-                <span className="font-semibold text-[#47635A]">রক্তের গ্রুপ: O+</span>
+                <span className="font-semibold text-[#47635A]">QR যাচাইযোগ্য</span>
                 <span className="rounded-md bg-[#ECFDF5] px-2 py-0.5 font-bold text-[#065F46]">
-                  যাচাইকৃত
+                  নমুনা প্রিভিউ
                 </span>
               </div>
             </div>

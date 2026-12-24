@@ -376,17 +376,6 @@ export function MembersPage({ onToast }: MembersPageProps) {
                   </div>
                 )}
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setEditingMember(null);
-                  setAddOpen(true);
-                }}
-                className="tap-scale inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#059669] px-4 text-sm font-semibold text-white hover:bg-[#065F46] lg:hidden"
-              >
-                <UserPlus className="h-4 w-4" />
-                <span>নতুন সদস্য</span>
-              </button>
             </div>
           )}
         </div>
@@ -417,7 +406,7 @@ export function MembersPage({ onToast }: MembersPageProps) {
             <button
               type="button"
               onClick={() => void handleCopyInvite()}
-              className="tap-scale inline-flex min-h-[48px] items-center gap-1.5 rounded-2xl bg-[#059669] px-4 text-xs font-bold text-white hover:bg-[#065F46]"
+              className="tap-scale inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl border border-[#059669]/30 bg-white px-4 text-xs font-bold text-[#065F46] hover:bg-[#ECFDF5]"
             >
               <Copy className="h-4 w-4" />
               <span>আমন্ত্রণ লিংক কপি</span>
@@ -487,35 +476,10 @@ export function MembersPage({ onToast }: MembersPageProps) {
 
       {viewMode === 'list' ? (
         <>
-          {/* Search (mobile only — desktop uses top bar search) + Filter Chips + Desktop Sort */}
+          {/* Filter Chips + Desktop Sort (Global Search lives in AppShell top bar) */}
           {members.length > 0 && (
           <section className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-            <div className="relative lg:hidden">
-              <Search
-                className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#47635A]"
-                aria-hidden="true"
-              />
-              <input
-                type="search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="নাম, মোবাইল বা নম্বর খুঁজুন"
-                aria-label="সদস্য খুঁজুন"
-                className="min-h-[44px] w-full rounded-xl border border-[#10231C]/12 bg-white pl-10 pr-10 text-sm text-[#10231C] placeholder:text-[#47635A]/60 focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/15"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  aria-label="সার্চ মুছুন"
-                  className="absolute right-1.5 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-xl text-[#47635A] hover:bg-black/5"
-                >
-                  <X className="h-5 w-5" />
-                </button>
-              )}
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-2.5 lg:flex-nowrap">
+            <div className="flex w-full flex-wrap items-center justify-between gap-2.5 lg:flex-nowrap">
               <div className="flex gap-2 overflow-x-auto no-scrollbar pb-0.5">
                 {FILTER_OPTIONS.map((opt) => {
                   const active = filter === opt.key;
@@ -524,10 +488,10 @@ export function MembersPage({ onToast }: MembersPageProps) {
                       key={opt.key}
                       type="button"
                       onClick={() => setFilter(opt.key)}
-                      className={`tap-scale min-h-[48px] shrink-0 whitespace-nowrap rounded-full px-4 text-sm font-semibold transition-colors ${
+                      className={`tap-scale min-h-[44px] shrink-0 whitespace-nowrap rounded-full border px-4 text-sm font-semibold transition-colors ${
                         active
-                          ? 'bg-[#059669] text-white shadow-sm'
-                          : 'border border-white bg-white/85 text-[#47635A] hover:text-[#10231C]'
+                          ? 'border-[#059669]/40 bg-[#ECFDF5] text-[#065F46]'
+                          : 'border-white bg-white/85 text-[#47635A] hover:text-[#10231C]'
                       }`}
                     >
                       {opt.label}
@@ -542,7 +506,7 @@ export function MembersPage({ onToast }: MembersPageProps) {
                     type="button"
                     onClick={() => setDensity('grid')}
                     aria-label="কার্ড ভিউ"
-                    className={`flex h-10 w-10 items-center justify-center rounded-lg ${density === 'grid' ? 'bg-[#059669] text-white' : 'text-[#47635A]'}`}
+                    className={`flex h-10 w-10 items-center justify-center rounded-lg ${density === 'grid' ? 'bg-[#ECFDF5] text-[#065F46]' : 'text-[#47635A]'}`}
                   >
                     <LayoutGrid className="h-4 w-4" />
                   </button>
@@ -550,7 +514,7 @@ export function MembersPage({ onToast }: MembersPageProps) {
                     type="button"
                     onClick={() => setDensity('compact')}
                     aria-label="তালিকা ভিউ"
-                    className={`flex h-10 w-10 items-center justify-center rounded-lg ${density === 'compact' ? 'bg-[#059669] text-white' : 'text-[#47635A]'}`}
+                    className={`flex h-10 w-10 items-center justify-center rounded-lg ${density === 'compact' ? 'bg-[#ECFDF5] text-[#065F46]' : 'text-[#47635A]'}`}
                   >
                     <List className="h-4 w-4" />
                   </button>
@@ -598,7 +562,7 @@ export function MembersPage({ onToast }: MembersPageProps) {
                       ? 'অন্য নাম, মোবাইল নম্বর বা সদস্য নম্বর দিয়ে আবার খুঁজুন।'
                       : 'সবাই দেখতে উপরের ফিল্টার পরিবর্তন করুন।'}
                 </p>
-                {searchQuery.trim() ? (
+                {searchQuery.trim() && (
                   <button
                     type="button"
                     onClick={() => setSearchQuery('')}
@@ -607,18 +571,6 @@ export function MembersPage({ onToast }: MembersPageProps) {
                     <X className="h-4 w-4" />
                     <span>সার্চ মুছুন</span>
                   </button>
-                ) : (
-                  members.length === 0 &&
-                  canManage && (
-                    <button
-                      type="button"
-                      onClick={() => setAddOpen(true)}
-                      className="tap-scale mt-4 inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#059669] px-5 text-sm font-bold text-white shadow-sm hover:bg-[#065F46] lg:hidden"
-                    >
-                      <UserPlus className="h-4 w-4" />
-                      <span>সদস্য যুক্ত করুন</span>
-                    </button>
-                  )
                 )}
               </div>
             ) : (
@@ -747,7 +699,7 @@ export function MembersPage({ onToast }: MembersPageProps) {
                           setAssignSearch('');
                           setAssignRoleTarget(roleKey);
                         }}
-                        className="tap-scale inline-flex min-h-[48px] shrink-0 items-center rounded-xl bg-[#059669] px-3.5 text-xs font-bold text-white hover:bg-[#065F46]"
+                        className="tap-scale inline-flex min-h-[40px] shrink-0 items-center rounded-xl border border-[#059669]/35 bg-white px-3.5 text-xs font-bold text-[#065F46] hover:bg-[#ECFDF5]"
                       >
                         দায়িত্ব দিন
                       </button>
