@@ -13,7 +13,7 @@ export function getAuthErrorMessage(error: unknown): string {
     case 'auth/email-already-in-use':
       return 'এই ইমেইল দিয়ে আগেই একটি অ্যাকাউন্ট খোলা হয়েছে।';
     case 'auth/weak-password':
-      return 'পাসওয়ার্ডটি খুব দুর্বল। কমপক্ষে ৬ অক্ষরের পাসওয়ার্ড দিন।';
+      return 'পাসওয়ার্ডটি খুব দুর্বল। কমপক্ষে ৮ অক্ষরের পাসওয়ার্ড দিন।';
     case 'auth/invalid-email':
       return 'সঠিক একটি ইমেইল ঠিকানা লিখুন।';
     case 'auth/too-many-requests':

@@ -200,8 +200,8 @@ export function LoginSecuritySection({ onToast }: LoginSecuritySectionProps) {
       setPwErr('বর্তমান পাসওয়ার্ড লিখুন।');
       return;
     }
-    if (newPw.length < 6) {
-      setPwErr('নতুন পাসওয়ার্ড কমপক্ষে 6 অক্ষরের হতে হবে।');
+    if (newPw.length < 8) {
+      setPwErr('নতুন পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে।');
       return;
     }
     if (newPw !== confirmPw) {
@@ -759,7 +759,7 @@ export function LoginSecuritySection({ onToast }: LoginSecuritySectionProps) {
               autoComplete="new-password"
               value={newPw}
               onChange={(e) => setNewPw(e.target.value)}
-              placeholder="কমপক্ষে 6 অক্ষর"
+              placeholder="কমপক্ষে ৮ অক্ষর"
               className="min-h-[50px] w-full rounded-2xl border border-[#065F46]/15 bg-white px-4 text-base text-[#10231C]"
             />
           </div>

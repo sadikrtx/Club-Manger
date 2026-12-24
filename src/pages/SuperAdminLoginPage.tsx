@@ -114,8 +114,8 @@ export function SuperAdminLoginPage() {
       setError('সঠিক একটি Gmail বা ইমেইল ঠিকানা লিখুন।');
       return;
     }
-    if (password.length < 6) {
-      setError('পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।');
+    if (password.length < 8) {
+      setError('পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে।');
       return;
     }
     if (password !== confirmPassword) {
@@ -427,7 +427,7 @@ export function SuperAdminLoginPage() {
                         autoComplete="new-password"
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
-                        placeholder="কমপক্ষে ৬ অক্ষর"
+                        placeholder="কমপক্ষে ৮ অক্ষর"
                         className="min-h-[48px] w-full rounded-2xl border border-[#064E3B]/20 bg-white pl-4 pr-12 text-sm text-[#10231C]"
                       />
                       <button

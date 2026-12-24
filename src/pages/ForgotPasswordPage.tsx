@@ -125,8 +125,8 @@ export function ForgotPasswordPage() {
     e.preventDefault();
     setBannerError('');
     let hasErr = false;
-    if (newPassword.length < 6) {
-      setPassError('নতুন পাসওয়ার্ড কমপক্ষে 6 অক্ষরের হতে হবে।');
+    if (newPassword.length < 8) {
+      setPassError('নতুন পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে।');
       hasErr = true;
     } else {
       setPassError('');
@@ -245,7 +245,7 @@ export function ForgotPasswordPage() {
                         if (bannerError) setBannerError('');
                       }}
                       autoComplete="new-password"
-                      placeholder="নতুন পাসওয়ার্ড লিখুন"
+                      placeholder="কমপক্ষে ৮ অক্ষরের নতুন পাসওয়ার্ড"
                       className={`min-h-[50px] w-full rounded-2xl border bg-white/95 pl-4 pr-14 text-base text-[#10231C] focus:outline-none focus:ring-2 ${
                         passError
                           ? 'border-rose-500 focus:ring-rose-200'

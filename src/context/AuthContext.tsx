@@ -910,6 +910,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!user || !user.email) {
         throw new Error('লগইন করা নেই।');
       }
+      if (newPassword.length < 8) {
+        throw new Error('নতুন পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে।');
+      }
       const credential = EmailAuthProvider.credential(user.email, currentPassword);
       try {
         await reauthenticateWithCredential(user, credential);
@@ -927,8 +930,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!user || !user.email) {
         throw new Error('লগইন করা নেই।');
       }
-      if (newPassword.length < 6) {
-        throw new Error('নতুন পাসওয়ার্ড কমপক্ষে 6 অক্ষরের হতে হবে।');
+      if (newPassword.length < 8) {
+        throw new Error('নতুন পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে।');
       }
       const emailCred = EmailAuthProvider.credential(user.email, newPassword);
       try {
@@ -1040,9 +1043,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const sendVerificationEmail = useCallback(async () => {
     const user = auth.currentUser;
     if (!user) throw new Error('লগইন করা নেই।');
+    const isAdminRoute =
+      typeof window !== 'undefined' && window.location.pathname.startsWith('/admin');
     try {
       await sendEmailVerification(user, {
-        url: `${window.location.origin}/profile`,
+        url: `${window.location.origin}${isAdminRoute ? '/admin' : '/profile'}`,
         handleCodeInApp: false,
       });
     } catch (err) {

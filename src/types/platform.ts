@@ -312,11 +312,25 @@ export interface SuperAdminAuditLog {
   adminName: string;
   adminEmail: string;
   action: string;
-  targetType: 'club' | 'user' | 'plan' | 'payment' | 'broadcast' | 'settings' | 'admin';
+  targetType: 'club' | 'user' | 'plan' | 'payment' | 'broadcast' | 'settings' | 'admin' | 'security';
   targetId: string;
   targetName: string;
   reason: string;
   createdAt?: Timestamp;
+}
+
+export interface SuperAdminSession {
+  id: string;
+  adminUid: string;
+  adminEmail: string;
+  adminName: string;
+  deviceLabel: string;
+  userAgent: string;
+  authMethod: 'google' | 'password';
+  status: 'active' | 'revoked';
+  loginAt?: Timestamp;
+  lastSeenAt?: Timestamp;
+  revokedAt?: Timestamp | null;
 }
 
 export interface TenantMember {

@@ -13,6 +13,7 @@ import {
   collection,
   doc,
   getDoc,
+  getDocs,
   increment,
   limit,
   onSnapshot,
@@ -70,6 +71,8 @@ interface PlatformContextValue {
   platformOgImageUrl: string | null;
   platformFaviconUrl: string | null;
   plans: SubscriptionPlan[];
+  plansReady: boolean;
+  refetchPlans: () => Promise<void>;
   memberships: ClubMembership[];
   activeClubId: string;
   activeClub: ClubRecord | null;
@@ -156,6 +159,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
   const [platformOgImageUrl, setPlatformOgImageUrl] = useState<string | null>(null);
   const [platformFaviconUrl, setPlatformFaviconUrl] = useState<string | null>(null);
   const [plans, setPlans] = useState<SubscriptionPlan[]>(makeFallbackPlans);
+  const [plansReady, setPlansReady] = useState(false);
   const [memberships, setMemberships] = useState<ClubMembership[]>([]);
   const [activeClubId, setActiveClubId] = useState<string>(() => readStoredActiveClubId());
   const [activeClubDoc, setActiveClubDoc] = useState<ClubRecord | null>(null);
@@ -344,12 +348,35 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
             .sort((a, b) => (a.sortOrder ?? 99) - (b.sortOrder ?? 99));
           setPlans(list);
         }
+        setPlansReady(true);
       },
       () => {
         setPlans(makeFallbackPlans());
+        setPlansReady(true);
       },
     );
     return unsub;
+  }, []);
+
+  const refetchPlans = useCallback(async () => {
+    try {
+      const snap = await getDocs(query(collection(db, 'plans'), limit(20)));
+      if (snap.empty) {
+        setPlans(makeFallbackPlans());
+      } else {
+        const list = snap.docs
+          .map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<SubscriptionPlan, 'id'>),
+          }))
+          .sort((a, b) => (a.sortOrder ?? 99) - (b.sortOrder ?? 99));
+        setPlans(list);
+      }
+    } catch {
+      // keep existing plans on transient failure
+    } finally {
+      setPlansReady(true);
+    }
   }, []);
 
   // Permanent Super Admin bootstrap lock check (public non-PII doc: system/superAdminBootstrap)
@@ -1023,6 +1050,8 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       platformOgImageUrl,
       platformFaviconUrl,
       plans,
+      plansReady,
+      refetchPlans,
       memberships,
       activeClubId,
       activeClub,
@@ -1052,6 +1081,8 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       platformOgImageUrl,
       platformFaviconUrl,
       plans,
+      plansReady,
+      refetchPlans,
       memberships,
       activeClubId,
       activeClub,

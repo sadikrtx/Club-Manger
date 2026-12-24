@@ -1,25 +1,33 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Activity,
+  AlertCircle,
   Ban,
   Building2,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   CreditCard,
+  Download,
   ExternalLink,
   Eye,
   Globe,
   LayoutDashboard,
   Lock,
   LogOut,
+  MailCheck,
   Megaphone,
   Package,
   Plus,
+  RefreshCw,
   Search,
   Settings,
+  ShieldAlert,
   ShieldCheck,
   Sparkles,
+  Unlock,
   Upload,
   UserPlus,
   Users,
@@ -29,20 +37,32 @@ import {
   Timestamp,
   collection,
   doc,
+  getDoc,
+  getDocs,
   limit,
   onSnapshot,
   query,
   serverTimestamp,
   setDoc,
   updateDoc,
+  where,
 } from 'firebase/firestore';
 import { BrandMark } from '../components/BrandMark';
 import { LoginSecuritySection } from '../components/LoginSecuritySection';
+import { SkeletonCards, SkeletonGrid } from '../components/SkeletonCards';
+import {
+  DASHBOARD_RANGE_OPTIONS,
+  type DashboardDateRange,
+  SuperAdminCharts,
+  getRangeStartMs,
+} from '../components/SuperAdminCharts';
+import { SuperAdminSessionsSection } from '../components/SuperAdminSessionsSection';
 import { useAuth } from '../context/AuthContext';
 import { usePlatform } from '../context/PlatformContext';
 import { normalizeEmail } from '../lib/errors';
+import { downloadCsv } from '../lib/export';
 import { db } from '../lib/firebase';
-import { toBanglaDigits } from '../lib/format';
+import { BANGLA_MONTHS, toBanglaDigits } from '../lib/format';
 import {
   compressImageToDataUrl,
   compressOgImageToDataUrl,
@@ -63,6 +83,7 @@ import {
   type SubscriptionPlan,
   type SuperAdminAuditLog,
   type SuperAdminEmailEntry,
+  type SuperAdminSession,
   getDaysRemaining,
   getEffectiveClubStatus,
   maskEmail,
@@ -79,6 +100,8 @@ type AdminTab =
   | 'settings'
   | 'security';
 
+type AuditFilterType = 'all' | SuperAdminAuditLog['targetType'];
+
 const PAYMENT_STATUS_BN: Record<string, string> = {
   confirmed: 'নিশ্চিত',
   pending: 'অপেক্ষমাণ',
@@ -92,20 +115,118 @@ const PROVIDER_BN: Record<string, string> = {
   payverify: 'PayVerify',
 };
 
+const SEGMENT_BN: Record<BroadcastSegment, string> = {
+  all: 'সব ক্লাব',
+  trial: 'শুধু Trial ক্লাব',
+  expiring: 'মেয়াদ শেষ হচ্ছে',
+  plan: 'নির্দিষ্ট প্ল্যান',
+};
+
+const AUDIT_CATEGORY_BN: Record<AuditFilterType, string> = {
+  all: 'সব অ্যাকশন',
+  admin: 'লগইন ও টিম',
+  club: 'ক্লাব',
+  user: 'ব্যবহারকারী',
+  plan: 'প্ল্যান',
+  payment: 'পেমেন্ট',
+  broadcast: 'ব্রডকাস্ট',
+  settings: 'সেটিংস',
+  security: 'সেশন ও নিরাপত্তা',
+};
+
+const CLUBS_PER_PAGE = 10;
+const DEVICE_KEY_STORAGE = 'bgsc_sa_device_id';
+
 function formatBnDate(ts?: Timestamp | null): string {
   if (!ts?.toDate) return '—';
   const d = ts.toDate();
-  return `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`;
+  if (Number.isNaN(d.getTime())) return '—';
+  return `${toBanglaDigits(d.getDate())} ${BANGLA_MONTHS[d.getMonth()]} ${toBanglaDigits(d.getFullYear())}`;
+}
+
+function formatBnDateTime(ts?: Timestamp | null): string {
+  if (!ts?.toDate) return '—';
+  const d = ts.toDate();
+  if (Number.isNaN(d.getTime())) return '—';
+  const hours = d.getHours();
+  const mins = toBanglaDigits(String(d.getMinutes()).padStart(2, '0'));
+  const period = hours >= 12 ? 'PM' : 'AM';
+  const h12 = toBanglaDigits(hours % 12 || 12);
+  return `${toBanglaDigits(d.getDate())} ${BANGLA_MONTHS[d.getMonth()]} ${toBanglaDigits(d.getFullYear())}, ${h12}:${mins} ${period}`;
+}
+
+function getOrCreateDeviceKey(forceRotate = false): string {
+  try {
+    const existing = forceRotate ? '' : localStorage.getItem(DEVICE_KEY_STORAGE) || '';
+    if (existing && /^[a-zA-Z0-9_-]{8,48}$/.test(existing)) {
+      return existing;
+    }
+    const fresh =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 28)
+        : `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
+    localStorage.setItem(DEVICE_KEY_STORAGE, fresh);
+    return fresh;
+  } catch {
+    return 'webbrowser01';
+  }
+}
+
+function describeBrowserDevice(): { label: string; userAgent: string } {
+  if (typeof navigator === 'undefined') {
+    return { label: 'ওয়েব ব্রাউজার', userAgent: '' };
+  }
+  const ua = navigator.userAgent || '';
+  let browser = 'ব্রাউজার';
+  if (/Edg\//i.test(ua)) browser = 'Edge';
+  else if (/Chrome\//i.test(ua) && !/Chromium/i.test(ua)) browser = 'Chrome';
+  else if (/Firefox\//i.test(ua)) browser = 'Firefox';
+  else if (/Safari\//i.test(ua) && !/Chrome/i.test(ua)) browser = 'Safari';
+
+  let os = 'ডেস্কটপ';
+  if (/Android/i.test(ua)) os = 'Android';
+  else if (/iPhone|iPad/i.test(ua)) os = 'iOS';
+  else if (/Windows/i.test(ua)) os = 'Windows';
+  else if (/Mac OS X/i.test(ua)) os = 'macOS';
+  else if (/Linux/i.test(ua)) os = 'Linux';
+
+  return {
+    label: `${browser} · ${os}`,
+    userAgent: ua.slice(0, 220),
+  };
+}
+
+function extractDomainLabel(rawUrl: string): string {
+  const clean = rawUrl.trim();
+  if (!clean) return 'clubmanager-bd.web.app';
+  try {
+    return new URL(clean).hostname || 'clubmanager-bd.web.app';
+  } catch {
+    return 'clubmanager-bd.web.app';
+  }
+}
+
+interface LoadingFlags {
+  clubs: boolean;
+  users: boolean;
+  memberships: boolean;
+  payments: boolean;
+  broadcasts: boolean;
+  auditLogs: boolean;
+  admins: boolean;
+  sessions: boolean;
 }
 
 export function SuperAdminDashboardPage() {
-  const { firebaseUser, logout } = useAuth();
+  const { firebaseUser, sendVerificationEmail, reloadAuthUser, logout } = useAuth();
   const {
     platformSettings,
     platformLogoUrl,
     platformOgImageUrl,
     platformFaviconUrl,
     plans,
+    plansReady,
+    refetchPlans,
     isSuperAdmin,
     superAdminBootstrap,
     superAdminReady,
@@ -116,8 +237,13 @@ export function SuperAdminDashboardPage() {
 
   const [tab, setTab] = useState<AdminTab>('dashboard');
   const [toast, setToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [dashboardRange, setDashboardRange] = useState<DashboardDateRange>('30d');
 
-  // Real platform collections
+  // Verification banner state
+  const [verifyBusy, setVerifyBusy] = useState(false);
+  const [verifyCheckBusy, setVerifyCheckBusy] = useState(false);
+
+  // Real platform collections + loading/error tracking (never fake zeros!)
   const [clubs, setClubs] = useState<ClubRecord[]>([]);
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [memberships, setMemberships] = useState<ClubMembership[]>([]);
@@ -125,12 +251,38 @@ export function SuperAdminDashboardPage() {
   const [broadcasts, setBroadcasts] = useState<PlatformBroadcast[]>([]);
   const [auditLogs, setAuditLogs] = useState<SuperAdminAuditLog[]>([]);
   const [adminEmails, setAdminEmails] = useState<SuperAdminEmailEntry[]>([]);
+  const [sessions, setSessions] = useState<SuperAdminSession[]>([]);
 
-  // Filters & search
+  const [loading, setLoading] = useState<LoadingFlags>({
+    clubs: true,
+    users: true,
+    memberships: true,
+    payments: true,
+    broadcasts: true,
+    auditLogs: true,
+    admins: true,
+    sessions: true,
+  });
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+
+  // Session tracking
+  const [deviceKey, setDeviceKey] = useState<string>(() => getOrCreateDeviceKey());
+  const sessionRecordedRef = useRef<string>('');
+  const currentSessionId = firebaseUser ? `${firebaseUser.uid}_${deviceKey}` : '';
+
+  // Filters, pagination & search
   const [clubSearch, setClubSearch] = useState('');
   const [clubFilter, setClubFilter] = useState<'all' | 'active' | 'trial' | 'expired' | 'suspended'>('all');
+  const [clubPage, setClubPage] = useState(1);
+
   const [userSearch, setUserSearch] = useState('');
+  const [auditSearch, setAuditSearch] = useState('');
+  const [auditFilter, setAuditFilter] = useState<AuditFilterType>('all');
+
   const [paymentSearch, setPaymentSearch] = useState('');
+  const [paymentStatusFilter, setPaymentStatusFilter] = useState<'all' | SubscriptionPayment['status']>('all');
+  const [paymentProviderFilter, setPaymentProviderFilter] = useState<'all' | 'manual' | 'payverify'>('all');
 
   // User disable modal
   const [disableTarget, setDisableTarget] = useState<UserProfile | null>(null);
@@ -149,6 +301,7 @@ export function SuperAdminDashboardPage() {
 
   // Plan editor
   const [editingPlan, setEditingPlan] = useState<Partial<SubscriptionPlan> | null>(null);
+  const [planModalMode, setPlanModalMode] = useState<'create' | 'edit'>('edit');
 
   // Manual payment activation modal
   const [manualPayOpen, setManualPayOpen] = useState(false);
@@ -157,26 +310,41 @@ export function SuperAdminDashboardPage() {
   const [manualCycle, setManualCycle] = useState<'monthly' | 'yearly'>('monthly');
   const [manualReason, setManualReason] = useState('');
 
-  // Broadcast form
+  // Broadcast form + preview modal
   const [bcTitle, setBcTitle] = useState('');
   const [bcMessage, setBcMessage] = useState('');
   const [bcSegment, setBcSegment] = useState<BroadcastSegment>('all');
   const [bcPlanId, setBcPlanId] = useState('standard');
+  const [bcPreviewOpen, setBcPreviewOpen] = useState(false);
+  const [bcSubmitting, setBcSubmitting] = useState(false);
 
-  // App Settings draft
+  // App Settings draft + per-section save + landing auto re-lock
   const [settingsDraft, setSettingsDraft] = useState<PlatformSettings>(DEFAULT_PLATFORM_SETTINGS);
   const [landingUnlock, setLandingUnlock] = useState(false);
+  const [savingSection, setSavingSection] = useState<'landing' | 'seo' | 'app' | null>(null);
   const logoInputRef = useRef<HTMLInputElement>(null);
   const ogInputRef = useRef<HTMLInputElement>(null);
 
-  const notify = (type: 'success' | 'error', text: string) => {
+  const notify = useCallback((type: 'success' | 'error', text: string) => {
     setToast({ type, text });
     window.setTimeout(() => setToast((prev) => (prev?.text === text ? null : prev)), 4500);
-  };
+  }, []);
 
   useEffect(() => {
     setSettingsDraft(platformSettings);
   }, [platformSettings]);
+
+  // Auto re-lock Landing ON/OFF switch whenever leaving settings tab
+  useEffect(() => {
+    if (tab !== 'settings') {
+      setLandingUnlock(false);
+    }
+  }, [tab]);
+
+  // Reset clubs page when filters change
+  useEffect(() => {
+    setClubPage(1);
+  }, [clubSearch, clubFilter]);
 
   // Guard: refuse non-Super-Admins immediately
   useEffect(() => {
@@ -185,6 +353,186 @@ export function SuperAdminDashboardPage() {
     }
   }, [superAdminReady, firebaseUser, isSuperAdmin, navigate]);
 
+  const writeAudit = useCallback(
+    async (
+      action: string,
+      targetType: SuperAdminAuditLog['targetType'],
+      targetId: string,
+      targetName: string,
+      reason: string,
+    ) => {
+      if (!firebaseUser) return;
+      const ref = doc(collection(db, 'superAdminAuditLogs'));
+      await setDoc(ref, {
+        id: ref.id,
+        adminUid: firebaseUser.uid,
+        adminName: (firebaseUser.displayName || 'Super Admin').slice(0, 100),
+        adminEmail: (firebaseUser.email || '').slice(0, 128),
+        action: action.slice(0, 120),
+        targetType,
+        targetId: targetId.slice(0, 128),
+        targetName: targetName.slice(0, 160),
+        reason: reason.trim().slice(0, 300),
+        createdAt: serverTimestamp(),
+      });
+    },
+    [firebaseUser],
+  );
+
+  // Explicit Firestore fetch helper for first-load recovery + tab-open refetch
+  const fetchCollections = useCallback(
+    async (keys: Array<keyof LoadingFlags>, forceTokenRefresh = false) => {
+      if (!firebaseUser || !isSuperAdmin) return;
+      if (forceTokenRefresh) {
+        await firebaseUser.getIdToken(true).catch(() => {});
+      }
+
+      const tasks: Array<Promise<void>> = [];
+
+      if (keys.includes('clubs')) {
+        tasks.push(
+          getDocs(query(collection(db, 'clubs'), limit(300)))
+            .then((snap) => {
+              setClubs(
+                snap.docs
+                  .map((d) => ({ id: d.id, ...(d.data() as Omit<ClubRecord, 'id'>) }))
+                  .sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0)),
+              );
+              setLoading((prev) => ({ ...prev, clubs: false }));
+            })
+            .catch(() => {
+              setLoadError('ক্লাব তালিকা লোড করতে সমস্যা হয়েছে। অনুগ্রহ করে পুনরায় চেষ্টা করুন।');
+              setLoading((prev) => ({ ...prev, clubs: false }));
+            }),
+        );
+      }
+
+      if (keys.includes('users')) {
+        tasks.push(
+          getDocs(query(collection(db, 'users'), limit(400)))
+            .then((snap) => {
+              setUsers(snap.docs.map((d) => d.data() as UserProfile));
+              setLoading((prev) => ({ ...prev, users: false }));
+            })
+            .catch(() => {
+              setLoadError('ব্যবহারকারী তালিকা লোড করতে সমস্যা হয়েছে।');
+              setLoading((prev) => ({ ...prev, users: false }));
+            }),
+        );
+      }
+
+      if (keys.includes('memberships')) {
+        tasks.push(
+          getDocs(query(collection(db, 'clubMemberships'), limit(500)))
+            .then((snap) => {
+              setMemberships(
+                snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ClubMembership, 'id'>) })),
+              );
+              setLoading((prev) => ({ ...prev, memberships: false }));
+            })
+            .catch(() => {
+              setLoading((prev) => ({ ...prev, memberships: false }));
+            }),
+        );
+      }
+
+      if (keys.includes('payments')) {
+        tasks.push(
+          getDocs(query(collection(db, 'subscriptionPayments'), limit(300)))
+            .then((snap) => {
+              setPayments(
+                snap.docs
+                  .map((d) => ({ id: d.id, ...(d.data() as Omit<SubscriptionPayment, 'id'>) }))
+                  .sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0)),
+              );
+              setLoading((prev) => ({ ...prev, payments: false }));
+            })
+            .catch(() => {
+              setLoadError('পেমেন্ট তালিকা লোড করতে সমস্যা হয়েছে।');
+              setLoading((prev) => ({ ...prev, payments: false }));
+            }),
+        );
+      }
+
+      if (keys.includes('broadcasts')) {
+        tasks.push(
+          getDocs(query(collection(db, 'broadcasts'), limit(100)))
+            .then((snap) => {
+              setBroadcasts(
+                snap.docs
+                  .map((d) => ({ id: d.id, ...(d.data() as Omit<PlatformBroadcast, 'id'>) }))
+                  .sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0)),
+              );
+              setLoading((prev) => ({ ...prev, broadcasts: false }));
+            })
+            .catch(() => {
+              setLoading((prev) => ({ ...prev, broadcasts: false }));
+            }),
+        );
+      }
+
+      if (keys.includes('auditLogs')) {
+        tasks.push(
+          getDocs(query(collection(db, 'superAdminAuditLogs'), limit(200)))
+            .then((snap) => {
+              setAuditLogs(
+                snap.docs
+                  .map((d) => ({ id: d.id, ...(d.data() as Omit<SuperAdminAuditLog, 'id'>) }))
+                  .sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0)),
+              );
+              setLoading((prev) => ({ ...prev, auditLogs: false }));
+            })
+            .catch(() => {
+              setLoading((prev) => ({ ...prev, auditLogs: false }));
+            }),
+        );
+      }
+
+      if (keys.includes('admins')) {
+        tasks.push(
+          getDocs(query(collection(db, 'superAdminEmails'), limit(50)))
+            .then((snap) => {
+              setAdminEmails(
+                snap.docs
+                  .map((d) => ({ ...(d.data() as SuperAdminEmailEntry), email: d.id }))
+                  .sort((a, b) => (b.isOwner ? 1 : 0) - (a.isOwner ? 1 : 0)),
+              );
+              setLoading((prev) => ({ ...prev, admins: false }));
+            })
+            .catch(() => {
+              setLoading((prev) => ({ ...prev, admins: false }));
+            }),
+        );
+      }
+
+      if (keys.includes('sessions')) {
+        tasks.push(
+          getDocs(
+            query(
+              collection(db, 'superAdminSessions'),
+              where('adminUid', '==', firebaseUser.uid),
+              limit(30),
+            ),
+          )
+            .then((snap) => {
+              setSessions(
+                snap.docs
+                  .map((d) => ({ id: d.id, ...(d.data() as Omit<SuperAdminSession, 'id'>) }))
+                  .sort((a, b) => (b.lastSeenAt?.toMillis?.() ?? 0) - (a.lastSeenAt?.toMillis?.() ?? 0)),
+              );
+              setLoading((prev) => ({ ...prev, sessions: false }));
+            })
+            .catch(() => {
+              setLoading((prev) => ({ ...prev, sessions: false }));
+            }),
+        );
+      }
+
+      await Promise.all(tasks);
+    },
+    [firebaseUser, isSuperAdmin],
+  );
+
   // Seed Banbaria club record & default plans safely (idempotent)
   useEffect(() => {
     if (!isSuperAdmin) return;
@@ -192,126 +540,310 @@ export function SuperAdminDashboardPage() {
     void ensureOwnerClubMigrated();
   }, [isSuperAdmin, ensureDefaultPlansSeeded, ensureOwnerClubMigrated]);
 
-  // Live Super Admin listeners (real data only!)
+  // Live Super Admin listeners + reliable token-hydrated initial fetch (fixes first-load zeros!)
   useEffect(() => {
-    if (!isSuperAdmin) return;
+    if (!isSuperAdmin || !firebaseUser) return;
+    let cancelled = false;
 
-    const uClubs = onSnapshot(
-      query(collection(db, 'clubs'), limit(300)),
-      (snap) => {
-        setClubs(
-          snap.docs
-            .map((d) => ({ id: d.id, ...(d.data() as Omit<ClubRecord, 'id'>) }))
-            .sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0)),
-        );
-      },
-      () => setClubs([]),
-    );
+    setLoadError(null);
+    setLoading({
+      clubs: true,
+      users: true,
+      memberships: true,
+      payments: true,
+      broadcasts: true,
+      auditLogs: true,
+      admins: true,
+      sessions: true,
+    });
 
-    const uUsers = onSnapshot(
-      query(collection(db, 'users'), limit(400)),
-      (snap) => {
-        setUsers(snap.docs.map((d) => d.data() as UserProfile));
-      },
-      () => setUsers([]),
-    );
+    let unsubs: Array<() => void> = [];
 
-    const uMem = onSnapshot(
-      query(collection(db, 'clubMemberships'), limit(500)),
-      (snap) => {
-        setMemberships(
-          snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ClubMembership, 'id'>) })),
-        );
-      },
-      () => setMemberships([]),
-    );
+    void (async () => {
+      // Force-refresh token before attaching listeners so newly logged-in admins never get stale empty/denied snapshots
+      await firebaseUser.getIdToken(true).catch(() => {});
+      if (cancelled) return;
 
-    const uPay = onSnapshot(
-      query(collection(db, 'subscriptionPayments'), limit(300)),
-      (snap) => {
-        setPayments(
-          snap.docs
-            .map((d) => ({ id: d.id, ...(d.data() as Omit<SubscriptionPayment, 'id'>) }))
-            .sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0)),
-        );
-      },
-      () => setPayments([]),
-    );
+      const uClubs = onSnapshot(
+        query(collection(db, 'clubs'), limit(300)),
+        (snap) => {
+          setClubs(
+            snap.docs
+              .map((d) => ({ id: d.id, ...(d.data() as Omit<ClubRecord, 'id'>) }))
+              .sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0)),
+          );
+          setLoading((prev) => ({ ...prev, clubs: false }));
+          setLoadError(null);
+        },
+        () => {
+          void fetchCollections(['clubs'], true);
+        },
+      );
 
-    const uBc = onSnapshot(
-      query(collection(db, 'broadcasts'), limit(100)),
-      (snap) => {
-        setBroadcasts(
-          snap.docs
-            .map((d) => ({ id: d.id, ...(d.data() as Omit<PlatformBroadcast, 'id'>) }))
-            .sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0)),
-        );
-      },
-      () => setBroadcasts([]),
-    );
+      const uUsers = onSnapshot(
+        query(collection(db, 'users'), limit(400)),
+        (snap) => {
+          setUsers(snap.docs.map((d) => d.data() as UserProfile));
+          setLoading((prev) => ({ ...prev, users: false }));
+        },
+        () => {
+          void fetchCollections(['users'], true);
+        },
+      );
 
-    const uAudit = onSnapshot(
-      query(collection(db, 'superAdminAuditLogs'), limit(150)),
-      (snap) => {
-        setAuditLogs(
-          snap.docs
-            .map((d) => ({ id: d.id, ...(d.data() as Omit<SuperAdminAuditLog, 'id'>) }))
-            .sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0)),
-        );
-      },
-      () => setAuditLogs([]),
-    );
+      const uMem = onSnapshot(
+        query(collection(db, 'clubMemberships'), limit(500)),
+        (snap) => {
+          setMemberships(
+            snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ClubMembership, 'id'>) })),
+          );
+          setLoading((prev) => ({ ...prev, memberships: false }));
+        },
+        () => {
+          void fetchCollections(['memberships'], true);
+        },
+      );
 
-    const uAdmins = onSnapshot(
-      query(collection(db, 'superAdminEmails'), limit(50)),
-      (snap) => {
-        setAdminEmails(
-          snap.docs
-            .map((d) => ({ ...(d.data() as SuperAdminEmailEntry), email: d.id }))
-            .sort((a, b) => (b.isOwner ? 1 : 0) - (a.isOwner ? 1 : 0)),
-        );
-      },
-      () => setAdminEmails([]),
-    );
+      const uPay = onSnapshot(
+        query(collection(db, 'subscriptionPayments'), limit(300)),
+        (snap) => {
+          setPayments(
+            snap.docs
+              .map((d) => ({ id: d.id, ...(d.data() as Omit<SubscriptionPayment, 'id'>) }))
+              .sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0)),
+          );
+          setLoading((prev) => ({ ...prev, payments: false }));
+        },
+        () => {
+          void fetchCollections(['payments'], true);
+        },
+      );
+
+      const uBc = onSnapshot(
+        query(collection(db, 'broadcasts'), limit(100)),
+        (snap) => {
+          setBroadcasts(
+            snap.docs
+              .map((d) => ({ id: d.id, ...(d.data() as Omit<PlatformBroadcast, 'id'>) }))
+              .sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0)),
+          );
+          setLoading((prev) => ({ ...prev, broadcasts: false }));
+        },
+        () => {
+          void fetchCollections(['broadcasts'], true);
+        },
+      );
+
+      const uAudit = onSnapshot(
+        query(collection(db, 'superAdminAuditLogs'), limit(200)),
+        (snap) => {
+          setAuditLogs(
+            snap.docs
+              .map((d) => ({ id: d.id, ...(d.data() as Omit<SuperAdminAuditLog, 'id'>) }))
+              .sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0)),
+          );
+          setLoading((prev) => ({ ...prev, auditLogs: false }));
+        },
+        () => {
+          void fetchCollections(['auditLogs'], true);
+        },
+      );
+
+      const uAdmins = onSnapshot(
+        query(collection(db, 'superAdminEmails'), limit(50)),
+        (snap) => {
+          setAdminEmails(
+            snap.docs
+              .map((d) => ({ ...(d.data() as SuperAdminEmailEntry), email: d.id }))
+              .sort((a, b) => (b.isOwner ? 1 : 0) - (a.isOwner ? 1 : 0)),
+          );
+          setLoading((prev) => ({ ...prev, admins: false }));
+        },
+        () => {
+          void fetchCollections(['admins'], true);
+        },
+      );
+
+      const uSessions = onSnapshot(
+        query(
+          collection(db, 'superAdminSessions'),
+          where('adminUid', '==', firebaseUser.uid),
+          limit(30),
+        ),
+        (snap) => {
+          setSessions(
+            snap.docs
+              .map((d) => ({ id: d.id, ...(d.data() as Omit<SuperAdminSession, 'id'>) }))
+              .sort((a, b) => (b.lastSeenAt?.toMillis?.() ?? 0) - (a.lastSeenAt?.toMillis?.() ?? 0)),
+          );
+          setLoading((prev) => ({ ...prev, sessions: false }));
+        },
+        () => {
+          void fetchCollections(['sessions'], true);
+        },
+      );
+
+      unsubs = [uClubs, uUsers, uMem, uPay, uBc, uAudit, uAdmins, uSessions];
+
+      // Immediate parallel hydration so first paint never lingers on skeletons or empty zeros
+      void fetchCollections(
+        ['clubs', 'users', 'memberships', 'payments', 'broadcasts', 'auditLogs', 'admins', 'sessions'],
+        false,
+      );
+      void refetchPlans();
+    })();
 
     return () => {
-      uClubs();
-      uUsers();
-      uMem();
-      uPay();
-      uBc();
-      uAudit();
-      uAdmins();
+      cancelled = true;
+      for (const u of unsubs) u();
     };
-  }, [isSuperAdmin]);
+  }, [isSuperAdmin, firebaseUser, fetchCollections, refetchPlans]);
 
-  const writeAudit = async (
-    action: string,
-    targetType: SuperAdminAuditLog['targetType'],
-    targetId: string,
-    targetName: string,
-    reason: string,
-  ) => {
-    if (!firebaseUser) return;
-    const ref = doc(collection(db, 'superAdminAuditLogs'));
-    await setDoc(ref, {
-      id: ref.id,
-      adminUid: firebaseUser.uid,
-      adminName: firebaseUser.displayName || 'Super Admin',
-      adminEmail: firebaseUser.email || '',
-      action,
-      targetType,
-      targetId,
-      targetName,
-      reason: reason.trim().slice(0, 300),
-      createdAt: serverTimestamp(),
+  // Refetch active tab's data whenever switching tabs so data is always fresh
+  useEffect(() => {
+    if (!isSuperAdmin || !firebaseUser) return;
+    if (tab === 'dashboard') {
+      void fetchCollections(['clubs', 'users', 'payments']);
+      void refetchPlans();
+    } else if (tab === 'clubs') {
+      void fetchCollections(['clubs']);
+    } else if (tab === 'users') {
+      void fetchCollections(['users', 'memberships', 'admins', 'auditLogs']);
+    } else if (tab === 'plans') {
+      void refetchPlans();
+      void fetchCollections(['clubs']);
+    } else if (tab === 'payments') {
+      void fetchCollections(['payments', 'clubs']);
+    } else if (tab === 'broadcast') {
+      void fetchCollections(['broadcasts', 'clubs']);
+    } else if (tab === 'security') {
+      void fetchCollections(['sessions', 'auditLogs']);
+    }
+  }, [tab, isSuperAdmin, firebaseUser, fetchCollections, refetchPlans]);
+
+  // Record active Super Admin session + log login event cleanly (deduped per signInTime)
+  useEffect(() => {
+    if (!isSuperAdmin || !firebaseUser) return;
+
+    const signInTime = firebaseUser.metadata?.lastSignInTime || 'session';
+    const dedupKey = `${firebaseUser.uid}:${signInTime}`;
+    if (sessionRecordedRef.current === dedupKey) return;
+    sessionRecordedRef.current = dedupKey;
+
+    const authMethod: 'google' | 'password' = firebaseUser.providerData.some(
+      (p) => p.providerId === 'google.com',
+    )
+      ? 'google'
+      : 'password';
+    const device = describeBrowserDevice();
+
+    void (async () => {
+      try {
+        let activeDevKey = deviceKey;
+        let sessionRef = doc(db, 'superAdminSessions', `${firebaseUser.uid}_${activeDevKey}`);
+        const existingSnap = await getDoc(sessionRef).catch(() => null);
+
+        if (existingSnap?.exists()) {
+          const existingData = existingSnap.data() as SuperAdminSession;
+          const revokedMs = existingData.revokedAt?.toMillis?.() ?? 0;
+          const signInMs = firebaseUser.metadata?.lastSignInTime
+            ? new Date(firebaseUser.metadata.lastSignInTime).getTime()
+            : 0;
+
+          if (existingData.status === 'revoked') {
+            if (revokedMs > signInMs && signInMs > 0) {
+              const rotated = getOrCreateDeviceKey(true);
+              setDeviceKey(rotated);
+              await logout();
+              return;
+            }
+            // User logged back in after an older revocation: issue a fresh device session key
+            activeDevKey = getOrCreateDeviceKey(true);
+            setDeviceKey(activeDevKey);
+            sessionRef = doc(db, 'superAdminSessions', `${firebaseUser.uid}_${activeDevKey}`);
+            await setDoc(sessionRef, {
+              id: `${firebaseUser.uid}_${activeDevKey}`,
+              adminUid: firebaseUser.uid,
+              adminEmail: normalizeEmail(firebaseUser.email || '') || 'admin@clubmanager.local',
+              adminName: (firebaseUser.displayName || 'Super Admin').slice(0, 100),
+              deviceLabel: device.label,
+              userAgent: device.userAgent,
+              authMethod,
+              status: 'active',
+              loginAt: serverTimestamp(),
+              lastSeenAt: serverTimestamp(),
+            });
+          } else {
+            await updateDoc(sessionRef, {
+              deviceLabel: device.label,
+              userAgent: device.userAgent,
+              authMethod,
+              adminName: (firebaseUser.displayName || 'Super Admin').slice(0, 100),
+              adminEmail: normalizeEmail(firebaseUser.email || '') || 'admin@clubmanager.local',
+              lastSeenAt: serverTimestamp(),
+            });
+          }
+        } else {
+          await setDoc(sessionRef, {
+            id: `${firebaseUser.uid}_${activeDevKey}`,
+            adminUid: firebaseUser.uid,
+            adminEmail: normalizeEmail(firebaseUser.email || '') || 'admin@clubmanager.local',
+            adminName: (firebaseUser.displayName || 'Super Admin').slice(0, 100),
+            deviceLabel: device.label,
+            userAgent: device.userAgent,
+            authMethod,
+            status: 'active',
+            loginAt: serverTimestamp(),
+            lastSeenAt: serverTimestamp(),
+          });
+        }
+
+        // Log login event once per actual Firebase signInTime
+        const loginStorageKey = `bgsc_sa_login_logged_${firebaseUser.uid}`;
+        let alreadyLogged = false;
+        try {
+          alreadyLogged = sessionStorage.getItem(loginStorageKey) === signInTime;
+        } catch {
+          alreadyLogged = false;
+        }
+        if (!alreadyLogged) {
+          try {
+            sessionStorage.setItem(loginStorageKey, signInTime);
+          } catch {
+            // ignore
+          }
+          await writeAudit(
+            'সুপার অ্যাডমিন লগইন',
+            'admin',
+            firebaseUser.uid,
+            maskEmail(firebaseUser.email || ''),
+            `${authMethod === 'google' ? 'Google' : 'ইমেইল+পাসওয়ার্ড'} · ${device.label}`,
+          );
+        }
+      } catch {
+        // non-blocking
+      }
+    })();
+  }, [isSuperAdmin, firebaseUser, deviceKey, writeAudit, logout]);
+
+  // Real-time enforcement: if another device revokes this session, log out immediately
+  useEffect(() => {
+    if (!isSuperAdmin || !firebaseUser || !currentSessionId) return;
+    const unsub = onSnapshot(doc(db, 'superAdminSessions', currentSessionId), (snap) => {
+      if (snap.exists() && (snap.data() as SuperAdminSession).status === 'revoked') {
+        const rotated = getOrCreateDeviceKey(true);
+        setDeviceKey(rotated);
+        void logout();
+      }
     });
-  };
+    return unsub;
+  }, [isSuperAdmin, firebaseUser, currentSessionId, logout]);
 
   // Real aggregated dashboard metrics (zero fake numbers!)
   const metrics = useMemo(() => {
     const now = new Date();
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+    const rangeStart = getRangeStartMs(dashboardRange);
 
     let activeCount = 0;
     let trialCount = 0;
@@ -319,6 +851,7 @@ export function SuperAdminDashboardPage() {
     let suspendedCount = 0;
     let lifetimeCount = 0;
     let newThisMonth = 0;
+    let newInRange = 0;
     let totalMembers = 0;
     const expiringIn7: ClubRecord[] = [];
 
@@ -331,7 +864,9 @@ export function SuperAdminDashboardPage() {
       else if (st === 'lifetime_free') lifetimeCount++;
 
       totalMembers += Number(c.memberCount || 0);
-      if ((c.createdAt?.toMillis?.() ?? 0) >= monthStart) newThisMonth++;
+      const createdMs = c.createdAt?.toMillis?.() ?? 0;
+      if (createdMs >= monthStart) newThisMonth++;
+      if (rangeStart === 0 || createdMs >= rangeStart) newInRange++;
 
       const days = getDaysRemaining(c);
       if (days !== null && days >= 0 && days <= 7 && st !== 'suspended') {
@@ -341,11 +876,18 @@ export function SuperAdminDashboardPage() {
 
     const confirmedPayments = payments.filter((p) => p.status === 'confirmed');
     const totalIncome = confirmedPayments.reduce((s, p) => s + Number(p.amount || 0), 0);
-    const monthIncome = confirmedPayments
-      .filter((p) => (p.confirmedAt?.toMillis?.() ?? p.createdAt?.toMillis?.() ?? 0) >= monthStart)
+    const rangeIncome = confirmedPayments
+      .filter((p) => {
+        const ms = p.confirmedAt?.toMillis?.() ?? p.createdAt?.toMillis?.() ?? 0;
+        return rangeStart === 0 || ms >= rangeStart;
+      })
       .reduce((s, p) => s + Number(p.amount || 0), 0);
     const pendingPayments = payments.filter((p) => p.status === 'pending').length;
     const newUsersThisMonth = users.filter((u) => (u.createdAt?.toMillis?.() ?? 0) >= monthStart).length;
+    const newUsersInRange = users.filter((u) => {
+      const ms = u.createdAt?.toMillis?.() ?? 0;
+      return rangeStart === 0 || ms >= rangeStart;
+    }).length;
     const recentClubs = clubs.slice(0, 5);
     const recentUsers = [...users]
       .sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0))
@@ -355,21 +897,36 @@ export function SuperAdminDashboardPage() {
       totalClubs: clubs.length,
       totalUsers: users.length,
       newUsersThisMonth,
+      newUsersInRange,
       activeCount,
       trialCount,
       expiredCount,
       suspendedCount,
       lifetimeCount,
       newThisMonth,
+      newInRange,
       totalMembers,
       totalIncome,
-      monthIncome,
+      rangeIncome,
       pendingPayments,
       expiringIn7,
       recentClubs,
       recentUsers,
     };
-  }, [clubs, users, payments]);
+  }, [clubs, users, payments, dashboardRange]);
+
+  const planSubscribers = useMemo(() => {
+    const map: Record<string, { total: number; active: number; trial: number }> = {};
+    for (const c of clubs) {
+      const pid = c.planId || 'standard';
+      if (!map[pid]) map[pid] = { total: 0, active: 0, trial: 0 };
+      map[pid].total += 1;
+      const st = getEffectiveClubStatus(c);
+      if (st === 'active' || st === 'lifetime_free') map[pid].active += 1;
+      else if (st === 'trial') map[pid].trial += 1;
+    }
+    return map;
+  }, [clubs]);
 
   const filteredClubs = useMemo(() => {
     const q = clubSearch.trim().toLowerCase();
@@ -390,6 +947,13 @@ export function SuperAdminDashboardPage() {
     });
   }, [clubs, clubFilter, clubSearch]);
 
+  const totalClubPages = Math.max(1, Math.ceil(filteredClubs.length / CLUBS_PER_PAGE));
+  const safeClubPage = Math.min(clubPage, totalClubPages);
+  const paginatedClubs = useMemo(() => {
+    const start = (safeClubPage - 1) * CLUBS_PER_PAGE;
+    return filteredClubs.slice(start, start + CLUBS_PER_PAGE);
+  }, [filteredClubs, safeClubPage]);
+
   const filteredUsers = useMemo(() => {
     const q = userSearch.trim().toLowerCase();
     if (!q) return users;
@@ -401,20 +965,111 @@ export function SuperAdminDashboardPage() {
     );
   }, [users, userSearch]);
 
+  const filteredAuditLogs = useMemo(() => {
+    const q = auditSearch.trim().toLowerCase();
+    return auditLogs.filter((log) => {
+      if (auditFilter !== 'all' && log.targetType !== auditFilter) return false;
+      if (!q) return true;
+      return (
+        log.action.toLowerCase().includes(q) ||
+        log.targetName.toLowerCase().includes(q) ||
+        log.adminEmail.toLowerCase().includes(q) ||
+        log.adminName.toLowerCase().includes(q) ||
+        (log.reason || '').toLowerCase().includes(q)
+      );
+    });
+  }, [auditLogs, auditSearch, auditFilter]);
+
+  const loginHistoryLogs = useMemo(
+    () =>
+      auditLogs.filter(
+        (log) =>
+          log.action === 'সুপার অ্যাডমিন লগইন' ||
+          log.action === 'প্রথম সুপার অ্যাডমিন সেটআপ',
+      ),
+    [auditLogs],
+  );
+
   const filteredPayments = useMemo(() => {
     const q = paymentSearch.trim().toLowerCase();
-    if (!q) return payments;
-    return payments.filter(
-      (p) =>
+    return payments.filter((p) => {
+      if (paymentStatusFilter !== 'all' && p.status !== paymentStatusFilter) return false;
+      if (paymentProviderFilter !== 'all' && p.provider !== paymentProviderFilter) return false;
+      if (!q) return true;
+      return (
         p.clubNameBn.toLowerCase().includes(q) ||
         p.planName.toLowerCase().includes(q) ||
-        (p.manualReason || '').toLowerCase().includes(q),
-    );
-  }, [payments, paymentSearch]);
+        (p.manualReason || '').toLowerCase().includes(q) ||
+        (p.activatedBy || '').toLowerCase().includes(q)
+      );
+    });
+  }, [payments, paymentSearch, paymentStatusFilter, paymentProviderFilter]);
+
+  const filteredConfirmedIncome = useMemo(
+    () =>
+      filteredPayments
+        .filter((p) => p.status === 'confirmed')
+        .reduce((sum, p) => sum + Number(p.amount || 0), 0),
+    [filteredPayments],
+  );
+
+  // Dynamic Broadcast Recipient List
+  const matchingBroadcastClubs = useMemo(() => {
+    return clubs.filter((c) => {
+      const st = getEffectiveClubStatus(c);
+      if (bcSegment === 'all') return true;
+      if (bcSegment === 'trial') return st === 'trial';
+      if (bcSegment === 'expiring') {
+        const d = getDaysRemaining(c);
+        return st === 'expired' || (d !== null && d <= 7);
+      }
+      if (bcSegment === 'plan') return c.planId === bcPlanId;
+      return false;
+    });
+  }, [clubs, bcSegment, bcPlanId]);
 
   if (!superAdminReady || !isSuperAdmin) {
     return null;
   }
+
+  const handleManualRefreshAll = async () => {
+    setRefreshing(true);
+    setLoadError(null);
+    await Promise.all([
+      fetchCollections(
+        ['clubs', 'users', 'memberships', 'payments', 'broadcasts', 'auditLogs', 'admins', 'sessions'],
+        true,
+      ),
+      refetchPlans(),
+    ]);
+    setRefreshing(false);
+    notify('success', 'সব তথ্য পুনরায় হালনাগাদ করা হয়েছে।');
+  };
+
+  // Verification actions for top reminder banner
+  const handleSendBannerVerification = async () => {
+    setVerifyBusy(true);
+    try {
+      await sendVerificationEmail();
+      notify('success', 'যাচাই লিংক আপনার ইমেইলে পাঠানো হয়েছে। ইনবক্স বা স্প্যাম দেখুন।');
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'যাচাই লিংক পাঠানো যায়নি।');
+    } finally {
+      setVerifyBusy(false);
+    }
+  };
+
+  const handleCheckBannerVerification = async () => {
+    setVerifyCheckBusy(true);
+    try {
+      await reloadAuthUser();
+      notify('success', 'ইমেইল যাচাই অবস্থা হালনাগাদ করা হয়েছে।');
+    } catch {
+      notify('error', 'অবস্থা যাচাই করা যায়নি।');
+    } finally {
+      setVerifyCheckBusy(false);
+    }
+  };
 
   // Club actions
   const handleToggleSuspend = async (club: ClubRecord) => {
@@ -497,7 +1152,7 @@ export function SuperAdminDashboardPage() {
         club.nameBn,
         actionReason.trim() || 'ম্যানুয়াল মেয়াদ বৃদ্ধি',
       );
-      notify('success', `মেয়াদ ${days} দিন বাড়ানো হয়েছে।`);
+      notify('success', `মেয়াদ ${toBanglaDigits(days)} দিন বাড়ানো হয়েছে।`);
     } catch {
       notify('error', 'মেয়াদ বাড়ানো যায়নি।');
     }
@@ -521,6 +1176,11 @@ export function SuperAdminDashboardPage() {
         club.nameBn,
         actionReason.trim() || 'অ্যাডমিন প্ল্যান পরিবর্তন',
       );
+      setSelectedClub((prev) =>
+        prev?.id === club.id
+          ? { ...prev, planId: target.id, planName: target.name, memberLimit: target.memberLimit }
+          : prev,
+      );
       notify('success', `প্ল্যান ${target.name}-এ পরিবর্তিত হয়েছে।`);
     } catch {
       notify('error', 'প্ল্যান পরিবর্তন করা যায়নি।');
@@ -533,6 +1193,10 @@ export function SuperAdminDashboardPage() {
         privateNote: clubPrivateNote.trim().slice(0, 600),
         updatedAt: serverTimestamp(),
       });
+      await writeAudit('ক্লাব প্রাইভেট নোট হালনাগাদ', 'club', club.id, club.nameBn, 'অভ্যন্তরীণ নোট সংরক্ষণ');
+      setSelectedClub((prev) =>
+        prev?.id === club.id ? { ...prev, privateNote: clubPrivateNote.trim().slice(0, 600) } : prev,
+      );
       notify('success', 'প্রাইভেট নোট সংরক্ষিত হয়েছে।');
     } catch {
       notify('error', 'নোট সংরক্ষণ করা যায়নি।');
@@ -541,10 +1205,14 @@ export function SuperAdminDashboardPage() {
 
   const handleSavePlan = async (e: FormEvent) => {
     e.preventDefault();
-    if (!editingPlan?.name?.trim()) return;
+    if (!editingPlan?.name?.trim()) {
+      notify('error', 'প্ল্যানের নাম লিখুন।');
+      return;
+    }
     const id =
       editingPlan.id?.trim().toLowerCase().replace(/[^a-z0-9-]/g, '') ||
-      editingPlan.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-');
+      editingPlan.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-') ||
+      `plan-${Date.now().toString(36)}`;
     const monthly = Math.max(0, Number(editingPlan.monthlyPrice) || 0);
     const yearly = Math.max(0, Number(editingPlan.yearlyPrice) || monthly * 10);
     try {
@@ -570,8 +1238,15 @@ export function SuperAdminDashboardPage() {
         },
         { merge: true },
       );
-      await writeAudit('প্ল্যান সংরক্ষণ', 'plan', id, editingPlan.name.trim(), 'প্ল্যান হালনাগাদ');
+      await writeAudit(
+        planModalMode === 'create' ? 'নতুন প্ল্যান তৈরি' : 'প্ল্যান সম্পাদনা',
+        'plan',
+        id,
+        editingPlan.name.trim(),
+        `মাসিক ৳${monthly} · বার্ষিক ৳${yearly}`,
+      );
       setEditingPlan(null);
+      void refetchPlans();
       notify('success', 'প্ল্যান সংরক্ষিত হয়েছে (নতুন ক্রয়ে প্রযোজ্য)।');
     } catch {
       notify('error', 'প্ল্যান সংরক্ষণ করা যায়নি।');
@@ -635,21 +1310,13 @@ export function SuperAdminDashboardPage() {
     }
   };
 
-  const handleSendBroadcast = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!bcTitle.trim() || !bcMessage.trim()) return;
-    const deliveredCount = clubs.filter((c) => {
-      const st = getEffectiveClubStatus(c);
-      if (bcSegment === 'all') return true;
-      if (bcSegment === 'trial') return st === 'trial';
-      if (bcSegment === 'expiring') {
-        const d = getDaysRemaining(c);
-        return st === 'expired' || (d !== null && d <= 7);
-      }
-      if (bcSegment === 'plan') return c.planId === bcPlanId;
-      return false;
-    }).length;
-
+  const publishBroadcast = async () => {
+    if (!bcTitle.trim() || !bcMessage.trim()) {
+      notify('error', 'শিরোনাম ও বার্তা উভয়ই লিখুন।');
+      return;
+    }
+    const deliveredCount = matchingBroadcastClubs.length;
+    setBcSubmitting(true);
     try {
       const ref = doc(collection(db, 'broadcasts'));
       await setDoc(ref, {
@@ -666,12 +1333,46 @@ export function SuperAdminDashboardPage() {
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
-      await writeAudit('ব্রডকাস্ট প্রকাশ', 'broadcast', ref.id, bcTitle.trim(), `${deliveredCount} ক্লাব`);
+      await writeAudit(
+        'ব্রডকাস্ট প্রকাশ',
+        'broadcast',
+        ref.id,
+        bcTitle.trim(),
+        `${SEGMENT_BN[bcSegment]} · ${deliveredCount} ক্লাব`,
+      );
       setBcTitle('');
       setBcMessage('');
-      notify('success', `ঘোষণা প্রকাশিত হয়েছে (${deliveredCount} ক্লাব লক্ষ্য)।`);
+      setBcPreviewOpen(false);
+      notify('success', `ঘোষণা প্রকাশিত হয়েছে (${toBanglaDigits(deliveredCount)} ক্লাব প্রাপ্য)।`);
     } catch {
       notify('error', 'ঘোষণা প্রকাশ করা যায়নি।');
+    } finally {
+      setBcSubmitting(false);
+    }
+  };
+
+  const handleSendBroadcast = async (e: FormEvent) => {
+    e.preventDefault();
+    await publishBroadcast();
+  };
+
+  const handleToggleBroadcastActive = async (b: PlatformBroadcast) => {
+    const nextActive = !b.active;
+    try {
+      await updateDoc(doc(db, 'broadcasts', b.id), {
+        active: nextActive,
+        updatedAt: serverTimestamp(),
+      });
+      await writeAudit(
+        nextActive ? 'ব্রডকাস্ট পুনরায় চালু' : 'ব্রডকাস্ট বন্ধ',
+        'broadcast',
+        b.id,
+        b.title,
+        nextActive ? 'পুনরায় দৃশ্যমান' : 'প্রদর্শন বন্ধ',
+      );
+      notify('success', nextActive ? 'ঘোষণাটি চালু হয়েছে।' : 'ঘোষণাটি বন্ধ করা হয়েছে।');
+    } catch {
+      notify('error', 'ব্রডকাস্ট অবস্থা পরিবর্তন করা যায়নি।');
     }
   };
 
@@ -793,6 +1494,27 @@ export function SuperAdminDashboardPage() {
     }
   };
 
+  const handleRevokeSession = async (session: SuperAdminSession) => {
+    if (!firebaseUser) return;
+    try {
+      await updateDoc(doc(db, 'superAdminSessions', session.id), {
+        status: 'revoked',
+        revokedAt: serverTimestamp(),
+        lastSeenAt: serverTimestamp(),
+      });
+      await writeAudit(
+        'অ্যাডমিন সেশন বন্ধ',
+        'security',
+        session.id,
+        session.deviceLabel,
+        'দূরবর্তী সেশন বাতিল',
+      );
+      notify('success', `${session.deviceLabel} সেশনটি বন্ধ করা হয়েছে।`);
+    } catch {
+      notify('error', 'সেশন বন্ধ করা যায়নি।');
+    }
+  };
+
   const handleLogoUpload = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -853,30 +1575,192 @@ export function SuperAdminDashboardPage() {
     }
   };
 
-  const handleSaveSettings = async (e: FormEvent) => {
+  // Separate save handlers per settings section
+  const handleSaveLandingSettings = async (e: FormEvent) => {
     e.preventDefault();
+    setSavingSection('landing');
     try {
       await setDoc(
         doc(db, 'platformSettings', 'public'),
         {
-          ...settingsDraft,
-          appName: settingsDraft.appName.trim() || 'Club Manager',
-          seoTitle: settingsDraft.seoTitle.trim() || `${settingsDraft.appName.trim() || 'Club Manager'} — বাংলাদেশের ক্লাব ব্যবস্থাপনা অ্যাপ`,
-          seoDescription: settingsDraft.seoDescription.trim(),
-          seoKeywords: settingsDraft.seoKeywords.trim(),
-          canonicalUrl: settingsDraft.canonicalUrl.trim(),
+          landingEnabled: settingsDraft.landingEnabled,
+          landingOffTitle: settingsDraft.landingOffTitle.trim() || DEFAULT_PLATFORM_SETTINGS.landingOffTitle,
+          landingOffMessage:
+            settingsDraft.landingOffMessage.trim() || DEFAULT_PLATFORM_SETTINGS.landingOffMessage,
           updatedBy: firebaseUser?.uid || '',
           updatedAt: serverTimestamp(),
         },
         { merge: true },
       );
-      await writeAudit('অ্যাপ ও SEO সেটিংস হালনাগাদ', 'settings', 'public', settingsDraft.appName, 'প্ল্যাটফর্ম/SEO/ল্যান্ডিং সেটিংস');
+      await writeAudit(
+        'ল্যান্ডিং পেজ সেটিংস হালনাগাদ',
+        'settings',
+        'landing',
+        settingsDraft.landingEnabled ? 'ল্যান্ডিং চালু' : 'ল্যান্ডিং বন্ধ',
+        settingsDraft.landingEnabled ? 'পাবলিক পেজ সক্রিয়' : 'শুধু লগইন মোড চালু',
+      );
       await invalidateServerSeo();
       setLandingUnlock(false);
-      notify('success', 'অ্যাপ, ল্যান্ডিং ও SEO সেটিংস সংরক্ষিত হয়েছে।');
+      notify('success', 'ল্যান্ডিং পেজ নিয়ন্ত্রণ সংরক্ষিত ও পুনরায় লক করা হয়েছে।');
     } catch {
-      notify('error', 'সেটিংস সংরক্ষণ করা যায়নি।');
+      notify('error', 'ল্যান্ডিং সেটিংস সংরক্ষণ করা যায়নি।');
+    } finally {
+      setSavingSection(null);
     }
+  };
+
+  const handleSaveSeoSettings = async (e: FormEvent) => {
+    e.preventDefault();
+    setSavingSection('seo');
+    const cleanCanonical = settingsDraft.canonicalUrl.trim();
+    const cleanSeoTitle =
+      settingsDraft.seoTitle.trim() ||
+      `${settingsDraft.appName.trim() || 'Club Manager'} — বাংলাদেশের ক্লাব ব্যবস্থাপনা অ্যাপ`;
+    try {
+      await setDoc(
+        doc(db, 'platformSettings', 'public'),
+        {
+          seoTitle: cleanSeoTitle,
+          seoDescription: settingsDraft.seoDescription.trim(),
+          seoKeywords: settingsDraft.seoKeywords.trim(),
+          canonicalUrl: cleanCanonical,
+          updatedBy: firebaseUser?.uid || '',
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true },
+      );
+      await writeAudit(
+        'SEO সেটিংস হালনাগাদ',
+        'settings',
+        'seo',
+        cleanSeoTitle,
+        cleanCanonical ? `Canonical: ${cleanCanonical}` : 'SEO মেটা হালনাগাদ',
+      );
+      await invalidateServerSeo();
+      notify('success', 'SEO ও Canonical URL সেটিংস সংরক্ষিত হয়েছে।');
+    } catch {
+      notify('error', 'SEO সেটিংস সংরক্ষণ করা যায়নি।');
+    } finally {
+      setSavingSection(null);
+    }
+  };
+
+  const handleSaveAppSettings = async (e: FormEvent) => {
+    e.preventDefault();
+    setSavingSection('app');
+    const cleanAppName = settingsDraft.appName.trim() || 'Club Manager';
+    try {
+      await setDoc(
+        doc(db, 'platformSettings', 'public'),
+        {
+          appName: cleanAppName,
+          tagline: settingsDraft.tagline.trim(),
+          heroTitle: settingsDraft.heroTitle.trim(),
+          heroSubtitle: settingsDraft.heroSubtitle.trim(),
+          supportMobile: settingsDraft.supportMobile.trim(),
+          supportWhatsapp: settingsDraft.supportWhatsapp.trim(),
+          supportFacebook: settingsDraft.supportFacebook.trim(),
+          maintenanceMode: settingsDraft.maintenanceMode,
+          maintenanceMessage: settingsDraft.maintenanceMessage.trim(),
+          crossPromoEnabled: settingsDraft.crossPromoEnabled,
+          crossPromoTitle: settingsDraft.crossPromoTitle.trim(),
+          crossPromoText: settingsDraft.crossPromoText.trim(),
+          crossPromoLink: settingsDraft.crossPromoLink.trim(),
+          updatedBy: firebaseUser?.uid || '',
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true },
+      );
+      await writeAudit(
+        'অ্যাপ ও সাপোর্ট সেটিংস হালনাগাদ',
+        'settings',
+        'app',
+        cleanAppName,
+        settingsDraft.maintenanceMode ? 'রক্ষণাবেক্ষণ মোড চালু' : 'অ্যাপ পরিচিতি হালনাগাদ',
+      );
+      await invalidateServerSeo();
+      notify('success', 'অ্যাপ পরিচিতি ও সাপোর্ট সেটিংস সংরক্ষিত হয়েছে।');
+    } catch {
+      notify('error', 'অ্যাপ সেটিংস সংরক্ষণ করা যায়নি।');
+    } finally {
+      setSavingSection(null);
+    }
+  };
+
+  // CSV exports
+  const handleExportClubsCsv = () => {
+    if (filteredClubs.length === 0) {
+      notify('error', 'এক্সপোর্ট করার মতো কোনো ক্লাব নেই।');
+      return;
+    }
+    const headers = [
+      'ক্লাব নাম (বাংলা)',
+      'ইংরেজি নাম',
+      'Slug',
+      'জেলা',
+      'ধরন',
+      'সভাপতি',
+      'মোবাইল',
+      'সদস্য সংখ্যা',
+      'সদস্য সীমা',
+      'প্ল্যান',
+      'অবস্থা',
+      'তৈরি তারিখ',
+    ];
+    const rows = filteredClubs.map((c) => [
+      c.nameBn,
+      c.nameEn,
+      c.slug,
+      c.district,
+      CLUB_TYPE_LABELS[c.clubType] || c.clubType,
+      c.presidentName || '—',
+      c.presidentMobile || c.mobile || '—',
+      c.memberCount ?? 0,
+      c.memberLimit ?? 0,
+      c.planName || c.planId,
+      SUBSCRIPTION_STATUS_LABELS[getEffectiveClubStatus(c)],
+      formatBnDate(c.createdAt),
+    ]);
+    downloadCsv(`clubs-export-${new Date().toISOString().slice(0, 10)}.csv`, headers, rows);
+    notify('success', `${toBanglaDigits(filteredClubs.length)}টি ক্লাবের তালিকা CSV ডাউনলোড হয়েছে।`);
+  };
+
+  const handleExportPaymentsCsv = () => {
+    if (filteredPayments.length === 0) {
+      notify('error', 'এক্সপোর্ট করার মতো কোনো পেমেন্ট নেই।');
+      return;
+    }
+    const headers = ['ক্লাব', 'প্ল্যান', 'চক্র', 'টাকা (BDT)', 'মাধ্যম', 'অবস্থা', 'কারণ / তথ্য', 'তারিখ'];
+    const rows = filteredPayments.map((p) => [
+      p.clubNameBn,
+      p.planName,
+      p.billingCycle === 'yearly' ? 'বার্ষিক' : 'মাসিক',
+      p.amount,
+      PROVIDER_BN[p.provider] || p.provider,
+      PAYMENT_STATUS_BN[p.status] || p.status,
+      p.manualReason || p.providerRef || '—',
+      formatBnDateTime(p.createdAt),
+    ]);
+    downloadCsv(`payments-export-${new Date().toISOString().slice(0, 10)}.csv`, headers, rows);
+    notify('success', `${toBanglaDigits(filteredPayments.length)}টি পেমেন্ট CSV ডাউনলোড হয়েছে।`);
+  };
+
+  const handleExportAuditCsv = () => {
+    if (filteredAuditLogs.length === 0) {
+      notify('error', 'এক্সপোর্ট করার মতো কোনো অডিট লগ নেই।');
+      return;
+    }
+    const headers = ['অ্যাকশন', 'বিভাগ', 'লক্ষ্য', 'অ্যাডমিন ইমেইল', 'কারণ / বিবরণ', 'তারিখ ও সময়'];
+    const rows = filteredAuditLogs.map((log) => [
+      log.action,
+      AUDIT_CATEGORY_BN[log.targetType] || log.targetType,
+      log.targetName,
+      log.adminEmail,
+      log.reason || '—',
+      formatBnDateTime(log.createdAt),
+    ]);
+    downloadCsv(`super-admin-audit-${new Date().toISOString().slice(0, 10)}.csv`, headers, rows);
+    notify('success', `${toBanglaDigits(filteredAuditLogs.length)}টি অডিট লগ CSV ডাউনলোড হয়েছে।`);
   };
 
   const navItems: Array<{ id: AdminTab; label: string; icon: typeof LayoutDashboard; group: string }> = [
@@ -900,6 +1784,16 @@ export function SuperAdminDashboardPage() {
   ];
   const maxBar = Math.max(1, ...chartBars.map((b) => b.count));
 
+  const isDashboardLoading = loading.clubs || loading.users || loading.payments;
+  const ogPreviewUrl = platformOgImageUrl || platformLogoUrl || '';
+  const ogPreviewDomain = extractDomainLabel(
+    settingsDraft.canonicalUrl || platformSettings.canonicalUrl || '',
+  );
+  const ogPreviewTitle =
+    settingsDraft.seoTitle.trim() || DEFAULT_PLATFORM_SETTINGS.seoTitle;
+  const ogPreviewDesc =
+    settingsDraft.seoDescription.trim() || DEFAULT_PLATFORM_SETTINGS.seoDescription;
+
   return (
     <div className="relative z-10 min-h-dvh pb-24 lg:pb-10 lg:pl-[264px]">
       {/* Desktop Grouped Sidebar */}
@@ -916,7 +1810,7 @@ export function SuperAdminDashboardPage() {
           </div>
         </div>
 
-        <nav className="mt-4 flex-1 space-y-4 overflow-y-auto">
+        <nav className="mt-4 flex-1 space-y-4 overflow-y-auto pr-1">
           {groups.map((grp) => (
             <div key={grp}>
               <p className="mb-1.5 px-2.5 text-[10px] font-bold uppercase tracking-wider text-emerald-200/70">
@@ -940,7 +1834,7 @@ export function SuperAdminDashboardPage() {
                         }`}
                       >
                         <Icon className="h-4 w-4 shrink-0" />
-                        <span>{item.label}</span>
+                        <span className="truncate">{item.label}</span>
                       </button>
                     );
                   })}
@@ -969,21 +1863,84 @@ export function SuperAdminDashboardPage() {
 
       {/* Mobile Header */}
       <header className="sticky top-0 z-30 flex items-center justify-between gap-2 rounded-b-[18px] bg-[#022C22] px-4 py-3 text-white shadow-md lg:hidden">
-        <div className="flex items-center gap-2">
-          <ShieldCheck className="h-5 w-5 text-emerald-300" />
-          <span className="text-sm font-bold">সুপার অ্যাডমিন · {platformSettings.appName}</span>
+        <div className="flex min-w-0 items-center gap-2">
+          <ShieldCheck className="h-5 w-5 shrink-0 text-emerald-300" />
+          <span className="truncate text-sm font-bold">সুপার অ্যাডমিন · {platformSettings.appName}</span>
         </div>
-        <button
-          type="button"
-          onClick={() => void logout()}
-          className="rounded-xl bg-white/10 p-2 text-rose-200"
-          aria-label="লগআউট"
-        >
-          <LogOut className="h-4 w-4" />
-        </button>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => void handleManualRefreshAll()}
+            disabled={refreshing}
+            className="rounded-xl bg-white/10 p-2 text-emerald-100"
+            aria-label="তথ্য রিফ্রেশ"
+          >
+            <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
+          </button>
+          <button
+            type="button"
+            onClick={() => void logout()}
+            className="rounded-xl bg-white/10 p-2 text-rose-200"
+            aria-label="লগআউট"
+          >
+            <LogOut className="h-4 w-4" />
+          </button>
+        </div>
       </header>
 
       <main className="mx-auto max-w-7xl space-y-5 px-4 pt-4 lg:px-6 lg:pt-6">
+        {/* Email Verification Reminder Banner until verified */}
+        {firebaseUser && !firebaseUser.emailVerified && (
+          <div className="flex flex-col gap-3 rounded-2xl border border-amber-300 bg-amber-50/95 p-4 text-amber-950 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-2.5">
+              <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
+              <div className="text-xs leading-relaxed">
+                <p className="font-bold">ইমেইল যাচাই বাকি আছে — অ্যাকাউন্ট নিরাপত্তার জন্য যাচাই করুন</p>
+                <p className="mt-0.5 text-amber-900">
+                  <strong>{firebaseUser.email}</strong> ঠিকানায় যাচাই লিংক পাঠিয়ে লিংকে ক্লিক করুন এবং “অবস্থা যাচাই” চাপুন।
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2 shrink-0">
+              <button
+                type="button"
+                disabled={verifyBusy}
+                onClick={() => void handleSendBannerVerification()}
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-amber-700 px-3.5 text-xs font-bold text-white hover:bg-amber-800 disabled:opacity-60"
+              >
+                <MailCheck className="h-3.5 w-3.5" />
+                {verifyBusy ? 'পাঠানো হচ্ছে…' : 'যাচাই লিংক পাঠান'}
+              </button>
+              <button
+                type="button"
+                disabled={verifyCheckBusy}
+                onClick={() => void handleCheckBannerVerification()}
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-amber-300 bg-white px-3 text-xs font-bold text-amber-950 hover:bg-amber-100 disabled:opacity-60"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${verifyCheckBusy ? 'animate-spin' : ''}`} />
+                অবস্থা যাচাই
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Load Error Banner with Retry */}
+        {loadError && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-800">
+            <div className="flex items-center gap-2">
+              <AlertCircle className="h-4 w-4 shrink-0 text-rose-600" />
+              <span>{loadError}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => void handleManualRefreshAll()}
+              className="rounded-lg bg-rose-700 px-3 py-1.5 text-xs font-bold text-white"
+            >
+              পুনরায় চেষ্টা করুন
+            </button>
+          </div>
+        )}
+
         {toast && (
           <div
             className={`flex items-center justify-between gap-2 rounded-2xl border px-4 py-3 text-sm font-semibold ${
@@ -1002,77 +1959,146 @@ export function SuperAdminDashboardPage() {
         {/* 1. DASHBOARD HOME */}
         {tab === 'dashboard' && (
           <div className="space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <h1 className="text-2xl font-bold text-[#064E3B]">প্ল্যাটফর্ম ড্যাশবোর্ড</h1>
-                <p className="text-xs text-[#47635A]">সকল হিসাব সরাসরি রিয়েল ডেটা থেকে গণনা করা (কোনো ডেমো সংখ্যা নেই)।</p>
+                <p className="text-xs text-[#47635A]">
+                  সরাসরি রিয়েল ডেটা থেকে গণনা করা (কোনো ডেমো সংখ্যা নেই)।
+                </p>
               </div>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-[#065F46]">
-                <Activity className="h-3.5 w-3.5" /> সিস্টেম সচল
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-1 rounded-xl border border-[#065F46]/12 bg-white/85 p-1">
+                  {DASHBOARD_RANGE_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setDashboardRange(opt.id)}
+                      className={`min-h-[32px] whitespace-nowrap rounded-lg px-2.5 text-xs font-semibold transition-colors ${
+                        dashboardRange === opt.id
+                          ? 'bg-[#064E3B] text-white'
+                          : 'text-[#47635A] hover:text-[#10231C]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleManualRefreshAll()}
+                  disabled={refreshing}
+                  className="hidden sm:inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#065F46]/15 bg-white px-3 text-xs font-semibold text-[#065F46] hover:bg-emerald-50"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+                  <span>রিফ্রেশ</span>
+                </button>
+              </div>
             </div>
 
-            <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-              <article className="glass-surface rounded-[22px] p-4">
-                <p className="text-xs font-semibold text-[#47635A]">মোট ক্লাব</p>
-                <p className="mt-1 text-3xl font-extrabold tabular-nums text-[#064E3B]">{toBanglaDigits(metrics.totalClubs)}</p>
-                <p className="mt-1 text-[11px] text-[#47635A]">এই মাসে নতুন: {toBanglaDigits(metrics.newThisMonth)}</p>
-              </article>
-              <article className="glass-surface rounded-[22px] p-4">
-                <p className="text-xs font-semibold text-[#47635A]">সক্রিয় / Trial / মেয়াদ শেষ</p>
-                <p className="mt-1 text-xl font-extrabold tabular-nums text-[#10231C]">
-                  <span className="text-[#059669]">{toBanglaDigits(metrics.activeCount + metrics.lifetimeCount)}</span>
-                  {' / '}
-                  <span className="text-amber-600">{toBanglaDigits(metrics.trialCount)}</span>
-                  {' / '}
-                  <span className="text-rose-600">{toBanglaDigits(metrics.expiredCount)}</span>
-                </p>
-                <p className="mt-1 text-[11px] text-[#47635A]">স্থগিত: {toBanglaDigits(metrics.suspendedCount)}</p>
-              </article>
-              <article className="glass-surface rounded-[22px] p-4">
-                <p className="text-xs font-semibold text-[#47635A]">মোট ব্যবহারকারী</p>
-                <p className="mt-1 text-3xl font-extrabold tabular-nums text-teal-800">{toBanglaDigits(metrics.totalUsers)}</p>
-                <p className="mt-1 text-[11px] text-[#47635A]">এই মাসে নতুন: {toBanglaDigits(metrics.newUsersThisMonth)} · সদস্য: {toBanglaDigits(metrics.totalMembers)}</p>
-              </article>
-              <article className="glass-surface rounded-[22px] p-4">
-                <p className="text-xs font-semibold text-[#47635A]">Subscription আয়</p>
-                <p className="mt-1 text-2xl font-extrabold tabular-nums text-[#065F46]">৳{toBanglaDigits(metrics.totalIncome)}</p>
-                <p className="mt-1 text-[11px] text-[#47635A]">
-                  এই মাসে: ৳{toBanglaDigits(metrics.monthIncome)} · অপেক্ষমাণ: {toBanglaDigits(metrics.pendingPayments)}
-                </p>
-              </article>
-            </section>
+            {isDashboardLoading ? (
+              <SkeletonGrid count={4} />
+            ) : (
+              <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                <article className="glass-surface rounded-[22px] p-4">
+                  <p className="text-xs font-semibold text-[#47635A]">মোট ক্লাব</p>
+                  <p className="mt-1 text-3xl font-extrabold tabular-nums text-[#064E3B]">
+                    {toBanglaDigits(metrics.totalClubs)}
+                  </p>
+                  <p className="mt-1 text-[11px] text-[#47635A] tabular-nums">
+                    নির্বাচিত সময়ে: +{toBanglaDigits(metrics.newInRange)} · এই মাসে: +{toBanglaDigits(metrics.newThisMonth)}
+                  </p>
+                </article>
+                <article className="glass-surface rounded-[22px] p-4">
+                  <p className="text-xs font-semibold text-[#47635A]">সক্রিয় / Trial / মেয়াদ শেষ</p>
+                  <p className="mt-1 text-xl font-extrabold tabular-nums text-[#10231C]">
+                    <span className="text-[#059669]">{toBanglaDigits(metrics.activeCount + metrics.lifetimeCount)}</span>
+                    {' / '}
+                    <span className="text-amber-600">{toBanglaDigits(metrics.trialCount)}</span>
+                    {' / '}
+                    <span className="text-rose-600">{toBanglaDigits(metrics.expiredCount)}</span>
+                  </p>
+                  <p className="mt-1 text-[11px] text-[#47635A] tabular-nums">
+                    স্থগিত: {toBanglaDigits(metrics.suspendedCount)}
+                  </p>
+                </article>
+                <article className="glass-surface rounded-[22px] p-4">
+                  <p className="text-xs font-semibold text-[#47635A]">মোট ব্যবহারকারী</p>
+                  <p className="mt-1 text-3xl font-extrabold tabular-nums text-teal-800">
+                    {toBanglaDigits(metrics.totalUsers)}
+                  </p>
+                  <p className="mt-1 text-[11px] text-[#47635A] tabular-nums">
+                    নির্বাচিত সময়ে: +{toBanglaDigits(metrics.newUsersInRange)} · সদস্য: {toBanglaDigits(metrics.totalMembers)}
+                  </p>
+                </article>
+                <article className="glass-surface rounded-[22px] p-4">
+                  <p className="text-xs font-semibold text-[#47635A]">Subscription আয়</p>
+                  <p className="mt-1 text-2xl font-extrabold tabular-nums text-[#065F46]">
+                    ৳{toBanglaDigits(metrics.totalIncome)}
+                  </p>
+                  <p className="mt-1 text-[11px] text-[#47635A] tabular-nums">
+                    নির্বাচিত সময়ে: ৳{toBanglaDigits(metrics.rangeIncome)} · অপেক্ষমাণ: {toBanglaDigits(metrics.pendingPayments)}
+                  </p>
+                </article>
+              </section>
+            )}
+
+            {/* Growth & Revenue Trend Charts */}
+            <SuperAdminCharts
+              clubs={clubs}
+              users={users}
+              payments={payments}
+              dateRange={dashboardRange}
+              loading={isDashboardLoading}
+            />
 
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               {/* Real data status bar chart */}
               <section className="glass-surface rounded-[24px] p-5">
-                <h2 className="text-base font-bold text-[#10231C]">ক্লাব স্ট্যাটাস বিতরণ (বাস্তব ডেটা)</h2>
-                <div className="mt-4 space-y-3">
-                  {chartBars.map((b) => (
-                    <div key={b.label} className="space-y-1">
-                      <div className="flex justify-between text-xs font-semibold text-[#47635A]">
-                        <span>{b.label}</span>
-                        <span className="tabular-nums text-[#10231C]">{toBanglaDigits(b.count)}</span>
+                <h2 className="flex items-center gap-2 text-base font-bold text-[#10231C]">
+                  <Activity className="h-4.5 w-4.5 text-[#059669]" />
+                  <span>ক্লাব স্ট্যাটাস বিতরণ (বাস্তব ডেটা)</span>
+                </h2>
+                {loading.clubs ? (
+                  <div className="mt-4 space-y-3 animate-pulse">
+                    {[0, 1, 2, 3].map((i) => (
+                      <div key={i} className="space-y-1.5">
+                        <div className="h-3 w-24 rounded bg-slate-200" />
+                        <div className="h-3 w-full rounded-full bg-emerald-100/70" />
                       </div>
-                      <div className="h-3 overflow-hidden rounded-full bg-slate-100">
-                        <div
-                          className={`h-full rounded-full ${b.color}`}
-                          style={{ width: `${Math.round((b.count / maxBar) * 100)}%` }}
-                        />
+                    ))}
+                  </div>
+                ) : (
+                  <div className="mt-4 space-y-3">
+                    {chartBars.map((b) => (
+                      <div key={b.label} className="space-y-1">
+                        <div className="flex justify-between text-xs font-semibold text-[#47635A]">
+                          <span>{b.label}</span>
+                          <span className="tabular-nums text-[#10231C]">{toBanglaDigits(b.count)}</span>
+                        </div>
+                        <div className="h-3 overflow-hidden rounded-full bg-slate-100">
+                          <div
+                            className={`h-full rounded-full ${b.color}`}
+                            style={{ width: `${Math.round((b.count / maxBar) * 100)}%` }}
+                          />
+                        </div>
                       </div>
-                    </div>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+                )}
               </section>
 
               {/* Expiring in 7 days */}
               <section className="glass-surface rounded-[24px] p-5">
                 <h2 className="flex items-center gap-2 text-base font-bold text-[#10231C]">
                   <Clock className="h-4.5 w-4.5 text-amber-600" />
-                  <span>আগামী ৭ দিনে মেয়াদ শেষ ({toBanglaDigits(metrics.expiringIn7.length)})</span>
+                  <span>
+                    আগামী ৭ দিনে মেয়াদ শেষ ({loading.clubs ? '…' : toBanglaDigits(metrics.expiringIn7.length)})
+                  </span>
                 </h2>
                 <div className="mt-3 space-y-2">
-                  {metrics.expiringIn7.length === 0 ? (
+                  {loading.clubs ? (
+                    <SkeletonCards count={2} />
+                  ) : metrics.expiringIn7.length === 0 ? (
                     <p className="py-6 text-center text-xs text-[#47635A]">
                       আগামী ৭ দিনে কোনো ক্লাবের মেয়াদ শেষ হচ্ছে না।
                     </p>
@@ -1084,9 +2110,11 @@ export function SuperAdminDashboardPage() {
                       >
                         <div className="min-w-0">
                           <p className="truncate font-bold text-[#10231C]">{c.nameBn}</p>
-                          <p className="text-[#47635A]">{c.presidentName} · {c.presidentMobile}</p>
+                          <p className="text-[#47635A]">
+                            {c.presidentName} · {c.presidentMobile}
+                          </p>
                         </div>
-                        <span className="shrink-0 font-bold text-amber-800">
+                        <span className="shrink-0 font-bold text-amber-800 tabular-nums">
                           {toBanglaDigits(getDaysRemaining(c) ?? 0)} দিন
                         </span>
                       </div>
@@ -1101,21 +2129,32 @@ export function SuperAdminDashboardPage() {
               <section className="glass-surface rounded-[24px] p-5">
                 <div className="flex items-center justify-between">
                   <h2 className="text-base font-bold text-[#10231C]">সাম্প্রতিক ক্লাব</h2>
-                  <button type="button" onClick={() => setTab('clubs')} className="text-xs font-bold text-[#059669] hover:underline">
+                  <button
+                    type="button"
+                    onClick={() => setTab('clubs')}
+                    className="text-xs font-bold text-[#059669] hover:underline"
+                  >
                     সব দেখুন
                   </button>
                 </div>
                 <div className="mt-3 space-y-2">
-                  {metrics.recentClubs.length === 0 ? (
+                  {loading.clubs ? (
+                    <SkeletonCards count={3} />
+                  ) : metrics.recentClubs.length === 0 ? (
                     <p className="py-4 text-center text-xs text-[#47635A]">এখনো কোনো ক্লাব নিবন্ধিত হয়নি।</p>
                   ) : (
                     metrics.recentClubs.map((c) => (
-                      <div key={c.id} className="flex items-center justify-between gap-2 rounded-xl bg-white/80 p-3 text-xs">
+                      <div
+                        key={c.id}
+                        className="flex items-center justify-between gap-2 rounded-xl border border-[#065F46]/8 bg-white/85 p-3 text-xs"
+                      >
                         <div className="min-w-0">
                           <p className="truncate font-bold text-[#10231C]">{c.nameBn}</p>
-                          <p className="truncate text-[#47635A]">{c.district} · {c.planName}</p>
+                          <p className="truncate text-[#47635A]">
+                            {c.district} · {c.planName}
+                          </p>
                         </div>
-                        <span className="shrink-0 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-[#065F46]">
+                        <span className="shrink-0 font-semibold text-[#065F46]">
                           {SUBSCRIPTION_STATUS_LABELS[getEffectiveClubStatus(c)]}
                         </span>
                       </div>
@@ -1128,21 +2167,32 @@ export function SuperAdminDashboardPage() {
               <section className="glass-surface rounded-[24px] p-5">
                 <div className="flex items-center justify-between">
                   <h2 className="text-base font-bold text-[#10231C]">সাম্প্রতিক ব্যবহারকারী</h2>
-                  <button type="button" onClick={() => setTab('users')} className="text-xs font-bold text-[#059669] hover:underline">
+                  <button
+                    type="button"
+                    onClick={() => setTab('users')}
+                    className="text-xs font-bold text-[#059669] hover:underline"
+                  >
                     সব দেখুন
                   </button>
                 </div>
                 <div className="mt-3 space-y-2">
-                  {metrics.recentUsers.length === 0 ? (
+                  {loading.users ? (
+                    <SkeletonCards count={3} />
+                  ) : metrics.recentUsers.length === 0 ? (
                     <p className="py-4 text-center text-xs text-[#47635A]">এখনো কোনো ব্যবহারকারী নেই।</p>
                   ) : (
                     metrics.recentUsers.map((u) => (
-                      <div key={u.uid} className="flex items-center justify-between gap-2 rounded-xl bg-white/80 p-3 text-xs">
+                      <div
+                        key={u.uid}
+                        className="flex items-center justify-between gap-2 rounded-xl border border-[#065F46]/8 bg-white/85 p-3 text-xs"
+                      >
                         <div className="min-w-0">
                           <p className="truncate font-bold text-[#10231C]">{u.name || 'নাম নেই'}</p>
                           <p className="truncate text-[#47635A]">{u.email}</p>
                         </div>
-                        <span className="shrink-0 text-[11px] text-[#47635A]">{formatBnDate(u.createdAt)}</span>
+                        <span className="shrink-0 text-[11px] text-[#47635A] tabular-nums">
+                          {formatBnDate(u.createdAt)}
+                        </span>
                       </div>
                     ))
                   )}
@@ -1155,10 +2205,12 @@ export function SuperAdminDashboardPage() {
         {/* 2. CLUBS TAB */}
         {tab === 'clubs' && (
           <div className="space-y-4">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <h1 className="text-xl font-bold text-[#064E3B]">ক্লাব ব্যবস্থাপনা ({filteredClubs.length})</h1>
-              <div className="flex flex-wrap gap-2">
-                <div className="relative flex-1 sm:w-64">
+            <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+              <h1 className="text-xl font-bold text-[#064E3B]">
+                ক্লাব ব্যবস্থাপনা ({loading.clubs ? '…' : toBanglaDigits(filteredClubs.length)})
+              </h1>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative min-w-0 flex-1 sm:w-64 sm:flex-initial">
                   <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#47635A]" />
                   <input
                     type="text"
@@ -1179,56 +2231,130 @@ export function SuperAdminDashboardPage() {
                   <option value="expired">মেয়াদ শেষ</option>
                   <option value="suspended">স্থগিত</option>
                 </select>
+                <button
+                  type="button"
+                  onClick={handleExportClubsCsv}
+                  disabled={loading.clubs || filteredClubs.length === 0}
+                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#065F46]/20 bg-white px-3.5 text-xs font-bold text-[#065F46] hover:bg-emerald-50 disabled:opacity-50"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span>CSV এক্সপোর্ট</span>
+                </button>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-              {filteredClubs.map((c) => {
-                const st = getEffectiveClubStatus(c);
-                return (
-                  <article key={c.id} className="glass-surface rounded-[22px] p-4">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="truncate text-base font-bold text-[#10231C]">{c.nameBn}</p>
-                        <p className="text-xs text-[#47635A]">
-                          {c.district} · {CLUB_TYPE_LABELS[c.clubType]} · /c/{c.slug}
-                        </p>
-                      </div>
-                      <span
-                        className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                          st === 'lifetime_free' || st === 'active'
-                            ? 'bg-emerald-100 text-[#065F46]'
-                            : st === 'trial'
-                              ? 'bg-amber-100 text-amber-800'
-                              : 'bg-rose-100 text-rose-800'
-                        }`}
+            {loading.clubs ? (
+              <SkeletonCards count={4} />
+            ) : filteredClubs.length === 0 ? (
+              <div className="glass-surface rounded-[22px] p-8 text-center">
+                <p className="text-sm font-bold text-[#10231C]">
+                  {clubs.length === 0
+                    ? 'এখনো কোনো ক্লাব নিবন্ধিত হয়নি'
+                    : 'ফিল্টার বা অনুসন্ধানের সাথে কোনো ক্লাব মেলেনি'}
+                </p>
+                <p className="mt-1 text-xs text-[#47635A]">
+                  {clubs.length === 0
+                    ? 'নতুন ক্লাব নিবন্ধিত হলে এখানে দেখা যাবে।'
+                    : 'অন্য কীওয়ার্ড দিয়ে খুঁজুন অথবা সব ফিল্টার রিসেট করুন।'}
+                </p>
+                {(clubSearch || clubFilter !== 'all') && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setClubSearch('');
+                      setClubFilter('all');
+                    }}
+                    className="mt-4 inline-flex min-h-[40px] items-center justify-center rounded-xl bg-[#059669] px-4 text-xs font-bold text-white"
+                  >
+                    ফিল্টার রিসেট করুন
+                  </button>
+                )}
+              </div>
+            ) : (
+              <>
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                  {paginatedClubs.map((c) => {
+                    const st = getEffectiveClubStatus(c);
+                    return (
+                      <article key={c.id} className="glass-surface rounded-[22px] p-4">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="truncate text-base font-bold text-[#10231C]">{c.nameBn}</p>
+                            <p className="text-xs text-[#47635A]">
+                              {c.district} · {CLUB_TYPE_LABELS[c.clubType]} · /c/{c.slug}
+                            </p>
+                          </div>
+                          <span
+                            className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                              st === 'lifetime_free' || st === 'active'
+                                ? 'bg-emerald-100 text-[#065F46]'
+                                : st === 'trial'
+                                  ? 'bg-amber-100 text-amber-800'
+                                  : 'bg-rose-100 text-rose-800'
+                            }`}
+                          >
+                            {SUBSCRIPTION_STATUS_LABELS[st]}
+                          </span>
+                        </div>
+                        <div className="mt-3 grid grid-cols-2 gap-2 text-xs text-[#47635A] tabular-nums">
+                          <span>
+                            সভাপতি: <strong className="text-[#10231C]">{c.presidentName || '—'}</strong>
+                          </span>
+                          <span>
+                            মোবাইল: <strong className="text-[#10231C]">{c.presidentMobile || c.mobile || '—'}</strong>
+                          </span>
+                          <span>
+                            সদস্য: <strong className="text-[#10231C]">{toBanglaDigits(c.memberCount)} / {toBanglaDigits(c.memberLimit)}</strong>
+                          </span>
+                          <span>
+                            প্ল্যান: <strong className="text-[#10231C]">{c.planName}</strong>
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedClub(c);
+                            setClubPrivateNote(c.privateNote || '');
+                            setNewClubPlanId(c.planId);
+                            setActionReason('');
+                          }}
+                          className="tap-scale mt-3 flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-50 text-xs font-bold text-[#065F46] hover:bg-emerald-100"
+                        >
+                          <Eye className="h-4 w-4" />
+                          <span>ক্লাব ৩৬০ ও অ্যাকশন</span>
+                        </button>
+                      </article>
+                    );
+                  })}
+                </div>
+
+                {totalClubPages > 1 && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#065F46]/12 bg-white/85 px-4 py-3 text-xs">
+                    <span className="font-semibold text-[#47635A] tabular-nums">
+                      পৃষ্ঠা {toBanglaDigits(safeClubPage)} / {toBanglaDigits(totalClubPages)} · মোট {toBanglaDigits(filteredClubs.length)} টি ক্লাব
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={safeClubPage <= 1}
+                        onClick={() => setClubPage((p) => Math.max(1, p - 1))}
+                        className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[#065F46]/15 bg-white px-3 font-bold text-[#065F46] disabled:opacity-40"
                       >
-                        {SUBSCRIPTION_STATUS_LABELS[st]}
-                      </span>
+                        <ChevronLeft className="h-4 w-4" /> আগের
+                      </button>
+                      <button
+                        type="button"
+                        disabled={safeClubPage >= totalClubPages}
+                        onClick={() => setClubPage((p) => Math.min(totalClubPages, p + 1))}
+                        className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[#065F46]/15 bg-white px-3 font-bold text-[#065F46] disabled:opacity-40"
+                      >
+                        পরের <ChevronRight className="h-4 w-4" />
+                      </button>
                     </div>
-                    <div className="mt-3 grid grid-cols-2 gap-2 text-xs text-[#47635A]">
-                      <span>সভাপতি: <strong className="text-[#10231C]">{c.presidentName || '—'}</strong></span>
-                      <span>মোবাইল: <strong className="text-[#10231C]">{c.presidentMobile || c.mobile || '—'}</strong></span>
-                      <span>সদস্য: <strong className="text-[#10231C]">{c.memberCount} / {c.memberLimit}</strong></span>
-                      <span>প্ল্যান: <strong className="text-[#10231C]">{c.planName}</strong></span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedClub(c);
-                        setClubPrivateNote(c.privateNote || '');
-                        setNewClubPlanId(c.planId);
-                        setActionReason('');
-                      }}
-                      className="tap-scale mt-3 flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-50 text-xs font-bold text-[#065F46] hover:bg-emerald-100"
-                    >
-                      <Eye className="h-4 w-4" />
-                      <span>ক্লাব ৩৬০ ও অ্যাকশন</span>
-                    </button>
-                  </article>
-                );
-              })}
-            </div>
+                  </div>
+                )}
+              </>
+            )}
           </div>
         )}
 
@@ -1272,59 +2398,66 @@ export function SuperAdminDashboardPage() {
                 </button>
               </form>
 
-              <div className="space-y-2">
-                {(() => {
-                  const activeAdminsCount = adminEmails.filter((item) => item.active).length;
-                  return adminEmails.map((a) => {
-                    const isSelf = normalizeEmail(firebaseUser?.email || '') === a.email;
-                    if (a.isOwner) {
+              {loading.admins ? (
+                <SkeletonCards count={2} />
+              ) : (
+                <div className="space-y-2">
+                  {(() => {
+                    const activeAdminsCount = adminEmails.filter((item) => item.active).length;
+                    return adminEmails.map((a) => {
+                      const isSelf = normalizeEmail(firebaseUser?.email || '') === a.email;
+                      if (a.isOwner) {
+                        return (
+                          <div
+                            key={a.email}
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/80 p-3 text-xs"
+                          >
+                            <div>
+                              <p className="font-bold text-[#064E3B]">{maskEmail(a.email)}</p>
+                              <p className="text-[#47635A]">
+                                {a.name || 'প্রথম সুপার অ্যাডমিন'} · প্রথম সুপার অ্যাডমিন (স্থায়ী ও সুরক্ষিত)
+                              </p>
+                            </div>
+                            <span className="rounded-full bg-[#065F46] px-2.5 py-0.5 text-[11px] font-bold text-white">
+                              মালিক
+                            </span>
+                          </div>
+                        );
+                      }
+                      const isLastActive = a.active && activeAdminsCount <= 1;
                       return (
-                        <div
-                          key={a.email}
-                          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/80 p-3 text-xs"
-                        >
+                        <div key={a.email} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/85 p-3 text-xs">
                           <div>
-                            <p className="font-bold text-[#064E3B]">{maskEmail(a.email)}</p>
+                            <p className="font-bold text-[#10231C]">{a.email}</p>
                             <p className="text-[#47635A]">
-                              {a.name || 'প্রথম সুপার অ্যাডমিন'} · প্রথম সুপার অ্যাডমিন (স্থায়ী ও সুরক্ষিত)
+                              {a.name} · যোগ করেছেন: {a.addedBy.includes('@') ? maskEmail(a.addedBy) : 'প্রথম অ্যাডমিন'}
                             </p>
                           </div>
-                          <span className="rounded-full bg-[#065F46] px-2.5 py-0.5 text-[11px] font-bold text-white">
-                            মালিক
-                          </span>
+                          <button
+                            type="button"
+                            disabled={isSelf || isLastActive}
+                            onClick={() => void handleToggleAdminEmail(a)}
+                            className={`min-h-[34px] rounded-xl px-3 text-[11px] font-bold disabled:opacity-50 ${
+                              a.active
+                                ? 'bg-rose-50 text-rose-700 hover:bg-rose-100'
+                                : 'bg-emerald-50 text-[#065F46] hover:bg-emerald-100'
+                            }`}
+                          >
+                            {a.active ? 'স্থগিত করুন' : 'সক্রিয় করুন'}
+                          </button>
                         </div>
                       );
-                    }
-                    const isLastActive = a.active && activeAdminsCount <= 1;
-                    return (
-                      <div key={a.email} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/85 p-3 text-xs">
-                        <div>
-                          <p className="font-bold text-[#10231C]">{a.email}</p>
-                          <p className="text-[#47635A]">
-                            {a.name} · যোগ করেছেন: {a.addedBy.includes('@') ? maskEmail(a.addedBy) : 'প্রথম অ্যাডমিন'}
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          disabled={isSelf || isLastActive}
-                          onClick={() => void handleToggleAdminEmail(a)}
-                          className={`min-h-[34px] rounded-xl px-3 text-[11px] font-bold disabled:opacity-50 ${
-                            a.active
-                              ? 'bg-rose-50 text-rose-700 hover:bg-rose-100'
-                              : 'bg-emerald-50 text-[#065F46] hover:bg-emerald-100'
-                          }`}
-                        >
-                          {a.active ? 'স্থগিত করুন' : 'সক্রিয় করুন'}
-                        </button>
-                      </div>
-                    );
-                  });
-                })()}
-              </div>
+                    });
+                  })()}
+                </div>
+              )}
             </section>
 
+            {/* Platform Users */}
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h1 className="text-xl font-bold text-[#064E3B]">প্ল্যাটফর্ম ব্যবহারকারী ({toBanglaDigits(filteredUsers.length)})</h1>
+              <h1 className="text-xl font-bold text-[#064E3B]">
+                প্ল্যাটফর্ম ব্যবহারকারী ({loading.users ? '…' : toBanglaDigits(filteredUsers.length)})
+              </h1>
               <input
                 type="text"
                 value={userSearch}
@@ -1334,86 +2467,160 @@ export function SuperAdminDashboardPage() {
               />
             </div>
 
-            <div className="glass-surface overflow-x-auto rounded-[22px] p-3">
-              <table className="w-full min-w-[680px] text-left text-xs">
-                <thead className="border-b border-[#065F46]/10 text-[#47635A]">
-                  <tr>
-                    <th className="p-2.5">নাম</th>
-                    <th className="p-2.5">ইমেইল</th>
-                    <th className="p-2.5">ক্লাব ও ভূমিকা</th>
-                    <th className="p-2.5">অবস্থা</th>
-                    <th className="p-2.5 text-right">পদক্ষেপ</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {filteredUsers.map((u) => {
-                    const userMems = memberships.filter((m) => m.uid === u.uid && m.status === 'active');
-                    const roleTags: string[] = [];
-                    if (u.status === 'approved' && u.role) {
-                      roleTags.push(`মূল ক্লাব (${isClubRole(u.role) ? ROLE_META[u.role].label : u.role})`);
-                    }
-                    for (const m of userMems) {
-                      roleTags.push(`${m.clubNameBn} (${isClubRole(m.role) ? ROLE_META[m.role].label : m.role})`);
-                    }
-                    const isSelf = firebaseUser?.uid === u.uid;
-                    return (
-                      <tr key={u.uid}>
-                        <td className="p-2.5 font-semibold text-[#10231C]">{u.name || '—'}</td>
-                        <td className="p-2.5 text-[#47635A]">{u.email}</td>
-                        <td className="p-2.5 text-[#47635A]">
-                          {roleTags.length > 0 ? roleTags.join(', ') : '—'}
-                        </td>
-                        <td className="p-2.5">
-                          <span
-                            className={`rounded-full px-2 py-0.5 font-semibold ${
-                              u.disabled
-                                ? 'bg-rose-100 text-rose-800'
-                                : 'bg-emerald-50 text-[#065F46]'
-                            }`}
-                          >
-                            {u.disabled ? 'বন্ধ' : u.status === 'approved' ? 'সক্রিয়' : u.status}
-                          </span>
-                        </td>
-                        <td className="p-2.5 text-right">
-                          {!isSelf && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setDisableTarget(u);
-                                setDisableReason('');
-                              }}
-                              className={`min-h-[32px] rounded-lg px-2.5 text-[11px] font-bold ${
-                                u.disabled
-                                  ? 'bg-emerald-100 text-[#065F46]'
-                                  : 'bg-rose-50 text-rose-700'
-                              }`}
-                            >
-                              {u.disabled ? 'সক্রিয় করুন' : 'বন্ধ করুন'}
-                            </button>
-                          )}
+            {loading.users ? (
+              <SkeletonCards count={4} />
+            ) : (
+              <div className="glass-surface overflow-x-auto rounded-[22px] p-3">
+                <table className="w-full min-w-[680px] text-left text-xs">
+                  <thead className="border-b border-[#065F46]/10 text-[#47635A]">
+                    <tr>
+                      <th className="p-2.5">নাম</th>
+                      <th className="p-2.5">ইমেইল</th>
+                      <th className="p-2.5">ক্লাব ও ভূমিকা</th>
+                      <th className="p-2.5">অবস্থা</th>
+                      <th className="p-2.5 text-right">পদক্ষেপ</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {filteredUsers.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="p-6 text-center text-[#47635A]">
+                          কোনো ব্যবহারকারী পাওয়া যায়নি।
                         </td>
                       </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-
-            <section className="glass-surface rounded-[22px] p-4">
-              <h2 className="text-sm font-bold text-[#064E3B]">সুপার অ্যাডমিন অডিট লগ ({toBanglaDigits(auditLogs.length)})</h2>
-              <div className="mt-3 space-y-2">
-                {auditLogs.slice(0, 40).map((log) => (
-                  <div key={log.id} className="rounded-xl border border-slate-100 bg-white/80 p-3 text-xs">
-                    <div className="flex flex-wrap justify-between gap-1">
-                      <span className="font-bold text-[#10231C]">{log.action} · {log.targetName}</span>
-                      <span className="text-[#47635A]">{formatBnDate(log.createdAt)}</span>
-                    </div>
-                    <p className="mt-0.5 text-[#47635A]">
-                      করেছেন: {log.adminEmail} · কারণ: {log.reason || '—'}
-                    </p>
-                  </div>
-                ))}
+                    ) : (
+                      filteredUsers.map((u) => {
+                        const userMems = memberships.filter((m) => m.uid === u.uid && m.status === 'active');
+                        const roleTags: string[] = [];
+                        if (u.status === 'approved' && u.role) {
+                          roleTags.push(`মূল ক্লাব (${isClubRole(u.role) ? ROLE_META[u.role].label : u.role})`);
+                        }
+                        for (const m of userMems) {
+                          roleTags.push(`${m.clubNameBn} (${isClubRole(m.role) ? ROLE_META[m.role].label : m.role})`);
+                        }
+                        const isSelf = firebaseUser?.uid === u.uid;
+                        return (
+                          <tr key={u.uid}>
+                            <td className="p-2.5 font-semibold text-[#10231C]">{u.name || '—'}</td>
+                            <td className="p-2.5 text-[#47635A]">{u.email}</td>
+                            <td className="p-2.5 text-[#47635A]">
+                              {roleTags.length > 0 ? roleTags.join(', ') : '—'}
+                            </td>
+                            <td className="p-2.5">
+                              <span
+                                className={`rounded-full px-2 py-0.5 font-semibold ${
+                                  u.disabled
+                                    ? 'bg-rose-100 text-rose-800'
+                                    : 'bg-emerald-50 text-[#065F46]'
+                                }`}
+                              >
+                                {u.disabled ? 'বন্ধ' : u.status === 'approved' ? 'সক্রিয়' : u.status}
+                              </span>
+                            </td>
+                            <td className="p-2.5 text-right">
+                              {!isSelf && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setDisableTarget(u);
+                                    setDisableReason('');
+                                  }}
+                                  className={`min-h-[32px] rounded-lg px-2.5 text-[11px] font-bold ${
+                                    u.disabled
+                                      ? 'bg-emerald-100 text-[#065F46]'
+                                      : 'bg-rose-50 text-rose-700'
+                                  }`}
+                                >
+                                  {u.disabled ? 'সক্রিয় করুন' : 'বন্ধ করুন'}
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
               </div>
+            )}
+
+            {/* Searchable, Filterable & Exportable Audit Log */}
+            <section className="glass-surface rounded-[22px] p-4 space-y-3">
+              <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                <h2 className="text-sm font-bold text-[#064E3B]">
+                  সুপার অ্যাডমিন অডিট লগ ({loading.auditLogs ? '…' : toBanglaDigits(filteredAuditLogs.length)})
+                </h2>
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="relative min-w-0 flex-1 sm:w-60 sm:flex-initial">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#47635A]" />
+                    <input
+                      type="text"
+                      value={auditSearch}
+                      onChange={(e) => setAuditSearch(e.target.value)}
+                      placeholder="অ্যাকশন, অ্যাডমিন বা লক্ষ্য খুঁজুন"
+                      className="min-h-[38px] w-full rounded-xl border border-[#065F46]/15 bg-white pl-8 pr-3 text-xs"
+                    />
+                  </div>
+                  <select
+                    value={auditFilter}
+                    onChange={(e) => setAuditFilter(e.target.value as AuditFilterType)}
+                    className="min-h-[38px] rounded-xl border border-[#065F46]/15 bg-white px-3 text-xs font-semibold"
+                  >
+                    {(Object.keys(AUDIT_CATEGORY_BN) as AuditFilterType[]).map((key) => (
+                      <option key={key} value={key}>
+                        {AUDIT_CATEGORY_BN[key]}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={handleExportAuditCsv}
+                    disabled={loading.auditLogs || filteredAuditLogs.length === 0}
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#065F46]/20 bg-white px-3 text-xs font-bold text-[#065F46] hover:bg-emerald-50 disabled:opacity-50"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>অডিট CSV</span>
+                  </button>
+                </div>
+              </div>
+
+              {loading.auditLogs ? (
+                <SkeletonCards count={3} />
+              ) : filteredAuditLogs.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-[#065F46]/20 p-6 text-center text-xs text-[#47635A]">
+                  <p>কোনো অডিট লগ পাওয়া যায়নি।</p>
+                  {(auditSearch || auditFilter !== 'all') && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAuditSearch('');
+                        setAuditFilter('all');
+                      }}
+                      className="mt-2 font-bold text-[#059669] hover:underline"
+                    >
+                      ফিল্টার রিসেট করুন
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {filteredAuditLogs.slice(0, 60).map((log) => (
+                    <div key={log.id} className="rounded-xl border border-slate-100 bg-white/85 p-3 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-1">
+                        <span className="font-bold text-[#10231C]">
+                          {log.action} · {log.targetName}
+                        </span>
+                        <span className="text-[11px] text-[#47635A] tabular-nums">
+                          {AUDIT_CATEGORY_BN[log.targetType] || log.targetType} · {formatBnDateTime(log.createdAt)}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-[#47635A]">
+                        করেছেন: {log.adminEmail || log.adminName} · বিবরণ: {log.reason || '—'}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
             </section>
           </div>
         )}
@@ -1421,11 +2628,12 @@ export function SuperAdminDashboardPage() {
         {/* 4. PLANS TAB */}
         {tab === 'plans' && (
           <div className="space-y-4">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h1 className="text-xl font-bold text-[#064E3B]">সাবস্ক্রিপশন প্ল্যান</h1>
               <button
                 type="button"
-                onClick={() =>
+                onClick={() => {
+                  setPlanModalMode('create');
                   setEditingPlan({
                     name: '',
                     description: '',
@@ -1435,9 +2643,9 @@ export function SuperAdminDashboardPage() {
                     isActive: true,
                     sortOrder: plans.length + 1,
                     features: { sms: false, onlinePayment: false, tournament: true, galleryStorage: true, customSlug: true },
-                  })
-                }
-                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#059669] px-4 text-xs font-bold text-white"
+                  });
+                }}
+                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#059669] px-4 text-xs font-bold text-white hover:bg-[#065F46]"
               >
                 <Plus className="h-4 w-4" /> নতুন প্ল্যান
               </button>
@@ -1445,99 +2653,196 @@ export function SuperAdminDashboardPage() {
             <p className="text-xs text-[#47635A]">
               পরিবর্তন শুধু নতুন ক্রয়ে প্রযোজ্য হবে; বিদ্যমান সাবস্ক্রিপশন নবায়ন পর্যন্ত আগের শর্তে চলবে।
             </p>
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-              {plans.map((p) => (
-                <article key={p.id} className="glass-surface rounded-[22px] p-5">
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-lg font-bold text-[#10231C]">{p.name}</h3>
-                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${p.isActive ? 'bg-emerald-100 text-[#065F46]' : 'bg-slate-200 text-slate-600'}`}>
-                      {p.isActive ? 'সক্রিয়' : 'বন্ধ'}
-                    </span>
-                  </div>
-                  <p className="mt-2 text-2xl font-extrabold text-[#064E3B]">
-                    ৳{p.monthlyPrice} <span className="text-xs font-normal text-[#47635A]">/ মাস · ৳{p.yearlyPrice} / বছর</span>
-                  </p>
-                  <p className="mt-1 text-xs text-[#47635A]">সদস্য সীমা: {p.memberLimit}</p>
-                  <button
-                    type="button"
-                    onClick={() => setEditingPlan({ ...p })}
-                    className="mt-4 min-h-[40px] w-full rounded-xl border border-[#065F46]/20 bg-white text-xs font-bold text-[#065F46]"
-                  >
-                    সম্পাদনা করুন
-                  </button>
-                </article>
-              ))}
-            </div>
+            {!plansReady || loading.clubs ? (
+              <SkeletonGrid count={3} />
+            ) : (
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+                {plans.map((p) => {
+                  const subStats = planSubscribers[p.id] || { total: 0, active: 0, trial: 0 };
+                  return (
+                    <article key={p.id} className="glass-surface flex flex-col justify-between rounded-[22px] p-5">
+                      <div>
+                        <div className="flex items-center justify-between">
+                          <h3 className="text-lg font-bold text-[#10231C]">{p.name}</h3>
+                          <span
+                            className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                              p.isActive ? 'bg-emerald-100 text-[#065F46]' : 'bg-slate-200 text-slate-600'
+                            }`}
+                          >
+                            {p.isActive ? 'সক্রিয়' : 'বন্ধ'}
+                          </span>
+                        </div>
+                        <p className="mt-2 text-2xl font-extrabold text-[#064E3B] tabular-nums">
+                          ৳{toBanglaDigits(p.monthlyPrice)}{' '}
+                          <span className="text-xs font-normal text-[#47635A]">
+                            / মাস · ৳{toBanglaDigits(p.yearlyPrice)} / বছর
+                          </span>
+                        </p>
+                        <p className="mt-1 text-xs text-[#47635A] tabular-nums">
+                          সদস্য সীমা: {toBanglaDigits(p.memberLimit)} জন
+                        </p>
+                        <div className="mt-3 rounded-xl border border-[#065F46]/10 bg-emerald-50/60 px-3 py-2 text-xs text-[#064E3B] tabular-nums">
+                          <p className="font-bold">গ্রাহক ক্লাব: {toBanglaDigits(subStats.total)} টি</p>
+                          <p className="text-[11px] text-[#47635A]">
+                            সক্রিয়/ফ্রি: {toBanglaDigits(subStats.active)} · Trial: {toBanglaDigits(subStats.trial)}
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPlanModalMode('edit');
+                          setEditingPlan({ ...p });
+                        }}
+                        className="mt-4 min-h-[40px] w-full rounded-xl border border-[#065F46]/20 bg-white text-xs font-bold text-[#065F46] hover:bg-emerald-50"
+                      >
+                        সম্পাদনা করুন
+                      </button>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
 
         {/* 5. PAYMENTS TAB */}
         {tab === 'payments' && (
           <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
               <div>
                 <h1 className="text-xl font-bold text-[#064E3B]">সাবস্ক্রিপশন পেমেন্ট</h1>
-                <p className="text-xs text-[#47635A]">
-                  মোট নিশ্চিত আয়: <strong>৳{toBanglaDigits(metrics.totalIncome)}</strong> (ড্যাশবোর্ডের সাথে মিলে গেছে)
+                <p className="text-xs text-[#47635A] tabular-nums">
+                  {loading.payments ? (
+                    'পেমেন্ট হিসাব লোড হচ্ছে…'
+                  ) : (
+                    <>
+                      মোট নিশ্চিত আয়: <strong>৳{toBanglaDigits(metrics.totalIncome)}</strong>
+                      {(paymentSearch || paymentStatusFilter !== 'all' || paymentProviderFilter !== 'all') && (
+                        <> · ফিল্টারকৃত নিশ্চিত আয়: <strong>৳{toBanglaDigits(filteredConfirmedIncome)}</strong></>
+                      )}
+                    </>
+                  )}
                 </p>
               </div>
-              <div className="flex flex-wrap gap-2">
-                <input
-                  type="text"
-                  value={paymentSearch}
-                  onChange={(e) => setPaymentSearch(e.target.value)}
-                  placeholder="ক্লাব বা প্ল্যান খুঁজুন"
-                  className="min-h-[42px] rounded-xl border border-[#065F46]/15 bg-white px-3 text-xs"
-                />
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative min-w-0 flex-1 sm:w-52 sm:flex-initial">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#47635A]" />
+                  <input
+                    type="text"
+                    value={paymentSearch}
+                    onChange={(e) => setPaymentSearch(e.target.value)}
+                    placeholder="ক্লাব বা প্ল্যান খুঁজুন"
+                    className="min-h-[42px] w-full rounded-xl border border-[#065F46]/15 bg-white pl-8 pr-3 text-xs"
+                  />
+                </div>
+                <select
+                  value={paymentStatusFilter}
+                  onChange={(e) => setPaymentStatusFilter(e.target.value as typeof paymentStatusFilter)}
+                  className="min-h-[42px] rounded-xl border border-[#065F46]/15 bg-white px-3 text-xs font-semibold"
+                >
+                  <option value="all">সব অবস্থা</option>
+                  <option value="confirmed">নিশ্চিত</option>
+                  <option value="pending">অপেক্ষমাণ</option>
+                  <option value="cancelled">বাতিল</option>
+                  <option value="failed">ব্যর্থ</option>
+                  <option value="refunded">ফেরত</option>
+                </select>
+                <select
+                  value={paymentProviderFilter}
+                  onChange={(e) => setPaymentProviderFilter(e.target.value as typeof paymentProviderFilter)}
+                  className="min-h-[42px] rounded-xl border border-[#065F46]/15 bg-white px-3 text-xs font-semibold"
+                >
+                  <option value="all">সব মাধ্যম</option>
+                  <option value="manual">ম্যানুয়াল</option>
+                  <option value="payverify">PayVerify</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={handleExportPaymentsCsv}
+                  disabled={loading.payments || filteredPayments.length === 0}
+                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#065F46]/20 bg-white px-3 text-xs font-bold text-[#065F46] hover:bg-emerald-50 disabled:opacity-50"
+                >
+                  <Download className="h-3.5 w-3.5" /> CSV
+                </button>
                 <button
                   type="button"
                   onClick={() => {
                     setManualClubId(clubs.find((c) => !c.isOwnerClub)?.id || '');
                     setManualPayOpen(true);
                   }}
-                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#059669] px-4 text-xs font-bold text-white"
+                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#059669] px-4 text-xs font-bold text-white hover:bg-[#065F46]"
                 >
                   <CheckCircle2 className="h-4 w-4" /> ম্যানুয়াল অ্যাক্টিভেশন
                 </button>
               </div>
             </div>
 
-            <div className="glass-surface overflow-x-auto rounded-[22px] p-3">
-              <table className="w-full min-w-[600px] text-left text-xs">
-                <thead className="border-b border-[#065F46]/10 text-[#47635A]">
-                  <tr>
-                    <th className="p-2.5">ক্লাব</th>
-                    <th className="p-2.5">প্ল্যান</th>
-                    <th className="p-2.5">টাকা</th>
-                    <th className="p-2.5">মাধ্যম</th>
-                    <th className="p-2.5">অবস্থা</th>
-                    <th className="p-2.5">তারিখ</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {filteredPayments.length === 0 ? (
+            {loading.payments ? (
+              <SkeletonCards count={4} />
+            ) : (
+              <div className="glass-surface overflow-x-auto rounded-[22px] p-3">
+                <table className="w-full min-w-[640px] text-left text-xs">
+                  <thead className="border-b border-[#065F46]/10 text-[#47635A]">
                     <tr>
-                      <td colSpan={6} className="p-6 text-center text-[#47635A]">কোনো পেমেন্ট রেকর্ড পাওয়া যায়নি।</td>
+                      <th className="p-2.5">ক্লাব</th>
+                      <th className="p-2.5">প্ল্যান</th>
+                      <th className="p-2.5">টাকা</th>
+                      <th className="p-2.5">মাধ্যম</th>
+                      <th className="p-2.5">অবস্থা</th>
+                      <th className="p-2.5">তারিখ</th>
                     </tr>
-                  ) : (
-                    filteredPayments.map((p) => (
-                      <tr key={p.id}>
-                        <td className="p-2.5 font-semibold text-[#10231C]">{p.clubNameBn}</td>
-                        <td className="p-2.5">{p.planName} ({p.billingCycle === 'yearly' ? 'বার্ষিক' : 'মাসিক'})</td>
-                        <td className="p-2.5 font-bold tabular-nums">৳{toBanglaDigits(p.amount)}</td>
-                        <td className="p-2.5">{PROVIDER_BN[p.provider] || p.provider}</td>
-                        <td className="p-2.5">
-                          <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${p.status === 'confirmed' ? 'bg-emerald-100 text-[#065F46]' : p.status === 'pending' ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-700'}`}>
-                            {PAYMENT_STATUS_BN[p.status] || p.status}
-                          </span>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {filteredPayments.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="p-6 text-center text-[#47635A]">
+                          <p>কোনো পেমেন্ট রেকর্ড পাওয়া যায়নি।</p>
+                          {(paymentSearch || paymentStatusFilter !== 'all' || paymentProviderFilter !== 'all') && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPaymentSearch('');
+                                setPaymentStatusFilter('all');
+                                setPaymentProviderFilter('all');
+                              }}
+                              className="mt-2 font-bold text-[#059669] hover:underline"
+                            >
+                              ফিল্টার রিসেট করুন
+                            </button>
+                          )}
                         </td>
-                        <td className="p-2.5">{formatBnDate(p.createdAt)}</td>
                       </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
+                    ) : (
+                      filteredPayments.map((p) => (
+                        <tr key={p.id}>
+                          <td className="p-2.5 font-semibold text-[#10231C]">{p.clubNameBn}</td>
+                          <td className="p-2.5">
+                            {p.planName} ({p.billingCycle === 'yearly' ? 'বার্ষিক' : 'মাসিক'})
+                          </td>
+                          <td className="p-2.5 font-bold tabular-nums">৳{toBanglaDigits(p.amount)}</td>
+                          <td className="p-2.5">{PROVIDER_BN[p.provider] || p.provider}</td>
+                          <td className="p-2.5">
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                                p.status === 'confirmed'
+                                  ? 'bg-emerald-100 text-[#065F46]'
+                                  : p.status === 'pending'
+                                    ? 'bg-amber-100 text-amber-800'
+                                    : 'bg-slate-100 text-slate-700'
+                              }`}
+                            >
+                              {PAYMENT_STATUS_BN[p.status] || p.status}
+                            </span>
+                          </td>
+                          <td className="p-2.5 tabular-nums">{formatBnDateTime(p.createdAt)}</td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         )}
 
@@ -1546,6 +2851,14 @@ export function SuperAdminDashboardPage() {
           <div className="space-y-4">
             <h1 className="text-xl font-bold text-[#064E3B]">প্ল্যাটফর্ম ব্রডকাস্ট</h1>
             <form onSubmit={handleSendBroadcast} className="glass-surface space-y-3 rounded-[24px] p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-[#47635A]">
+                  সকল লক্ষ্য ক্লাবের হোম স্ক্রিনে ঘোষণাটি ব্যানার হিসেবে প্রদর্শিত হবে।
+                </p>
+                <span className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-bold text-[#065F46] tabular-nums">
+                  সম্ভাব্য প্রাপক: {loading.clubs ? '…' : `${toBanglaDigits(matchingBroadcastClubs.length)} টি ক্লাব`}
+                </span>
+              </div>
               <input
                 type="text"
                 value={bcTitle}
@@ -1560,7 +2873,7 @@ export function SuperAdminDashboardPage() {
                 placeholder="বার্তা লিখুন *"
                 className="w-full rounded-xl border border-[#065F46]/15 bg-white p-3 text-sm"
               />
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <select
                   value={bcSegment}
                   onChange={(e) => setBcSegment(e.target.value as BroadcastSegment)}
@@ -1578,44 +2891,85 @@ export function SuperAdminDashboardPage() {
                     className="min-h-[42px] rounded-xl border border-[#065F46]/15 bg-white px-3 text-xs font-semibold"
                   >
                     {plans.map((p) => (
-                      <option key={p.id} value={p.id}>{p.name}</option>
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
                     ))}
                   </select>
                 )}
                 <button
-                  type="submit"
-                  className="min-h-[42px] rounded-xl bg-[#059669] px-5 text-xs font-bold text-white"
+                  type="button"
+                  disabled={!bcTitle.trim() || !bcMessage.trim()}
+                  onClick={() => setBcPreviewOpen(true)}
+                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#065F46]/20 bg-white px-4 text-xs font-bold text-[#065F46] hover:bg-emerald-50 disabled:opacity-50"
                 >
-                  ঘোষণা প্রকাশ করুন
+                  <Eye className="h-4 w-4" /> প্রিভিউ দেখুন
+                </button>
+                <button
+                  type="submit"
+                  disabled={bcSubmitting || !bcTitle.trim() || !bcMessage.trim()}
+                  className="min-h-[42px] rounded-xl bg-[#059669] px-5 text-xs font-bold text-white hover:bg-[#065F46] disabled:opacity-50"
+                >
+                  {bcSubmitting ? 'প্রকাশ হচ্ছে…' : 'ঘোষণা প্রকাশ করুন'}
                 </button>
               </div>
             </form>
-            <div className="space-y-2.5">
-              {broadcasts.map((b) => (
-                <article key={b.id} className="glass-surface rounded-2xl p-4 text-xs">
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm font-bold text-[#10231C]">{b.title}</span>
-                    <button
-                      type="button"
-                      onClick={() => void updateDoc(doc(db, 'broadcasts', b.id), { active: !b.active })}
-                      className={`rounded-full px-2.5 py-0.5 font-bold ${b.active ? 'bg-emerald-100 text-[#065F46]' : 'bg-slate-200 text-slate-700'}`}
-                    >
-                      {b.active ? 'চালু' : 'বন্ধ'}
-                    </button>
-                  </div>
-                  <p className="mt-1 text-[#47635A]">{b.message}</p>
-                  <p className="mt-2 text-[11px] text-[#47635A]">
-                    প্রাপ্য ক্লাব: {b.deliveredCount} · পড়েছেন: {b.readCount}
-                  </p>
-                </article>
-              ))}
-            </div>
+
+            <section className="space-y-2.5">
+              <h2 className="text-sm font-bold text-[#064E3B]">
+                ব্রডকাস্ট ইতিহাস ({loading.broadcasts ? '…' : toBanglaDigits(broadcasts.length)})
+              </h2>
+              {loading.broadcasts ? (
+                <SkeletonCards count={3} />
+              ) : broadcasts.length === 0 ? (
+                <div className="glass-surface rounded-2xl p-6 text-center text-xs text-[#47635A]">
+                  এখনো কোনো প্ল্যাটফর্ম ব্রডকাস্ট প্রকাশ করা হয়নি।
+                </div>
+              ) : (
+                broadcasts.map((b) => {
+                  const delivered = Math.max(0, Number(b.deliveredCount || 0));
+                  const reads = Math.max(0, Number(b.readCount || 0));
+                  const readPct = delivered > 0 ? Math.min(100, Math.round((reads / delivered) * 100)) : 0;
+                  const targetLabel =
+                    b.segment === 'plan'
+                      ? `প্ল্যান: ${plans.find((p) => p.id === b.targetPlanId)?.name || b.targetPlanId}`
+                      : SEGMENT_BN[b.segment] || b.segment;
+                  return (
+                    <article key={b.id} className="glass-surface rounded-2xl p-4 text-xs space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <span className="text-sm font-bold text-[#10231C]">{b.title}</span>
+                          <p className="mt-0.5 text-[11px] text-[#47635A]">
+                            লক্ষ্য: {targetLabel} · {b.createdByName || 'সুপার অ্যাডমিন'} · {formatBnDateTime(b.createdAt)}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => void handleToggleBroadcastActive(b)}
+                          className={`rounded-full px-3 py-1 text-[11px] font-bold ${
+                            b.active ? 'bg-emerald-100 text-[#065F46]' : 'bg-slate-200 text-slate-700'
+                          }`}
+                        >
+                          {b.active ? 'চালু (বন্ধ করুন)' : 'বন্ধ (চালু করুন)'}
+                        </button>
+                      </div>
+                      <p className="text-[#47635A] leading-relaxed">{b.message}</p>
+                      <div className="flex flex-wrap items-center gap-4 border-t border-[#065F46]/10 pt-2 text-[11px] font-semibold text-[#064E3B] tabular-nums">
+                        <span>প্রাপ্য ক্লাব: {toBanglaDigits(delivered)}</span>
+                        <span>পড়েছেন: {toBanglaDigits(reads)}</span>
+                        <span className="text-[#47635A]">পড়ার হার: {toBanglaDigits(readPct)}%</span>
+                      </div>
+                    </article>
+                  );
+                })
+              )}
+            </section>
           </div>
         )}
 
         {/* 7. LANDING, SEO & APP SETTINGS TAB */}
         {tab === 'settings' && (
-          <form onSubmit={handleSaveSettings} className="space-y-4">
+          <div className="space-y-4">
             {/* Primary Super Admin & Setup Lock Card */}
             {(() => {
               const primaryAdmin = adminEmails.find((a) => a.isOwner) || adminEmails[0] || null;
@@ -1655,51 +3009,67 @@ export function SuperAdminDashboardPage() {
                     </div>
                     <div className="rounded-2xl border border-[#065F46]/12 bg-white/85 p-3 text-xs">
                       <p className="text-[#47635A]">সক্রিয় সুপার অ্যাডমিন</p>
-                      <p className="mt-1 font-bold text-[#10231C]">{toBanglaDigits(activeAdminCount)} জন</p>
+                      <p className="mt-1 font-bold text-[#10231C] tabular-nums">
+                        {loading.admins ? '…' : `${toBanglaDigits(activeAdminCount)} জন`}
+                      </p>
                     </div>
                   </div>
                 </section>
               );
             })()}
 
-            {/* Landing page ON/OFF card (locked pattern) */}
-            <section className="glass-surface space-y-3 rounded-[24px] p-5">
+            {/* Section 1: Landing page ON/OFF card (with explicit re-lock + auto re-lock on tab leave + own Save) */}
+            <form onSubmit={handleSaveLandingSettings} className="glass-surface space-y-3 rounded-[24px] p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 className="text-base font-bold text-[#064E3B]">ল্যান্ডিং পেজ নিয়ন্ত্রণ (ON/OFF)</h2>
                   <p className="text-xs text-[#47635A]">
-                    বন্ধ করলে পাবলিক হোমপেজে পরিচ্ছন্ন বাংলা “শীঘ্রই আসছে” ও লগইন পেজ দেখাবে; ক্লাবগুলোর লগইন চালু থাকবে।
+                    বন্ধ করলে পাবলিক হোমপেজে পরিচ্ছন্ন বাংলা “শীঘ্রই আসছে” ও লগইন পেজ দেখাবে; ক্লাবগুলোর লগইন চালু থাকবে। ট্যাব পরিবর্তন করলে সুইচটি স্বয়ংক্রিয়ভাবে পুনরায় লক হবে।
                   </p>
                 </div>
-                <span className={`rounded-full px-3 py-1 text-xs font-bold ${settingsDraft.landingEnabled ? 'bg-emerald-100 text-[#065F46]' : 'bg-amber-100 text-amber-900'}`}>
+                <span
+                  className={`rounded-full px-3 py-1 text-xs font-bold ${
+                    settingsDraft.landingEnabled ? 'bg-emerald-100 text-[#065F46]' : 'bg-amber-100 text-amber-900'
+                  }`}
+                >
                   {settingsDraft.landingEnabled ? 'চালু (পাবলিক)' : 'বন্ধ (শুধু লগইন)'}
                 </span>
               </div>
 
-              <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-[#065F46]/15 bg-white/80 p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#065F46]/15 bg-white/80 p-3.5">
                 {!landingUnlock ? (
                   <>
-                    <Lock className="h-4 w-4 text-[#47635A]" />
-                    <span className="flex-1 text-xs text-[#47635A]">
-                      নিরাপত্তার জন্য সুইচটি লক করা আছে। পরিবর্তন করতে আনলক করুন।
-                    </span>
+                    <div className="flex items-center gap-2 text-xs text-[#47635A]">
+                      <Lock className="h-4 w-4 shrink-0" />
+                      <span>নিরাপত্তার জন্য সুইচটি লক করা আছে। পরিবর্তন করতে আনলক করুন।</span>
+                    </div>
                     <button
                       type="button"
                       onClick={() => setLandingUnlock(true)}
-                      className="min-h-[38px] rounded-xl border border-[#065F46]/20 bg-emerald-50 px-3 text-xs font-bold text-[#065F46]"
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#065F46]/20 bg-emerald-50 px-3 text-xs font-bold text-[#065F46]"
                     >
-                      আনলক করুন
+                      <Unlock className="h-3.5 w-3.5" /> আনলক করুন
                     </button>
                   </>
                 ) : (
-                  <label className="flex cursor-pointer items-center gap-2.5 text-sm font-bold text-[#10231C]">
-                    <input
-                      type="checkbox"
-                      checked={settingsDraft.landingEnabled}
-                      onChange={(e) => setSettingsDraft((p) => ({ ...p, landingEnabled: e.target.checked }))}
-                    />
-                    <span>পাবলিক ল্যান্ডিং পেজ চালু রাখুন</span>
-                  </label>
+                  <>
+                    <label className="flex cursor-pointer items-center gap-2.5 text-sm font-bold text-[#10231C]">
+                      <input
+                        type="checkbox"
+                        checked={settingsDraft.landingEnabled}
+                        onChange={(e) => setSettingsDraft((p) => ({ ...p, landingEnabled: e.target.checked }))}
+                        className="h-4 w-4 accent-[#059669]"
+                      />
+                      <span>পাবলিক ল্যান্ডিং পেজ চালু রাখুন</span>
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setLandingUnlock(false)}
+                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-bold text-[#47635A] hover:bg-slate-100"
+                    >
+                      <Lock className="h-3.5 w-3.5" /> পুনরায় লক করুন
+                    </button>
+                  </>
                 )}
               </div>
 
@@ -1725,23 +3095,45 @@ export function SuperAdminDashboardPage() {
                   </div>
                 </div>
               )}
-            </section>
 
-            {/* SEO & Brand Assets */}
-            <section className="glass-surface space-y-4 rounded-[24px] p-5">
+              <div className="flex justify-end">
+                <button
+                  type="submit"
+                  disabled={savingSection === 'landing'}
+                  className="tap-scale min-h-[44px] rounded-xl bg-[#059669] px-5 text-xs font-bold text-white hover:bg-[#065F46] disabled:opacity-60"
+                >
+                  {savingSection === 'landing' ? 'সংরক্ষণ হচ্ছে…' : 'ল্যান্ডিং সেটিংস সংরক্ষণ করুন'}
+                </button>
+              </div>
+            </form>
+
+            {/* Section 2: SEO, Brand Assets, Canonical Saved Value & OG Preview */}
+            <form onSubmit={handleSaveSeoSettings} className="glass-surface space-y-4 rounded-[24px] p-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 className="flex items-center gap-2 text-base font-bold text-[#064E3B]">
                     <Globe className="h-4.5 w-4.5 text-[#059669]" />
                     <span>SEO, OG ছবি ও Favicon</span>
                   </h2>
-                  <p className="text-xs text-[#47635A]">সংরক্ষণের পর পেজ রিলোড করলে ভিউ-সোর্স ও সার্চ ইঞ্জিনে আপডেট দেখাবে।</p>
+                  <p className="text-xs text-[#47635A]">
+                    সংরক্ষণের পর পেজ রিলোড করলে ভিউ-সোর্স ও সার্চ ইঞ্জিনে আপডেট দেখাবে।
+                  </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <a href="/sitemap.xml" target="_blank" rel="noreferrer" className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[#065F46]/20 bg-white px-3 text-xs font-bold text-[#065F46]">
+                  <a
+                    href="/sitemap.xml"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[#065F46]/20 bg-white px-3 text-xs font-bold text-[#065F46]"
+                  >
                     sitemap.xml <ExternalLink className="h-3.5 w-3.5" />
                   </a>
-                  <a href="/robots.txt" target="_blank" rel="noreferrer" className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[#065F46]/20 bg-white px-3 text-xs font-bold text-[#065F46]">
+                  <a
+                    href="/robots.txt"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[#065F46]/20 bg-white px-3 text-xs font-bold text-[#065F46]"
+                  >
                     robots.txt <ExternalLink className="h-3.5 w-3.5" />
                   </a>
                 </div>
@@ -1766,6 +3158,12 @@ export function SuperAdminDashboardPage() {
                     placeholder="https://clubmanager-bd.web.app"
                     className="min-h-[44px] w-full rounded-xl border border-[#065F46]/15 bg-white px-3 text-xs"
                   />
+                  <p className="mt-1 text-[11px] text-[#47635A] break-all">
+                    সংরক্ষিত মান:{' '}
+                    <strong className="text-[#065F46]">
+                      {platformSettings.canonicalUrl?.trim() || 'নির্ধারিত নয় (ডিফল্ট সাইট URL ব্যবহৃত হচ্ছে)'}
+                    </strong>
+                  </p>
                 </div>
                 <div className="lg:col-span-2">
                   <label className="mb-1 block text-xs font-semibold text-[#47635A]">Meta Description</label>
@@ -1791,7 +3189,12 @@ export function SuperAdminDashboardPage() {
                 <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#065F46]/12 bg-white/80 p-3">
                   <div className="flex items-center gap-2.5">
                     {platformFaviconUrl || platformLogoUrl ? (
-                      <img src={platformFaviconUrl || platformLogoUrl || ''} alt="Favicon" className="h-10 w-10 rounded-lg border border-emerald-200 object-cover" />
+                      <img
+                        src={platformFaviconUrl || platformLogoUrl || ''}
+                        alt="Favicon"
+                        referrerPolicy="no-referrer"
+                        className="h-10 w-10 rounded-lg border border-emerald-200 object-cover"
+                      />
                     ) : (
                       <BrandMark size="sm" />
                     )}
@@ -1813,9 +3216,16 @@ export function SuperAdminDashboardPage() {
                 <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#065F46]/12 bg-white/80 p-3">
                   <div className="flex items-center gap-2.5 min-w-0">
                     {platformOgImageUrl ? (
-                      <img src={platformOgImageUrl} alt="OG" className="h-10 w-16 rounded-lg border border-emerald-200 object-cover" />
+                      <img
+                        src={platformOgImageUrl}
+                        alt="OG"
+                        referrerPolicy="no-referrer"
+                        className="h-10 w-16 rounded-lg border border-emerald-200 object-cover"
+                      />
                     ) : (
-                      <div className="flex h-10 w-16 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-[10px] font-bold text-[#065F46]">OG</div>
+                      <div className="flex h-10 w-16 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-[10px] font-bold text-[#065F46]">
+                        OG
+                      </div>
                     )}
                     <div className="min-w-0 text-xs">
                       <p className="truncate font-bold text-[#10231C]">OG শেয়ার ছবি</p>
@@ -1832,10 +3242,50 @@ export function SuperAdminDashboardPage() {
                   </button>
                 </div>
               </div>
-            </section>
 
-            {/* Core App Settings */}
-            <section className="glass-surface space-y-4 rounded-[24px] p-5">
+              {/* Live OG Social Share Preview */}
+              <div className="space-y-2 rounded-2xl border border-[#065F46]/12 bg-slate-50/80 p-4">
+                <p className="text-xs font-bold text-[#064E3B]">
+                  সোশ্যাল শেয়ার প্রিভিউ (Facebook / WhatsApp OG Card)
+                </p>
+                <div className="mx-auto max-w-md overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+                  {ogPreviewUrl ? (
+                    <img
+                      src={ogPreviewUrl}
+                      alt={ogPreviewTitle}
+                      referrerPolicy="no-referrer"
+                      className="aspect-[1200/630] w-full object-cover"
+                    />
+                  ) : (
+                    <div className="flex aspect-[1200/630] w-full flex-col items-center justify-center bg-gradient-to-br from-[#022C22] to-[#059669] px-6 text-center text-white">
+                      <BrandMark size="md" />
+                      <p className="mt-2 text-base font-bold">{settingsDraft.appName || 'Club Manager'}</p>
+                      <p className="mt-0.5 text-xs text-emerald-100">{settingsDraft.tagline}</p>
+                    </div>
+                  )}
+                  <div className="border-t border-slate-100 p-3">
+                    <p className="text-[10px] font-semibold uppercase tracking-wide text-[#47635A]">
+                      {ogPreviewDomain}
+                    </p>
+                    <p className="mt-0.5 line-clamp-1 text-sm font-bold text-[#10231C]">{ogPreviewTitle}</p>
+                    <p className="mt-0.5 line-clamp-2 text-xs text-[#47635A]">{ogPreviewDesc}</p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex justify-end">
+                <button
+                  type="submit"
+                  disabled={savingSection === 'seo'}
+                  className="tap-scale min-h-[44px] rounded-xl bg-[#059669] px-5 text-xs font-bold text-white hover:bg-[#065F46] disabled:opacity-60"
+                >
+                  {savingSection === 'seo' ? 'সংরক্ষণ হচ্ছে…' : 'SEO সেটিংস সংরক্ষণ করুন'}
+                </button>
+              </div>
+            </form>
+
+            {/* Section 3: Core App & Support Settings */}
+            <form onSubmit={handleSaveAppSettings} className="glass-surface space-y-4 rounded-[24px] p-5">
               <h2 className="text-base font-bold text-[#064E3B]">অ্যাপ পরিচিতি ও সাপোর্ট</h2>
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                 <div>
@@ -1945,14 +3395,17 @@ export function SuperAdminDashboardPage() {
                 </div>
               </div>
 
-              <button
-                type="submit"
-                className="tap-scale min-h-[48px] rounded-xl bg-[#059669] px-6 text-sm font-bold text-white"
-              >
-                সব সেটিংস সংরক্ষণ করুন
-              </button>
-            </section>
-          </form>
+              <div className="flex justify-end">
+                <button
+                  type="submit"
+                  disabled={savingSection === 'app'}
+                  className="tap-scale min-h-[44px] rounded-xl bg-[#059669] px-5 text-xs font-bold text-white hover:bg-[#065F46] disabled:opacity-60"
+                >
+                  {savingSection === 'app' ? 'সংরক্ষণ হচ্ছে…' : 'অ্যাপ সেটিংস সংরক্ষণ করুন'}
+                </button>
+              </div>
+            </form>
+          </div>
         )}
 
         {/* 8. SUPER ADMIN LOGIN & SECURITY TAB */}
@@ -1960,9 +3413,75 @@ export function SuperAdminDashboardPage() {
           <div className="space-y-4">
             <h1 className="text-xl font-bold text-[#064E3B]">লগইন ও নিরাপত্তা (সুপার অ্যাডমিন)</h1>
             <LoginSecuritySection onToast={notify} />
+            <SuperAdminSessionsSection
+              sessions={sessions}
+              currentSessionId={currentSessionId}
+              loadingSessions={loading.sessions}
+              loginLogs={loginHistoryLogs}
+              loadingLogs={loading.auditLogs}
+              onRevokeSession={handleRevokeSession}
+              onRefreshSessions={() => void fetchCollections(['sessions', 'auditLogs'], true)}
+            />
           </div>
         )}
       </main>
+
+      {/* Broadcast Preview Modal */}
+      {bcPreviewOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-lg space-y-4 rounded-[24px] bg-white p-5 shadow-2xl">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h2 className="text-lg font-bold text-[#064E3B]">ব্রডকাস্ট প্রিভিউ</h2>
+                <p className="text-xs text-[#47635A] tabular-nums">
+                  লক্ষ্য: {SEGMENT_BN[bcSegment]} · সম্ভাব্য প্রাপক: <strong>{toBanglaDigits(matchingBroadcastClubs.length)} টি ক্লাব</strong>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setBcPreviewOpen(false)}
+                className="rounded-lg p-1 hover:bg-slate-100"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="rounded-2xl border border-emerald-200 bg-gradient-to-r from-[#ECFDF5] to-white p-4 shadow-sm">
+              <div className="flex items-start gap-2.5">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#059669] text-white">
+                  <Megaphone className="h-4.5 w-4.5" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[11px] font-bold text-[#059669]">প্ল্যাটফর্ম ঘোষণা</p>
+                  <p className="mt-0.5 text-sm font-bold text-[#10231C]">{bcTitle.trim()}</p>
+                  <p className="mt-1 whitespace-pre-line text-xs leading-relaxed text-[#47635A]">
+                    {bcMessage.trim()}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={bcSubmitting}
+                onClick={() => setBcPreviewOpen(false)}
+                className="min-h-[42px] rounded-xl border border-slate-200 px-4 text-xs font-semibold text-[#47635A]"
+              >
+                সম্পাদনা করুন
+              </button>
+              <button
+                type="button"
+                disabled={bcSubmitting}
+                onClick={() => void publishBroadcast()}
+                className="min-h-[42px] rounded-xl bg-[#059669] px-5 text-xs font-bold text-white hover:bg-[#065F46] disabled:opacity-60"
+              >
+                {bcSubmitting ? 'প্রকাশ হচ্ছে…' : 'নিশ্চিত করে প্রকাশ করুন'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Club 360 Modal (SUMMARY ONLY — NO fund balances, NO chat, NO member private data!) */}
       {selectedClub && (
@@ -1971,20 +3490,34 @@ export function SuperAdminDashboardPage() {
             <div className="flex items-start justify-between gap-2">
               <div>
                 <h2 className="text-lg font-bold text-[#064E3B]">{selectedClub.nameBn}</h2>
-                <p className="text-xs text-[#47635A]">{selectedClub.nameEn} · {selectedClub.district}</p>
+                <p className="text-xs text-[#47635A]">
+                  {selectedClub.nameEn} · {selectedClub.district}
+                </p>
               </div>
-              <button type="button" onClick={() => setSelectedClub(null)} className="rounded-lg p-1 hover:bg-slate-100">
+              <button
+                type="button"
+                onClick={() => setSelectedClub(null)}
+                className="rounded-lg p-1 hover:bg-slate-100"
+              >
                 <X className="h-5 w-5" />
               </button>
             </div>
             <div className="mt-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3 text-xs text-[#065F46]">
               <strong>গোপনীয়তা সুরক্ষা:</strong> সুপার অ্যাডমিন ভিউতে শুধু সারাংশ দেখানো হয় (সদস্য সংখ্যা, প্ল্যান, পেমেন্ট ইতিহাস)। ক্লাবের তহবিল ব্যালেন্স, চ্যাট বা সদস্যদের ব্যক্তিগত তথ্য এখানে কখনো দেখানো হয় না।
             </div>
-            <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
-              <div className="rounded-xl bg-slate-50 p-3">সদস্য: <strong>{selectedClub.memberCount} / {selectedClub.memberLimit}</strong></div>
-              <div className="rounded-xl bg-slate-50 p-3">অবস্থা: <strong>{SUBSCRIPTION_STATUS_LABELS[getEffectiveClubStatus(selectedClub)]}</strong></div>
-              <div className="rounded-xl bg-slate-50 p-3">তৈরি: <strong>{formatBnDate(selectedClub.createdAt)}</strong></div>
-              <div className="rounded-xl bg-slate-50 p-3">সর্বশেষ সক্রিয়: <strong>{formatBnDate(selectedClub.lastActiveAt)}</strong></div>
+            <div className="mt-3 grid grid-cols-2 gap-2 text-xs tabular-nums">
+              <div className="rounded-xl bg-slate-50 p-3">
+                সদস্য: <strong>{toBanglaDigits(selectedClub.memberCount)} / {toBanglaDigits(selectedClub.memberLimit)}</strong>
+              </div>
+              <div className="rounded-xl bg-slate-50 p-3">
+                অবস্থা: <strong>{SUBSCRIPTION_STATUS_LABELS[getEffectiveClubStatus(selectedClub)]}</strong>
+              </div>
+              <div className="rounded-xl bg-slate-50 p-3">
+                তৈরি: <strong>{formatBnDate(selectedClub.createdAt)}</strong>
+              </div>
+              <div className="rounded-xl bg-slate-50 p-3">
+                সর্বশেষ সক্রিয়: <strong>{formatBnDate(selectedClub.lastActiveAt)}</strong>
+              </div>
             </div>
 
             <div className="mt-4 space-y-3">
@@ -2001,9 +3534,17 @@ export function SuperAdminDashboardPage() {
                   onChange={(e) => setNewClubPlanId(e.target.value)}
                   className="min-h-[40px] flex-1 rounded-xl border border-slate-200 px-2 text-xs"
                 >
-                  {plans.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                  {plans.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
                 </select>
-                <button type="button" onClick={() => void handleChangeClubPlan(selectedClub)} className="rounded-xl bg-[#059669] px-3 text-xs font-bold text-white">
+                <button
+                  type="button"
+                  onClick={() => void handleChangeClubPlan(selectedClub)}
+                  className="rounded-xl bg-[#059669] px-3 text-xs font-bold text-white"
+                >
                   প্ল্যান পরিবর্তন
                 </button>
               </div>
@@ -2014,7 +3555,11 @@ export function SuperAdminDashboardPage() {
                   onChange={(e) => setExtendDays(e.target.value)}
                   className="min-h-[40px] flex-1 rounded-xl border border-slate-200 px-3 text-xs"
                 />
-                <button type="button" onClick={() => void handleExtendExpiry(selectedClub)} className="rounded-xl bg-teal-700 px-3 text-xs font-bold text-white">
+                <button
+                  type="button"
+                  onClick={() => void handleExtendExpiry(selectedClub)}
+                  className="rounded-xl bg-teal-700 px-3 text-xs font-bold text-white"
+                >
                   মেয়াদ বাড়ান (দিন)
                 </button>
               </div>
@@ -2039,7 +3584,9 @@ export function SuperAdminDashboardPage() {
                 )}
               </div>
               <div>
-                <label className="mb-1 block text-xs font-semibold text-[#47635A]">প্রাইভেট নোট (শুধু সুপার অ্যাডমিন)</label>
+                <label className="mb-1 block text-xs font-semibold text-[#47635A]">
+                  প্রাইভেট নোট (শুধু সুপার অ্যাডমিন)
+                </label>
                 <div className="flex gap-2">
                   <input
                     type="text"
@@ -2047,7 +3594,11 @@ export function SuperAdminDashboardPage() {
                     onChange={(e) => setClubPrivateNote(e.target.value)}
                     className="min-h-[40px] flex-1 rounded-xl border border-slate-200 px-3 text-xs"
                   />
-                  <button type="button" onClick={() => void handleSaveClubNote(selectedClub)} className="rounded-xl bg-[#064E3B] px-3 text-xs font-bold text-white">
+                  <button
+                    type="button"
+                    onClick={() => void handleSaveClubNote(selectedClub)}
+                    className="rounded-xl bg-[#064E3B] px-3 text-xs font-bold text-white"
+                  >
                     সংরক্ষণ
                   </button>
                 </div>
@@ -2059,16 +3610,26 @@ export function SuperAdminDashboardPage() {
                 {(() => {
                   const clubPays = payments.filter((p) => p.clubId === selectedClub.id);
                   if (clubPays.length === 0) {
-                    return <p className="rounded-xl bg-slate-50 p-3 text-center text-xs text-[#47635A]">কোনো পেমেন্ট রেকর্ড নেই।</p>;
+                    return (
+                      <p className="rounded-xl bg-slate-50 p-3 text-center text-xs text-[#47635A]">
+                        কোনো পেমেন্ট রেকর্ড নেই।
+                      </p>
+                    );
                   }
                   return (
                     <div className="space-y-1.5">
                       {clubPays.map((p) => (
-                        <div key={p.id} className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2 text-xs">
+                        <div
+                          key={p.id}
+                          className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2 text-xs"
+                        >
                           <span>
-                            <strong>{p.planName}</strong> ({p.billingCycle === 'yearly' ? 'বার্ষিক' : 'মাসিক'}) · {PAYMENT_STATUS_BN[p.status] || p.status}
+                            <strong>{p.planName}</strong> ({p.billingCycle === 'yearly' ? 'বার্ষিক' : 'মাসিক'}) ·{' '}
+                            {PAYMENT_STATUS_BN[p.status] || p.status}
                           </span>
-                          <span className="font-bold text-[#065F46]">৳{toBanglaDigits(p.amount)}</span>
+                          <span className="font-bold text-[#065F46] tabular-nums">
+                            ৳{toBanglaDigits(p.amount)}
+                          </span>
                         </div>
                       ))}
                     </div>
@@ -2098,10 +3659,18 @@ export function SuperAdminDashboardPage() {
               className="min-h-[44px] w-full rounded-xl border border-slate-200 px-3 text-xs"
             />
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setDisableTarget(null)} className="rounded-xl border px-4 py-2 text-xs font-semibold">বাতিল</button>
+              <button
+                type="button"
+                onClick={() => setDisableTarget(null)}
+                className="rounded-xl border px-4 py-2 text-xs font-semibold"
+              >
+                বাতিল
+              </button>
               <button
                 type="submit"
-                className={`rounded-xl px-4 py-2 text-xs font-bold text-white ${disableTarget.disabled ? 'bg-[#059669]' : 'bg-rose-600'}`}
+                className={`rounded-xl px-4 py-2 text-xs font-bold text-white ${
+                  disableTarget.disabled ? 'bg-[#059669]' : 'bg-rose-600'
+                }`}
               >
                 {disableTarget.disabled ? 'সক্রিয় করুন' : 'বন্ধ করুন'}
               </button>
@@ -2110,47 +3679,61 @@ export function SuperAdminDashboardPage() {
         </div>
       )}
 
-      {/* Plan Editor Modal */}
+      {/* Plan Editor / New Plan Modal */}
       {editingPlan && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-sm">
           <form onSubmit={handleSavePlan} className="w-full max-w-md space-y-3 rounded-[24px] bg-white p-5 shadow-2xl">
-            <h2 className="text-lg font-bold text-[#064E3B]">প্ল্যান সম্পাদনা</h2>
-            <input
-              type="text"
-              value={editingPlan.name || ''}
-              onChange={(e) => setEditingPlan((p) => ({ ...p, name: e.target.value }))}
-              placeholder="প্ল্যানের নাম"
-              className="min-h-[44px] w-full rounded-xl border border-slate-200 px-3 text-sm"
-            />
-            <input
-              type="text"
-              value={editingPlan.description || ''}
-              onChange={(e) => setEditingPlan((p) => ({ ...p, description: e.target.value }))}
-              placeholder="সংক্ষিপ্ত বিবরণ"
-              className="min-h-[42px] w-full rounded-xl border border-slate-200 px-3 text-xs"
-            />
+            <h2 className="text-lg font-bold text-[#064E3B]">
+              {planModalMode === 'create' ? 'নতুন প্ল্যান' : 'প্ল্যান সম্পাদনা'}
+            </h2>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-[#47635A]">প্ল্যানের নাম</label>
+              <input
+                type="text"
+                value={editingPlan.name || ''}
+                onChange={(e) => setEditingPlan((p) => ({ ...p, name: e.target.value }))}
+                placeholder="যেমন: Pro"
+                className="min-h-[44px] w-full rounded-xl border border-slate-200 px-3 text-sm"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-[#47635A]">সংক্ষিপ্ত বিবরণ</label>
+              <input
+                type="text"
+                value={editingPlan.description || ''}
+                onChange={(e) => setEditingPlan((p) => ({ ...p, description: e.target.value }))}
+                placeholder="কার জন্য উপযোগী"
+                className="min-h-[42px] w-full rounded-xl border border-slate-200 px-3 text-xs"
+              />
+            </div>
             <div className="grid grid-cols-3 gap-2">
-              <input
-                type="number"
-                value={editingPlan.monthlyPrice ?? 0}
-                onChange={(e) => setEditingPlan((p) => ({ ...p, monthlyPrice: Number(e.target.value) }))}
-                placeholder="মাসিক ৳"
-                className="min-h-[42px] rounded-xl border border-slate-200 px-2 text-xs"
-              />
-              <input
-                type="number"
-                value={editingPlan.yearlyPrice ?? 0}
-                onChange={(e) => setEditingPlan((p) => ({ ...p, yearlyPrice: Number(e.target.value) }))}
-                placeholder="বার্ষিক ৳"
-                className="min-h-[42px] rounded-xl border border-slate-200 px-2 text-xs"
-              />
-              <input
-                type="number"
-                value={editingPlan.memberLimit ?? 50}
-                onChange={(e) => setEditingPlan((p) => ({ ...p, memberLimit: Number(e.target.value) }))}
-                placeholder="সদস্য সীমা"
-                className="min-h-[42px] rounded-xl border border-slate-200 px-2 text-xs"
-              />
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold text-[#47635A]">মাসিক (৳)</label>
+                <input
+                  type="number"
+                  value={editingPlan.monthlyPrice ?? 0}
+                  onChange={(e) => setEditingPlan((p) => ({ ...p, monthlyPrice: Number(e.target.value) }))}
+                  className="min-h-[42px] w-full rounded-xl border border-slate-200 px-2 text-xs"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold text-[#47635A]">বার্ষিক (৳)</label>
+                <input
+                  type="number"
+                  value={editingPlan.yearlyPrice ?? 0}
+                  onChange={(e) => setEditingPlan((p) => ({ ...p, yearlyPrice: Number(e.target.value) }))}
+                  className="min-h-[42px] w-full rounded-xl border border-slate-200 px-2 text-xs"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold text-[#47635A]">সদস্য সীমা</label>
+                <input
+                  type="number"
+                  value={editingPlan.memberLimit ?? 50}
+                  onChange={(e) => setEditingPlan((p) => ({ ...p, memberLimit: Number(e.target.value) }))}
+                  className="min-h-[42px] w-full rounded-xl border border-slate-200 px-2 text-xs"
+                />
+              </div>
             </div>
             <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-50 p-3 text-xs">
               {(
@@ -2193,8 +3776,19 @@ export function SuperAdminDashboardPage() {
               প্ল্যান সক্রিয় রাখুন
             </label>
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setEditingPlan(null)} className="rounded-xl border px-4 py-2 text-xs font-semibold">বাতিল</button>
-              <button type="submit" className="rounded-xl bg-[#059669] px-4 py-2 text-xs font-bold text-white">সংরক্ষণ</button>
+              <button
+                type="button"
+                onClick={() => setEditingPlan(null)}
+                className="rounded-xl border px-4 py-2 text-xs font-semibold"
+              >
+                বাতিল
+              </button>
+              <button
+                type="submit"
+                className="rounded-xl bg-[#059669] px-4 py-2 text-xs font-bold text-white"
+              >
+                সংরক্ষণ
+              </button>
             </div>
           </form>
         </div>
@@ -2211,9 +3805,13 @@ export function SuperAdminDashboardPage() {
               className="min-h-[44px] w-full rounded-xl border border-slate-200 px-3 text-xs"
             >
               <option value="">ক্লাব নির্বাচন করুন</option>
-              {clubs.filter((c) => !c.isOwnerClub).map((c) => (
-                <option key={c.id} value={c.id}>{c.nameBn}</option>
-              ))}
+              {clubs
+                .filter((c) => !c.isOwnerClub)
+                .map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nameBn}
+                  </option>
+                ))}
             </select>
             <div className="grid grid-cols-2 gap-2">
               <select
@@ -2221,7 +3819,11 @@ export function SuperAdminDashboardPage() {
                 onChange={(e) => setManualPlanId(e.target.value)}
                 className="min-h-[42px] rounded-xl border border-slate-200 px-2 text-xs"
               >
-                {plans.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                {plans.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
               </select>
               <select
                 value={manualCycle}
@@ -2240,8 +3842,19 @@ export function SuperAdminDashboardPage() {
               className="min-h-[44px] w-full rounded-xl border border-slate-200 px-3 text-xs"
             />
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setManualPayOpen(false)} className="rounded-xl border px-4 py-2 text-xs font-semibold">বাতিল</button>
-              <button type="submit" className="rounded-xl bg-[#059669] px-4 py-2 text-xs font-bold text-white">সক্রিয় করুন</button>
+              <button
+                type="button"
+                onClick={() => setManualPayOpen(false)}
+                className="rounded-xl border px-4 py-2 text-xs font-semibold"
+              >
+                বাতিল
+              </button>
+              <button
+                type="submit"
+                className="rounded-xl bg-[#059669] px-4 py-2 text-xs font-bold text-white"
+              >
+                সক্রিয় করুন
+              </button>
             </div>
           </form>
         </div>

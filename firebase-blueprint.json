@@ -1288,13 +1288,32 @@
         "adminName": { "type": "string", "maxLength": 100 },
         "adminEmail": { "type": "string", "maxLength": 128 },
         "action": { "type": "string", "maxLength": 120 },
-        "targetType": { "type": "string", "enum": ["club", "user", "plan", "payment", "broadcast", "settings", "admin"] },
+        "targetType": { "type": "string", "enum": ["club", "user", "plan", "payment", "broadcast", "settings", "admin", "security"] },
         "targetId": { "type": "string", "maxLength": 128 },
         "targetName": { "type": "string", "maxLength": 160 },
         "reason": { "type": "string", "maxLength": 300 },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "adminUid", "adminName", "adminEmail", "action", "targetType", "targetId", "targetName", "reason", "createdAt"]
+    },
+    "SuperAdminSession": {
+      "title": "SuperAdminSession",
+      "description": "Tracked Super Admin device session for active session monitoring and remote revocation.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "adminUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "adminEmail": { "type": "string", "format": "email", "maxLength": 128 },
+        "adminName": { "type": "string", "maxLength": 100 },
+        "deviceLabel": { "type": "string", "maxLength": 120 },
+        "userAgent": { "type": "string", "maxLength": 240 },
+        "authMethod": { "type": "string", "enum": ["google", "password"] },
+        "status": { "type": "string", "enum": ["active", "revoked"] },
+        "loginAt": { "type": "string", "format": "date-time" },
+        "lastSeenAt": { "type": "string", "format": "date-time" },
+        "revokedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "adminUid", "adminEmail", "adminName", "deviceLabel", "userAgent", "authMethod", "status", "loginAt", "lastSeenAt"]
     }
   },
   "firestore": {
@@ -1317,6 +1336,10 @@
     "/superAdminAuditLogs/{logId}": {
       "schema": { "$ref": "#/entities/SuperAdminAuditLog" },
       "description": "Immutable audit log for all Super Admin actions including initial setup."
+    },
+    "/superAdminSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/SuperAdminSession" },
+      "description": "Per-device Super Admin session records supporting active session list and remote sign-out."
     },
     "/system/memberCounter": {
       "schema": { "$ref": "#/entities/MemberCounter" },
