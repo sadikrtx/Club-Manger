@@ -33,7 +33,7 @@ export function PublicVerifyIndexPage() {
       <div className="w-full max-w-md space-y-5">
         <div className="text-center">
           <div className="flex justify-center">
-            <BrandMark logoUrl={null} size="lg" />
+            <BrandMark logoUrl={null} monogram="BGSC" size="lg" />
           </div>
           <h1 className="mt-4 text-2xl font-bold leading-snug text-[#065F46]">
             {OFFICIAL_CLUB_NAME_BN}

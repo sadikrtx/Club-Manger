@@ -3,21 +3,20 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Html5Qrcode } from 'html5-qrcode';
 import {
   AlertCircle,
-  ArrowLeft,
   ArrowRight,
-  Building2,
   Hash,
   Link2,
-  MapPin,
   QrCode,
   Search,
   UserPlus,
-  Users,
   X,
 } from 'lucide-react';
 import { collection, doc, getDoc, getDocs, limit, query, where } from 'firebase/firestore';
-import { AuthDesktopShell } from '../components/AuthDesktopShell';
-import { BrandMark } from '../components/BrandMark';
+import {
+  AuthDesktopShell,
+  AuthGateCard,
+  AuthGateHeader,
+} from '../components/AuthDesktopShell';
 import { usePlatform } from '../context/PlatformContext';
 import { db } from '../lib/firebase';
 import { toBanglaDigits } from '../lib/format';
@@ -29,7 +28,7 @@ import {
   type ClubSlugRecord,
 } from '../types/platform';
 
-type JoinTab = 'search' | 'code' | 'link';
+type JoinTab = 'search' | 'code' | 'link' | 'qr';
 
 export function JoinClubPage({ embedded = false }: { embedded?: boolean }) {
   const navigate = useNavigate();
@@ -61,8 +60,7 @@ export function JoinClubPage({ embedded = false }: { embedded?: boolean }) {
     inviteId?: string;
   } | null>(null);
 
-  // Camera QR Scanner
-  const [qrOpen, setQrOpen] = useState(false);
+  const [qrActive, setQrActive] = useState(false);
   const [qrError, setQrError] = useState<string | null>(null);
   const scannerRef = useRef<Html5Qrcode | null>(null);
 
@@ -94,7 +92,7 @@ export function JoinClubPage({ embedded = false }: { embedded?: boolean }) {
     const inviteId = explicitInvite || parsed.inviteId || '';
 
     if (!parsed.slug && !parsed.code) {
-      setLookupError('সঠিক ক্লাব কোড অথবা ইনভাইট লিংক লিখুন (যেমন: KLR482 অথবা .../c/my-club)।');
+      setLookupError('সঠিক ক্লাব কোড বা ইনভাইট লিংক লিখুন।');
       return;
     }
 
@@ -140,9 +138,9 @@ export function JoinClubPage({ embedded = false }: { embedded?: boolean }) {
         }
       }
 
-      setLookupError('এই কোড বা লিংকের কোনো সক্রিয় ক্লাব পাওয়া যায়নি। বানান ও লিংক যাচাই করুন।');
+      setLookupError('এই কোড বা লিংকের কোনো ক্লাব পাওয়া যায়নি।');
     } catch {
-      setLookupError('ক্লাব খোঁজার সময় সমস্যা হয়েছে। ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।');
+      setLookupError('ক্লাব খোঁজা যায়নি। আবার চেষ্টা করুন।');
     } finally {
       setLookupBusy(false);
     }
@@ -158,7 +156,7 @@ export function JoinClubPage({ embedded = false }: { embedded?: boolean }) {
   }, []);
 
   useEffect(() => {
-    if (!qrOpen) return;
+    if (tab !== 'qr' || !qrActive) return;
     let cancelled = false;
     setQrError(null);
     const timer = window.setTimeout(async () => {
@@ -167,30 +165,29 @@ export function JoinClubPage({ embedded = false }: { embedded?: boolean }) {
         scannerRef.current = scanner;
         await scanner.start(
           { facingMode: 'environment' },
-          { fps: 10, qrbox: { width: 220, height: 220 } },
+          { fps: 10, qrbox: { width: 210, height: 210 } },
           (decoded) => {
             if (cancelled) return;
             const parsed = parseClubJoinInput(decoded);
             if (parsed.slug) {
               const qs = parsed.inviteId ? `?invite=${encodeURIComponent(parsed.inviteId)}` : '';
               void scanner.stop().catch(() => {});
-              setQrOpen(false);
+              setQrActive(false);
               navigate(`/c/${parsed.slug}${qs}`);
             } else if (parsed.code) {
               void scanner.stop().catch(() => {});
-              setQrOpen(false);
+              setQrActive(false);
               setTab('code');
               setCodeInput(parsed.code);
               void resolveCodeOrSlug(parsed.code, parsed.inviteId);
             }
           },
-          () => {
-            // ignore scan frame misses
-          },
+          () => {},
         );
       } catch {
         if (!cancelled) {
-          setQrError('ক্যামেরা চালু করা যায়নি। ব্রাউজার পারমিশন দিন অথবা কোড/নাম লিখে খুঁজুন।');
+          setQrError('ক্যামেরা চালু করা যায়নি। কোড বা নাম দিয়ে খুঁজুন।');
+          setQrActive(false);
         }
       }
     }, 150);
@@ -205,7 +202,7 @@ export function JoinClubPage({ embedded = false }: { embedded?: boolean }) {
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [qrOpen]);
+  }, [tab, qrActive]);
 
   const filteredClubs = useMemo(() => {
     const q = searchText.trim().toLowerCase();
@@ -240,96 +237,85 @@ export function JoinClubPage({ embedded = false }: { embedded?: boolean }) {
     void resolveCodeOrSlug(linkInput);
   };
 
-  const content = (
-    <div className={embedded ? 'space-y-4' : 'glass-surface mx-auto w-full max-w-3xl space-y-5 rounded-[24px] p-5 sm:p-7'}>
+  const body = (
+    <div className="space-y-4">
       {!embedded && (
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <Link
-              to="/"
-              className="inline-flex items-center gap-1 text-xs font-semibold text-[#47635A] hover:text-[#059669]"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              <span>হোমে ফিরুন</span>
-            </Link>
-            <h1 className="mt-2 text-2xl font-bold text-[#10231C]">ক্লাবে যোগ দিন</h1>
-            <p className="mt-1 text-sm text-[#47635A]">
-              নাম/জেলা দিয়ে খুঁজুন, ক্লাব কোড দিন, ইনভাইট লিংক পেস্ট করুন অথবা QR স্ক্যান করুন।
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setQrOpen(true)}
-            className="tap-scale inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#059669]/25 bg-[#ECFDF5] px-3.5 text-xs font-bold text-[#065F46] hover:bg-emerald-100"
-          >
-            <QrCode className="h-4 w-4" />
-            <span>QR স্ক্যান করুন</span>
-          </button>
-        </div>
+        <AuthGateHeader
+          role="join"
+          title="ক্লাবে যোগ দিন"
+          subtitle="নাম, কোড, লিংক বা QR দিয়ে খুঁজুন"
+          brandName={platformSettings.appName}
+          logoUrl={platformLogoUrl}
+        />
       )}
 
-      {/* Mode Switcher */}
-      <div className="grid grid-cols-3 gap-1.5 rounded-2xl bg-[#F3F6F5] p-1">
+      {/* ONE 4-way Segmented Control: Search / Code / Invite / QR */}
+      <div className="grid grid-cols-4 gap-1 rounded-xl bg-[#F3F6F5] p-1" role="tablist">
         {(
           [
             ['search', 'খুঁজুন', Search],
-            ['code', 'ক্লাব কোড', Hash],
-            ['link', 'ইনভাইট লিংক', Link2],
+            ['code', 'কোড', Hash],
+            ['link', 'লিংক', Link2],
+            ['qr', 'QR', QrCode],
           ] as const
-        ).map(([key, label, Icon]) => (
-          <button
-            key={key}
-            type="button"
-            onClick={() => {
-              setTab(key);
-              setLookupError(null);
-            }}
-            className={`tap-scale flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-bold transition ${
-              tab === key
-                ? 'bg-white text-[#065F46] shadow-sm'
-                : 'text-[#47635A] hover:text-[#10231C]'
-            }`}
-          >
-            <Icon className="h-3.5 w-3.5 shrink-0" />
-            <span className="truncate">{label}</span>
-          </button>
-        ))}
+        ).map(([key, label, Icon]) => {
+          const active = tab === key;
+          return (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => {
+                setTab(key);
+                setLookupError(null);
+                if (key !== 'qr') setQrActive(false);
+              }}
+              className={`flex min-h-[40px] items-center justify-center gap-1 rounded-lg px-2 text-xs font-semibold transition-colors whitespace-nowrap ${
+                active
+                  ? 'bg-white text-[#065F46] shadow-xs'
+                  : 'text-[#47635A] hover:text-[#10231C]'
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5 shrink-0" />
+              <span>{label}</span>
+            </button>
+          );
+        })}
       </div>
 
-      {/* Matched Club Preview (from code/link/QR) */}
       {matchedClub && (
-        <div className="rounded-2xl border border-[#059669]/30 bg-[#ECFDF5]/80 p-4 space-y-3">
-          <div className="flex items-start justify-between gap-3">
+        <div className="rounded-xl border border-[#059669]/30 bg-emerald-50/75 p-4 space-y-3">
+          <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
-              <p className="text-[11px] font-bold text-[#059669]">ক্লাব পাওয়া গেছে</p>
-              <h2 className="mt-0.5 text-lg font-bold text-[#065F46]">{matchedClub.clubNameBn}</h2>
-              <p className="text-xs text-[#47635A]">
-                {matchedClub.clubNameEn} · {matchedClub.district}
-                {matchedClub.memberCount ? ` · ${toBanglaDigits(matchedClub.memberCount)} জন সদস্য` : ''}
+              <h2 className="truncate text-base font-bold text-[#065F46]">{matchedClub.clubNameBn}</h2>
+              <p className="mt-0.5 text-xs text-[#47635A]">
+                {matchedClub.district}
+                {matchedClub.memberCount ? ` · ${toBanglaDigits(matchedClub.memberCount)} সদস্য` : ''}
               </p>
             </div>
             <button
               type="button"
               onClick={() => setMatchedClub(null)}
-              className="rounded-lg p-1 text-[#47635A] hover:bg-white/80"
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-[#47635A] hover:bg-white/80"
               aria-label="বন্ধ করুন"
             >
               <X className="h-4 w-4" />
             </button>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex gap-2">
             <Link
               to={`/c/${matchedClub.slug}/apply${matchedClub.inviteId ? `?invite=${encodeURIComponent(matchedClub.inviteId)}` : ''}`}
-              className="tap-scale inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#059669] px-4 text-xs font-bold text-white hover:bg-[#065F46]"
+              className="tap-scale inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#059669] px-4 text-xs font-semibold text-white hover:bg-[#065F46]"
             >
               <UserPlus className="h-4 w-4" />
-              <span>সদস্য আবেদন করুন</span>
+              <span>আবেদন করুন</span>
             </Link>
             <Link
               to={`/c/${matchedClub.slug}${matchedClub.inviteId ? `?invite=${encodeURIComponent(matchedClub.inviteId)}` : ''}`}
-              className="tap-scale inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#059669]/25 bg-white px-4 text-xs font-bold text-[#065F46] hover:bg-emerald-50"
+              className="tap-scale inline-flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-[#10231C]/15 bg-white px-3.5 text-xs font-semibold text-[#10231C] hover:bg-[#F3F6F5]"
             >
-              <span>পাবলিক পেজ</span>
+              <span>দেখুন</span>
               <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           </div>
@@ -338,21 +324,22 @@ export function JoinClubPage({ embedded = false }: { embedded?: boolean }) {
 
       {tab === 'search' && (
         <div className="space-y-3">
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-            <div className="relative sm:col-span-2">
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <div className="relative flex-1">
               <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#47635A]" />
               <input
                 type="search"
                 value={searchText}
                 onChange={(e) => setSearchText(e.target.value)}
-                placeholder="ক্লাবের নাম, এলাকা বা কোড লিখুন…"
-                className="min-h-[46px] w-full rounded-xl border border-[#10231C]/15 bg-white pl-10 pr-4 text-sm text-[#10231C] focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/15"
+                placeholder="ক্লাবের নাম বা জেলা লিখুন…"
+                className="min-h-[44px] w-full rounded-xl border border-[#10231C]/15 bg-white pl-10 pr-3 text-sm text-[#10231C] focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/15"
               />
             </div>
             <select
               value={districtFilter}
               onChange={(e) => setDistrictFilter(e.target.value)}
-              className="min-h-[46px] w-full rounded-xl border border-[#10231C]/15 bg-white px-3 text-sm text-[#10231C] focus:border-[#059669] focus:outline-none"
+              aria-label="জেলা"
+              className="min-h-[44px] rounded-xl border border-[#10231C]/15 bg-white px-3 text-sm text-[#10231C] focus:border-[#059669] focus:outline-none sm:w-36"
             >
               <option value="">সব জেলা</option>
               {(availableDistricts.length > 0 ? availableDistricts : ALL_BD_DISTRICTS).map((d) => (
@@ -364,65 +351,50 @@ export function JoinClubPage({ embedded = false }: { embedded?: boolean }) {
           </div>
 
           {loadingClubs ? (
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-              {[1, 2, 3, 4].map((n) => (
-                <div key={n} className="h-28 animate-pulse rounded-2xl bg-slate-100" />
+            <div className="divide-y divide-[#10231C]/8 rounded-xl border border-[#10231C]/10 bg-white">
+              {[1, 2, 3].map((n) => (
+                <div key={n} className="flex items-center justify-between gap-3 px-3.5 py-3">
+                  <div className="flex items-center gap-3">
+                    <div className="h-9 w-9 animate-pulse rounded-lg bg-slate-100" />
+                    <div className="space-y-1.5">
+                      <div className="h-3.5 w-32 animate-pulse rounded bg-slate-200" />
+                      <div className="h-3 w-20 animate-pulse rounded bg-slate-100" />
+                    </div>
+                  </div>
+                  <div className="h-8 w-16 animate-pulse rounded-lg bg-slate-100" />
+                </div>
               ))}
             </div>
           ) : filteredClubs.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-[#10231C]/15 bg-white/60 p-6 text-center text-sm text-[#47635A]">
-              এই নামে বা জেলায় কোনো ক্লাব পাওয়া যায়নি। ক্লাব কোড অথবা ইনভাইট লিংক দিয়ে চেষ্টা করুন।
-            </div>
+            <p className="rounded-xl border border-dashed border-[#10231C]/15 px-4 py-6 text-center text-xs text-[#47635A]">
+              কোনো ক্লাব পাওয়া যায়নি।
+            </p>
           ) : (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="max-h-[300px] divide-y divide-[#10231C]/8 overflow-y-auto rounded-xl border border-[#10231C]/10 bg-white">
               {filteredClubs.map((c) => (
-                <article
+                <div
                   key={c.slug}
-                  className="list-card flex flex-col justify-between gap-3 rounded-[20px] p-4"
+                  className="flex items-center justify-between gap-3 px-3.5 py-3 hover:bg-[#F8FAF9]"
                 >
-                  <div className="flex items-start gap-3">
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#ECFDF5] text-sm font-bold text-[#065F46]">
+                  <Link to={`/c/${c.slug}`} className="flex min-w-0 flex-1 items-center gap-3">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#ECFDF5] text-sm font-bold text-[#065F46]">
                       {(c.clubNameBn || 'ক').trim().charAt(0)}
                     </div>
-                    <div className="min-w-0 flex-1">
-                      <h3 className="truncate text-sm font-bold text-[#10231C]">{c.clubNameBn}</h3>
-                      <p className="mt-0.5 flex items-center gap-1 truncate text-xs text-[#47635A]">
-                        <MapPin className="h-3 w-3 shrink-0" />
-                        <span>{c.district || 'বাংলাদেশ'}</span>
-                        {c.clubType && (
-                          <span>· {CLUB_TYPE_LABELS[c.clubType] || 'ক্লাব'}</span>
-                        )}
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-[#10231C]">{c.clubNameBn}</p>
+                      <p className="truncate text-xs text-[#47635A]">
+                        {c.district || 'বাংলাদেশ'}
+                        {c.clubType ? ` · ${CLUB_TYPE_LABELS[c.clubType] || 'ক্লাব'}` : ''}
                       </p>
-                      <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] font-semibold text-[#065F46]">
-                        {typeof c.memberCount === 'number' && c.memberCount > 0 && (
-                          <span className="inline-flex items-center gap-1">
-                            <Users className="h-3 w-3" />
-                            {toBanglaDigits(c.memberCount)} সদস্য
-                          </span>
-                        )}
-                        {c.clubCode && (
-                          <span className="rounded-md bg-[#F3F6F5] px-1.5 py-0.5 font-mono text-[10px] text-[#47635A]">
-                            কোড: {c.clubCode}
-                          </span>
-                        )}
-                      </div>
                     </div>
-                  </div>
-                  <div className="flex gap-2">
-                    <Link
-                      to={`/c/${c.slug}/apply`}
-                      className="tap-scale inline-flex min-h-[38px] flex-1 items-center justify-center gap-1 rounded-xl bg-[#059669] px-3 text-xs font-bold text-white hover:bg-[#065F46]"
-                    >
-                      আবেদন করুন
-                    </Link>
-                    <Link
-                      to={`/c/${c.slug}`}
-                      className="tap-scale inline-flex min-h-[38px] items-center justify-center rounded-xl border border-[#10231C]/12 bg-white px-3 text-xs font-semibold text-[#10231C] hover:bg-[#F3F6F5]"
-                    >
-                      বিস্তারিত
-                    </Link>
-                  </div>
-                </article>
+                  </Link>
+                  <Link
+                    to={`/c/${c.slug}/apply`}
+                    className="inline-flex min-h-[36px] shrink-0 items-center rounded-lg bg-[#059669] px-3 text-xs font-semibold text-white hover:bg-[#065F46]"
+                  >
+                    আবেদন
+                  </Link>
+                </div>
               ))}
             </div>
           )}
@@ -433,22 +405,19 @@ export function JoinClubPage({ embedded = false }: { embedded?: boolean }) {
         <form onSubmit={handleCodeSubmit} className="space-y-3">
           <div>
             <label htmlFor="join-club-code" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
-              ক্লাব কোড লিখুন
+              ক্লাব কোড
             </label>
             <input
               id="join-club-code"
               type="text"
               value={codeInput}
               onChange={(e) => setCodeInput(e.target.value.toUpperCase())}
-              placeholder="যেমন: BAN482 বা ক্লাব স্লাগ"
-              className="min-h-[50px] w-full rounded-xl border border-[#10231C]/15 bg-white px-4 font-mono text-base uppercase tracking-wider text-[#10231C] focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/15"
+              placeholder="যেমন: KLR482"
+              className="min-h-[48px] w-full rounded-xl border border-[#10231C]/15 bg-white px-4 font-mono text-sm uppercase tracking-wider text-[#10231C] focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/15"
             />
-            <p className="mt-1 text-xs text-[#47635A]">
-              ক্লাবের সভাপতি বা কমিটির কাছ থেকে পাওয়া ৬ অক্ষরের কোডটি এখানে লিখুন।
-            </p>
           </div>
           {lookupError && (
-            <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-800">
+            <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
               <span>{lookupError}</span>
             </div>
@@ -456,7 +425,7 @@ export function JoinClubPage({ embedded = false }: { embedded?: boolean }) {
           <button
             type="submit"
             disabled={lookupBusy}
-            className="tap-scale flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#059669] px-5 text-sm font-bold text-white hover:bg-[#065F46] disabled:opacity-60"
+            className="tap-scale flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#059669] px-5 text-sm font-semibold text-white hover:bg-[#065F46] disabled:opacity-60"
           >
             <Search className="h-4 w-4" />
             <span>{lookupBusy ? 'খোঁজা হচ্ছে…' : 'ক্লাব খুঁজুন'}</span>
@@ -468,19 +437,19 @@ export function JoinClubPage({ embedded = false }: { embedded?: boolean }) {
         <form onSubmit={handleLinkSubmit} className="space-y-3">
           <div>
             <label htmlFor="join-invite-link" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
-              ইনভাইট লিংক পেস্ট করুন
+              ইনভাইট লিংক
             </label>
             <input
               id="join-invite-link"
               type="url"
               value={linkInput}
               onChange={(e) => setLinkInput(e.target.value)}
-              placeholder="https://clubmanager-bd.web.app/c/your-club"
-              className="min-h-[50px] w-full rounded-xl border border-[#10231C]/15 bg-white px-4 text-sm text-[#10231C] focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/15"
+              placeholder="https://clubmanager-bd.web.app/c/club-name"
+              className="min-h-[48px] w-full rounded-xl border border-[#10231C]/15 bg-white px-4 text-sm text-[#10231C] focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/15"
             />
           </div>
           {lookupError && (
-            <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-800">
+            <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
               <span>{lookupError}</span>
             </div>
@@ -488,7 +457,7 @@ export function JoinClubPage({ embedded = false }: { embedded?: boolean }) {
           <button
             type="submit"
             disabled={lookupBusy}
-            className="tap-scale flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#059669] px-5 text-sm font-bold text-white hover:bg-[#065F46] disabled:opacity-60"
+            className="tap-scale flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#059669] px-5 text-sm font-semibold text-white hover:bg-[#065F46] disabled:opacity-60"
           >
             <Link2 className="h-4 w-4" />
             <span>{lookupBusy ? 'যাচাই হচ্ছে…' : 'লিংক যাচাই করুন'}</span>
@@ -496,62 +465,67 @@ export function JoinClubPage({ embedded = false }: { embedded?: boolean }) {
         </form>
       )}
 
-      {!embedded && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#10231C]/8 pt-4 text-xs text-[#47635A]">
-          <span>আপনার ক্লাব এখনো এখানে নেই?</span>
-          <Link
-            to="/create-club"
-            className="inline-flex items-center gap-1 font-bold text-[#059669] hover:underline"
-          >
-            <Building2 className="h-3.5 w-3.5" />
-            <span>নতুন ক্লাব খুলুন</span>
-          </Link>
+      {tab === 'qr' && (
+        <div className="space-y-3">
+          {qrActive ? (
+            <div className="space-y-2.5">
+              <div
+                id="join-qr-reader"
+                className="overflow-hidden rounded-xl border border-[#10231C]/10 bg-slate-50"
+              />
+              <button
+                type="button"
+                onClick={() => setQrActive(false)}
+                className="flex min-h-[44px] w-full items-center justify-center rounded-xl border border-[#10231C]/15 bg-white text-xs font-semibold text-[#47635A] hover:bg-[#F3F6F5]"
+              >
+                স্ক্যান বন্ধ করুন
+              </button>
+            </div>
+          ) : (
+            <div className="rounded-xl border border-[#10231C]/12 bg-[#F8FAF9] p-5 text-center space-y-3">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-100 text-[#065F46]">
+                <QrCode className="h-6 w-6" />
+              </div>
+              <p className="text-xs text-[#47635A]">ক্লাবের QR কোড ক্যামেরা দিয়ে স্ক্যান করুন।</p>
+              <button
+                type="button"
+                onClick={() => setQrActive(true)}
+                className="tap-scale flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-[#059669] px-4 text-sm font-semibold text-white hover:bg-[#065F46]"
+              >
+                <QrCode className="h-4 w-4" />
+                <span>ক্যামেরা চালু করুন</span>
+              </button>
+            </div>
+          )}
+          {qrError && (
+            <p className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">
+              {qrError}
+            </p>
+          )}
         </div>
       )}
 
-      {/* QR Scanner Modal */}
-      {qrOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-sm space-y-3 rounded-[24px] bg-white p-5 shadow-2xl">
-            <div className="flex items-center justify-between">
-              <h2 className="text-base font-bold text-[#10231C]">ক্লাব QR স্ক্যান করুন</h2>
-              <button
-                type="button"
-                onClick={() => setQrOpen(false)}
-                className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-100 text-slate-600"
-                aria-label="বন্ধ করুন"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <div id="join-qr-reader" className="overflow-hidden rounded-2xl border border-[#10231C]/10 bg-slate-50" />
-            {qrError && (
-              <p className="rounded-xl bg-rose-50 p-3 text-xs font-medium text-rose-800">{qrError}</p>
-            )}
-            <p className="text-center text-xs text-[#47635A]">
-              ক্লাবের QR পোস্টার ক্যামেরার সামনে ধরুন — সরাসরি সেই ক্লাবের পেজ খুলে যাবে।
-            </p>
-          </div>
+      {!embedded && (
+        <div className="border-t border-[#10231C]/10 pt-4 text-center text-xs text-[#47635A]">
+          নতুন ক্লাব খুলবেন?{' '}
+          <Link to="/create-club" className="font-semibold text-[#059669] hover:underline">
+            ক্লাব তৈরি করুন
+          </Link>
         </div>
       )}
     </div>
   );
 
-  if (embedded) return content;
+  if (embedded) return body;
 
   return (
     <AuthDesktopShell
-      wideForm
+      variant="join"
       clubNameBn={platformSettings.appName}
-      clubNameEn="Join Your Club"
       logoUrl={platformLogoUrl}
-      tagline="বাংলাদেশের যেকোনো ক্লাবে নাম, জেলা, কোড, ইনভাইট লিংক বা QR স্ক্যান করে সহজেই যোগ দিন।"
+      tagline="নাম, কোড, লিংক বা QR দিয়ে সরাসরি ক্লাবে যুক্ত হন।"
     >
-      <div className="mb-3 flex items-center gap-2 lg:hidden">
-        <BrandMark logoUrl={platformLogoUrl} size="sm" />
-        <span className="text-sm font-bold text-[#065F46]">{platformSettings.appName}</span>
-      </div>
-      {content}
+      <AuthGateCard variant="join">{body}</AuthGateCard>
     </AuthDesktopShell>
   );
 }

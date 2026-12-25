@@ -143,7 +143,7 @@ export function ClubSummaryPage({
       {/* Hero */}
       <section className="overflow-hidden rounded-[24px] bg-gradient-to-br from-[#065F46] via-[#059669] to-amber-600 px-5 py-7 text-center text-white shadow-lg shadow-[#065F46]/15">
         <div className="flex flex-col items-center">
-          <BrandMark logoUrl={clubLogoUrl} size="xl" />
+          <BrandMark logoUrl={clubLogoUrl} monogram="BGSC" size="xl" />
           <h1 className="mt-4 break-words text-2xl font-bold leading-snug">
             {nameEn}
           </h1>

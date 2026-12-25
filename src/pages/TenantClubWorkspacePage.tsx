@@ -685,7 +685,7 @@ export function TenantClubWorkspacePage() {
       {/* Desktop Sidebar */}
       <aside className="glass-surface fixed bottom-3 left-3 top-3 z-30 hidden w-[236px] flex-col rounded-[24px] p-4 lg:flex">
         <div className="flex items-center gap-2.5">
-          <BrandMark size="sm" />
+          <BrandMark monogram={(activeClub.nameBn || 'ক').trim().slice(0, 2)} size="sm" />
           <div className="min-w-0">
             <p className="truncate text-sm font-bold text-[#065F46]">{activeClub.nameBn}</p>
             <p className="truncate text-[11px] text-[#47635A]">
@@ -745,7 +745,7 @@ export function TenantClubWorkspacePage() {
       <header className="glass-surface sticky top-0 z-30 flex flex-col gap-2 rounded-b-[18px] px-4 py-2.5 lg:hidden">
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
-            <BrandMark size="sm" className="!h-8 !w-8" />
+            <BrandMark monogram={(activeClub.nameBn || 'ক').trim().slice(0, 2)} size="sm" className="!h-8 !w-8" />
             <span className="truncate text-sm font-bold text-[#065F46]">
               {activeClub.nameBn}
             </span>

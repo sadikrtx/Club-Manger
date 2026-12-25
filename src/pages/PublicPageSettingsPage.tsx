@@ -452,7 +452,7 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
             )}
             <div className="p-4 text-center space-y-2 bg-white">
               <div className="flex justify-center">
-                <BrandMark logoUrl={clubLogoUrl} size="sm" />
+                <BrandMark logoUrl={clubLogoUrl} monogram="BGSC" size="sm" />
               </div>
               <h2 className="text-lg font-bold text-[#065F46]">{clubNameBn}</h2>
               <p className="text-xs leading-relaxed text-[#47635A]">

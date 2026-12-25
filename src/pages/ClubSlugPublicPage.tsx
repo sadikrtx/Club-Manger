@@ -261,7 +261,11 @@ export function ClubSlugPublicPage() {
           )}
           <div className="space-y-4 p-5 sm:p-8">
             <div className="flex flex-col items-center">
-              <BrandMark logoUrl={snapshot?.logoUrl} size="lg" />
+              <BrandMark
+                logoUrl={snapshot?.logoUrl}
+                monogram={clubSlugInfo.slug === 'banbaria' ? 'BGSC' : (titleBn || 'ক').trim().slice(0, 2)}
+                size="lg"
+              />
               <h1 className="mt-3 text-2xl font-bold text-[#065F46] sm:text-3xl">{titleBn}</h1>
               <p className="mt-0.5 text-xs font-medium text-[#47635A]">{titleEn}</p>
 

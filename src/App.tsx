@@ -4,6 +4,7 @@ import { AlertCircle, LogOut, ShieldOff, X } from 'lucide-react';
 import { AccessDeniedPage } from './components/AccessDeniedPage';
 import { AppLoading } from './components/AppLoading';
 import { AppShell } from './components/AppShell';
+import { AuthGateSkeleton, type AuthShellVariant } from './components/AuthDesktopShell';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Toast, type ToastMessage } from './components/Toast';
 import { AuthProvider, useAuth } from './context/AuthContext';
@@ -255,6 +256,22 @@ function ApprovedEntryRedirect({ committeeOnly = false }: { committeeOnly?: bool
   return <Navigate to="/home" replace />;
 }
 
+function getAuthGateSkeletonVariant(path: string): AuthShellVariant | null {
+  if (path === '/admin-login') return 'admin';
+  if (path === '/committee-login' || /^\/c\/[^/]+\/committee-login$/.test(path)) return 'committee';
+  if (path === '/signup' || /^\/c\/[^/]+\/signup$/.test(path)) return 'signup';
+  if (path === '/join') return 'join';
+  if (path === '/create-club' || path === '/create-club/register') return 'create';
+  if (
+    path === '/login' ||
+    path === '/forgot-password' ||
+    /^\/c\/[^/]+\/(login|forgot-password)$/.test(path)
+  ) {
+    return 'default';
+  }
+  return null;
+}
+
 function AppRoutes() {
   const location = useLocation();
   const { firebaseUser, profile, authReady, needsFirstSetup, gateNotice, clearGateNotice, logout } = useAuth();
@@ -265,12 +282,14 @@ function AppRoutes() {
     setToast({ id: Date.now(), type, text });
   }, []);
 
+  const path = location.pathname;
+
   if (!authReady || (firebaseUser && !platformReady)) {
-    return <AppLoading />;
+    const gateSkeleton = getAuthGateSkeletonVariant(path);
+    return gateSkeleton ? <AuthGateSkeleton variant={gateSkeleton} /> : <AppLoading />;
   }
 
   // Public & Super Admin routes accessible in any auth state
-  const path = location.pathname;
   if (path === '/admin-login') {
     return (
       <>
@@ -302,6 +321,9 @@ function AppRoutes() {
         <Toast toast={toast} onDismiss={() => setToast(null)} />
       </>
     );
+  }
+  if (path === '/create-club/register') {
+    return <Navigate to={`/create-club${location.search}`} replace />;
   }
   if (path === '/create-club') {
     return (

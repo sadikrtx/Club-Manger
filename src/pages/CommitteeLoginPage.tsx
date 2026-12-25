@@ -1,11 +1,17 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { AlertCircle, Eye, EyeOff, LogIn, ShieldCheck } from 'lucide-react';
+import { AlertCircle, LogIn } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
-import { AuthDesktopShell } from '../components/AuthDesktopShell';
-import { BrandMark } from '../components/BrandMark';
+import {
+  AuthDesktopShell,
+  AuthGateCard,
+  AuthGateHeader,
+  AuthLoginSwitcher,
+  PasswordField,
+} from '../components/AuthDesktopShell';
 import { PendingGoogleLinkPrompt } from '../components/PendingGoogleLinkPrompt';
 import { useAuth } from '../context/AuthContext';
+import { usePlatform } from '../context/PlatformContext';
 import { usePublicClubBrand } from '../hooks/usePublicClubBrand';
 import { getAuthErrorMessage } from '../lib/errors';
 import { db } from '../lib/firebase';
@@ -15,22 +21,29 @@ export function CommitteeLoginPage() {
   const { slug } = useParams<{ slug?: string }>();
   const navigate = useNavigate();
   const brand = usePublicClubBrand(slug);
+  const { platformLogoUrl } = usePlatform();
   const basePrefix = brand.slug ? `/c/${brand.slug}` : '';
+  const logoUrl = brand.isSpecificClub ? brand.logoUrl : platformLogoUrl;
+  const monogram = brand.isSpecificClub
+    ? brand.isOwnerClub
+      ? 'BGSC'
+      : (brand.nameBn || 'ক').trim().slice(0, 2)
+    : undefined;
+
   const { loginWithEmail, loginWithGoogle, pendingGoogleLink } = useAuth();
   const [searchParams] = useSearchParams();
   const nextPath = searchParams.get('next');
   const reason = searchParams.get('reason');
   const noticeMessage =
     reason === 'expired'
-      ? 'সেশন শেষ হয়ে গেছে। আবার লগইন করুন'
+      ? 'সেশন শেষ হয়েছে। আবার লগইন করুন।'
       : reason === 'auth' || nextPath
-        ? 'আগে কমিটি প্যানেলে লগইন করুন'
+        ? 'আগে কমিটি প্যানেলে লগইন করুন।'
         : null;
 
-  const [email, setEmail] = useState('');
+  const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({});
+  const [fieldErrors, setFieldErrors] = useState<{ identifier?: string; password?: string }>({});
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [googleSubmitting, setGoogleSubmitting] = useState(false);
@@ -38,23 +51,23 @@ export function CommitteeLoginPage() {
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
-    const errs: { email?: string; password?: string } = {};
+    const errs: { identifier?: string; password?: string } = {};
 
-    const cleanIdentifier = email.trim();
+    const cleanIdentifier = identifier.trim();
     const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanIdentifier);
     const isPhone = isValidBdMobile(cleanIdentifier);
     if (!cleanIdentifier) {
-      errs.email = 'আপনার ইমেইল অথবা ১১ সংখ্যার মোবাইল নম্বর লিখুন।';
+      errs.identifier = 'ইমেইল বা মোবাইল নম্বর লিখুন।';
     } else if (!isEmail && !isPhone) {
-      errs.email = 'সঠিক ইমেইল অথবা মোবাইল নম্বর লিখুন (যেমন: 017XXXXXXXX)।';
+      errs.identifier = 'সঠিক ইমেইল বা ১১ সংখ্যার মোবাইল দিন।';
     }
     if (!password) {
-      errs.password = 'আপনার পাসওয়ার্ড লিখুন।';
+      errs.password = 'পাসওয়ার্ড লিখুন।';
     }
 
     setFieldErrors(errs);
     if (Object.keys(errs).length > 0) {
-      const firstId = errs.email ? 'committee-email' : 'committee-password';
+      const firstId = errs.identifier ? 'committee-identifier' : 'committee-password';
       document.getElementById(firstId)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
@@ -66,12 +79,12 @@ export function CommitteeLoginPage() {
         const mobileNorm = normalizeMobile(cleanIdentifier);
         const snap = await getDoc(doc(db, 'phoneLoginIndex', mobileNorm));
         if (!snap.exists()) {
-          setError('এই মোবাইল নম্বরে কোনো অ্যাকাউন্ট পাওয়া যায়নি। ইমেইল দিয়ে লগইন করুন।');
+          setError('এই মোবাইল নম্বরে কোনো অ্যাকাউন্ট পাওয়া যায়নি।');
           return;
         }
         const data = snap.data() as { email?: string };
         if (!data.email) {
-          setError('এই মোবাইল নম্বরে ইমেইল যুক্ত নেই। ইমেইল দিয়ে লগইন করুন।');
+          setError('এই নম্বরে ইমেইল যুক্ত নেই। ইমেইল দিয়ে চেষ্টা করুন।');
           return;
         }
         resolvedEmail = data.email;
@@ -113,39 +126,33 @@ export function CommitteeLoginPage() {
     <AuthDesktopShell
       variant="committee"
       clubNameBn={brand.nameBn}
-      clubNameEn={brand.nameEn}
-      logoUrl={brand.logoUrl}
-      tagline={brand.tagline}
+      logoUrl={logoUrl}
+      monogram={monogram}
+      tagline="দায়িত্বশীলদের জন্য অনুমোদন, হিসাব ও ক্লাব পরিচালনার প্যানেল।"
     >
-      <div className="list-card mx-auto w-full max-w-[440px] rounded-[24px] p-6 sm:p-8">
-        <div className="flex flex-col items-start">
-          <div className="mb-4 flex items-center gap-2.5 lg:hidden">
-            <BrandMark logoUrl={brand.logoUrl} size="sm" />
-            <span className="text-sm font-bold text-[#065F46]">{brand.nameBn}</span>
-          </div>
-          <div className="inline-flex items-center gap-1.5 rounded-lg bg-[#ECFDF5] px-2.5 py-1 text-xs font-semibold text-[#065F46]">
-            <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>কমিটি প্যানেল</span>
-          </div>
-          <h2 className="mt-3 text-2xl font-bold text-[#10231C]">কমিটি লগইন</h2>
-          <p className="mt-1 text-sm text-[#47635A]">
-            দায়িত্বশীলদের ইমেইল বা মোবাইল নম্বর দিয়ে প্রবেশ করুন
-          </p>
-        </div>
+      <AuthGateCard variant="committee">
+        <AuthGateHeader
+          role="committee"
+          title="কমিটি লগইন"
+          subtitle="কমিটি দায়িত্বশীলদের জন্য প্রবেশ"
+          brandName={brand.nameBn}
+          logoUrl={logoUrl}
+          monogram={monogram}
+        />
 
         {noticeMessage && (
-          <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-semibold text-amber-900">
+          <p className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-semibold text-amber-900">
             {noticeMessage}
-          </div>
+          </p>
         )}
 
         <PendingGoogleLinkPrompt />
 
-        <form onSubmit={handleSubmit} className="mt-6 space-y-4" noValidate>
+        <form onSubmit={handleSubmit} className="mt-5 space-y-4" noValidate>
           {error && !pendingGoogleLink && (
             <div
               role="alert"
-              className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-3 text-sm leading-relaxed text-rose-800"
+              className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-3 text-sm text-rose-800"
             >
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
               <span>{error}</span>
@@ -153,76 +160,52 @@ export function CommitteeLoginPage() {
           )}
 
           <div>
-            <label htmlFor="committee-email" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
-              ইমেইল অথবা মোবাইল নম্বর
+            <label htmlFor="committee-identifier" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
+              ইমেইল বা মোবাইল
             </label>
             <input
-              id="committee-email"
+              id="committee-identifier"
               type="text"
               autoComplete="username"
-              value={email}
+              value={identifier}
               onChange={(e) => {
-                setEmail(e.target.value);
-                if (fieldErrors.email) setFieldErrors((p) => ({ ...p, email: undefined }));
+                setIdentifier(e.target.value);
+                if (fieldErrors.identifier) setFieldErrors((p) => ({ ...p, identifier: undefined }));
                 if (error) setError(null);
               }}
-              placeholder="name@example.com অথবা 017XXXXXXXX"
+              placeholder="name@example.com বা 017XXXXXXXX"
               disabled={submitting || googleSubmitting}
               className={`min-h-[48px] w-full rounded-xl border bg-white px-4 text-sm text-[#10231C] placeholder:text-[#47635A]/55 focus:outline-none focus:ring-2 ${
-                fieldErrors.email
+                fieldErrors.identifier
                   ? 'border-rose-500 focus:ring-rose-200'
                   : 'border-[#10231C]/15 focus:border-[#059669] focus:ring-[#059669]/15'
               }`}
             />
-            {fieldErrors.email && (
-              <p className="mt-1 text-xs font-medium text-rose-700">{fieldErrors.email}</p>
+            {fieldErrors.identifier && (
+              <p className="mt-1 text-xs font-medium text-rose-700">{fieldErrors.identifier}</p>
             )}
           </div>
 
-          <div>
-            <div className="mb-1.5 flex items-center justify-between gap-2">
-              <label htmlFor="committee-password" className="block text-sm font-semibold text-[#10231C]">
-                পাসওয়ার্ড
-              </label>
+          <PasswordField
+            id="committee-password"
+            label="পাসওয়ার্ড"
+            value={password}
+            onChange={(val) => {
+              setPassword(val);
+              if (fieldErrors.password) setFieldErrors((p) => ({ ...p, password: undefined }));
+              if (error) setError(null);
+            }}
+            disabled={submitting || googleSubmitting}
+            error={fieldErrors.password}
+            rightAction={
               <Link
                 to={`${basePrefix}/forgot-password?gate=committee`}
                 className="text-xs font-semibold text-[#059669] hover:underline"
               >
                 ভুলে গেছেন?
               </Link>
-            </div>
-            <div className="relative">
-              <input
-                id="committee-password"
-                type={showPassword ? 'text' : 'password'}
-                autoComplete="current-password"
-                value={password}
-                onChange={(e) => {
-                  setPassword(e.target.value);
-                  if (fieldErrors.password) setFieldErrors((p) => ({ ...p, password: undefined }));
-                  if (error) setError(null);
-                }}
-                placeholder="পাসওয়ার্ড লিখুন"
-                disabled={submitting || googleSubmitting}
-                className={`min-h-[48px] w-full rounded-xl border bg-white pl-4 pr-12 text-sm text-[#10231C] placeholder:text-[#47635A]/55 focus:outline-none focus:ring-2 ${
-                  fieldErrors.password
-                    ? 'border-rose-500 focus:ring-rose-200'
-                    : 'border-[#10231C]/15 focus:border-[#059669] focus:ring-[#059669]/15'
-                }`}
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword((prev) => !prev)}
-                aria-label={showPassword ? 'পাসওয়ার্ড লুকান' : 'পাসওয়ার্ড দেখুন'}
-                className="absolute right-0.5 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-lg text-[#47635A] hover:bg-[#F3F6F5]"
-              >
-                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-              </button>
-            </div>
-            {fieldErrors.password && (
-              <p className="mt-1 text-xs font-medium text-rose-700">{fieldErrors.password}</p>
-            )}
-          </div>
+            }
+          />
 
           <button
             type="submit"
@@ -260,19 +243,15 @@ export function CommitteeLoginPage() {
               <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z" />
             </svg>
           )}
-          <span>Google দিয়ে চালিয়ে যান</span>
+          <span>Google দিয়ে চালিয়ে যান</span>
         </button>
 
-        <div className="mt-6 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 border-t border-[#10231C]/8 pt-5 text-center text-xs text-[#47635A]">
-          <Link to={`${basePrefix}/login`} className="font-semibold text-[#059669] hover:underline">
-            সাধারণ সদস্য লগইন
-          </Link>
-          <span aria-hidden="true">·</span>
-          <Link to="/join" className="font-semibold text-[#065F46] hover:underline">
-            যোগ দিতে চান?
-          </Link>
-        </div>
-      </div>
+        <AuthLoginSwitcher
+          currentGate="committee"
+          basePrefix={basePrefix}
+          isSpecificClub={brand.isSpecificClub}
+        />
+      </AuthGateCard>
     </AuthDesktopShell>
   );
 }

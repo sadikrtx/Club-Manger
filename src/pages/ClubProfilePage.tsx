@@ -255,7 +255,7 @@ export function ClubProfilePage({ onToast }: ClubProfilePageProps) {
       <section className="glass-surface overflow-hidden rounded-[24px] lg:sticky lg:top-20">
         <div className="bg-gradient-to-br from-[#065F46] to-[#059669] px-5 pb-6 pt-7 text-center text-white sm:px-6">
           <div className="flex flex-col items-center">
-            <BrandMark logoUrl={clubLogoUrl} size="xl" />
+            <BrandMark logoUrl={clubLogoUrl} monogram="BGSC" size="xl" />
             <h1 className="mt-4 text-2xl font-bold leading-snug break-words">
               {saved.nameBn || OFFICIAL_CLUB_NAME_BN}
             </h1>
@@ -418,6 +418,7 @@ export function ClubProfilePage({ onToast }: ClubProfilePageProps) {
           <div className="flex items-center gap-4 rounded-2xl border border-[#065F46]/12 bg-white/85 p-3.5">
             <BrandMark
               logoUrl={logoRemoved ? null : draftLogoUrl}
+              monogram="BGSC"
               size="md"
             />
             <div className="min-w-0 flex-1">

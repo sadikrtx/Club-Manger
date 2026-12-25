@@ -769,7 +769,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           to="/home"
           className="flex shrink-0 items-center gap-2.5 border-b border-[#10231C]/8 pb-2.5"
         >
-          <BrandMark logoUrl={clubLogoUrl} size="sm" className="shrink-0" />
+          <BrandMark logoUrl={clubLogoUrl} monogram="BGSC" size="sm" className="shrink-0" />
           <div className="min-w-0 flex-1">
             <p className="line-clamp-1 text-[13.5px] font-bold leading-snug text-[#065F46]">
               {clubNameBn}
@@ -993,7 +993,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <header className="header-opaque sticky top-0 z-30 rounded-none border-x-0 border-t-0 lg:hidden print:hidden md:pl-60">
         <div className="flex h-13 items-center justify-between gap-3 px-4">
           <div className="flex min-w-0 items-center gap-2.5">
-            <BrandMark logoUrl={clubLogoUrl} size="sm" className="!h-8 !w-8 md:hidden" />
+            <BrandMark logoUrl={clubLogoUrl} monogram="BGSC" size="sm" className="!h-8 !w-8 md:hidden" />
             <span className="truncate text-[15px] font-bold text-[#10231C]">
               {pageTitle}
             </span>

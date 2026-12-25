@@ -344,7 +344,7 @@ export function PublicApplicationPage() {
 
         {/* Locked Club Indicator */}
         <div className="flex items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/90 px-4 py-3 text-xs text-[#065F46]">
-          <BrandMark logoUrl={logoUrl} size="sm" className="!h-9 !w-9 shrink-0" />
+          <BrandMark logoUrl={logoUrl} monogram={brand.isOwnerClub ? 'BGSC' : (clubNameBn || 'ক').trim().slice(0, 2)} size="sm" className="!h-9 !w-9 shrink-0" />
           <div className="min-w-0 flex-1">
             <p className="font-bold truncate">আবেদন যাচ্ছে: {clubNameBn}</p>
             <p className="text-[11px] text-[#47635A]">অনুমোদন করবেন: ক্লাবের সভাপতি / কমিটি</p>
