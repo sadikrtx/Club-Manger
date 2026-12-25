@@ -696,46 +696,102 @@ export function AreaSparklineChart({
 }
 
 /**
- * Tiny inline area sparkline for KPI cards.
+ * Tiny inline sparkline for KPI cards (supports distinct line, smooth, or bar geometries).
  */
 export function MiniSparkline({
   values,
   color = CHART_COLORS.income,
   height = 36,
   className = '',
+  variant = 'line',
+  emptyLabel,
 }: {
   values: number[];
   color?: string;
   height?: number;
   className?: string;
+  variant?: 'line' | 'smooth' | 'bars';
+  emptyLabel?: string;
 }) {
   const uid = useId().replace(/:/g, '');
   const hasData = values.length >= 2 && values.some((v) => v !== 0);
   if (!hasData) {
     return (
       <div
-        className={`flex items-center ${className}`}
+        className={`flex items-center justify-between gap-2 ${className}`}
         style={{ height }}
-        aria-hidden="true"
+        aria-hidden={!emptyLabel}
       >
-        <div className="h-[1.5px] w-full border-t border-dashed border-[#065F46]/25" />
+        <div className="h-[1.5px] flex-1 border-t border-dashed border-[#065F46]/25" />
+        {emptyLabel && (
+          <span className="shrink-0 rounded-md bg-[#F4F7F6] px-1.5 py-0.5 text-[10px] font-semibold text-[#47635A]">
+            {emptyLabel}
+          </span>
+        )}
       </div>
     );
   }
+
   const vw = 120;
   const vh = 36;
   const min = Math.min(...values);
   const max = Math.max(...values);
+  const allEqual = max === min;
   const range = Math.max(1, max - min);
+
+  if (variant === 'bars') {
+    const absMax = Math.max(1, max);
+    const barGap = 4;
+    const barW = (vw - barGap * (values.length - 1)) / values.length;
+    return (
+      <svg
+        viewBox={`0 0 ${vw} ${vh}`}
+        className={`w-full overflow-visible ${className}`}
+        style={{ height }}
+        preserveAspectRatio="none"
+        aria-hidden="true"
+      >
+        {values.map((v, i) => {
+          const barH = v <= 0 ? 3 : Math.max(6, (v / absMax) * (vh - 6));
+          const x = i * (barW + barGap);
+          const y = vh - barH;
+          const isLast = i === values.length - 1;
+          return (
+            <rect
+              key={i}
+              x={x.toFixed(1)}
+              y={y.toFixed(1)}
+              width={Math.max(4, barW).toFixed(1)}
+              height={barH.toFixed(1)}
+              rx="2.5"
+              fill={color}
+              fillOpacity={v <= 0 ? 0.16 : isLast ? 0.92 : 0.45 + (i / values.length) * 0.35}
+            />
+          );
+        })}
+      </svg>
+    );
+  }
 
   const pts = values.map((v, i) => ({
     x: (i / (values.length - 1)) * vw,
-    y: vh - 4 - ((v - min) / range) * (vh - 10),
+    y: allEqual ? vh / 2 : vh - 5 - ((v - min) / range) * (vh - 12),
+    v,
   }));
 
-  const line = pts
-    .map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
-    .join(' ');
+  let line = '';
+  if (variant === 'smooth') {
+    line = pts.reduce((acc, p, i) => {
+      if (i === 0) return `M ${p.x.toFixed(1)} ${p.y.toFixed(1)}`;
+      const prev = pts[i - 1];
+      const midX = ((prev.x + p.x) / 2).toFixed(1);
+      return `${acc} C ${midX} ${prev.y.toFixed(1)}, ${midX} ${p.y.toFixed(1)}, ${p.x.toFixed(1)} ${p.y.toFixed(1)}`;
+    }, '');
+  } else {
+    line = pts
+      .map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
+      .join(' ');
+  }
   const area = `${line} L ${vw} ${vh} L 0 ${vh} Z`;
 
   return (
@@ -762,6 +818,17 @@ export function MiniSparkline({
         strokeLinejoin="round"
         vectorEffect="non-scaling-stroke"
       />
+      {pts.map((p, i) =>
+        p.v > 0 || i === pts.length - 1 ? (
+          <circle
+            key={i}
+            cx={p.x.toFixed(1)}
+            cy={p.y.toFixed(1)}
+            r={i === pts.length - 1 ? '2.6' : '1.8'}
+            fill={color}
+          />
+        ) : null,
+      )}
     </svg>
   );
 }

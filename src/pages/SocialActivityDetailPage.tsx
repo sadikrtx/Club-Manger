@@ -11,6 +11,7 @@ import {
   Pencil,
   Plus,
   Trash2,
+  UserCheck,
   UserPlus,
   Users,
 } from 'lucide-react';
@@ -20,6 +21,7 @@ import { useMembers } from '../context/MembersContext';
 import { useSocial } from '../context/SocialContext';
 import { getSaveErrorMessage } from '../lib/errors';
 import { formatDateBnEn, formatMoney } from '../lib/finance';
+import { toBanglaDigits } from '../lib/format';
 import { compressImageToDataUrl } from '../lib/image';
 import { MemberStatus } from '../types/club';
 import {
@@ -30,7 +32,10 @@ import {
   type MoneyEntryRecord,
 } from '../types/finance';
 import {
+  formatNeededTimeDisplay,
   getLocalTodayIso,
+  parseSocialActivityMeta,
+  SOCIAL_ACTIVITY_STATUS_META,
   SOCIAL_ACTIVITY_TYPE_META,
   SOCIAL_LIMITS,
 } from '../types/social';
@@ -99,7 +104,7 @@ export function SocialActivityDetailPage() {
       <div className="space-y-4 pb-6">
         <Link
           to="/social/activities"
-          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-2 text-[14px] font-bold text-rose-800"
+          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-2 text-[14px] font-bold text-teal-800"
         >
           <ArrowLeft className="h-4 w-4" />
           <span>কার্যক্রমের তালিকায় ফিরুন</span>
@@ -112,12 +117,15 @@ export function SocialActivityDetailPage() {
   }
 
   const typeMeta = SOCIAL_ACTIVITY_TYPE_META[activity.type];
+  const actMeta = parseSocialActivityMeta(activity);
+  const actStatusMeta = SOCIAL_ACTIVITY_STATUS_META[actMeta.status];
+  const actTimeDisplay = formatNeededTimeDisplay(actMeta.time);
   const money = getActivityMoneySummary(activity.id);
   const volunteers = getActivityVolunteers(activity.id);
   const photos = getActivityPhotos(activity.id);
   const recipients = isCommittee ? getActivityRecipients(activity.id) : [];
 
-  const isUpcomingOrToday = activity.date >= getLocalTodayIso();
+  const isUpcomingOrToday = actMeta.status !== 'completed' || activity.date >= getLocalTodayIso();
   const selfVol = volunteers.find(
     (v) => v.source === 'self' && v.uid === firebaseUser?.uid,
   );
@@ -234,7 +242,7 @@ export function SocialActivityDetailPage() {
       <div className="flex items-center justify-between gap-2">
         <Link
           to="/social/activities"
-          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-2 text-[14px] font-bold text-rose-800"
+          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-2 text-[14px] font-bold text-teal-800"
         >
           <ArrowLeft className="h-4 w-4" />
           <span>ফিরে যান</span>
@@ -243,7 +251,7 @@ export function SocialActivityDetailPage() {
           <button
             type="button"
             onClick={() => setEditOpen(true)}
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-rose-200 bg-white px-3.5 text-[13px] font-bold text-rose-800 shadow-sm"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-teal-200 bg-white px-3.5 text-[13px] font-bold text-teal-900 shadow-sm hover:bg-teal-50"
           >
             <Pencil className="h-4 w-4" />
             <span>সম্পাদনা</span>
@@ -252,36 +260,50 @@ export function SocialActivityDetailPage() {
       </div>
 
       {/* Header Info */}
-      <section className="rounded-[24px] border border-rose-200/80 bg-white/95 p-4 shadow-sm">
-        <span
-          className={`inline-block rounded-lg px-2 py-0.5 text-[11px] font-bold ${typeMeta.badgeBg} ${typeMeta.badgeText}`}
-        >
-          {typeMeta.label}
-        </span>
+      <section className="rounded-[24px] border border-teal-200/80 bg-white p-4 shadow-sm">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span
+            className={`inline-block rounded-lg px-2 py-0.5 text-[11px] font-bold ${typeMeta.badgeBg} ${typeMeta.badgeText}`}
+          >
+            {typeMeta.label}
+          </span>
+          <span
+            className={`inline-block rounded-lg px-2 py-0.5 text-[11px] font-bold ${actStatusMeta.badgeBg} ${actStatusMeta.badgeText}`}
+          >
+            {actStatusMeta.label}
+          </span>
+        </div>
         <h2 className="mt-2 break-words text-[20px] font-bold leading-snug text-[#10231C]">
           {activity.name}
         </h2>
         <div className="mt-2 space-y-1 text-[13px] text-[#5B7068]">
           <p className="flex items-center gap-1.5">
-            <Calendar className="h-4 w-4 text-rose-600" />
+            <Calendar className="h-4 w-4 text-teal-700" />
             <span>{formatDateBnEn(activity.date)}</span>
+            {actTimeDisplay && <span>· {actTimeDisplay}</span>}
           </p>
           {activity.place && (
             <p className="flex items-center gap-1.5">
-              <MapPin className="h-4 w-4 text-rose-600" />
+              <MapPin className="h-4 w-4 text-teal-700" />
               <span>{activity.place}</span>
+            </p>
+          )}
+          {actMeta.responsibleName && (
+            <p className="flex items-center gap-1.5">
+              <UserCheck className="h-4 w-4 text-teal-700" />
+              <span>দায়িত্বপ্রাপ্ত: {actMeta.responsibleName}</span>
             </p>
           )}
           <p>তহবিল: {getFundName(activity.fundId || 'social')}</p>
         </div>
         {activity.beneficiaryCount > 0 && (
-          <div className="mt-3 rounded-2xl bg-emerald-50 px-3.5 py-2.5 text-[14px] font-bold text-emerald-800">
-            মোট উপকারভোগী: {activity.beneficiaryCount} {activity.beneficiaryLabel}
+          <div className="mt-3 rounded-2xl bg-teal-50 px-3.5 py-2.5 text-[14px] font-bold text-teal-900 tabular-nums">
+            মোট উপকারভোগী: {toBanglaDigits(activity.beneficiaryCount)} {activity.beneficiaryLabel}
           </div>
         )}
-        {activity.details && (
+        {actMeta.details && (
           <p className="mt-3 whitespace-pre-wrap text-[14px] leading-relaxed text-[#10231C]/90">
-            {activity.details}
+            {actMeta.details}
           </p>
         )}
       </section>
@@ -302,9 +324,9 @@ export function SocialActivityDetailPage() {
               {formatMoney(money.income)}
             </p>
           </div>
-          <div className="rounded-2xl bg-rose-50 px-3 py-2.5">
-            <p className="text-[11px] text-rose-700">খরচ</p>
-            <p className="text-[15px] font-bold text-rose-800">
+          <div className="rounded-2xl bg-amber-50 px-3 py-2.5">
+            <p className="text-[11px] text-amber-800">খরচ</p>
+            <p className="text-[15px] font-bold text-amber-900">
               {formatMoney(money.expense)}
             </p>
           </div>
@@ -326,7 +348,7 @@ export function SocialActivityDetailPage() {
                 setEntryInitialType(MoneyEntryType.DONATION);
                 setEntrySheetOpen(true);
               }}
-              className="flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 text-[13px] font-bold text-white"
+              className="flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl bg-teal-700 px-3 text-[13px] font-bold text-white"
             >
               <Plus className="h-4 w-4" />
               <span>আয় / অনুদান</span>
@@ -339,7 +361,7 @@ export function SocialActivityDetailPage() {
                 setEntryInitialType(MoneyEntryType.EXPENSE);
                 setEntrySheetOpen(true);
               }}
-              className="flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl border border-rose-300 bg-rose-50 px-3 text-[13px] font-bold text-rose-800"
+              className="flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 text-[13px] font-bold text-amber-900"
             >
               <Banknote className="h-4 w-4" />
               <span>খরচ যোগ করুন</span>
@@ -354,7 +376,7 @@ export function SocialActivityDetailPage() {
               setResubmitFrom(null);
               setReqFormOpen(true);
             }}
-            className="flex min-h-[46px] w-full items-center justify-center gap-1.5 rounded-xl border border-rose-300 bg-rose-50 px-4 text-[13px] font-bold text-rose-800"
+            className="flex min-h-[46px] w-full items-center justify-center gap-1.5 rounded-xl border border-teal-300 bg-teal-50 px-4 text-[13px] font-bold text-teal-900"
           >
             <Banknote className="h-4 w-4" />
             <span>খরচের আবেদন</span>
@@ -399,7 +421,7 @@ export function SocialActivityDetailPage() {
           <div className="space-y-2 rounded-2xl bg-amber-50/90 p-3">
             <p className="flex items-center gap-1 text-[12px] font-bold text-amber-900">
               <Clock className="h-3.5 w-3.5" />
-              <span>অনুমোদনের অপেক্ষায় ({money.pendingRequests.length})</span>
+              <span>অনুমোদনের অপেক্ষায় ({toBanglaDigits(money.pendingRequests.length)})</span>
             </p>
             {money.pendingRequests.map((req) => {
               const sm = EXPENSE_REQUEST_STATUS_META[req.status];
@@ -434,8 +456,8 @@ export function SocialActivityDetailPage() {
       <section className="space-y-3 rounded-[22px] border border-[#10231C]/8 bg-white/95 p-4 shadow-sm">
         <div className="flex items-center justify-between gap-2">
           <h3 className="flex items-center gap-1.5 text-[15px] font-bold text-[#10231C]">
-            <Users className="h-4 w-4 text-rose-600" />
-            <span>স্বেচ্ছাসেবক ({volunteers.length})</span>
+            <Users className="h-4 w-4 text-teal-700" />
+            <span>স্বেচ্ছাসেবক ({toBanglaDigits(volunteers.length)})</span>
           </h3>
         </div>
 
@@ -446,8 +468,8 @@ export function SocialActivityDetailPage() {
             onClick={handleSelfToggle}
             className={`flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl text-[14px] font-bold transition disabled:opacity-60 ${
               selfVol
-                ? 'border border-rose-300 bg-rose-50 text-rose-800'
-                : 'bg-rose-600 text-white shadow-sm'
+                ? 'border border-teal-300 bg-teal-50 text-teal-900'
+                : 'bg-teal-700 text-white shadow-sm'
             }`}
           >
             <UserPlus className="h-4 w-4" />
@@ -493,7 +515,7 @@ export function SocialActivityDetailPage() {
             {volunteers.map((v) => (
               <div
                 key={v.id}
-                className="flex items-center justify-between gap-2 rounded-xl bg-rose-50/50 px-3 py-2.5"
+                className="flex items-center justify-between gap-2 rounded-xl bg-teal-50/50 px-3 py-2.5"
               >
                 <div className="min-w-0">
                   <p className="truncate text-[14px] font-semibold text-[#10231C]">
@@ -520,8 +542,8 @@ export function SocialActivityDetailPage() {
       {/* Photo Gallery */}
       <section className="space-y-3 rounded-[22px] border border-[#10231C]/8 bg-white/95 p-4 shadow-sm">
         <h3 className="flex items-center gap-1.5 text-[15px] font-bold text-[#10231C]">
-          <Camera className="h-4 w-4 text-rose-600" />
-          <span>ছবি ({photos.length})</span>
+          <Camera className="h-4 w-4 text-teal-700" />
+          <span>ছবি ({toBanglaDigits(photos.length)})</span>
         </h3>
 
         {canEditSocial && (
@@ -545,7 +567,7 @@ export function SocialActivityDetailPage() {
               type="button"
               disabled={photoBusy}
               onClick={() => photoInputRef.current?.click()}
-              className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl border border-dashed border-rose-300 bg-rose-50/50 text-[13px] font-bold text-rose-800 disabled:opacity-60"
+              className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl border border-dashed border-teal-300 bg-teal-50/50 text-[13px] font-bold text-teal-900 disabled:opacity-60"
             >
               <Camera className="h-4 w-4" />
               <span>{photoBusy ? 'আপলোড হচ্ছে...' : 'ছবি যোগ করুন'}</span>
@@ -597,7 +619,7 @@ export function SocialActivityDetailPage() {
           </h3>
           {activity.beneficiaryCount > 0 && (
             <span className="rounded-lg bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
-              মোট {activity.beneficiaryCount} {activity.beneficiaryLabel}
+              মোট {toBanglaDigits(activity.beneficiaryCount)} {activity.beneficiaryLabel}
             </span>
           )}
         </div>

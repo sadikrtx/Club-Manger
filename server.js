@@ -2,6 +2,7 @@
 import "dotenv/config";
 import crypto from "node:crypto";
 import fs from "node:fs";
+import http from "node:http";
 import path from "node:path";
 import express from "express";
 import { createServer as createViteServer } from "vite";
@@ -373,6 +374,7 @@ function pruneIdempotencyCache() {
 }
 async function startServer() {
   const app = express();
+  const httpServer = http.createServer(app);
   app.use(
     express.json({
       limit: "512kb",
@@ -1398,7 +1400,10 @@ ${urls.map(
   });
   if (process.env.NODE_ENV !== "production") {
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: process.env.DISABLE_HMR === "true" ? false : { server: httpServer }
+      },
       appType: "spa"
     });
     app.get("*", async (req, res, next) => {
@@ -1435,7 +1440,7 @@ ${urls.map(
       }
     });
   }
-  app.listen(PORT, "0.0.0.0", () => {
+  httpServer.listen(PORT, "0.0.0.0", () => {
     console.log(`Server running on http://localhost:${PORT}`);
   });
 }

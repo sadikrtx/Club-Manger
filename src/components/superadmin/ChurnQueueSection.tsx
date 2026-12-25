@@ -43,7 +43,7 @@ export function ChurnQueueSection({ clubs, onLogAudit, onRefresh, onToast, onImp
         `ক্লাবের মেয়াদ +${toBanglaDigits(extraDays)} দিন বাড়ানো`,
         club.id,
         club.nameBn,
-        `Churn Queue থেকে ${toBanglaDigits(extraDays)} দিন বর্ধিত`,
+        `মেয়াদ ও চার্ন কিউ থেকে ${toBanglaDigits(extraDays)} দিন বর্ধিত`,
       );
       onToast('success', `${club.nameBn}-এর মেয়াদ ${toBanglaDigits(extraDays)} দিন বাড়ানো হয়েছে।`);
       onRefresh();
@@ -55,7 +55,7 @@ export function ChurnQueueSection({ clubs, onLogAudit, onRefresh, onToast, onImp
   };
 
   return (
-    <section className="list-card rounded-[22px] p-5 space-y-3">
+    <section className="list-card h-fit rounded-[22px] p-5 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <AlertTriangle className="h-5 w-5 text-amber-600" />
@@ -67,9 +67,12 @@ export function ChurnQueueSection({ clubs, onLogAudit, onRefresh, onToast, onImp
       </div>
 
       {queue.length === 0 ? (
-        <p className="rounded-xl bg-[#ECFDF5] px-4 py-3 text-sm font-medium text-[#065F46]">
-          বর্তমানে কোনো ঝুঁকিপূর্ণ বা মেয়াদোত্তীর্ণ ক্লাব নেই।
-        </p>
+        <div className="rounded-xl bg-[#ECFDF5] px-4 py-3 text-sm text-[#065F46] space-y-1">
+          <p className="font-semibold">বর্তমানে কোনো ঝুঁকিপূর্ণ বা মেয়াদোত্তীর্ণ ক্লাব নেই।</p>
+          <p className="text-xs text-[#47635A]">
+            কোনো ক্লাবের মেয়াদ ১৪ দিন বা তার কমে এলে এখান থেকেই এক ট্যাপে হোয়াটসঅ্যাপ রিমাইন্ডার পাঠানো বা মেয়াদ বাড়ানো যাবে।
+          </p>
+        </div>
       ) : (
         <div className="divide-y divide-[#10231C]/8 rounded-2xl border border-[#10231C]/8 bg-white">
           {queue.map(({ club, status, days }) => {

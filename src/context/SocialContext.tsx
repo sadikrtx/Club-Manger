@@ -16,13 +16,46 @@ import {
   query,
   serverTimestamp,
   setDoc,
+  where,
   writeBatch,
+  type Timestamp,
 } from 'firebase/firestore';
+import {
+  AidCaseStatus,
+  type AidCasePrivateRecord,
+  type AidCaseRecord,
+  type AidCaseType,
+  type BloodDonationRecord,
+  type BloodDonorNoteRecord,
+  type BloodDonorRecord,
+  type BloodNeedRecord,
+  BloodNeedStatus,
+  BLOOD_NEED_URGENCY_META,
+  buildYearlySocialSummaryCopyText,
+  formatNeededTimeDisplay,
+  getCurrentYearStr,
+  getDonorEligibility,
+  getLocalTodayIso,
+  isBloodNeedActive,
+  parseBloodNeedMeta,
+  SOCIAL_LIMITS,
+  type SocialActivityPhotoRecord,
+  type SocialActivityRecipientRecord,
+  type SocialActivityRecord,
+  type SocialActivityType,
+  type SocialActivityVolunteerRecord,
+  type SocialBloodGroup,
+  type YearlySocialSummary,
+} from '../types/social';
 import { db, handleFirestoreError } from '../lib/firebase';
+import { resolveEffectiveClubId } from '../lib/clubScope';
 import { normalizeEmail } from '../lib/errors';
+import { formatDateBnEn } from '../lib/finance';
+import { toBanglaDigits } from '../lib/format';
 import { useAuth } from './AuthContext';
 import { useFinance } from './FinanceContext';
 import { useMembers } from './MembersContext';
+import { usePlatform } from './PlatformContext';
 import {
   AccountStatus,
   ClubRole,
@@ -41,30 +74,27 @@ import {
   NoticeCategory,
   NoticeStatus,
 } from '../types/noticeMeeting';
-import {
-  AidCaseStatus,
-  type AidCasePrivateRecord,
-  type AidCaseRecord,
-  type AidCaseType,
-  type BloodDonationRecord,
-  type BloodDonorNoteRecord,
-  type BloodDonorRecord,
-  type BloodNeedRecord,
-  BloodNeedStatus,
-  buildYearlySocialSummaryCopyText,
-  getCurrentYearStr,
-  getDonorEligibility,
-  getLocalTodayIso,
-  isBloodNeedActive,
-  SOCIAL_LIMITS,
-  type SocialActivityPhotoRecord,
-  type SocialActivityRecipientRecord,
-  type SocialActivityRecord,
-  type SocialActivityType,
-  type SocialActivityVolunteerRecord,
-  type SocialBloodGroup,
-  type YearlySocialSummary,
-} from '../types/social';
+
+export interface LinkedFundraisingCampaign {
+  id: string;
+  clubId: string;
+  title: string;
+  description: string;
+  targetAmount: number;
+  fundId: string;
+  deadline: string;
+  status: 'active' | 'completed' | 'closed';
+  showOnPublicPage: boolean;
+  createdAt?: Timestamp | null;
+}
+
+export interface LinkedFundraisingDonation {
+  id: string;
+  clubId: string;
+  campaignId: string;
+  amount: number;
+  date: string;
+}
 
 export interface SaveDonorInput {
   id?: string;
@@ -165,12 +195,15 @@ interface SocialContextValue {
   activityVolunteers: SocialActivityVolunteerRecord[];
   activityPhotos: SocialActivityPhotoRecord[];
   activityRecipients: SocialActivityRecipientRecord[];
+  fundraisingCampaigns: LinkedFundraisingCampaign[];
+  campaignRaisedMap: Record<string, { total: number; count: number }>;
   loading: boolean;
   canEditSocial: boolean;
   isCommittee: boolean;
   hasHomeShortcut: boolean;
   eligibleDonorCount: number;
   yearlySummary: YearlySocialSummary;
+  getLinkedCampaignForAidCase: (aidCase: AidCaseRecord) => LinkedFundraisingCampaign | null;
   getDonorStats: (donor: BloodDonorRecord) => { count: number; lastDonationDate: string };
   getMemberDonationStats: (memberId: string) => MemberDonationStats;
   getAidCaseMoneySummary: (caseId: string) => AidCaseMoneySummary;
@@ -216,6 +249,8 @@ const SocialContext = createContext<SocialContextValue | null>(null);
 
 export function SocialProvider({ children }: { children: ReactNode }) {
   const { firebaseUser, profile, clubProfile } = useAuth();
+  const { activeClubId } = usePlatform();
+  const effectiveClubId = resolveEffectiveClubId(activeClubId);
   const { members } = useMembers();
   const { entries, expenseRequests } = useFinance();
 
@@ -245,6 +280,8 @@ export function SocialProvider({ children }: { children: ReactNode }) {
   const [activityVolunteers, setActivityVolunteers] = useState<SocialActivityVolunteerRecord[]>([]);
   const [activityPhotos, setActivityPhotos] = useState<SocialActivityPhotoRecord[]>([]);
   const [activityRecipients, setActivityRecipients] = useState<SocialActivityRecipientRecord[]>([]);
+  const [fundraisingCampaigns, setFundraisingCampaigns] = useState<LinkedFundraisingCampaign[]>([]);
+  const [fundraisingDonations, setFundraisingDonations] = useState<LinkedFundraisingDonation[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -260,6 +297,8 @@ export function SocialProvider({ children }: { children: ReactNode }) {
       setActivityVolunteers([]);
       setActivityPhotos([]);
       setActivityRecipients([]);
+      setFundraisingCampaigns([]);
+      setFundraisingDonations([]);
       setLoading(false);
       return;
     }
@@ -416,6 +455,27 @@ export function SocialProvider({ children }: { children: ReactNode }) {
       setActivityRecipients([]);
     }
 
+    const unsubCampaigns = onSnapshot(
+      query(collection(db, 'fundraisingCampaigns'), where('clubId', '==', effectiveClubId), limit(100)),
+      (snap) => {
+        const list = snap.docs
+          .map((d) => d.data() as LinkedFundraisingCampaign)
+          .sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0));
+        setFundraisingCampaigns(list);
+      },
+      () => {},
+    );
+
+    const unsubFundDonations = onSnapshot(
+      query(collection(db, 'fundraisingDonations'), where('clubId', '==', effectiveClubId), limit(500)),
+      (snap) => {
+        setFundraisingDonations(
+          snap.docs.map((d) => d.data() as LinkedFundraisingDonation),
+        );
+      },
+      () => {},
+    );
+
     const fallbackTimer = window.setTimeout(() => {
       if (!donorsReady) setLoading(false);
     }, 3000);
@@ -433,8 +493,10 @@ export function SocialProvider({ children }: { children: ReactNode }) {
       unsubDonorNotes();
       unsubCasePrivate();
       unsubRecipients();
+      unsubCampaigns();
+      unsubFundDonations();
     };
-  }, [isApproved, isCommittee, firebaseUser]);
+  }, [isApproved, isCommittee, firebaseUser, effectiveClubId]);
 
   const activeDonors = useMemo(
     () => donors.filter((d) => !d.archived),
@@ -449,6 +511,30 @@ export function SocialProvider({ children }: { children: ReactNode }) {
   const openAidCases = useMemo(
     () => aidCases.filter((c) => c.status === AidCaseStatus.OPEN),
     [aidCases],
+  );
+
+  const campaignRaisedMap = useMemo(() => {
+    const map: Record<string, { total: number; count: number }> = {};
+    for (const d of fundraisingDonations) {
+      if (!map[d.campaignId]) map[d.campaignId] = { total: 0, count: 0 };
+      map[d.campaignId].total += d.amount;
+      map[d.campaignId].count += 1;
+    }
+    return map;
+  }, [fundraisingDonations]);
+
+  const getLinkedCampaignForAidCase = useCallback(
+    (aidCase: AidCaseRecord): LinkedFundraisingCampaign | null => {
+      const marker = `[কেস:${aidCase.id}]`;
+      return (
+        fundraisingCampaigns.find(
+          (c) =>
+            c.description.includes(marker) ||
+            c.title.trim() === aidCase.publicTitle.trim(),
+        ) || null
+      );
+    },
+    [fundraisingCampaigns],
   );
 
   const getDonorStats = useCallback(
@@ -678,15 +764,12 @@ export function SocialProvider({ children }: { children: ReactNode }) {
       if (input.isMember && input.memberId) {
         const member = members.find((m) => m.id === input.memberId);
         if (member) {
-          if (member.bloodGroup === 'unknown') {
-            throw new Error('এই সদস্যের প্রোফাইলে রক্তের গ্রুপ দেওয়া নেই।');
-          }
           memberId = member.id;
           memberEmailLower = normalizeEmail(member.email || '');
-          name = member.name.slice(0, SOCIAL_LIMITS.NAME_MAX);
-          mobile = member.mobile.slice(0, SOCIAL_LIMITS.MOBILE_MAX);
+          name = (name || member.name).slice(0, SOCIAL_LIMITS.NAME_MAX);
+          mobile = (mobile || member.mobile).slice(0, SOCIAL_LIMITS.MOBILE_MAX);
           area = (area || member.address || '').slice(0, SOCIAL_LIMITS.AREA_MAX);
-          bloodGroup = member.bloodGroup;
+          bloodGroup = input.bloodGroup;
         }
       }
 
@@ -699,7 +782,7 @@ export function SocialProvider({ children }: { children: ReactNode }) {
         memberEmailLower: existingDonor ? existingDonor.memberEmailLower : memberEmailLower,
         name,
         mobile,
-        bloodGroup: existingDonor?.isMember ? existingDonor.bloodGroup : bloodGroup,
+        bloodGroup,
         area,
         upazila: (input.upazila || '').trim().slice(0, 120),
         lastDonationDate: input.lastDonationDate || '',
@@ -836,18 +919,22 @@ export function SocialProvider({ children }: { children: ReactNode }) {
         updatedAt: serverTimestamp(),
       };
 
+      const meta = parseBloodNeedMeta(needData.details);
+      const timeText = formatNeededTimeDisplay(needData.neededTime);
       const bodyLines = [
-        `রক্তের গ্রুপ: ${input.bloodGroup} (${input.bags} ব্যাগ)`,
+        `জরুরি মাত্রা: ${BLOOD_NEED_URGENCY_META[meta.urgency].label}`,
+        meta.patientName ? `রোগীর নাম: ${meta.patientName}` : '',
+        `রক্তের গ্রুপ: ${input.bloodGroup} (${toBanglaDigits(input.bags)} ব্যাগ)`,
         `হাসপাতাল/স্থান: ${needData.hospital}`,
-        `কখন লাগবে: ${input.neededDate}${needData.neededTime ? ` · ${needData.neededTime}` : ''}`,
-        `যোগাযোগ: ${needData.contactPhone}`,
-      ];
-      if (needData.details) bodyLines.push(`বিস্তারিত: ${needData.details}`);
+        `কখন লাগবে: ${formatDateBnEn(input.neededDate)}${timeText ? ` · ${timeText}` : ''}`,
+        `যোগাযোগ: ${toBanglaDigits(needData.contactPhone)}`,
+      ].filter(Boolean);
+      if (meta.note) bodyLines.push(`বিস্তারিত: ${meta.note}`);
 
       batch.set(needRef, needData);
       batch.set(noticeRef, {
         id: noticeRef.id,
-        title: `জরুরি রক্ত দরকার: ${input.bloodGroup} (${input.bags} ব্যাগ)`,
+        title: `জরুরি রক্ত দরকার: ${input.bloodGroup} (${toBanglaDigits(input.bags)} ব্যাগ)`,
         body: bodyLines.join('\n'),
         category: NoticeCategory.URGENT,
         audience: AudienceScope.ALL,
@@ -993,7 +1080,7 @@ export function SocialProvider({ children }: { children: ReactNode }) {
       if (noticeRef) {
         const noticeBody = [
           caseData.description || `${safePublicTitle}-এর জন্য সাহায্যের আবেদন।`,
-          caseData.targetAmount > 0 ? `লক্ষ্য পরিমাণ: ৳ ${caseData.targetAmount.toLocaleString('en-US')}` : '',
+          caseData.targetAmount > 0 ? `লক্ষ্য পরিমাণ: ৳ ${toBanglaDigits(caseData.targetAmount.toLocaleString('en-US'))}` : '',
           `বিস্তারিত দেখতে ও সাহায্য করতে অ্যাপের “সামাজিক কাজ → সাহায্য” অংশে যান।`,
         ]
           .filter(Boolean)
@@ -1272,12 +1359,15 @@ export function SocialProvider({ children }: { children: ReactNode }) {
       activityVolunteers,
       activityPhotos,
       activityRecipients,
+      fundraisingCampaigns,
+      campaignRaisedMap,
       loading,
       canEditSocial,
       isCommittee,
       hasHomeShortcut,
       eligibleDonorCount,
       yearlySummary,
+      getLinkedCampaignForAidCase,
       getDonorStats,
       getMemberDonationStats,
       getAidCaseMoneySummary,
@@ -1319,12 +1409,15 @@ export function SocialProvider({ children }: { children: ReactNode }) {
       activityVolunteers,
       activityPhotos,
       activityRecipients,
+      fundraisingCampaigns,
+      campaignRaisedMap,
       loading,
       canEditSocial,
       isCommittee,
       hasHomeShortcut,
       eligibleDonorCount,
       yearlySummary,
+      getLinkedCampaignForAidCase,
       getDonorStats,
       getMemberDonationStats,
       getAidCaseMoneySummary,

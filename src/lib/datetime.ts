@@ -11,7 +11,13 @@ import {
   type NoticeRecord,
 } from '../types/noticeMeeting';
 
-import { BANGLA_MONTHS, BANGLA_WEEKDAYS, formatDateUnified, formatJsDateUnified } from './format';
+import {
+  BANGLA_MONTHS,
+  BANGLA_WEEKDAYS,
+  formatDateUnified,
+  formatJsDateUnified,
+  toBanglaDigits,
+} from './format';
 
 function pad2(n: number): string {
   return String(n).padStart(2, '0');
@@ -57,8 +63,8 @@ export function isPastDateOrTime(dateStr: string, timeStr?: string): boolean {
 }
 
 /**
- * Formats 24h HH:mm into Bangla time period with English digits.
- * Example: 16:00 -> "বিকাল 4:00", 09:30 -> "সকাল 9:30"
+ * Formats 24h HH:mm into Bangla time period with Bangla digits.
+ * Example: 16:00 -> "বিকাল ৪:০০", 09:30 -> "সকাল ৯:৩০"
  */
 export function formatTimeBnEn(hh: number, mm: number): string {
   let period = 'রাত';
@@ -68,18 +74,18 @@ export function formatTimeBnEn(hh: number, mm: number): string {
   else if (hh >= 18 && hh < 20) period = 'সন্ধ্যা';
 
   const hour12 = hh % 12 === 0 ? 12 : hh % 12;
-  return `${period} ${hour12}:${pad2(mm)}`;
+  return `${period} ${toBanglaDigits(hour12)}:${toBanglaDigits(pad2(mm))}`;
 }
 
 /**
- * Formats YYYY-MM-DD as "19 ডিসেম্বর 2026"
+ * Formats YYYY-MM-DD as "১৯ ডিসেম্বর ২০২৬"
  */
 export function formatDateShortBnEn(dateStr: string): string {
   return formatDateUnified(dateStr);
 }
 
 /**
- * Formats YYYY-MM-DDTHH:mm as "শুক্রবার, 19 ডিসেম্বর 2026, বিকাল 4:00"
+ * Formats YYYY-MM-DDTHH:mm as "শুক্রবার, ১৯ ডিসেম্বর ২০২৬, বিকাল ৪:০০"
  */
 export function formatMeetingDateTimeBnEn(dateTimeStr: string): string {
   if (!dateTimeStr) return '';
@@ -94,7 +100,7 @@ export function formatMeetingDateTimeBnEn(dateTimeStr: string): string {
 
   const dt = new Date(year, monthIdx, day, hh, mm);
   const weekday = BANGLA_WEEKDAYS[dt.getDay()];
-  return `${weekday}, ${pad2(day)} ${BANGLA_MONTHS[monthIdx]} ${year}, ${formatTimeBnEn(hh, mm)}`;
+  return `${weekday}, ${toBanglaDigits(pad2(day))} ${BANGLA_MONTHS[monthIdx]} ${toBanglaDigits(year)}, ${formatTimeBnEn(hh, mm)}`;
 }
 
 /**

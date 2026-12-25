@@ -6,6 +6,7 @@ import {
   Calendar,
   CheckCircle2,
   Clock,
+  HandCoins,
   HandHeart,
   Lock,
   MapPin,
@@ -13,10 +14,14 @@ import {
   Phone,
   Plus,
   ShieldCheck,
+  UserCheck,
 } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 import { useFinance } from '../context/FinanceContext';
 import { useSocial } from '../context/SocialContext';
 import { formatDateBnEn, formatMoney } from '../lib/finance';
+import { toBanglaDigits } from '../lib/format';
+import { ClubRole } from '../types/club';
 import {
   EXPENSE_REQUEST_STATUS_META,
   MoneyEntryType,
@@ -27,6 +32,8 @@ import {
   AID_CASE_STATUS_META,
   AID_CASE_TYPE_META,
   AidCaseStatus,
+  getDaysLeftInfo,
+  parseAidCaseMeta,
 } from '../types/social';
 import {
   AidCaseFormSheet,
@@ -43,6 +50,7 @@ import { Toast, type ToastMessage } from '../components/Toast';
 
 export function AidCaseDetailPage() {
   const { caseId } = useParams<{ caseId: string }>();
+  const { profile } = useAuth();
   const { canManageFinance, isPresident, getFundName } = useFinance();
   const {
     aidCases,
@@ -51,6 +59,7 @@ export function AidCaseDetailPage() {
     canEditSocial,
     isCommittee,
     getAidCaseMoneySummary,
+    getLinkedCampaignForAidCase,
   } = useSocial();
 
   const [editOpen, setEditOpen] = useState(false);
@@ -78,7 +87,7 @@ export function AidCaseDetailPage() {
       <div className="space-y-4 pb-6">
         <Link
           to="/social/aid"
-          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-2 text-[14px] font-bold text-rose-800"
+          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-2 text-[14px] font-bold text-amber-800"
         >
           <ArrowLeft className="h-4 w-4" />
           <span>সাহায্যের তালিকায় ফিরুন</span>
@@ -91,11 +100,21 @@ export function AidCaseDetailPage() {
   }
 
   const money = getAidCaseMoneySummary(aidCase.id);
+  const meta = parseAidCaseMeta(aidCase.description);
+  const daysLeft = aidCase.status === AidCaseStatus.OPEN ? getDaysLeftInfo(meta.deadline) : null;
+  const linkedCampaign = getLinkedCampaignForAidCase(aidCase);
   const typeMeta = AID_CASE_TYPE_META[aidCase.type];
   const statusMeta = AID_CASE_STATUS_META[aidCase.status];
   const priv = isCommittee ? aidCasePrivateMap[aidCase.id] : null;
   const photoUrl = aidCase.hasPhoto ? aidCasePhotoMap[aidCase.id] || null : null;
   const canDirectFinance = canManageFinance || isPresident;
+  const role = profile?.role as ClubRole | undefined;
+  const canLaunchCampaign = role === ClubRole.PRESIDENT || role === ClubRole.CASHIER;
+  const campaignUrl = `/fundraising?fromAidCase=${aidCase.id}&title=${encodeURIComponent(
+    aidCase.publicTitle,
+  )}&target=${aidCase.targetAmount || 10000}&fundId=${aidCase.fundId || 'social'}&deadline=${
+    meta.deadline || ''
+  }`;
 
   return (
     <div className="space-y-4 pb-6">
@@ -104,7 +123,7 @@ export function AidCaseDetailPage() {
       <div className="flex items-center justify-between gap-2">
         <Link
           to="/social/aid"
-          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-2 text-[14px] font-bold text-rose-800"
+          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-2 text-[14px] font-bold text-amber-800"
         >
           <ArrowLeft className="h-4 w-4" />
           <span>ফিরে যান</span>
@@ -113,7 +132,7 @@ export function AidCaseDetailPage() {
           <button
             type="button"
             onClick={() => setEditOpen(true)}
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-rose-200 bg-white px-3.5 text-[13px] font-bold text-rose-800 shadow-sm"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-amber-200 bg-white px-3.5 text-[13px] font-bold text-amber-900 shadow-sm hover:bg-amber-50"
           >
             <Pencil className="h-4 w-4" />
             <span>সম্পাদনা</span>
@@ -122,7 +141,7 @@ export function AidCaseDetailPage() {
       </div>
 
       {/* Header Card */}
-      <section className="overflow-hidden rounded-[24px] border border-rose-200/80 bg-white/95 shadow-sm">
+      <section className="overflow-hidden rounded-[24px] border border-amber-200/80 bg-white shadow-sm">
         {photoUrl && (
           <img
             src={photoUrl}
@@ -148,6 +167,16 @@ export function AidCaseDetailPage() {
                 গোপনীয়তা সংরক্ষিত
               </span>
             )}
+            {daysLeft && (
+              <span
+                className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-bold ${
+                  daysLeft.urgent ? 'bg-rose-50 text-rose-700' : 'bg-amber-50 text-amber-800'
+                }`}
+              >
+                <Clock className="h-3 w-3" />
+                {daysLeft.label}
+              </span>
+            )}
             {money.targetReached && (
               <span className="rounded-lg bg-emerald-600 px-2 py-0.5 text-[11px] font-bold text-white">
                 লক্ষ্য পূরণ হয়েছে
@@ -158,13 +187,21 @@ export function AidCaseDetailPage() {
           <h2 className="mt-2 break-words text-[20px] font-bold leading-snug text-[#10231C]">
             {aidCase.publicTitle}
           </h2>
-          <p className="mt-1 text-[12px] text-[#5B7068]">
-            তহবিল: {getFundName(aidCase.fundId || 'social')}
-          </p>
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-[#5B7068]">
+            <span>তহবিল: {getFundName(aidCase.fundId || 'social')}</span>
+            {meta.deadline && <span>সময়সীমা: {formatDateBnEn(meta.deadline)}</span>}
+            {meta.assigneeName && (
+              <span className="inline-flex items-center gap-1">
+                <UserCheck className="h-3.5 w-3.5 text-amber-700" />
+                দায়িত্বপ্রাপ্ত: {meta.assigneeName}
+              </span>
+            )}
+            {meta.verifierName && <span>যাচাইকারী: {meta.verifierName}</span>}
+          </div>
 
-          {aidCase.description && (
+          {meta.description && (
             <p className="mt-3 whitespace-pre-wrap text-[14px] leading-relaxed text-[#10231C]/90">
-              {aidCase.description}
+              {meta.description}
             </p>
           )}
 
@@ -210,9 +247,9 @@ export function AidCaseDetailPage() {
                 {formatMoney(money.collected)}
               </p>
             </div>
-            <div className="rounded-2xl bg-rose-50 px-3 py-2.5">
-              <p className="text-[11px] text-rose-700">দেওয়া হয়েছে</p>
-              <p className="text-[15px] font-bold text-rose-800">
+            <div className="rounded-2xl bg-amber-50 px-3 py-2.5">
+              <p className="text-[11px] text-amber-800">দেওয়া হয়েছে</p>
+              <p className="text-[15px] font-bold text-amber-900">
                 {formatMoney(money.given)}
               </p>
             </div>
@@ -230,11 +267,32 @@ export function AidCaseDetailPage() {
               <button
                 type="button"
                 onClick={() => setHelpOpen(true)}
-                className="flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl bg-rose-600 px-5 text-[15px] font-bold text-white shadow-sm"
+                className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-amber-600 px-5 text-[15px] font-bold text-white shadow-sm hover:bg-amber-700"
               >
                 <HandHeart className="h-5 w-5" />
                 <span>সাহায্য করতে চাই</span>
               </button>
+            )}
+
+            {linkedCampaign ? (
+              <Link
+                to="/fundraising"
+                className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 text-[14px] font-bold text-[#065F46] hover:bg-emerald-100"
+              >
+                <HandCoins className="h-4 w-4" />
+                <span>যুক্ত তহবিল সংগ্রহ ক্যাম্পেইন দেখুন →</span>
+              </Link>
+            ) : (
+              canLaunchCampaign &&
+              aidCase.status === AidCaseStatus.OPEN && (
+                <Link
+                  to={campaignUrl}
+                  className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-2xl border border-amber-300 bg-amber-50 px-4 text-[14px] font-bold text-amber-900 hover:bg-amber-100"
+                >
+                  <Plus className="h-4 w-4" />
+                  <span>তহবিল সংগ্রহ শুরু করুন</span>
+                </Link>
+              )
             )}
 
             {canDirectFinance && (
@@ -247,7 +305,7 @@ export function AidCaseDetailPage() {
                     setEntryInitialType(MoneyEntryType.DONATION);
                     setEntrySheetOpen(true);
                   }}
-                  className="flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl bg-emerald-600 px-3 text-[13px] font-bold text-white"
+                  className="flex min-h-[46px] items-center justify-center gap-1.5 rounded-2xl bg-[#059669] px-3 text-[13px] font-bold text-white"
                 >
                   <Plus className="h-4 w-4" />
                   <span>অনুদান নিন</span>
@@ -260,7 +318,7 @@ export function AidCaseDetailPage() {
                     setEntryInitialType(MoneyEntryType.EXPENSE);
                     setEntrySheetOpen(true);
                   }}
-                  className="flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl border border-rose-300 bg-rose-50 px-3 text-[13px] font-bold text-rose-800"
+                  className="flex min-h-[46px] items-center justify-center gap-1.5 rounded-2xl border border-amber-300 bg-amber-50 px-3 text-[13px] font-bold text-amber-900"
                 >
                   <Banknote className="h-4 w-4" />
                   <span>টাকা দিন</span>
@@ -275,7 +333,7 @@ export function AidCaseDetailPage() {
                   setResubmitFrom(null);
                   setReqFormOpen(true);
                 }}
-                className="flex min-h-[48px] w-full items-center justify-center gap-1.5 rounded-2xl border border-rose-300 bg-rose-50 px-4 text-[14px] font-bold text-rose-800"
+                className="flex min-h-[46px] w-full items-center justify-center gap-1.5 rounded-2xl border border-amber-300 bg-amber-50 px-4 text-[14px] font-bold text-amber-900"
               >
                 <Banknote className="h-4 w-4" />
                 <span>খরচের আবেদন</span>
@@ -367,7 +425,7 @@ export function AidCaseDetailPage() {
       {/* Donor List */}
       <section className="space-y-2.5 rounded-[22px] border border-[#10231C]/8 bg-white/95 p-4 shadow-sm">
         <h3 className="text-[15px] font-bold text-[#10231C]">
-          যাঁরা অনুদান দিয়েছেন ({money.donations.length + money.otherIncomes.length})
+          যাঁরা অনুদান দিয়েছেন ({toBanglaDigits(money.donations.length + money.otherIncomes.length)})
         </h3>
         {money.donations.length === 0 && money.otherIncomes.length === 0 ? (
           <p className="py-3 text-center text-[13px] text-[#5B7068]">
@@ -416,7 +474,7 @@ export function AidCaseDetailPage() {
       {/* Payout / Expense List */}
       <section className="space-y-2.5 rounded-[22px] border border-[#10231C]/8 bg-white/95 p-4 shadow-sm">
         <h3 className="text-[15px] font-bold text-[#10231C]">
-          টাকা দেওয়ার হিসাব ({money.expenses.length})
+          টাকা দেওয়ার হিসাব ({toBanglaDigits(money.expenses.length)})
         </h3>
         {money.expenses.length === 0 ? (
           <p className="py-3 text-center text-[13px] text-[#5B7068]">
@@ -454,7 +512,7 @@ export function AidCaseDetailPage() {
         <section className="space-y-2.5 rounded-[22px] border border-amber-200 bg-amber-50/80 p-4 shadow-sm">
           <h3 className="flex items-center gap-1.5 text-[14px] font-bold text-amber-900">
             <Clock className="h-4 w-4" />
-            <span>অনুমোদনের অপেক্ষায় ({money.pendingRequests.length})</span>
+            <span>অনুমোদনের অপেক্ষায় ({toBanglaDigits(money.pendingRequests.length)})</span>
           </h3>
           <p className="text-[12px] text-amber-800">
             পরিশোধ না হওয়া পর্যন্ত এগুলো উপরের হিসাবে যোগ করা হয়নি।

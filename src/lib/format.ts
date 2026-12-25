@@ -186,6 +186,7 @@ const PLAN_NAME_BN_MAP: Record<string, string> = {
   trial: 'ট্রায়াল',
   enterprise: 'এন্টারপ্রাইজ',
   premium: 'প্রিমিয়াম',
+  'lifetime free (owner)': 'আজীবন ফ্রি (মালিক)',
 };
 
 /**
@@ -197,6 +198,14 @@ export function getPlanNameBn(nameOrId?: string | null): string {
   const key = raw.toLowerCase();
   if (PLAN_NAME_BN_MAP[key]) return PLAN_NAME_BN_MAP[key];
   return raw;
+}
+
+/**
+ * Formats phone numbers cleanly in Bangla digits with em-dash fallback.
+ */
+export function formatPhoneBn(phone?: string | null): string {
+  const clean = (phone || '').trim();
+  return clean ? toBanglaDigits(clean) : '—';
 }
 
 /**

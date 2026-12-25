@@ -9,6 +9,7 @@ import {
   Smartphone,
 } from 'lucide-react';
 import type { Timestamp } from 'firebase/firestore';
+import { formatTimeBnEn } from '../lib/datetime';
 import { BANGLA_MONTHS, toBanglaDigits } from '../lib/format';
 import type { SuperAdminAuditLog, SuperAdminSession } from '../types/platform';
 
@@ -29,11 +30,7 @@ function formatBnDateTime(ts?: Timestamp | null): string {
   const day = toBanglaDigits(d.getDate());
   const month = BANGLA_MONTHS[d.getMonth()] || '';
   const year = toBanglaDigits(d.getFullYear());
-  const hours = d.getHours();
-  const mins = toBanglaDigits(String(d.getMinutes()).padStart(2, '0'));
-  const period = hours >= 12 ? 'PM' : 'AM';
-  const h12 = toBanglaDigits(hours % 12 || 12);
-  return `${day} ${month} ${year}, ${h12}:${mins} ${period}`;
+  return `${day} ${month} ${year}, ${formatTimeBnEn(d.getHours(), d.getMinutes())}`;
 }
 
 export function SuperAdminSessionsSection({

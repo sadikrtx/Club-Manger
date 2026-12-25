@@ -7,7 +7,7 @@ import type { PlanFeatureFlags, SubscriptionPlan } from '../../types/platform';
 
 const FEATURE_META: Array<{ key: keyof PlanFeatureFlags; label: string; hint: string }> = [
   { key: 'sms', label: 'SMS বার্তা', hint: 'বকেয়া ও নোটিশ SMS পাঠানো' },
-  { key: 'onlinePayment', label: 'অনলাইন পেমেন্ট', hint: 'bKash/Nagad গেটওয়ে ও যাচাই' },
+  { key: 'onlinePayment', label: 'অনলাইন পেমেন্ট', hint: 'বিকাশ ও নগদ গেটওয়ে ও যাচাই' },
   { key: 'tournament', label: 'টুর্নামেন্ট ম্যানেজার', hint: 'ফিক্সচার ও পয়েন্ট টেবিল' },
   { key: 'galleryStorage', label: 'গ্যালারি স্টোরেজ', hint: 'অ্যালবাম ও ছবি সংরক্ষণ' },
   { key: 'customSlug', label: 'কাস্টম পাবলিক লিংক', hint: '/c/ক্লাব-নাম পেজ' },

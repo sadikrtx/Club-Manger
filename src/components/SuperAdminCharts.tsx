@@ -371,7 +371,7 @@ export function SuperAdminCharts({
             height={188}
             showPeakCallout
             seriesLabel="সাবস্ক্রিপশন আয়"
-            emptyMessage="এই সময়ে এখনো নিশ্চিত পেমেন্ট আসেনি"
+            emptyMessage="এই সময়ে কোনো নিশ্চিত পেমেন্ট নেই (৳০)"
           />
         </section>
       </div>

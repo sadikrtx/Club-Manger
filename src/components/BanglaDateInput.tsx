@@ -10,24 +10,25 @@ const WEEKDAYS_SHORT_BN = ['রবি', 'সোম', 'মঙ্গল', 'বু�
 function isoToDisplay(iso: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec((iso || '').trim());
   if (!m) return '';
-  return `${m[3]}-${m[2]}-${m[1]}`;
+  return toBanglaDigits(`${m[3]}-${m[2]}-${m[1]}`);
 }
 
 /**
- * Formats user typing into a clean "DD-MM-YYYY" mask while accepting Bangla digits too.
+ * Formats user typing into a clean Bangla "দিন-মাস-বছর" mask while accepting Bangla & English digits.
  */
 function maskDayMonthYear(raw: string): string {
   const digits = toEnglishDigits(raw).replace(/\D/g, '').slice(0, 8);
-  if (digits.length <= 2) return digits;
-  if (digits.length <= 4) return `${digits.slice(0, 2)}-${digits.slice(2)}`;
-  return `${digits.slice(0, 2)}-${digits.slice(2, 4)}-${digits.slice(4, 8)}`;
+  if (digits.length <= 2) return toBanglaDigits(digits);
+  if (digits.length <= 4) return toBanglaDigits(`${digits.slice(0, 2)}-${digits.slice(2)}`);
+  return toBanglaDigits(`${digits.slice(0, 2)}-${digits.slice(2, 4)}-${digits.slice(4, 8)}`);
 }
 
 /**
- * Validates and converts "DD-MM-YYYY" to ISO "YYYY-MM-DD". Returns null if invalid/incomplete.
+ * Validates and converts Bangla/English "DD-MM-YYYY" to ISO "YYYY-MM-DD". Returns null if invalid/incomplete.
  */
 function displayToIso(display: string): string | null {
-  const m = /^(\d{2})-(\d{2})-(\d{4})$/.exec(display.trim());
+  const normalized = toEnglishDigits(display).trim();
+  const m = /^(\d{2})-(\d{2})-(\d{4})$/.exec(normalized);
   if (!m) return null;
   const day = Number(m[1]);
   const month = Number(m[2]);
@@ -75,7 +76,7 @@ export function BanglaDateInput({
   max,
   disabled = false,
   required = false,
-  placeholder = 'DD-MM-YYYY',
+  placeholder = 'দিন-মাস-বছর',
   className = '',
   ariaLabel,
   'aria-label': ariaLabelAttr,
@@ -192,7 +193,7 @@ export function BanglaDateInput({
   };
 
   const todayIso = getTodayIsoLocal();
-  const resolvedAriaLabel = ariaLabelAttr || ariaLabel || 'তারিখ (DD-MM-YYYY)';
+  const resolvedAriaLabel = ariaLabelAttr || ariaLabel || 'তারিখ (দিন-মাস-বছর)';
 
   // Strip width utility from caller className if needed by wrapping cleanly
   const inputCls = className
@@ -207,7 +208,7 @@ export function BanglaDateInput({
         type="text"
         inputMode="numeric"
         autoComplete="off"
-        lang="en-GB"
+        lang="bn"
         disabled={disabled}
         required={required}
         value={text}
@@ -257,16 +258,18 @@ export function BanglaDateInput({
                   </option>
                 ))}
               </select>
-              <input
-                type="number"
+              <select
                 value={viewYear}
-                onChange={(e) => {
-                  const y = Number(e.target.value);
-                  if (y >= 1900 && y <= 2100) setViewYear(y);
-                }}
+                onChange={(e) => setViewYear(Number(e.target.value))}
                 aria-label="বছর"
-                className="w-[62px] rounded-lg border border-[#065F46]/15 bg-white px-1.5 py-1 text-center text-xs font-bold tabular-nums text-[#10231C] focus:outline-none"
-              />
+                className="rounded-lg border border-[#065F46]/15 bg-white px-1.5 py-1 text-center text-xs font-bold tabular-nums text-[#10231C] focus:outline-none"
+              >
+                {Array.from({ length: 101 }, (_, i) => new Date().getFullYear() - 80 + i).map((yr) => (
+                  <option key={yr} value={yr}>
+                    {toBanglaDigits(yr)}
+                  </option>
+                ))}
+              </select>
             </div>
             <button
               type="button"

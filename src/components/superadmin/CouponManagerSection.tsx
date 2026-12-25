@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Check, Copy, Plus, Tag, Trash2 } from 'lucide-react';
+import { Check, Copy, Plus, Sparkles, Tag, Trash2 } from 'lucide-react';
 import {
   collection,
   deleteDoc,
@@ -11,11 +11,14 @@ import {
   setDoc,
   updateDoc,
 } from 'firebase/firestore';
+import { BanglaDateInput } from '../BanglaDateInput';
 import { db } from '../../lib/firebase';
 import {
   formatCompactMoneyBn,
+  formatDateUnified,
   getPlanNameBn,
   toBanglaDigits,
+  toEnglishDigits,
 } from '../../lib/format';
 import type { CouponRecord, SubscriptionPlan } from '../../types/platform';
 
@@ -31,6 +34,30 @@ interface Props {
   ) => Promise<void>;
   onToast: (type: 'success' | 'error', text: string) => void;
 }
+
+const COUPON_TEMPLATES = [
+  {
+    code: 'WELCOME100',
+    title: 'নতুন ক্লাব স্বাগতম ছাড়',
+    discountType: 'flat' as const,
+    discountValue: '100',
+    maxUses: '100',
+  },
+  {
+    code: 'EID20',
+    title: 'ঈদ উৎসব বিশেষ ছাড়',
+    discountType: 'percent' as const,
+    discountValue: '20',
+    maxUses: '50',
+  },
+  {
+    code: 'ANNUAL30',
+    title: 'বার্ষিক প্ল্যান নবায়ন ছাড়',
+    discountType: 'percent' as const,
+    discountValue: '30',
+    maxUses: '0',
+  },
+];
 
 export function CouponManagerSection({ plans, adminUid, onLogAudit, onToast }: Props) {
   const [coupons, setCoupons] = useState<CouponRecord[]>([]);
@@ -65,19 +92,22 @@ export function CouponManagerSection({ plans, adminUid, onLogAudit, onToast }: P
     e.preventDefault();
     const cleanCode = code.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
     if (cleanCode.length < 3 || cleanCode.length > 24) {
-      onToast('error', 'কুপন কোড ৩ থেকে ২৪ অক্ষরের ইংরেজি/সংখ্যা হতে হবে।');
+      onToast('error', 'কুপন কোড ৩ থেকে ২৪ অক্ষরের ইংরেজি বর্ণ বা সংখ্যা হতে হবে।');
       return;
     }
     if (!title.trim()) {
       onToast('error', 'অফারের শিরোনাম লিখুন।');
       return;
     }
-    const val = Number(discountValue);
+    const val = Number(toEnglishDigits(discountValue));
     if (!Number.isFinite(val) || val <= 0 || (discountType === 'percent' && val > 100)) {
-      onToast('error', discountType === 'percent' ? 'ছাড় ১–১০০% এর মধ্যে হতে হবে।' : 'সঠিক ছাড়ের পরিমাণ লিখুন।');
+      onToast(
+        'error',
+        discountType === 'percent' ? 'ছাড় ১–১০০% এর মধ্যে হতে হবে।' : 'সঠিক ছাড়ের পরিমাণ লিখুন।',
+      );
       return;
     }
-    const uses = Math.max(0, Math.round(Number(maxUses) || 0));
+    const uses = Math.max(0, Math.round(Number(toEnglishDigits(maxUses)) || 0));
 
     setSaving(true);
     try {
@@ -102,7 +132,7 @@ export function CouponManagerSection({ plans, adminUid, onLogAudit, onToast }: P
         'plan',
         ref.id,
         title.trim(),
-        discountType === 'percent' ? `${val}% ছাড়` : `৳${val} ছাড়`,
+        discountType === 'percent' ? `${toBanglaDigits(val)}% ছাড়` : `৳${toBanglaDigits(val)} ছাড়`,
       );
       setCode('');
       setTitle('');
@@ -158,19 +188,19 @@ export function CouponManagerSection({ plans, adminUid, onLogAudit, onToast }: P
 
   return (
     <div className="space-y-5">
-      <div className="grid gap-5 lg:grid-cols-12">
+      <div className="grid gap-5 lg:grid-cols-12 lg:items-start">
         {/* Create Form */}
         <form
           onSubmit={handleCreate}
-          className="rounded-[22px] border border-[#10231C]/10 bg-white p-5 space-y-3.5 lg:col-span-4"
+          className="h-fit rounded-[22px] border border-[#10231C]/10 bg-white p-5 space-y-3.5 lg:col-span-4"
         >
           <div className="flex items-center gap-2">
             <Plus className="h-4.5 w-4.5 text-[#059669]" />
-            <h3 className="text-sm font-bold text-[#10231C]">নতুন কুপন / অফার</h3>
+            <h3 className="text-sm font-bold text-[#10231C]">নতুন কুপন ও অফার</h3>
           </div>
 
           <div className="space-y-1">
-            <label className="text-xs font-semibold text-[#47635A]">কুপন কোড (ইংরেজি)</label>
+            <label className="text-xs font-semibold text-[#47635A]">কুপন কোড (বড় হাতের ইংরেজি)</label>
             <input
               required
               value={code}
@@ -208,11 +238,13 @@ export function CouponManagerSection({ plans, adminUid, onLogAudit, onToast }: P
                 পরিমাণ ({discountType === 'percent' ? '%' : '৳'})
               </label>
               <input
-                type="number"
-                min={1}
-                max={discountType === 'percent' ? 100 : 100000}
-                value={discountValue}
-                onChange={(e) => setDiscountValue(e.target.value)}
+                type="text"
+                inputMode="numeric"
+                value={toBanglaDigits(discountValue)}
+                onChange={(e) =>
+                  setDiscountValue(toEnglishDigits(e.target.value).replace(/\D/g, '').slice(0, 6))
+                }
+                placeholder={discountType === 'percent' ? 'যেমন: ২০' : 'যেমন: ১০০'}
                 className="min-h-[40px] w-full rounded-xl border border-[#10231C]/12 bg-[#F8FAF9] px-3 text-sm tabular-nums text-[#10231C]"
               />
             </div>
@@ -236,23 +268,25 @@ export function CouponManagerSection({ plans, adminUid, onLogAudit, onToast }: P
 
           <div className="grid grid-cols-2 gap-2.5">
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-[#47635A]">সর্বোচ্চ ব্যবহার (০=আনলিমিটেড)</label>
+              <label className="text-xs font-semibold text-[#47635A]">সর্বোচ্চ ব্যবহার (০ = আনলিমিটেড)</label>
               <input
-                type="number"
-                min={0}
-                max={100000}
-                value={maxUses}
-                onChange={(e) => setMaxUses(e.target.value)}
+                type="text"
+                inputMode="numeric"
+                value={toBanglaDigits(maxUses)}
+                onChange={(e) =>
+                  setMaxUses(toEnglishDigits(e.target.value).replace(/\D/g, '').slice(0, 6))
+                }
+                placeholder="যেমন: ৫০"
                 className="min-h-[40px] w-full rounded-xl border border-[#10231C]/12 bg-[#F8FAF9] px-3 text-sm tabular-nums text-[#10231C]"
               />
             </div>
             <div className="space-y-1">
               <label className="text-xs font-semibold text-[#47635A]">মেয়াদ শেষ</label>
-              <input
-                type="date"
+              <BanglaDateInput
                 value={expiresAt}
-                onChange={(e) => setExpiresAt(e.target.value)}
-                className="min-h-[40px] w-full rounded-xl border border-[#10231C]/12 bg-[#F8FAF9] px-2.5 text-xs text-[#10231C]"
+                onChange={setExpiresAt}
+                placeholder="দিন-মাস-বছর"
+                className="min-h-[40px] w-full rounded-xl border border-[#10231C]/12 bg-[#F8FAF9] pl-2.5 text-xs text-[#10231C] focus:border-[#059669] focus:bg-white focus:outline-none"
               />
             </div>
           </div>
@@ -263,27 +297,65 @@ export function CouponManagerSection({ plans, adminUid, onLogAudit, onToast }: P
             className="tap-scale flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl bg-[#064E3B] px-4 text-sm font-semibold text-white hover:bg-[#065F46] disabled:opacity-60"
           >
             <Tag className="h-4 w-4" />
-            {saving ? 'সংরক্ষণ হচ্ছে...' : 'কুপন তৈরি করুন'}
+            {saving ? 'সংরক্ষণ হচ্ছে…' : 'কুপন তৈরি করুন'}
           </button>
         </form>
 
-        {/* Coupons Table */}
-        <section className="rounded-[22px] border border-[#10231C]/10 bg-white overflow-hidden lg:col-span-8">
-          <div className="flex items-center justify-between border-b border-[#10231C]/8 px-5 py-4">
-            <h3 className="text-sm font-bold text-[#10231C]">
+        {/* Coupons List + Quick Templates Guidance */}
+        <section className="h-fit rounded-[22px] border border-[#10231C]/10 bg-white overflow-hidden lg:col-span-8">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#10231C]/8 px-5 py-4">
+            <h3 className="text-sm font-bold text-[#10231C] tabular-nums">
               সক্রিয় ও সংরক্ষিত কুপন ({toBanglaDigits(coupons.length)})
             </h3>
+            <span className="text-[11px] text-[#47635A]">
+              সাবস্ক্রিপশন নবায়নে ক্লাবগুলো কোড ব্যবহার করতে পারবে
+            </span>
           </div>
 
           {loading ? (
-            <div className="p-6 text-center text-sm text-[#47635A]">লোড হচ্ছে...</div>
+            <div className="p-6 text-center text-sm text-[#47635A]">লোড হচ্ছে…</div>
           ) : coupons.length === 0 ? (
-            <div className="flex flex-col items-center justify-center px-6 py-12 text-center">
-              <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#ECFDF5] text-[#059669]">
-                <Tag className="h-5 w-5" />
-              </span>
-              <p className="mt-3 text-sm font-semibold text-[#10231C]">এখনো কোনো কুপন তৈরি করা হয়নি</p>
-              <p className="mt-1 text-xs text-[#47635A]">বাম পাশের ফর্ম থেকে প্রথম অফার বা ডিসকাউন্ট কোড তৈরি করুন।</p>
+            <div className="space-y-4 p-5">
+              <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[#065F46]/20 bg-[#F4F7F6]/65 px-5 py-6 text-center">
+                <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#ECFDF5] text-[#059669]">
+                  <Tag className="h-5 w-5" />
+                </span>
+                <p className="mt-2.5 text-sm font-bold text-[#10231C]">এখনো কোনো কুপন তৈরি করা হয়নি</p>
+                <p className="mt-1 text-xs text-[#47635A]">
+                  বাম পাশের ফর্ম ব্যবহার করুন অথবা নিচের জনপ্রিয় টেমপ্লেটে ক্লিক করে তাৎক্ষণিক শুরু করুন।
+                </p>
+              </div>
+
+              <div className="space-y-2">
+                <p className="flex items-center gap-1.5 text-xs font-bold text-[#064E3B]">
+                  <Sparkles className="h-3.5 w-3.5 text-[#059669]" />
+                  <span>এক ক্লিকে কুপন টেমপ্লেট বসান</span>
+                </p>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  {COUPON_TEMPLATES.map((tpl) => (
+                    <button
+                      key={tpl.code}
+                      type="button"
+                      onClick={() => {
+                        setCode(tpl.code);
+                        setTitle(tpl.title);
+                        setDiscountType(tpl.discountType);
+                        setDiscountValue(tpl.discountValue);
+                        setMaxUses(tpl.maxUses);
+                      }}
+                      className="rounded-xl border border-[#10231C]/10 bg-[#F8FAF9] p-3 text-left transition-colors hover:border-[#059669]/40 hover:bg-[#ECFDF5]/60"
+                    >
+                      <p className="font-mono text-xs font-bold text-[#064E3B]">{tpl.code}</p>
+                      <p className="mt-0.5 text-[11px] font-semibold text-[#10231C]">{tpl.title}</p>
+                      <p className="mt-1 text-[11px] font-bold text-[#059669] tabular-nums">
+                        {tpl.discountType === 'percent'
+                          ? `${toBanglaDigits(tpl.discountValue)}% ছাড়`
+                          : `${formatCompactMoneyBn(Number(tpl.discountValue))} ছাড়`}
+                      </p>
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -292,7 +364,7 @@ export function CouponManagerSection({ plans, adminUid, onLogAudit, onToast }: P
                   <tr>
                     <th className="px-4 py-3">কোড ও শিরোনাম</th>
                     <th className="px-3 py-3">ছাড়</th>
-                    <th className="px-3 py-3">প্ল্যান</th>
+                    <th className="px-3 py-3">প্ল্যান ও মেয়াদ</th>
                     <th className="px-3 py-3 text-right">ব্যবহার</th>
                     <th className="px-3 py-3">অবস্থা</th>
                     <th className="px-4 py-3 text-right">কাজ</th>
@@ -310,7 +382,11 @@ export function CouponManagerSection({ plans, adminUid, onLogAudit, onToast }: P
                             aria-label="কোড কপি করুন"
                             className="rounded p-1 text-[#47635A] hover:bg-[#ECFDF5] hover:text-[#059669]"
                           >
-                            {copiedId === c.id ? <Check className="h-3.5 w-3.5 text-[#059669]" /> : <Copy className="h-3.5 w-3.5" />}
+                            {copiedId === c.id ? (
+                              <Check className="h-3.5 w-3.5 text-[#059669]" />
+                            ) : (
+                              <Copy className="h-3.5 w-3.5" />
+                            )}
                           </button>
                         </div>
                         <p className="mt-0.5 text-[11px] text-[#47635A]">{c.title}</p>
@@ -321,7 +397,12 @@ export function CouponManagerSection({ plans, adminUid, onLogAudit, onToast }: P
                           : formatCompactMoneyBn(c.discountValue)}
                       </td>
                       <td className="px-3 py-3 text-[#47635A]">
-                        {c.planId ? getPlanNameBn(c.planId) : 'সব প্ল্যান'}
+                        <p className="font-semibold text-[#10231C]">
+                          {c.planId ? getPlanNameBn(c.planId) : 'সব প্ল্যান'}
+                        </p>
+                        <p className="text-[11px]">
+                          মেয়াদ: {c.expiresAt ? formatDateUnified(c.expiresAt) : 'সীমাহীন'}
+                        </p>
                       </td>
                       <td className="px-3 py-3 text-right tabular-nums text-[#10231C]">
                         {toBanglaDigits(c.usedCount)} / {c.maxUses === 0 ? 'আনলিমিটেড' : toBanglaDigits(c.maxUses)}

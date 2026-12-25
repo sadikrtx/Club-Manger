@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import express, { type Request, type Response } from 'express';
 import { createServer as createViteServer } from 'vite';
@@ -479,6 +480,7 @@ function pruneIdempotencyCache() {
 
 async function startServer() {
   const app = express();
+  const httpServer = http.createServer(app);
   app.use(
     express.json({
       limit: '512kb',
@@ -1721,7 +1723,10 @@ async function startServer() {
   // Mount Vite middleware in development; serve static dist/ in production
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: process.env.DISABLE_HMR === 'true' ? false : { server: httpServer },
+      },
       appType: 'spa',
     });
     // Inject live SEO meta tags into HTML document requests even in dev mode
@@ -1768,7 +1773,7 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`Server running on http://localhost:${PORT}`);
   });
 }

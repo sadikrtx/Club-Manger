@@ -620,22 +620,50 @@ export function NoticesMeetingsPage({ onToast }: NoticesMeetingsPageProps) {
                       ? 'ক্লাবের আলোচনার জন্য প্রথম সভা নির্ধারণ করুন এবং কার্যবিবরণী সংরক্ষণ করুন।'
                       : 'নতুন কোনো সভা ঘোষণা হলে এখানে দেখা যাবে।'}
                 </p>
-                {canManage && !searchQuery && meetingFilter === 'all' && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMeetingPreset(null);
-                      setMeetingSheetOpen(true);
-                    }}
-                    className="tap-scale mt-4 inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-2xl bg-[#059669] px-5 text-sm font-bold text-white shadow-sm hover:bg-[#065F46]"
+                <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+                  {canManage && !searchQuery && meetingFilter === 'all' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMeetingPreset(null);
+                        setMeetingSheetOpen(true);
+                      }}
+                      className="tap-scale inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-2xl bg-[#059669] px-5 text-sm font-bold text-white shadow-sm hover:bg-[#065F46]"
+                    >
+                      <Plus className="h-4 w-4" />
+                      <span>নতুন সভা নির্ধারণ করুন</span>
+                    </button>
+                  )}
+                  <Link
+                    to="/meetings/demo"
+                    className="tap-scale inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-2xl border border-[#059669]/25 bg-[#ECFDF5] px-5 text-sm font-bold text-[#065F46] hover:bg-emerald-100"
                   >
-                    <Plus className="h-4 w-4" />
-                    <span>নতুন সভা নির্ধারণ করুন</span>
-                  </button>
-                )}
+                    <FileText className="h-4 w-4" />
+                    <span>নমুনা কার্যবিবরণী এডিটর দেখুন</span>
+                  </Link>
+                </div>
               </div>
 
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="list-card flex flex-col justify-between gap-2.5 rounded-[20px] border border-emerald-200 bg-emerald-50/40 p-4">
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-sm font-bold text-[#10231C]">কার্যবিবরণী (Minutes) প্রিভিউ</p>
+                      <span className="rounded-lg bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-[#065F46]">
+                        নমুনা
+                      </span>
+                    </div>
+                    <p className="mt-1 text-xs text-[#47635A]">
+                      উপস্থিতি, আলোচনা, সিদ্ধান্ত → অটো টাস্ক ও প্রিন্ট/PDF এডিটর পরীক্ষা করুন
+                    </p>
+                  </div>
+                  <Link
+                    to="/meetings/demo"
+                    className="tap-scale inline-flex min-h-[38px] items-center justify-center rounded-xl bg-[#059669] px-3 text-xs font-bold text-white hover:bg-[#065F46]"
+                  >
+                    কার্যবিবরণী এডিটর খুলুন →
+                  </Link>
+                </div>
                 {(canManage
                   ? [
                       {

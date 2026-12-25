@@ -40,21 +40,26 @@ import {
   formatDateShortBnEn,
   formatMeetingDateTimeBnEn,
   formatTimestampBnEn,
+  getDefaultFutureDateTime,
   getMeetingPhase,
   isDecisionOverdue,
   isMeetingStarted,
 } from '../lib/datetime';
 import { getSaveErrorMessage } from '../lib/errors';
 import { toBanglaDigits } from '../lib/format';
-import { MemberStatus } from '../types/club';
+import { ClubRole, MemberStatus } from '../types/club';
 import {
   AttendanceStatus,
   AUDIENCE_LABEL,
   AudienceScope,
   DecisionStatus,
   MEETING_PHASE_META,
+  MeetingStatus,
   NOTICE_FIELD_LIMITS,
   RsvpChoice,
+  type MeetingAttendanceRecord,
+  type MeetingDecisionRecord,
+  type MeetingRecord,
 } from '../types/noticeMeeting';
 import { BanglaDateInput } from '../components/BanglaDateInput';
 
@@ -112,11 +117,150 @@ export function MeetingDetailPage({ onToast }: MeetingDetailPageProps) {
   const [minutesDraft, setMinutesDraft] = useState('');
   const [minutesStatusDraft, setMinutesStatusDraft] = useState<'draft' | 'finalized'>('draft');
   const [minutesBusy, setMinutesBusy] = useState(false);
+  const [discussionInput, setDiscussionInput] = useState('');
+  const [demoSaveRealOpen, setDemoSaveRealOpen] = useState(false);
 
-  const meeting = useMemo(
-    () => meetings.find((m) => m.id === meetingId) || null,
-    [meetings, meetingId],
+  const isDemoMode = meetingId === 'demo';
+  const defaultDemoDt = useMemo(() => getDefaultFutureDateTime(16), []);
+  const activeMembers = useMemo(
+    () => members.filter((m) => m.status === MemberStatus.ACTIVE),
+    [members],
   );
+
+  const demoRoster = useMemo(() => {
+    if (activeMembers.length > 0) return activeMembers.slice(0, 6);
+    return [
+      { id: 'demo-1', name: 'মোঃ রাশেদুল ইসলাম', memberNumber: 'BGSC-০০১', mobile: '01700000001' },
+      { id: 'demo-2', name: 'তানভীর আহমেদ', memberNumber: 'BGSC-০০২', mobile: '01700000002' },
+      { id: 'demo-3', name: 'সাব্বির হোসেন', memberNumber: 'BGSC-০০৩', mobile: '01700000003' },
+      { id: 'demo-4', name: 'নুসরাত জাহান', memberNumber: 'BGSC-০০৪', mobile: '01700000004' },
+    ];
+  }, [activeMembers]);
+
+  const [demoRsvp, setDemoRsvp] = useState<RsvpChoice | null>(RsvpChoice.YES);
+  const [demoAttMap, setDemoAttMap] = useState<Record<string, MeetingAttendanceRecord>>(() => ({
+    'demo-1': {
+      id: 'demo_demo-1',
+      meetingId: 'demo',
+      memberId: 'demo-1',
+      memberName: 'মোঃ রাশেদুল ইসলাম',
+      memberNumber: 'BGSC-০০১',
+      status: AttendanceStatus.PRESENT,
+      markedBy: 'demo',
+    },
+    'demo-2': {
+      id: 'demo_demo-2',
+      meetingId: 'demo',
+      memberId: 'demo-2',
+      memberName: 'তানভীর আহমেদ',
+      memberNumber: 'BGSC-০০২',
+      status: AttendanceStatus.PRESENT,
+      markedBy: 'demo',
+    },
+    'demo-3': {
+      id: 'demo_demo-3',
+      meetingId: 'demo',
+      memberId: 'demo-3',
+      memberName: 'সাব্বির হোসেন',
+      memberNumber: 'BGSC-০০৩',
+      status: AttendanceStatus.PRESENT,
+      markedBy: 'demo',
+    },
+    'demo-4': {
+      id: 'demo_demo-4',
+      meetingId: 'demo',
+      memberId: 'demo-4',
+      memberName: 'নুসরাত জাহান',
+      memberNumber: 'BGSC-০০৪',
+      status: AttendanceStatus.ABSENT,
+      markedBy: 'demo',
+    },
+  }));
+  const [demoMinutesText, setDemoMinutesText] = useState<string>(
+    'আলোচনার সারসংক্ষেপ:\n• চলতি মাসের বকেয়া চাঁদা সংগ্রহ জোরদার করার সিদ্ধান্ত নেওয়া হয়।\n• আসন্ন ক্রীড়া প্রতিযোগিতার জন্য মাঠ ও সরঞ্জাম প্রস্তুতির দায়িত্ব বণ্টন করা হয়।\n\nগৃহীত সিদ্ধান্তসমূহ:\n১. বকেয়া সদস্যদের তালিকা প্রস্তুত ও রিমাইন্ডার পাঠানো।\n২. ক্রীড়া সরঞ্জাম যাচাই ও রক্ষণাবেক্ষণ।',
+  );
+  const [demoMinutesStatus, setDemoMinutesStatus] = useState<'draft' | 'finalized'>('draft');
+  const [demoDecisions, setDemoDecisions] = useState<MeetingDecisionRecord[]>(() => [
+    {
+      id: 'demo-dec-1',
+      meetingId: 'demo',
+      meetingTitle: 'নমুনা: মাসিক কার্যনির্বাহী সভা ও কার্যবিবরণী',
+      text: 'চলতি মাসের বকেয়া চাঁদা রিমাইন্ডার পাঠানো ও হিসাব হালনাগাদ করা',
+      responsibleMemberId: 'demo-2',
+      responsibleMemberName: 'তানভীর আহমেদ',
+      responsibleEmailLower: '',
+      deadline: defaultDemoDt.date,
+      status: DecisionStatus.PENDING,
+      audience: AudienceScope.COMMITTEE,
+      createdBy: 'demo',
+      completedBy: '',
+      completedByName: '',
+    },
+    {
+      id: 'demo-dec-2',
+      meetingId: 'demo',
+      meetingTitle: 'নমুনা: মাসিক কার্যনির্বাহী সভা ও কার্যবিবরণী',
+      text: 'আগামী টুর্নামেন্টের জন্য ক্রীড়া সরঞ্জাম তালিকা তৈরি করা',
+      responsibleMemberId: 'demo-3',
+      responsibleMemberName: 'সাব্বির হোসেন',
+      responsibleEmailLower: '',
+      deadline: defaultDemoDt.date,
+      status: DecisionStatus.DONE,
+      audience: AudienceScope.COMMITTEE,
+      createdBy: 'demo',
+      completedBy: 'demo',
+      completedByName: 'মোঃ রাশেদুল ইসলাম',
+    },
+  ]);
+
+  useEffect(() => {
+    if (!isDemoMode || activeMembers.length === 0) return;
+    setDemoAttMap((prev) => {
+      const hasRealIds = activeMembers.slice(0, 6).some((m) => Boolean(prev[m.id]));
+      if (hasRealIds) return prev;
+      const seeded: Record<string, MeetingAttendanceRecord> = {};
+      activeMembers.slice(0, 6).forEach((m, idx) => {
+        seeded[m.id] = {
+          id: `demo_${m.id}`,
+          meetingId: 'demo',
+          memberId: m.id,
+          memberName: m.name,
+          memberNumber: m.memberNumber,
+          status: idx < 4 ? AttendanceStatus.PRESENT : AttendanceStatus.ABSENT,
+          markedBy: 'demo',
+        };
+      });
+      return seeded;
+    });
+  }, [isDemoMode, activeMembers]);
+
+  const demoMeeting: MeetingRecord = useMemo(
+    () => ({
+      id: 'demo',
+      title: 'নমুনা: মাসিক কার্যনির্বাহী সভা ও কার্যবিবরণী',
+      dateTime: defaultDemoDt.dateTime,
+      date: defaultDemoDt.date,
+      place: 'ক্লাব কার্যালয়',
+      agenda:
+        '১. বিগত সভার কার্যবিবরণী পাঠ ও অনুমোদন\n২. মাসিক চাঁদা ও তহবিল পর্যালোচনা\n৩. আসন্ন ক্রীড়া ও সামাজিক কর্মসূচির দায়িত্ব বণ্টন',
+      audience: AudienceScope.ALL,
+      status: MeetingStatus.ACTIVE,
+      cancelReason: '',
+      linkedNoticeId: '',
+      authorUid: firebaseUser?.uid || 'demo',
+      authorName: profile?.name || 'ক্লাব সভাপতি',
+      authorRole: (profile?.role as ClubRole) || ClubRole.PRESIDENT,
+      minutesText: demoMinutesText,
+      minutesStatus: demoMinutesStatus,
+      minutesUpdatedByName: profile?.name || 'সাধারণ সম্পাদক',
+    }),
+    [defaultDemoDt, firebaseUser?.uid, profile?.name, profile?.role, demoMinutesText, demoMinutesStatus],
+  );
+
+  const meeting = useMemo(() => {
+    if (isDemoMode) return demoMeeting;
+    return meetings.find((m) => m.id === meetingId) || null;
+  }, [isDemoMode, demoMeeting, meetings, meetingId]);
 
   useEffect(() => {
     if (!meeting) return;
@@ -124,33 +268,30 @@ export function MeetingDetailPage({ onToast }: MeetingDetailPageProps) {
     setMinutesStatusDraft(meeting.minutesStatus === 'finalized' ? 'finalized' : 'draft');
   }, [meeting?.id, meeting?.minutesText, meeting?.minutesStatus]);
 
-  const activeMembers = useMemo(
-    () => members.filter((m) => m.status === MemberStatus.ACTIVE),
-    [members],
-  );
+  const effectiveMembers = isDemoMode ? demoRoster : activeMembers;
+  const effectiveCanEdit = isDemoMode || canManage;
 
   const filteredAttMembers = useMemo(() => {
     const q = attSearch.trim().toLowerCase();
-    if (!q) return activeMembers;
-    return activeMembers.filter(
+    if (!q) return effectiveMembers;
+    return effectiveMembers.filter(
       (m) =>
         m.name.toLowerCase().includes(q) ||
         m.memberNumber.toLowerCase().includes(q) ||
         m.mobile.includes(q),
     );
-  }, [activeMembers, attSearch]);
+  }, [effectiveMembers, attSearch]);
 
-  const meetingDecisions = useMemo(
-    () =>
-      decisions
-        .filter((d) => d.meetingId === meetingId)
-        .sort((a, b) => {
-          const am = a.createdAt?.toMillis?.() ?? 0;
-          const bm = b.createdAt?.toMillis?.() ?? 0;
-          return am - bm;
-        }),
-    [decisions, meetingId],
-  );
+  const meetingDecisions = useMemo(() => {
+    if (isDemoMode) return demoDecisions;
+    return decisions
+      .filter((d) => d.meetingId === meetingId)
+      .sort((a, b) => {
+        const am = a.createdAt?.toMillis?.() ?? 0;
+        const bm = b.createdAt?.toMillis?.() ?? 0;
+        return am - bm;
+      });
+  }, [isDemoMode, demoDecisions, decisions, meetingId]);
 
   const filteredDecisions = useMemo(() => {
     const q = decisionSearch.trim().toLowerCase();
@@ -162,7 +303,7 @@ export function MeetingDetailPage({ onToast }: MeetingDetailPageProps) {
     );
   }, [meetingDecisions, decisionSearch]);
 
-  if (loading && !meeting) {
+  if (!isDemoMode && loading && !meeting) {
     return <SkeletonCards count={4} />;
   }
 
@@ -192,25 +333,47 @@ export function MeetingDetailPage({ onToast }: MeetingDetailPageProps) {
 
   const phase = getMeetingPhase(meeting);
   const phaseMeta = MEETING_PHASE_META[phase];
-  const started = isMeetingStarted(meeting);
+  const started = isDemoMode ? false : isMeetingStarted(meeting);
   const isCancelled = phase === 'cancelled';
   const rsvpLocked = started || isCancelled;
   const canEditThisMeeting =
-    canManage && (isPresident || meeting.authorUid === firebaseUser?.uid);
+    !isDemoMode && canManage && (isPresident || meeting.authorUid === firebaseUser?.uid);
 
-  const rsvps = rsvpsByMeeting[meeting.id] || [];
-  const yesList = rsvps.filter((r) => r.response === RsvpChoice.YES);
-  const noList = rsvps.filter((r) => r.response === RsvpChoice.NO);
-  const myRsvp = getMyRsvp(meeting.id);
+  const rsvps = isDemoMode ? [] : rsvpsByMeeting[meeting.id] || [];
+  const yesList = isDemoMode
+    ? [
+        ...(demoRsvp === RsvpChoice.YES
+          ? [{ id: 'demo-me', userName: profile?.name || 'আপনি', response: RsvpChoice.YES }]
+          : []),
+        { id: 'demo-r2', userName: 'তানভীর আহমেদ', response: RsvpChoice.YES },
+      ]
+    : rsvps.filter((r) => r.response === RsvpChoice.YES);
+  const noList = isDemoMode
+    ? demoRsvp === RsvpChoice.NO
+      ? [{ id: 'demo-me', userName: profile?.name || 'আপনি', response: RsvpChoice.NO }]
+      : []
+    : rsvps.filter((r) => r.response === RsvpChoice.NO);
+  const myRsvp = isDemoMode ? demoRsvp : getMyRsvp(meeting.id);
 
-  const attMap = attendanceByMeeting[meeting.id] || {};
+  const attMap = isDemoMode ? demoAttMap : attendanceByMeeting[meeting.id] || {};
   const attValues = Object.values(attMap);
-  const presentCount = attValues.filter((a) => a.status === AttendanceStatus.PRESENT).length;
+  const presentAttendees = attValues.filter((a) => a.status === AttendanceStatus.PRESENT);
+  const presentCount = presentAttendees.length;
   const absentCount = attValues.filter((a) => a.status === AttendanceStatus.ABSENT).length;
   const markedTotal = presentCount + absentCount;
 
   const handleRsvp = async (choice: RsvpChoice) => {
     if (rsvpLocked || rsvpBusy) return;
+    if (isDemoMode) {
+      setDemoRsvp(choice);
+      onToast(
+        'success',
+        choice === RsvpChoice.YES
+          ? 'নমুনা মতামত: আসব।'
+          : 'নমুনা মতামত: আসতে পারব না।',
+      );
+      return;
+    }
     setRsvpBusy(true);
     try {
       await submitRsvp(meeting, choice);
@@ -228,13 +391,28 @@ export function MeetingDetailPage({ onToast }: MeetingDetailPageProps) {
   };
 
   const handleToggleAttendance = async (
-    member: (typeof activeMembers)[number],
+    member: (typeof effectiveMembers)[number],
     nextStatus: AttendanceStatus,
   ) => {
-    if (!canManage || busyMemberId === member.id) return;
+    if (!effectiveCanEdit || busyMemberId === member.id) return;
+    if (isDemoMode) {
+      setDemoAttMap((prev) => ({
+        ...prev,
+        [member.id]: {
+          id: `demo_${member.id}`,
+          meetingId: 'demo',
+          memberId: member.id,
+          memberName: member.name,
+          memberNumber: member.memberNumber,
+          status: nextStatus,
+          markedBy: 'demo',
+        },
+      }));
+      return;
+    }
     setBusyMemberId(member.id);
     try {
-      await setAttendanceStatus(meeting, member, nextStatus);
+      await setAttendanceStatus(meeting, member as (typeof activeMembers)[number], nextStatus);
     } catch (err) {
       onToast('error', getSaveErrorMessage(err));
     } finally {
@@ -243,7 +421,24 @@ export function MeetingDetailPage({ onToast }: MeetingDetailPageProps) {
   };
 
   const handleBulkAllPresent = async () => {
-    if (!canManage || bulkBusy || activeMembers.length === 0) return;
+    if (!effectiveCanEdit || bulkBusy || effectiveMembers.length === 0) return;
+    if (isDemoMode) {
+      const next: Record<string, MeetingAttendanceRecord> = {};
+      effectiveMembers.forEach((m) => {
+        next[m.id] = {
+          id: `demo_${m.id}`,
+          meetingId: 'demo',
+          memberId: m.id,
+          memberName: m.name,
+          memberNumber: m.memberNumber,
+          status: AttendanceStatus.PRESENT,
+          markedBy: 'demo',
+        };
+      });
+      setDemoAttMap(next);
+      onToast('success', `${toBanglaDigits(effectiveMembers.length)} জন সদস্যকে উপস্থিত হিসেবে দেখানো হয়েছে।`);
+      return;
+    }
     setBulkBusy(true);
     try {
       await markAllPresent(meeting, activeMembers);
@@ -287,8 +482,33 @@ export function MeetingDetailPage({ onToast }: MeetingDetailPageProps) {
     onToast('success', 'উপস্থিতি ও এজেন্ডা থেকে কার্যবিবরণীর খসড়া বসানো হয়েছে।');
   };
 
+  const handleAppendDiscussionPoint = () => {
+    const clean = discussionInput.trim();
+    if (!clean) return;
+    setMinutesDraft((prev) => {
+      const base = prev.trim();
+      const entry = `• ${clean}`;
+      if (!base) {
+        return `আলোচনার সারসংক্ষেপ:\n${entry}`;
+      }
+      return `${base}\n${entry}`.slice(0, NOTICE_FIELD_LIMITS.MINUTES_MAX);
+    });
+    setDiscussionInput('');
+  };
+
   const handleSaveMinutes = async () => {
-    if (!canManage || minutesBusy) return;
+    if (!effectiveCanEdit || minutesBusy) return;
+    if (isDemoMode) {
+      setDemoMinutesText(minutesDraft);
+      setDemoMinutesStatus(minutesStatusDraft);
+      onToast(
+        'success',
+        minutesStatusDraft === 'finalized'
+          ? 'নমুনা কার্যবিবরণী (চূড়ান্ত) প্রিভিউ আপডেট হয়েছে।'
+          : 'নমুনা কার্যবিবরণীর খসড়া প্রিভিউ আপডেট হয়েছে।',
+      );
+      return;
+    }
     setMinutesBusy(true);
     try {
       await saveMeetingMinutes(meeting, minutesDraft, minutesStatusDraft);
@@ -343,15 +563,44 @@ export function MeetingDetailPage({ onToast }: MeetingDetailPageProps) {
       setDecisionError('সিদ্ধান্তের লেখা দিন।');
       return;
     }
+    const responsible =
+      effectiveMembers.find((m) => m.id === decisionMemberId) || null;
+    if (isDemoMode) {
+      const nextItem: MeetingDecisionRecord = {
+        id: `demo-dec-${Date.now()}`,
+        meetingId: 'demo',
+        meetingTitle: meeting.title,
+        text: cleanText,
+        responsibleMemberId: responsible?.id || '',
+        responsibleMemberName: responsible?.name || '',
+        responsibleEmailLower: '',
+        deadline: decisionDeadline || '',
+        status: DecisionStatus.PENDING,
+        audience: meeting.audience,
+        createdBy: 'demo',
+        completedBy: '',
+        completedByName: '',
+      };
+      setDemoDecisions((prev) => [...prev, nextItem]);
+      setDecisionText('');
+      setDecisionMemberId('');
+      setDecisionDeadline('');
+      setDecisionOpen(false);
+      onToast(
+        'success',
+        autoCreateTask
+          ? 'নমুনা সিদ্ধান্ত ও স্বয়ংক্রিয় টাস্ক যুক্ত হয়েছে (প্রিভিউ মোড)।'
+          : 'নমুনা সিদ্ধান্ত যুক্ত হয়েছে।',
+      );
+      return;
+    }
     setDecisionBusy(true);
     setDecisionError('');
     try {
-      const responsible =
-        activeMembers.find((m) => m.id === decisionMemberId) || null;
       await createDecision({
         meeting,
         text: cleanText,
-        responsibleMember: responsible,
+        responsibleMember: responsible as (typeof activeMembers)[number] | null,
         deadline: decisionDeadline,
       });
       if (autoCreateTask && activeClubId && firebaseUser) {
@@ -392,6 +641,10 @@ export function MeetingDetailPage({ onToast }: MeetingDetailPageProps) {
   };
 
   const handleConvertDecisionToTask = async (d: (typeof meetingDecisions)[number]) => {
+    if (isDemoMode) {
+      onToast('success', 'নমুনা সিদ্ধান্তটি “কাজ ও দায়িত্ব” টাস্ক হিসেবে চিহ্নিত হয়েছে।');
+      return;
+    }
     if (!activeClubId || !firebaseUser || convertingDecisionId) return;
     setConvertingDecisionId(d.id);
     try {
@@ -424,23 +677,25 @@ export function MeetingDetailPage({ onToast }: MeetingDetailPageProps) {
   return (
     <div className="space-y-4">
       {/* Top Back Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 no-print">
         <Link
-          to="/notices"
+          to="/notices?segment=meetings"
           className="tap-scale inline-flex min-h-[48px] items-center gap-2 rounded-2xl border border-white bg-white/80 px-4 text-sm font-semibold text-[#10231C] shadow-sm hover:bg-white"
         >
           <ArrowLeft className="h-4 w-4 shrink-0" />
-          <span>নোটিশ ও সভা</span>
+          <span>সভা ও কার্যবিবরণী</span>
         </Link>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Link
-            to={`/attendance?type=meeting&meetingId=${meeting.id}`}
-            className="tap-scale inline-flex min-h-[48px] items-center gap-2 rounded-2xl bg-[#059669] px-4 text-sm font-bold text-white shadow-sm hover:bg-[#047857]"
-          >
-            <UserCheck className="h-4 w-4 shrink-0" />
-            <span>QR হাজিরা</span>
-          </Link>
+          {!isDemoMode && (
+            <Link
+              to={`/attendance?type=meeting&meetingId=${meeting.id}`}
+              className="tap-scale inline-flex min-h-[48px] items-center gap-2 rounded-2xl bg-[#059669] px-4 text-sm font-bold text-white shadow-sm hover:bg-[#047857]"
+            >
+              <UserCheck className="h-4 w-4 shrink-0" />
+              <span>QR হাজিরা</span>
+            </Link>
+          )}
           {meeting.linkedNoticeId && (
             <Link
               to={`/notices/${meeting.linkedNoticeId}`}
@@ -452,6 +707,29 @@ export function MeetingDetailPage({ onToast }: MeetingDetailPageProps) {
           )}
         </div>
       </div>
+
+      {isDemoMode && (
+        <div className="no-print flex flex-wrap items-center justify-between gap-3 rounded-[22px] border border-emerald-300 bg-[#ECFDF5] px-4 py-3.5 text-xs text-[#065F46]">
+          <div className="flex items-start gap-2.5 min-w-0 flex-1">
+            <span className="shrink-0 rounded-lg bg-[#059669] px-2 py-0.5 text-[11px] font-bold text-white">
+              নমুনা
+            </span>
+            <p className="leading-relaxed font-semibold">
+              এটি কার্যবিবরণী (Minutes) এডিটরের লাইভ প্রিভিউ — উপস্থিত সদস্য, আলোচনা, সিদ্ধান্ত → অটো টাস্ক ও প্রিন্ট/PDF পরীক্ষা করুন। আসল ডেটা অপরিবর্তিত থাকবে।
+            </p>
+          </div>
+          {canManage && (
+            <button
+              type="button"
+              onClick={() => setDemoSaveRealOpen(true)}
+              className="tap-scale inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl bg-[#059669] px-3.5 text-xs font-bold text-white hover:bg-[#065F46]"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>আসল সভা হিসেবে তৈরি করুন</span>
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Hero Card with Solid Violet-to-Indigo Header */}
       <section className="glass-surface overflow-hidden rounded-[24px]">
@@ -648,12 +926,12 @@ export function MeetingDetailPage({ onToast }: MeetingDetailPageProps) {
             </div>
           </div>
 
-          {canManage && activeMembers.length > 0 && (
+          {effectiveCanEdit && effectiveMembers.length > 0 && (
             <button
               type="button"
               disabled={bulkBusy}
               onClick={() => void handleBulkAllPresent()}
-              className="tap-scale inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 text-xs font-bold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-60"
+              className="tap-scale no-print inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 text-xs font-bold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-60"
             >
               <CheckCheck className="h-4 w-4" />
               <span>{bulkBusy ? 'সংরক্ষণ…' : 'সবাই উপস্থিত'}</span>
@@ -683,8 +961,8 @@ export function MeetingDetailPage({ onToast }: MeetingDetailPageProps) {
           </div>
         </div>
 
-        {canManage ? (
-          <div className="space-y-3">
+        {effectiveCanEdit ? (
+          <div className="space-y-3 no-print">
             <div className="relative">
               <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#47635A]" />
               <input
@@ -850,18 +1128,85 @@ export function MeetingDetailPage({ onToast }: MeetingDetailPageProps) {
           </div>
         </div>
 
-        {canManage ? (
-          <div className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2 no-print">
+        {/* Attendees Present Summary inside Minutes */}
+        <div className="rounded-2xl border border-emerald-200/80 bg-[#ECFDF5]/60 p-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-bold text-[#065F46] tabular-nums">
+              উপস্থিত সদস্য ({toBanglaDigits(presentAttendees.length)} জন)
+            </p>
+            {effectiveCanEdit && (
               <button
                 type="button"
                 onClick={handleBuildMinutesTemplate}
-                className="tap-scale inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-emerald-200 bg-[#ECFDF5] px-3 text-xs font-bold text-[#065F46]"
+                className="no-print tap-scale inline-flex min-h-[32px] items-center gap-1 rounded-lg bg-white px-2.5 text-[11px] font-bold text-[#065F46] shadow-xs"
               >
-                <Sparkles className="h-3.5 w-3.5" />
-                <span>উপস্থিতি ও এজেন্ডা থেকে টেমপ্লেট বসান</span>
+                <Sparkles className="h-3 w-3" />
+                <span>উপস্থিতি ও এজেন্ডা থেকে বসান</span>
               </button>
+            )}
+          </div>
+          {presentAttendees.length > 0 ? (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {presentAttendees.map((att) => (
+                <span
+                  key={att.id}
+                  className="rounded-lg border border-emerald-200 bg-white px-2.5 py-1 text-xs font-semibold text-[#10231C]"
+                >
+                  {att.memberName}
+                </span>
+              ))}
+            </div>
+          ) : (
+            <p className="mt-1 text-xs text-[#47635A]">
+              উপরের হাজিরা অংশ থেকে উপস্থিত সদস্য নির্বাচন করুন — এখানে স্বয়ংক্রিয়ভাবে যুক্ত হবে।
+            </p>
+          )}
+        </div>
 
+        {/* Print-ready Minutes Document View */}
+        {(minutesDraft.trim() || meeting.minutesText?.trim()) && (
+          <div className="hidden print-only rounded-2xl border border-slate-300 bg-white p-4">
+            <p className="text-xs font-bold text-[#065F46]">আলোচনা ও পূর্ণাঙ্গ কার্যবিবরণী:</p>
+            <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed text-[#10231C]">
+              {minutesDraft.trim() || meeting.minutesText}
+            </p>
+          </div>
+        )}
+
+        {effectiveCanEdit ? (
+          <div className="space-y-3 no-print">
+            {/* Quick Discussion (আলোচনা) Append Bar */}
+            <div className="rounded-2xl border border-[#10231C]/10 bg-[#F8FAF9] p-3">
+              <label className="mb-1.5 block text-xs font-bold text-[#10231C]">
+                সভার মূল আলোচনা যোগ করুন (আলোচনা)
+              </label>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <input
+                  type="text"
+                  value={discussionInput}
+                  onChange={(e) => setDiscussionInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleAppendDiscussionPoint();
+                    }
+                  }}
+                  placeholder="যেমন: আসন্ন টুর্নামেন্টের বাজেট ও ভেন্যু নির্ধারণ নিয়ে আলোচনা হয়"
+                  className="min-h-[42px] flex-1 rounded-xl border border-[#10231C]/15 bg-white px-3.5 text-sm text-[#10231C] focus:border-[#059669] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={handleAppendDiscussionPoint}
+                  className="tap-scale inline-flex min-h-[42px] shrink-0 items-center justify-center gap-1 rounded-xl border border-emerald-200 bg-[#ECFDF5] px-3.5 text-xs font-bold text-[#065F46] hover:bg-emerald-100"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>আলোচনায় যোগ করুন</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-bold text-[#10231C]">পূর্ণাঙ্গ কার্যবিবরণী</span>
               <div className="inline-flex rounded-xl bg-slate-100 p-1">
                 <button
                   type="button"
@@ -893,23 +1238,36 @@ export function MeetingDetailPage({ onToast }: MeetingDetailPageProps) {
               onChange={(e) => setMinutesDraft(e.target.value)}
               maxLength={NOTICE_FIELD_LIMITS.MINUTES_MAX}
               rows={8}
-              placeholder="সভার বিস্তারিত কার্যবিবরণী লিখুন (আলোচনা, প্রস্তাবনা, অনুমোদন ও সমাপনী)..."
+              placeholder="সভার বিস্তারিত কার্যবিবরণী লিখুন (উপস্থিতি, আলোচনা, প্রস্তাবনা, অনুমোদন ও সমাপনী)..."
               className="w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 py-3 text-sm leading-relaxed text-[#10231C] focus:border-[#059669] focus:outline-none"
             />
 
-            <div className="flex flex-wrap items-center justify-between gap-2 no-print">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-[11px] font-medium tabular-nums text-[#47635A]">
                 অক্ষর: {toBanglaDigits(minutesDraft.length)} / {toBanglaDigits(NOTICE_FIELD_LIMITS.MINUTES_MAX)}
               </span>
-              <button
-                type="button"
-                disabled={minutesBusy}
-                onClick={() => void handleSaveMinutes()}
-                className="tap-scale inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#059669] px-4 text-xs font-bold text-white shadow-sm hover:bg-[#065F46] disabled:opacity-60"
-              >
-                <Save className="h-4 w-4" />
-                <span>{minutesBusy ? 'সংরক্ষণ হচ্ছে…' : 'কার্যবিবরণী সংরক্ষণ করুন'}</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDecisionError('');
+                    setDecisionOpen(true);
+                  }}
+                  className="tap-scale inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-emerald-200 bg-[#ECFDF5] px-3.5 text-xs font-bold text-[#065F46] hover:bg-emerald-100"
+                >
+                  <ClipboardList className="h-4 w-4" />
+                  <span>+ সিদ্ধান্ত ও অটো টাস্ক</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={minutesBusy}
+                  onClick={() => void handleSaveMinutes()}
+                  className="tap-scale inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#059669] px-4 text-xs font-bold text-white shadow-sm hover:bg-[#065F46] disabled:opacity-60"
+                >
+                  <Save className="h-4 w-4" />
+                  <span>{minutesBusy ? 'সংরক্ষণ হচ্ছে…' : 'কার্যবিবরণী সংরক্ষণ করুন'}</span>
+                </button>
+              </div>
             </div>
           </div>
         ) : meeting.minutesText?.trim() ? (
@@ -942,14 +1300,14 @@ export function MeetingDetailPage({ onToast }: MeetingDetailPageProps) {
             </div>
           </div>
 
-          {canManage && (
+          {effectiveCanEdit && (
             <button
               type="button"
               onClick={() => {
                 setDecisionError('');
                 setDecisionOpen(true);
               }}
-              className="tap-scale inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#059669] px-3.5 text-xs font-bold text-white shadow-sm hover:bg-[#065F46]"
+              className="tap-scale no-print inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#059669] px-3.5 text-xs font-bold text-white shadow-sm hover:bg-[#065F46]"
             >
               <Plus className="h-4 w-4" />
               <span>নতুন সিদ্ধান্ত</span>
@@ -1037,12 +1395,27 @@ export function MeetingDetailPage({ onToast }: MeetingDetailPageProps) {
                     )}
                   </div>
 
-                  {(canComplete || (canManage && done)) && (
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      {!done && canComplete && (
+                  {(effectiveCanEdit || canComplete) && (
+                    <div className="mt-3 flex flex-wrap gap-2 no-print">
+                      {!done && (isDemoMode || canComplete) && (
                         <button
                           type="button"
                           onClick={async () => {
+                            if (isDemoMode) {
+                              setDemoDecisions((prev) =>
+                                prev.map((item) =>
+                                  item.id === d.id
+                                    ? {
+                                        ...item,
+                                        status: DecisionStatus.DONE,
+                                        completedByName: profile?.name || 'আপনি',
+                                      }
+                                    : item,
+                                ),
+                              );
+                              onToast('success', 'নমুনা সিদ্ধান্তটি সম্পন্ন হিসেবে চিহ্নিত হয়েছে।');
+                              return;
+                            }
                             try {
                               await markDecisionDone(d);
                               onToast('success', 'সিদ্ধান্তটি সম্পন্ন হিসেবে চিহ্নিত হয়েছে।');
@@ -1056,7 +1429,7 @@ export function MeetingDetailPage({ onToast }: MeetingDetailPageProps) {
                           <span>সম্পন্ন হিসেবে চিহ্নিত করুন</span>
                         </button>
                       )}
-                      {!done && canManage && (
+                      {!done && effectiveCanEdit && (
                         <button
                           type="button"
                           disabled={convertingDecisionId === d.id}
@@ -1067,10 +1440,21 @@ export function MeetingDetailPage({ onToast }: MeetingDetailPageProps) {
                           <span>কাজে রূপান্তর</span>
                         </button>
                       )}
-                      {done && canManage && (
+                      {done && effectiveCanEdit && (
                         <button
                           type="button"
                           onClick={async () => {
+                            if (isDemoMode) {
+                              setDemoDecisions((prev) =>
+                                prev.map((item) =>
+                                  item.id === d.id
+                                    ? { ...item, status: DecisionStatus.PENDING, completedByName: '' }
+                                    : item,
+                                ),
+                              );
+                              onToast('success', 'নমুনা সিদ্ধান্তটি আবার বাকি তালিকায় আনা হয়েছে।');
+                              return;
+                            }
                             try {
                               await reopenDecision(d);
                               onToast('success', 'সিদ্ধান্তটি আবার বাকি তালিকায় আনা হয়েছে।');
@@ -1092,6 +1476,24 @@ export function MeetingDetailPage({ onToast }: MeetingDetailPageProps) {
           </div>
         )}
       </section>
+
+      {/* Create real meeting from Demo preview */}
+      {isDemoMode && canManage && (
+        <MeetingFormSheet
+          open={demoSaveRealOpen}
+          onClose={() => setDemoSaveRealOpen(false)}
+          initialPreset={{
+            title: 'মাসিক কার্যনির্বাহী কমিটির সভা',
+            place: meeting.place,
+            agenda: meeting.agenda,
+            audience: meeting.audience,
+          }}
+          onSaved={(msg, newId) => {
+            onToast('success', msg);
+            if (newId) navigate(`/meetings/${newId}`);
+          }}
+        />
+      )}
 
       {/* Edit Meeting Sheet */}
       {canEditThisMeeting && (
@@ -1207,7 +1609,7 @@ export function MeetingDetailPage({ onToast }: MeetingDetailPageProps) {
               className="w-full min-h-[50px] rounded-2xl border border-[#10231C]/15 bg-white px-4 text-base text-[#10231C] focus:border-amber-500 focus:outline-none"
             >
               <option value="">— নির্বাচন করুন —</option>
-              {activeMembers.map((m) => (
+              {effectiveMembers.map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.name} ({toBanglaDigits(m.memberNumber)})
                 </option>

@@ -8,12 +8,13 @@ import {
   Trash2,
 } from 'lucide-react';
 import { collection, getDocs, limit, query } from 'firebase/firestore';
+import { formatTimeBnEn } from '../../lib/datetime';
 import { db } from '../../lib/firebase';
 import { toBanglaDigits } from '../../lib/format';
 
-// Known deployed rules budget & size (updated with Prompt 39 platformCoupons addition)
+// Deployed Firestore security rules budget & size
 const RULES_LIMIT_BYTES = 256 * 1024;
-const ESTIMATED_RULES_BYTES = 111387;
+const ESTIMATED_RULES_BYTES = 111769;
 
 interface RuntimeErrorEntry {
   id: string;
@@ -55,13 +56,17 @@ export function SystemHealthSection({
 
   useEffect(() => {
     void checkLatency();
+    const nowTimeBn = () => {
+      const d = new Date();
+      return formatTimeBnEn(d.getHours(), d.getMinutes());
+    };
     const onErr = (ev: ErrorEvent) => {
       setErrors((prev) =>
         [
           {
             id: `${Date.now()}-${Math.random()}`,
             message: ev.message || 'অজানা ক্লায়েন্ট ত্রুটি',
-            time: new Date().toLocaleTimeString('bn-BD'),
+            time: nowTimeBn(),
           },
           ...prev,
         ].slice(0, 15),
@@ -69,13 +74,13 @@ export function SystemHealthSection({
     };
     const onRej = (ev: PromiseRejectionEvent) => {
       const msg =
-        ev.reason instanceof Error ? ev.reason.message : String(ev.reason || 'Promise rejection');
+        ev.reason instanceof Error ? ev.reason.message : String(ev.reason || 'অসমাপ্ত অনুরোধ ত্রুটি');
       setErrors((prev) =>
         [
           {
             id: `${Date.now()}-${Math.random()}`,
             message: msg.slice(0, 200),
-            time: new Date().toLocaleTimeString('bn-BD'),
+            time: nowTimeBn(),
           },
           ...prev,
         ].slice(0, 15),
@@ -92,11 +97,13 @@ export function SystemHealthSection({
   const rulesPct = Math.min(100, Math.round((ESTIMATED_RULES_BYTES / RULES_LIMIT_BYTES) * 100));
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-lg font-bold text-[#10231C]">সিস্টেম হেলথ ও ডায়াগনস্টিক</h2>
-          <p className="text-xs text-[#47635A]">ডেটাবেস সাড়া দেওয়ার সময়, নিরাপত্তা রুলস বাজেট ও রিয়েল-টাইম ত্রুটি পর্যবেক্ষণ</p>
+          <p className="text-xs text-[#47635A]">
+            ডেটাবেস সাড়ার সময়, নিরাপত্তা রুলস বাজেট ও রিয়েল-টাইম ত্রুটি পর্যবেক্ষণ
+          </p>
         </div>
         <button
           type="button"
@@ -111,16 +118,24 @@ export function SystemHealthSection({
 
       {/* Key metrics */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div className="rounded-2xl border border-[#10231C]/10 bg-white p-4">
+        <div className="h-fit rounded-2xl border border-[#10231C]/10 bg-white p-4">
           <div className="flex items-center gap-2 text-xs font-medium text-[#47635A]">
             <Activity className="h-4 w-4 text-[#059669]" />
-            Firestore ল্যাটেন্সি
+            ডেটাবেস সাড়ার সময়
           </div>
-          <p className={`mt-2 text-2xl font-bold tabular-nums ${latencyMs !== null && latencyMs < 0 ? 'text-rose-700' : 'text-[#064E3B]'}`}>
-            {latencyMs === null ? '…' : latencyMs < 0 ? 'সংযোগ ত্রুটি' : `${toBanglaDigits(latencyMs)} ms`}
+          <p
+            className={`mt-2 text-2xl font-bold tabular-nums ${
+              latencyMs !== null && latencyMs < 0 ? 'text-rose-700' : 'text-[#064E3B]'
+            }`}
+          >
+            {latencyMs === null
+              ? '…'
+              : latencyMs < 0
+                ? 'সংযোগ ত্রুটি'
+                : `${toBanglaDigits(latencyMs)} মি.সে.`}
           </p>
         </div>
-        <div className="rounded-2xl border border-[#10231C]/10 bg-white p-4">
+        <div className="h-fit rounded-2xl border border-[#10231C]/10 bg-white p-4">
           <div className="flex items-center gap-2 text-xs font-medium text-[#47635A]">
             <ShieldCheck className="h-4 w-4 text-[#059669]" />
             রুলস সাইজ ব্যবহার
@@ -129,10 +144,10 @@ export function SystemHealthSection({
             {toBanglaDigits(rulesPct)}%
           </p>
           <p className="mt-0.5 text-[11px] tabular-nums text-[#47635A]">
-            ~{toBanglaDigits(Math.round(ESTIMATED_RULES_BYTES / 1024))} KB / ২৫৬ KB
+            ~{toBanglaDigits(Math.round(ESTIMATED_RULES_BYTES / 1024))} কেবি / ২৫৬ কেবি
           </p>
         </div>
-        <div className="rounded-2xl border border-[#10231C]/10 bg-white p-4">
+        <div className="h-fit rounded-2xl border border-[#10231C]/10 bg-white p-4">
           <div className="flex items-center gap-2 text-xs font-medium text-[#47635A]">
             <Database className="h-4 w-4 text-[#059669]" />
             লোড হওয়া রেকর্ড
@@ -141,23 +156,27 @@ export function SystemHealthSection({
             {toBanglaDigits(clubsCount + usersCount + paymentsCount + broadcastsCount + auditLogsCount)}
           </p>
         </div>
-        <div className="rounded-2xl border border-[#10231C]/10 bg-white p-4">
+        <div className="h-fit rounded-2xl border border-[#10231C]/10 bg-white p-4">
           <div className="flex items-center gap-2 text-xs font-medium text-[#47635A]">
             <AlertTriangle className={`h-4 w-4 ${errors.length > 0 ? 'text-rose-600' : 'text-[#059669]'}`} />
             সেশন ত্রুটি
           </div>
-          <p className={`mt-2 text-2xl font-bold tabular-nums ${errors.length > 0 ? 'text-rose-700' : 'text-[#065F46]'}`}>
-            {toBanglaDigits(errors.length)}
+          <p
+            className={`mt-2 text-2xl font-bold tabular-nums ${
+              errors.length > 0 ? 'text-rose-700' : 'text-[#065F46]'
+            }`}
+          >
+            {toBanglaDigits(errors.length)} টি
           </p>
         </div>
       </div>
 
       {/* Rules size bar */}
-      <section className="rounded-[22px] border border-[#10231C]/10 bg-white p-5 space-y-3">
-        <div className="flex items-center justify-between text-xs font-semibold">
-          <span className="text-[#10231C]">নিরাপত্তা রুলস বাজেট (firestore.rules)</span>
+      <section className="h-fit rounded-[22px] border border-[#10231C]/10 bg-white p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold">
+          <span className="text-[#10231C]">নিরাপত্তা রুলস বাজেট</span>
           <span className="tabular-nums text-[#065F46]">
-            {toBanglaDigits(ESTIMATED_RULES_BYTES)} বাইট / ২৬২,১৪৪ বাইট
+            {toBanglaDigits(ESTIMATED_RULES_BYTES.toLocaleString('en-IN'))} বাইট / ২,৬২,১৪৪ বাইট
           </span>
         </div>
         <div className="h-3 overflow-hidden rounded-full bg-[#F4F7F6]">
@@ -169,12 +188,12 @@ export function SystemHealthSection({
           />
         </div>
         <p className="text-[11px] text-[#47635A]">
-          ক্লাব, ব্যবহারকারী, পেমেন্ট, সাপোর্ট, মডারেশন, CMS এবং কুপন — সব কালেকশনে কঠোর সুপার অ্যাডমিন রুলস সক্রিয় আছে।
+          ক্লাব, ব্যবহারকারী, পেমেন্ট, সাপোর্ট, মডারেশন, রিভিউ/জিজ্ঞাসা ও কুপন — সব কালেকশনে কঠোর সুপার অ্যাডমিন রুলস সক্রিয় আছে।
         </p>
       </section>
 
       {/* Collection snapshot */}
-      <section className="rounded-[22px] border border-[#10231C]/10 bg-white p-5">
+      <section className="h-fit rounded-[22px] border border-[#10231C]/10 bg-white p-5">
         <h3 className="mb-3 text-sm font-bold text-[#10231C]">প্রধান কালেকশন পরিসংখ্যান</h3>
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
           {[
@@ -187,7 +206,7 @@ export function SystemHealthSection({
             <div key={item.label} className="rounded-xl bg-[#F4F7F6] px-3.5 py-3">
               <p className="text-[11px] text-[#47635A]">{item.label}</p>
               <p className="mt-1 text-lg font-bold tabular-nums text-[#10231C]">
-                {toBanglaDigits(item.count)}
+                {toBanglaDigits(item.count)} টি
               </p>
             </div>
           ))}
@@ -195,7 +214,7 @@ export function SystemHealthSection({
       </section>
 
       {/* Runtime error log */}
-      <section className="rounded-[22px] border border-[#10231C]/10 bg-white p-5">
+      <section className="h-fit rounded-[22px] border border-[#10231C]/10 bg-white p-5">
         <div className="mb-3 flex items-center justify-between gap-2">
           <h3 className="text-sm font-bold text-[#10231C]">এই সেশনের ব্রাউজার ত্রুটি লগ</h3>
           {errors.length > 0 && (

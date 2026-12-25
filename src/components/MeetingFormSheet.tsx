@@ -1,7 +1,12 @@
 import { useEffect, useState } from 'react';
 import { BottomSheet } from './BottomSheet';
 import { useNoticeMeeting } from '../context/NoticeMeetingContext';
-import { getDefaultFutureDateTime, isPastDateOrTime, splitDateTime } from '../lib/datetime';
+import {
+  formatMeetingDateTimeBnEn,
+  getDefaultFutureDateTime,
+  isPastDateOrTime,
+  splitDateTime,
+} from '../lib/datetime';
 import { getSaveErrorMessage } from '../lib/errors';
 import {
   AUDIENCE_LABEL,
@@ -10,6 +15,7 @@ import {
   type MeetingRecord,
 } from '../types/noticeMeeting';
 import { BanglaDateInput } from './BanglaDateInput';
+import { BanglaTimeInput } from './BanglaTimeInput';
 
 export interface MeetingFormPreset {
   title: string;
@@ -197,14 +203,19 @@ export function MeetingFormSheet({
             <label className="mb-1.5 block text-sm font-bold text-[#10231C]">
               সময় <span className="text-rose-600">*</span>
             </label>
-            <input
-              type="time"
+            <BanglaTimeInput
               value={time}
-              onChange={(e) => setTime(e.target.value)}
+              onChange={(val) => setTime(val)}
               className="w-full min-h-[50px] rounded-2xl border border-[#10231C]/15 bg-white px-4 text-base text-[#10231C] focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-emerald-200"
             />
           </div>
         </div>
+
+        {date && /^\d{4}-\d{2}-\d{2}$/.test(date) && /^\d{2}:\d{2}$/.test(time) && (
+          <div className="rounded-2xl border border-emerald-200 bg-[#ECFDF5]/70 px-3.5 py-2 text-xs font-bold text-[#065F46]">
+            নির্ধারিত সময়: {formatMeetingDateTimeBnEn(`${date}T${time}`)}
+          </div>
+        )}
 
         {date && isPastDateOrTime(date, time) && (
           <div className="rounded-2xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs font-semibold text-amber-900">
@@ -234,19 +245,19 @@ export function MeetingFormSheet({
             {[
               {
                 label: 'সাধারণ সভা',
-                text: '1. বিগত সভার কার্যবিবরণী অনুমোদন\n2. মাসিক চাঁদা ও তহবিল পর্যালোচনা\n3. আসন্ন কার্যক্রম ও অনুষ্ঠান পরিকল্পনা\n4. বিবিধ আলোচনা',
+                text: '১. বিগত সভার কার্যবিবরণী অনুমোদন\n২. মাসিক চাঁদা ও তহবিল পর্যালোচনা\n৩. আসন্ন কার্যক্রম ও অনুষ্ঠান পরিকল্পনা\n৪. বিবিধ আলোচনা',
               },
               {
                 label: 'জরুরি সভা',
-                text: '1. জরুরি বিষয়ের বিবরণ\n2. তাৎক্ষণিক সিদ্ধান্ত গ্রহণ\n3. দায়িত্ব বণ্টন ও সময়সীমা',
+                text: '১. জরুরি বিষয়ের বিবরণ\n২. তাৎক্ষণিক সিদ্ধান্ত গ্রহণ\n৩. দায়িত্ব বণ্টন ও সময়সীমা',
               },
               {
                 label: 'বার্ষিক সাধারণ সভা',
-                text: '1. বার্ষিক কার্যক্রম প্রতিবেদন\n2. বার্ষিক আয়-ব্যয় ও অডিট রিপোর্ট\n3. নতুন কমিটি নির্বাচন / দায়িত্ব হস্তান্তর\n4. আগামী বছরের পরিকল্পনা',
+                text: '১. বার্ষিক কার্যক্রম প্রতিবেদন\n২. বার্ষিক আয়-ব্যয় ও অডিট রিপোর্ট\n৩. নতুন কমিটি নির্বাচন / দায়িত্ব হস্তান্তর\n৪. আগামী বছরের পরিকল্পনা',
               },
               {
                 label: 'বাজেট সভা',
-                text: '1. বর্তমান তহবিল স্থিতি\n2. প্রস্তাবিত আয় ও ব্যয় বাজেট\n3. অনুমোদন ও তদারকি কমিটি',
+                text: '১. বর্তমান তহবিল স্থিতি\n২. প্রস্তাবিত আয় ও ব্যয় বাজেট\n৩. অনুমোদন ও তদারকি কমিটি',
               },
             ].map((tpl) => (
               <button
@@ -264,7 +275,7 @@ export function MeetingFormSheet({
             onChange={(e) => setAgenda(e.target.value)}
             maxLength={NOTICE_FIELD_LIMITS.AGENDA_MAX}
             rows={4}
-            placeholder="যেমন: 1. বিগত সভার সিদ্ধান্ত পর্যালোচনা&#10;2. চাঁদা ও হিসাব বিবরণী"
+            placeholder="যেমন: ১. বিগত সভার সিদ্ধান্ত পর্যালোচনা&#10;২. চাঁদা ও হিসাব বিবরণী"
             className="w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 py-3 text-base leading-relaxed text-[#10231C] placeholder:text-[#47635A]/60 focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-emerald-200"
           />
         </div>

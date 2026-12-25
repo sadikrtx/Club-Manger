@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
+  ArrowLeft,
   CheckCircle2,
   HandCoins,
   HeartHandshake,
   Plus,
   Shield,
-  Sparkles,
   Target,
   Trash2,
   Upload,
@@ -115,18 +116,17 @@ interface FundraisingPageProps {
 
 export function FundraisingPage({ onToast }: FundraisingPageProps) {
   const { firebaseUser, profile } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { activeClubId } = usePlatform();
   const effectiveClubId = resolveEffectiveClubId(activeClubId);
   const { funds } = useFinance();
   const { members } = useMembers();
 
   const role = profile?.role as ClubRole | undefined;
-  const canManage =
-    role === ClubRole.PRESIDENT ||
-    role === ClubRole.CASHIER ||
-    role === ClubRole.GENERAL_SECRETARY;
+  const canManage = role === ClubRole.PRESIDENT || role === ClubRole.CASHIER;
   const isCommittee =
     canManage ||
+    role === ClubRole.GENERAL_SECRETARY ||
     role === ClubRole.SPORTS_SECRETARY ||
     role === ClubRole.SOCIAL_WELFARE_SECRETARY;
 
@@ -172,6 +172,28 @@ export function FundraisingPage({ onToast }: FundraisingPageProps) {
       setFundId(funds[0].id);
     }
   }, [funds, fundId]);
+
+  useEffect(() => {
+    const aidCaseId = searchParams.get('fromAidCase');
+    if (!aidCaseId || !canManage) return;
+    const preTitle = searchParams.get('title') || '';
+    const preTarget = searchParams.get('target') || '';
+    const preFundId = searchParams.get('fundId') || '';
+    const preDeadline = searchParams.get('deadline') || '';
+    if (preTitle) setTitle(preTitle);
+    if (preTarget) setTargetAmount(preTarget);
+    if (preFundId) setFundId(preFundId);
+    if (preDeadline) setDeadline(preDeadline);
+    setDescription(`সাহায্য কেসের সাথে যুক্ত তহবিল সংগ্রহ। [কেস:${aidCaseId}]`);
+    setCampaignSheetOpen(true);
+    const next = new URLSearchParams(searchParams);
+    next.delete('fromAidCase');
+    next.delete('title');
+    next.delete('target');
+    next.delete('fundId');
+    next.delete('deadline');
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams, canManage]);
 
   useEffect(() => {
     const qCamp = query(
@@ -484,6 +506,15 @@ export function FundraisingPage({ onToast }: FundraisingPageProps) {
     <div className="space-y-5 pb-8">
       {/* Header & Summary */}
       <section className="glass-surface rounded-[24px] p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Link
+            to="/social/aid"
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#065F46] hover:underline"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            <span>সামাজিক কাজ → সাহায্য কেস</span>
+          </Link>
+        </div>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#ECFDF5] text-[#065F46]">
@@ -788,7 +819,7 @@ export function FundraisingPage({ onToast }: FundraisingPageProps) {
                 min={1}
                 value={targetAmount}
                 onChange={(e) => setTargetAmount(e.target.value)}
-                placeholder="50000"
+                placeholder="৫০০০০"
                 className="min-h-[48px] w-full rounded-xl border border-[#10231C]/15 bg-white px-3.5 text-sm tabular-nums"
               />
             </div>
@@ -1036,6 +1067,3 @@ export function FundraisingPage({ onToast }: FundraisingPageProps) {
     </div>
   );
 }
-
-// Re-export unused icon check safely removed if not needed
-void Sparkles;

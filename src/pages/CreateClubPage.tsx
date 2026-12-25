@@ -16,6 +16,9 @@ import { usePlatform } from '../context/PlatformContext';
 import { toBanglaDigits } from '../lib/format';
 import { isValidBdMobile } from '../lib/members';
 import {
+  BD_DIVISIONS_DISTRICTS,
+} from '../types/features2';
+import {
   CLUB_TYPE_LABELS,
   type ClubType,
   slugifyClubName,
@@ -124,8 +127,12 @@ export function CreateClubPage() {
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
+    if (!district.trim()) {
+      setError('ক্লাবের জেলা নির্বাচন করুন (তালিকা থেকে ৬৪ জেলার মধ্যে বেছে নিন)।');
+      return;
+    }
     if (!isValidBdMobile(mobile)) {
-      setError('সঠিক বাংলাদেশি মোবাইল নম্বর লিখুন (১১ সংখ্যা, যেমন: 017XXXXXXXX)।');
+      setError('সঠিক বাংলাদেশি মোবাইল নম্বর লিখুন (১১ সংখ্যা, যেমন: ০১৭XXXXXXXX)।');
       return;
     }
     setSubmitting(true);
@@ -165,7 +172,7 @@ export function CreateClubPage() {
           <div>
             <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-[#065F46]">
               <Sparkles className="h-3.5 w-3.5" />
-              <span>7 দিনের ফ্রি ট্রায়াল</span>
+              <span>৭ দিনের ফ্রি ট্রায়াল</span>
             </div>
             <h1 className="mt-2.5 text-xl font-bold text-[#10231C] sm:text-2xl">
               নতুন ক্লাব খুলুন
@@ -228,25 +235,35 @@ export function CreateClubPage() {
                 type="text"
                 value={nameEn}
                 onChange={(e) => setNameEn(e.target.value)}
-                placeholder="e.g. Sobuj Songo Sporting Club"
+                placeholder="যেমন: Sobuj Songo Sporting Club"
                 className="min-h-[50px] w-full rounded-2xl border border-[#065F46]/15 bg-white px-4 text-base text-[#10231C] focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
               />
             </div>
 
             <div>
               <label htmlFor="club-district" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
-                এলাকা / জেলা <span className="text-rose-600">*</span>
+                ক্লাবের জেলা <span className="text-rose-600">*</span>
               </label>
               <div className="relative">
                 <MapPin className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#47635A]" />
-                <input
+                <select
                   id="club-district"
-                  type="text"
+                  required
                   value={district}
                   onChange={(e) => setDistrict(e.target.value)}
-                  placeholder="যেমন: কুমিল্লা / মিরপুর, ঢাকা"
-                  className="min-h-[50px] w-full rounded-2xl border border-[#065F46]/15 bg-white pl-10 pr-4 text-base text-[#10231C] focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
-                />
+                  className="min-h-[50px] w-full appearance-none rounded-2xl border border-[#065F46]/15 bg-white pl-10 pr-4 text-base text-[#10231C] focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
+                >
+                  <option value="">জেলা নির্বাচন করুন (৬৪ জেলা)</option>
+                  {Object.entries(BD_DIVISIONS_DISTRICTS).map(([division, districts]) => (
+                    <optgroup key={division} label={`${division} বিভাগ`}>
+                      {districts.map((dist) => (
+                        <option key={dist} value={dist}>
+                          {dist}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
               </div>
             </div>
 
@@ -262,7 +279,7 @@ export function CreateClubPage() {
                   inputMode="tel"
                   value={mobile}
                   onChange={(e) => setMobile(e.target.value)}
-                  placeholder="যেমন: 017XXXXXXXX"
+                  placeholder="যেমন: ০১৭XXXXXXXX"
                   className="min-h-[50px] w-full rounded-2xl border border-[#065F46]/15 bg-white pl-10 pr-4 text-base text-[#10231C] focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
                 />
               </div>
@@ -317,7 +334,7 @@ export function CreateClubPage() {
               <span>ক্লাব তৈরির সাথে সাথে যা পাবেন:</span>
             </p>
             <p className="mt-1 text-[#47635A]">
-              সম্পূর্ণ আলাদা ক্লাব স্পেস (অন্য কোনো ক্লাব আপনার সদস্য, তহবিল বা চ্যাট দেখতে পারবে না), আপনার সভাপতির সদস্য রেকর্ড (CLB-001), সাধারণ তহবিল এবং ৭ দিনের ফ্রি ট্রায়াল।
+              সম্পূর্ণ আলাদা ক্লাব স্পেস (অন্য কোনো ক্লাব আপনার সদস্য, তহবিল বা চ্যাট দেখতে পারবে না), আপনার সভাপতির সদস্য রেকর্ড (সদস্য-০০১), সাধারণ তহবিল এবং ৭ দিনের ফ্রি ট্রায়াল।
             </p>
           </div>
 

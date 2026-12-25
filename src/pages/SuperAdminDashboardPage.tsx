@@ -8,6 +8,7 @@ import {
   Building2,
   CalendarClock,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -57,6 +58,8 @@ import {
   updateDoc,
   where,
 } from 'firebase/firestore';
+import { BanglaDateInput } from '../components/BanglaDateInput';
+import { BanglaTimeInput } from '../components/BanglaTimeInput';
 import { BrandMark } from '../components/BrandMark';
 import { CHART_COLORS, DonutChart, MiniSparkline } from '../components/Charts';
 import { LoginSecuritySection } from '../components/LoginSecuritySection';
@@ -80,6 +83,7 @@ import { SystemHealthSection } from '../components/superadmin/SystemHealthSectio
 import { TestimonialFaqCmsSection } from '../components/superadmin/TestimonialFaqCmsSection';
 import { useAuth } from '../context/AuthContext';
 import { usePlatform } from '../context/PlatformContext';
+import { formatTimeBnEn } from '../lib/datetime';
 import { normalizeEmail } from '../lib/errors';
 import { downloadCsv } from '../lib/export';
 import { db } from '../lib/firebase';
@@ -87,8 +91,10 @@ import {
   BANGLA_MONTHS,
   formatCompactMoneyBn,
   formatMemberLimitBn,
+  formatPhoneBn,
   getPlanNameBn,
   toBanglaDigits,
+  toEnglishDigits,
 } from '../lib/format';
 import {
   compressImageToDataUrl,
@@ -96,6 +102,7 @@ import {
   generateFaviconFromLogo,
 } from '../lib/image';
 import { ROLE_META, isClubRole } from '../lib/roles';
+import { BD_DIVISIONS_DISTRICTS } from '../types/features2';
 import {
   type BroadcastSegment,
   CLUB_TYPE_LABELS,
@@ -147,12 +154,12 @@ const PAYMENT_STATUS_BN: Record<string, string> = {
 
 const PROVIDER_BN: Record<string, string> = {
   manual: 'ম্যানুয়াল',
-  payverify: 'PayVerify',
+  payverify: 'পে-ভেরিফাই',
 };
 
 const SEGMENT_BN: Record<BroadcastSegment, string> = {
   all: 'সব ক্লাব',
-  trial: 'শুধু Trial ক্লাব',
+  trial: 'শুধু ট্রায়াল ক্লাব',
   expiring: 'মেয়াদ শেষ হচ্ছে',
   plan: 'নির্দিষ্ট প্ল্যান',
 };
@@ -183,11 +190,7 @@ function formatBnDateTime(ts?: Timestamp | null): string {
   if (!ts?.toDate) return '—';
   const d = ts.toDate();
   if (Number.isNaN(d.getTime())) return '—';
-  const hours = d.getHours();
-  const mins = toBanglaDigits(String(d.getMinutes()).padStart(2, '0'));
-  const period = hours >= 12 ? 'PM' : 'AM';
-  const h12 = toBanglaDigits(hours % 12 || 12);
-  return `${toBanglaDigits(d.getDate())} ${BANGLA_MONTHS[d.getMonth()]} ${toBanglaDigits(d.getFullYear())}, ${h12}:${mins} ${period}`;
+  return `${toBanglaDigits(d.getDate())} ${BANGLA_MONTHS[d.getMonth()]} ${toBanglaDigits(d.getFullYear())}, ${formatTimeBnEn(d.getHours(), d.getMinutes())}`;
 }
 
 function getOrCreateDeviceKey(forceRotate = false): string {
@@ -273,6 +276,9 @@ export function SuperAdminDashboardPage() {
   const [tab, setTab] = useState<AdminTab>('dashboard');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+  const navScrollRef = useRef<HTMLDivElement | null>(null);
+  const [navFade, setNavFade] = useState<{ top: boolean; bottom: boolean }>({ top: false, bottom: false });
   const [cmdOpen, setCmdOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [selectedClubIds, setSelectedClubIds] = useState<string[]>([]);
@@ -349,6 +355,7 @@ export function SuperAdminDashboardPage() {
   const [clubPrivateNote, setClubPrivateNote] = useState('');
   const [extendDays, setExtendDays] = useState('30');
   const [newClubPlanId, setNewClubPlanId] = useState('');
+  const [newClubDistrict, setNewClubDistrict] = useState('');
 
   // Plan editor
   const [editingPlan, setEditingPlan] = useState<Partial<SubscriptionPlan> | null>(null);
@@ -368,7 +375,8 @@ export function SuperAdminDashboardPage() {
   const [bcPlanId, setBcPlanId] = useState('standard');
   const [bcPreviewOpen, setBcPreviewOpen] = useState(false);
   const [bcSubmitting, setBcSubmitting] = useState(false);
-  const [bcScheduledFor, setBcScheduledFor] = useState('');
+  const [bcSchedDate, setBcSchedDate] = useState('');
+  const [bcSchedTime, setBcSchedTime] = useState('');
 
   // App Settings draft + per-section save + landing auto re-lock
   const [settingsDraft, setSettingsDraft] = useState<PlatformSettings>(DEFAULT_PLATFORM_SETTINGS);
@@ -1299,6 +1307,31 @@ export function SuperAdminDashboardPage() {
     }
   };
 
+  const handleChangeClubDistrict = async (club: ClubRecord) => {
+    const cleanDistrict = newClubDistrict.trim();
+    if (!cleanDistrict) {
+      notify('error', 'তালিকা থেকে সঠিক জেলা নির্বাচন করুন।');
+      return;
+    }
+    try {
+      await updateDoc(doc(db, 'clubs', club.id), {
+        district: cleanDistrict,
+        updatedAt: serverTimestamp(),
+      });
+      await writeAudit(
+        `ক্লাব জেলা হালনাগাদ (${cleanDistrict})`,
+        'club',
+        club.id,
+        club.nameBn,
+        actionReason.trim() || 'জেলা তথ্য হালনাগাদ',
+      );
+      setSelectedClub((prev) => (prev?.id === club.id ? { ...prev, district: cleanDistrict } : prev));
+      notify('success', `ক্লাবের জেলা “${cleanDistrict}” নির্ধারণ করা হয়েছে।`);
+    } catch {
+      notify('error', 'জেলা হালনাগাদ করা যায়নি।');
+    }
+  };
+
   const handleSavePlan = async (e: FormEvent) => {
     e.preventDefault();
     if (!editingPlan?.name?.trim()) {
@@ -1412,7 +1445,8 @@ export function SuperAdminDashboardPage() {
       return;
     }
     const deliveredCount = matchingBroadcastClubs.length;
-    const schedDate = bcScheduledFor ? new Date(bcScheduledFor) : null;
+    const combinedSched = bcSchedDate ? `${bcSchedDate}T${bcSchedTime || '09:00'}` : '';
+    const schedDate = combinedSched ? new Date(combinedSched) : null;
     const isScheduledFuture = Boolean(schedDate && !Number.isNaN(schedDate.getTime()) && schedDate.getTime() > Date.now());
     setBcSubmitting(true);
     try {
@@ -1437,11 +1471,12 @@ export function SuperAdminDashboardPage() {
         'broadcast',
         ref.id,
         bcTitle.trim(),
-        `${SEGMENT_BN[bcSegment]} · ${deliveredCount} ক্লাব${isScheduledFuture ? ' · নির্ধারিত সময়' : ''}`,
+        `${SEGMENT_BN[bcSegment]} · ${toBanglaDigits(deliveredCount)} ক্লাব${isScheduledFuture ? ' · নির্ধারিত সময়' : ''}`,
       );
       setBcTitle('');
       setBcMessage('');
-      setBcScheduledFor('');
+      setBcSchedDate('');
+      setBcSchedTime('');
       setBcPreviewOpen(false);
       notify(
         'success',
@@ -1897,42 +1932,83 @@ export function SuperAdminDashboardPage() {
   const totalNotifs =
     metrics.pendingPayments + metrics.expiringIn7.length + openTicketsCount + pendingReportsCount;
 
+  const updateNavFade = useCallback(() => {
+    const el = navScrollRef.current;
+    if (!el) return;
+    const hasTop = el.scrollTop > 6;
+    const hasBottom = el.scrollTop + el.clientHeight < el.scrollHeight - 6;
+    setNavFade((prev) =>
+      prev.top === hasTop && prev.bottom === hasBottom ? prev : { top: hasTop, bottom: hasBottom },
+    );
+  }, []);
+
+  useEffect(() => {
+    setCollapsedGroups((prev) =>
+      prev[activeNavItem.group] ? { ...prev, [activeNavItem.group]: false } : prev,
+    );
+  }, [activeNavItem.group]);
+
+  useEffect(() => {
+    const raf = window.requestAnimationFrame(updateNavFade);
+    window.addEventListener('resize', updateNavFade);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.removeEventListener('resize', updateNavFade);
+    };
+  }, [updateNavFade, sidebarCollapsed, mobileMenuOpen, collapsedGroups, tab]);
+
   const adminInitials = (firebaseUser?.displayName || firebaseUser?.email || 'সু')
     .trim()
     .slice(0, 2)
     .toUpperCase();
 
-  // Real 6-bucket sparklines for executive KPI cards (no fake values)
+  // Real 6-bucket sparklines tailored per metric (distinct curves/bars from live records)
   const sparkData = useMemo(() => {
     const now = Date.now();
-    const bucketMs = 5 * 24 * 60 * 60 * 1000;
-    const clubSeries = Array(6).fill(0);
+    const earliestClub = clubs.reduce((min, c) => {
+      const ms = c.createdAt?.toMillis?.() ?? 0;
+      return ms > 0 && ms < min ? ms : min;
+    }, now - 30 * 24 * 60 * 60 * 1000);
+    const rangeStart = dashboardRange === 'all' ? earliestClub : getRangeStartMs(dashboardRange);
+    const span = Math.max(6 * 24 * 60 * 60 * 1000, now - rangeStart);
+    const bucketMs = span / 6;
+    const startMs = now - span;
+
+    const bucketEnds = Array.from({ length: 6 }, (_, i) => startMs + (i + 1) * bucketMs);
+    const clubSeries = bucketEnds.map((endMs) =>
+      clubs.filter((c) => {
+        const ms = c.createdAt?.toMillis?.() ?? 0;
+        return ms > 0 ? ms <= endMs : endMs >= now - 1000;
+      }).length,
+    );
+
     const activeSeries = Array(6).fill(0);
     const userSeries = Array(6).fill(0);
     const revSeries = Array(6).fill(0);
+
     for (const c of clubs) {
-      const ms = c.createdAt?.toMillis?.() ?? 0;
-      if (ms <= 0) continue;
-      const idx = 5 - Math.min(5, Math.max(0, Math.floor((now - ms) / bucketMs)));
-      clubSeries[idx] += 1;
       const st = getEffectiveClubStatus(c);
-      if (st === 'active' || st === 'lifetime_free') activeSeries[idx] += 1;
+      if (st !== 'active' && st !== 'lifetime_free') continue;
+      const ms = c.lastActiveAt?.toMillis?.() ?? c.createdAt?.toMillis?.() ?? 0;
+      if (ms <= 0) continue;
+      const idx = Math.min(5, Math.max(0, Math.floor((ms - startMs) / bucketMs)));
+      activeSeries[idx] += 1;
     }
     for (const u of users) {
       const ms = u.createdAt?.toMillis?.() ?? 0;
       if (ms <= 0) continue;
-      const idx = 5 - Math.min(5, Math.max(0, Math.floor((now - ms) / bucketMs)));
+      const idx = Math.min(5, Math.max(0, Math.floor((ms - startMs) / bucketMs)));
       userSeries[idx] += 1;
     }
     for (const p of payments) {
       if (p.status !== 'confirmed') continue;
       const ms = p.confirmedAt?.toMillis?.() ?? p.createdAt?.toMillis?.() ?? 0;
       if (ms <= 0) continue;
-      const idx = 5 - Math.min(5, Math.max(0, Math.floor((now - ms) / bucketMs)));
+      const idx = Math.min(5, Math.max(0, Math.floor((ms - startMs) / bucketMs)));
       revSeries[idx] += Number(p.amount || 0);
     }
     return { clubSeries, activeSeries, userSeries, revSeries };
-  }, [clubs, users, payments]);
+  }, [clubs, users, payments, dashboardRange]);
 
   const handleBulkExportSelectedClubs = () => {
     const rowsData = clubs.filter((c) => selectedClubIds.includes(c.id));
@@ -1970,16 +2046,20 @@ export function SuperAdminDashboardPage() {
     settingsDraft.seoDescription.trim() || DEFAULT_PLATFORM_SETTINGS.seoDescription;
 
   const renderSidebarContent = (collapsed: boolean, onAfterSelect?: () => void) => (
-    <>
-      <div className={`flex items-center border-b border-white/12 pb-3.5 ${collapsed ? 'justify-center' : 'justify-between gap-2'}`}>
-        <div className={`flex min-w-0 items-center ${collapsed ? 'justify-center' : 'gap-2.5'}`}>
+    <div className="flex h-full min-h-0 flex-col">
+      <div
+        className={`flex shrink-0 items-center border-b border-white/12 pb-2.5 ${
+          collapsed ? 'justify-center' : 'justify-between gap-2'
+        }`}
+      >
+        <div className={`flex min-w-0 items-center ${collapsed ? 'justify-center' : 'gap-2'}`}>
           <div className="shrink-0 rounded-xl bg-white p-1">
-            <BrandMark logoUrl={platformLogoUrl} size="sm" className="!h-7 !w-7" />
+            <BrandMark logoUrl={platformLogoUrl} size="sm" className="!h-6 !w-6" />
           </div>
           {!collapsed && (
             <div className="min-w-0">
-              <p className="truncate text-sm font-bold text-white">{platformSettings.appName}</p>
-              <p className="flex items-center gap-1 text-[10.5px] font-medium text-emerald-200/90">
+              <p className="truncate text-[13px] font-bold text-white">{platformSettings.appName}</p>
+              <p className="flex items-center gap-1 text-[10px] font-medium text-emerald-200/90">
                 <ShieldCheck className="h-3 w-3 shrink-0" /> সুপার অ্যাডমিন
               </p>
             </div>
@@ -1997,65 +2077,103 @@ export function SuperAdminDashboardPage() {
         )}
       </div>
 
-      <nav className="no-scrollbar mt-3 flex-1 space-y-3.5 overflow-y-auto pr-0.5 pb-2">
-        {groups.map((grp) => (
-          <div key={grp}>
-            {!collapsed && (
-              <p className="mb-1 px-2.5 text-[10px] font-bold tracking-wider text-emerald-200/65">
-                {grp}
-              </p>
-            )}
-            <div className="space-y-0.5">
-              {navItems
-                .filter((i) => i.group === grp)
-                .map((item) => {
-                  const Icon = item.icon;
-                  const active = tab === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      title={collapsed ? item.label : undefined}
-                      onClick={() => {
-                        setTab(item.id);
-                        onAfterSelect?.();
-                      }}
-                      className={`tap-scale flex min-h-[38px] w-full items-center rounded-xl text-[13px] font-semibold transition-colors ${
-                        collapsed ? 'justify-center px-0' : 'justify-between gap-2 px-2.5'
-                      } ${
-                        active
-                          ? 'bg-white text-[#064E3B] shadow-sm'
-                          : 'text-emerald-50/85 hover:bg-white/10 hover:text-white'
+      <div className="relative mt-2 flex-1 min-h-0 overflow-hidden">
+        {navFade.top && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-0 z-10 h-5 bg-gradient-to-b from-[#022C22] to-transparent"
+          />
+        )}
+        <nav
+          ref={onAfterSelect ? undefined : navScrollRef}
+          onScroll={onAfterSelect ? undefined : updateNavFade}
+          className="no-scrollbar h-full space-y-2 overflow-y-auto pr-0.5 pb-4"
+        >
+          {groups.map((grp) => {
+            const isGroupCollapsed = Boolean(collapsedGroups[grp]) && !collapsed;
+            const groupItems = navItems.filter((i) => i.group === grp);
+            return (
+              <div key={grp}>
+                {!collapsed && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setCollapsedGroups((prev) => ({ ...prev, [grp]: !prev[grp] }))
+                    }
+                    className="mb-0.5 flex w-full items-center justify-between rounded-md px-2 py-0.5 text-[10px] font-bold tracking-wider text-emerald-200/70 hover:bg-white/5 hover:text-emerald-100"
+                  >
+                    <span>{grp}</span>
+                    <ChevronDown
+                      className={`h-3 w-3 transition-transform duration-150 ${
+                        isGroupCollapsed ? '-rotate-90' : ''
                       }`}
-                    >
-                      <span className={`flex min-w-0 items-center ${collapsed ? '' : 'gap-2.5'}`}>
-                        <Icon className="h-4 w-4 shrink-0" />
-                        {!collapsed && <span className="truncate">{item.label}</span>}
-                      </span>
-                      {!collapsed && item.badge ? (
-                        <span
-                          className={`inline-flex min-w-[20px] shrink-0 items-center justify-center rounded-md px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
-                            active ? 'bg-[#064E3B] text-white' : 'bg-amber-400/90 text-[#022C22]'
+                    />
+                  </button>
+                )}
+                {!isGroupCollapsed && (
+                  <div className="space-y-0.5">
+                    {groupItems.map((item) => {
+                      const Icon = item.icon;
+                      const active = tab === item.id;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          title={collapsed ? item.label : undefined}
+                          onClick={() => {
+                            setTab(item.id);
+                            onAfterSelect?.();
+                          }}
+                          className={`tap-scale flex min-h-[32px] w-full items-center rounded-xl py-1 text-[12.5px] font-semibold transition-colors ${
+                            collapsed ? 'justify-center px-0' : 'justify-between gap-2 px-2.5'
+                          } ${
+                            active
+                              ? 'bg-white text-[#064E3B] shadow-sm'
+                              : 'text-emerald-50/85 hover:bg-white/10 hover:text-white'
                           }`}
                         >
-                          {toBanglaDigits(item.badge)}
-                        </span>
-                      ) : null}
-                    </button>
-                  );
-                })}
-            </div>
+                          <span className={`flex min-w-0 items-center ${collapsed ? '' : 'gap-2'}`}>
+                            <Icon className="h-3.5 w-3.5 shrink-0" />
+                            {!collapsed && <span className="truncate">{item.label}</span>}
+                          </span>
+                          {!collapsed && item.badge ? (
+                            <span
+                              className={`inline-flex min-w-[18px] shrink-0 items-center justify-center rounded-md px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
+                                active ? 'bg-[#064E3B] text-white' : 'bg-amber-400/90 text-[#022C22]'
+                              }`}
+                            >
+                              {toBanglaDigits(item.badge)}
+                            </span>
+                          ) : null}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </nav>
+        {!onAfterSelect && navFade.bottom && (
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex items-end justify-center bg-gradient-to-t from-[#022C22] via-[#022C22]/90 to-transparent pt-6 pb-1">
+            <button
+              type="button"
+              onClick={() => navScrollRef.current?.scrollBy({ top: 140, behavior: 'smooth' })}
+              className="pointer-events-auto inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-100 backdrop-blur-sm hover:bg-white/25"
+            >
+              <ChevronDown className="h-3 w-3" /> নিচে আরও মেনু
+            </button>
           </div>
-        ))}
-      </nav>
+        )}
+      </div>
 
-      <div className="mt-2 space-y-1.5 border-t border-white/12 pt-3">
+      <div className="relative z-10 mt-1.5 shrink-0 space-y-1.5 border-t border-white/12 bg-[#022C22] pt-2.5">
         {!onAfterSelect && collapsed && (
           <button
             type="button"
             onClick={() => setSidebarCollapsed(false)}
             aria-label="সাইডবার প্রসারিত করুন"
-            className="flex min-h-[36px] w-full items-center justify-center rounded-xl bg-white/10 text-emerald-100 hover:bg-white/20"
+            className="flex min-h-[34px] w-full items-center justify-center rounded-xl bg-white/10 text-emerald-100 hover:bg-white/20"
           >
             <PanelLeftOpen className="h-4 w-4" />
           </button>
@@ -2063,7 +2181,7 @@ export function SuperAdminDashboardPage() {
         <Link
           to="/"
           title={collapsed ? 'পাবলিক ল্যান্ডিং দেখুন' : undefined}
-          className="flex min-h-[36px] items-center justify-center gap-1.5 rounded-xl bg-white/10 px-2 text-xs font-semibold text-white hover:bg-white/20"
+          className="flex min-h-[34px] items-center justify-center gap-1.5 rounded-xl bg-white/10 px-2 text-xs font-semibold text-white hover:bg-white/20"
         >
           <ExternalLink className="h-3.5 w-3.5 shrink-0" />
           {!collapsed && <span>ল্যান্ডিং দেখুন</span>}
@@ -2072,13 +2190,13 @@ export function SuperAdminDashboardPage() {
           type="button"
           title={collapsed ? 'লগআউট' : undefined}
           onClick={() => void logout()}
-          className="flex min-h-[36px] w-full items-center justify-center gap-1.5 rounded-xl bg-rose-500/20 px-2 text-xs font-bold text-rose-100 hover:bg-rose-500/30"
+          className="flex min-h-[34px] w-full items-center justify-center gap-1.5 rounded-xl bg-rose-500/20 px-2 text-xs font-bold text-rose-100 hover:bg-rose-500/30"
         >
           <LogOut className="h-3.5 w-3.5 shrink-0" />
           {!collapsed && <span>লগআউট</span>}
         </button>
       </div>
-    </>
+    </div>
   );
 
   return (
@@ -2402,7 +2520,12 @@ export function SuperAdminDashboardPage() {
                       +{toBanglaDigits(metrics.newInRange)}
                     </span>
                   </div>
-                  <MiniSparkline values={sparkData.clubSeries} color={CHART_COLORS.income} className="mt-2" />
+                  <MiniSparkline
+                    values={sparkData.clubSeries}
+                    variant="smooth"
+                    color={CHART_COLORS.income}
+                    className="mt-2"
+                  />
                   <p className="mt-1 text-[11px] text-[#47635A] tabular-nums">
                     এই মাসে নতুন: {toBanglaDigits(metrics.newThisMonth)} টি
                   </p>
@@ -2420,7 +2543,13 @@ export function SuperAdminDashboardPage() {
                       ট্রায়াল {toBanglaDigits(metrics.trialCount)}
                     </span>
                   </div>
-                  <MiniSparkline values={sparkData.activeSeries} color={CHART_COLORS.incomeDark} className="mt-2" />
+                  <MiniSparkline
+                    values={sparkData.activeSeries}
+                    variant="bars"
+                    color={CHART_COLORS.incomeDark}
+                    emptyLabel="সক্রিয় প্রবাহ ৳০"
+                    className="mt-2"
+                  />
                   <p className="mt-1 text-[11px] text-[#47635A] tabular-nums">
                     মেয়াদ শেষ: {toBanglaDigits(metrics.expiredCount)} · স্থগিত: {toBanglaDigits(metrics.suspendedCount)}
                   </p>
@@ -2438,7 +2567,12 @@ export function SuperAdminDashboardPage() {
                       +{toBanglaDigits(metrics.newUsersInRange)}
                     </span>
                   </div>
-                  <MiniSparkline values={sparkData.userSeries} color={CHART_COLORS.users} className="mt-2" />
+                  <MiniSparkline
+                    values={sparkData.userSeries}
+                    variant="line"
+                    color={CHART_COLORS.users}
+                    className="mt-2"
+                  />
                   <p className="mt-1 text-[11px] text-[#47635A] tabular-nums">
                     মোট সদস্য এন্ট্রি: {toBanglaDigits(metrics.totalMembers)} জন
                   </p>
@@ -2456,7 +2590,13 @@ export function SuperAdminDashboardPage() {
                       {formatCompactMoneyBn(metrics.rangeIncome)}
                     </span>
                   </div>
-                  <MiniSparkline values={sparkData.revSeries} color={CHART_COLORS.incomeLight} className="mt-2" />
+                  <MiniSparkline
+                    values={sparkData.revSeries}
+                    variant="bars"
+                    color={CHART_COLORS.incomeLight}
+                    emptyLabel="এই সময়ে আয় ৳০"
+                    className="mt-2"
+                  />
                   <p className="mt-1 text-[11px] text-[#47635A] tabular-nums">
                     অপেক্ষমাণ পেমেন্ট: {toBanglaDigits(metrics.pendingPayments)} টি
                   </p>
@@ -2514,7 +2654,7 @@ export function SuperAdminDashboardPage() {
                   {[
                     {
                       label: 'অপেক্ষমাণ পেমেন্ট যাচাই',
-                      hint: 'bKash / Nagad স্ক্রিনশট অনুমোদন করুন',
+                      hint: 'বিকাশ ও নগদ স্ক্রিনশট অনুমোদন করুন',
                       count: metrics.pendingPayments,
                       tone: 'text-amber-700 bg-amber-50',
                       go: () => setTab('payments'),
@@ -2593,6 +2733,7 @@ export function SuperAdminDashboardPage() {
                             setSelectedClub(c);
                             setClubPrivateNote(c.privateNote || '');
                             setNewClubPlanId(c.planId);
+                            setNewClubDistrict(c.district || '');
                             setActionReason('');
                           }}
                           className="flex w-full items-center justify-between gap-2.5 py-2.5 text-left text-xs hover:bg-[#F9FBFA]"
@@ -2839,7 +2980,7 @@ export function SuperAdminDashboardPage() {
                               <td className="px-3 py-3">
                                 <p className="font-semibold text-[#10231C]">{c.presidentName || '—'}</p>
                                 <p className="text-[11px] tabular-nums text-[#47635A]">
-                                  {c.presidentMobile || c.mobile || '—'}
+                                  {formatPhoneBn(c.presidentMobile || c.mobile)}
                                 </p>
                               </td>
                               <td className="px-3 py-3 font-semibold text-[#10231C]">
@@ -2890,6 +3031,7 @@ export function SuperAdminDashboardPage() {
                                       setSelectedClub(c);
                                       setClubPrivateNote(c.privateNote || '');
                                       setNewClubPlanId(c.planId);
+                                      setNewClubDistrict(c.district || '');
                                       setActionReason('');
                                     }}
                                     className="rounded-lg bg-[#064E3B] px-2.5 py-1.5 font-bold text-white hover:bg-[#059669]"
@@ -2940,7 +3082,7 @@ export function SuperAdminDashboardPage() {
                           <span>সভাপতি: <strong className="text-[#10231C]">{c.presidentName || '—'}</strong></span>
                           <span>প্ল্যান: <strong className="text-[#10231C]">{getPlanNameBn(c.planName || c.planId)}</strong></span>
                           <span>সদস্য: <strong className="text-[#10231C]">{toBanglaDigits(c.memberCount)} / {c.memberLimit >= 99999 ? 'আনলিমিটেড' : toBanglaDigits(c.memberLimit)}</strong></span>
-                          <span>মোবাইল: <strong className="text-[#10231C]">{c.presidentMobile || c.mobile || '—'}</strong></span>
+                          <span>মোবাইল: <strong className="text-[#10231C]">{formatPhoneBn(c.presidentMobile || c.mobile)}</strong></span>
                         </div>
                         <div className="mt-3 flex gap-2">
                           <button
@@ -2949,6 +3091,7 @@ export function SuperAdminDashboardPage() {
                               setSelectedClub(c);
                               setClubPrivateNote(c.privateNote || '');
                               setNewClubPlanId(c.planId);
+                              setNewClubDistrict(c.district || '');
                               setActionReason('');
                             }}
                             className="flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#064E3B] text-xs font-bold text-white"
@@ -3012,7 +3155,7 @@ export function SuperAdminDashboardPage() {
                 <div>
                   <h2 className="flex items-center gap-2 text-base font-bold text-[#064E3B]">
                     <ShieldCheck className="h-4.5 w-4.5 text-[#059669]" />
-                    <span>সুপার অ্যাডমিন টিম (Allowlist)</span>
+                    <span>সুপার অ্যাডমিন টিম (অনুমোদিত তালিকা)</span>
                   </h2>
                   <p className="text-xs text-[#47635A]">
                     শুধু এই তালিকার যাচাইকৃত ইমেইলগুলো /admin-login দিয়ে প্রবেশ করতে পারবে। মালিকের অ্যাকাউন্ট ও শেষ সক্রিয় অ্যাডমিন সুরক্ষিত।
@@ -3420,7 +3563,7 @@ export function SuperAdminDashboardPage() {
                 >
                   <option value="all">সব মাধ্যম</option>
                   <option value="manual">ম্যানুয়াল</option>
-                  <option value="payverify">PayVerify</option>
+                  <option value="payverify">পে-ভেরিফাই</option>
                 </select>
                 <button
                   type="button"
@@ -3428,7 +3571,7 @@ export function SuperAdminDashboardPage() {
                   disabled={loading.payments || filteredPayments.length === 0}
                   className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#065F46]/20 bg-white px-3 text-xs font-bold text-[#065F46] hover:bg-emerald-50 disabled:opacity-50"
                 >
-                  <Download className="h-3.5 w-3.5" /> CSV
+                  <Download className="h-3.5 w-3.5" /> এক্সপোর্ট
                 </button>
                 <button
                   type="button"
@@ -3461,21 +3604,38 @@ export function SuperAdminDashboardPage() {
                   <tbody className="divide-y divide-slate-100">
                     {filteredPayments.length === 0 ? (
                       <tr>
-                        <td colSpan={6} className="p-6 text-center text-[#47635A]">
-                          <p>কোনো পেমেন্ট রেকর্ড পাওয়া যায়নি।</p>
-                          {(paymentSearch || paymentStatusFilter !== 'all' || paymentProviderFilter !== 'all') && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setPaymentSearch('');
-                                setPaymentStatusFilter('all');
-                                setPaymentProviderFilter('all');
-                              }}
-                              className="mt-2 font-bold text-[#059669] hover:underline"
-                            >
-                              ফিল্টার রিসেট করুন
-                            </button>
-                          )}
+                        <td colSpan={6} className="p-5 text-center text-[#47635A]">
+                          <div className="mx-auto max-w-md space-y-2.5 py-2">
+                            <p className="text-sm font-bold text-[#10231C]">কোনো পেমেন্ট রেকর্ড পাওয়া যায়নি</p>
+                            <p className="text-xs text-[#47635A]">
+                              নতুন বিকাশ বা নগদ পেমেন্ট জমা হলে অথবা ম্যানুয়াল অ্যাক্টিভেশন করলে এখানে পূর্ণ লেনদেন ইতিহাস দেখাবে।
+                            </p>
+                            <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                              {(paymentSearch || paymentStatusFilter !== 'all' || paymentProviderFilter !== 'all') && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setPaymentSearch('');
+                                    setPaymentStatusFilter('all');
+                                    setPaymentProviderFilter('all');
+                                  }}
+                                  className="inline-flex min-h-[34px] items-center rounded-xl border border-[#065F46]/20 bg-white px-3 text-xs font-bold text-[#065F46] hover:bg-emerald-50"
+                                >
+                                  ফিল্টার রিসেট করুন
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setManualClubId(clubs.find((c) => !c.isOwnerClub)?.id || '');
+                                  setManualPayOpen(true);
+                                }}
+                                className="inline-flex min-h-[34px] items-center gap-1 rounded-xl bg-[#059669] px-3.5 text-xs font-bold text-white hover:bg-[#065F46]"
+                              >
+                                <CheckCircle2 className="h-3.5 w-3.5" /> ম্যানুয়াল অ্যাক্টিভেশন করুন
+                              </button>
+                            </div>
+                          </div>
                         </td>
                       </tr>
                     ) : (
@@ -3545,7 +3705,7 @@ export function SuperAdminDashboardPage() {
                   className="min-h-[42px] rounded-xl border border-[#065F46]/15 bg-white px-3 text-xs font-semibold"
                 >
                   <option value="all">সব ক্লাব</option>
-                  <option value="trial">শুধু Trial ক্লাব</option>
+                  <option value="trial">শুধু ট্রায়াল ক্লাব</option>
                   <option value="expiring">মেয়াদ শেষ হতে চলেছে</option>
                   <option value="plan">নির্দিষ্ট প্ল্যান</option>
                 </select>
@@ -3557,20 +3717,28 @@ export function SuperAdminDashboardPage() {
                   >
                     {plans.map((p) => (
                       <option key={p.id} value={p.id}>
-                        {p.name}
+                        {getPlanNameBn(p.name || p.id)}
                       </option>
                     ))}
                   </select>
                 )}
-                <label className="flex items-center gap-1.5 rounded-xl border border-[#10231C]/12 bg-white px-2.5 text-xs text-[#47635A]">
-                  <span className="shrink-0 font-semibold">শিডিউল:</span>
-                  <input
-                    type="datetime-local"
-                    value={bcScheduledFor}
-                    onChange={(e) => setBcScheduledFor(e.target.value)}
-                    className="min-h-[38px] bg-transparent text-xs text-[#10231C] focus:outline-none"
-                  />
-                </label>
+                <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-[#10231C]/12 bg-white px-2.5 py-1 text-xs text-[#47635A]">
+                  <span className="shrink-0 font-semibold">শিডিউল তারিখ:</span>
+                  <div className="w-36">
+                    <BanglaDateInput
+                      value={bcSchedDate}
+                      onChange={setBcSchedDate}
+                      placeholder="দিন-মাস-বছর"
+                    />
+                  </div>
+                  <div className="w-32">
+                    <BanglaTimeInput
+                      value={bcSchedTime || '09:00'}
+                      onChange={setBcSchedTime}
+                      ariaLabel="শিডিউল সময়"
+                    />
+                  </div>
+                </div>
                 <button
                   type="button"
                   disabled={!bcTitle.trim() || !bcMessage.trim()}
@@ -3584,7 +3752,7 @@ export function SuperAdminDashboardPage() {
                   disabled={bcSubmitting || !bcTitle.trim() || !bcMessage.trim()}
                   className="min-h-[42px] rounded-xl bg-[#059669] px-5 text-xs font-bold text-white hover:bg-[#065F46] disabled:opacity-50"
                 >
-                  {bcSubmitting ? 'সংরক্ষণ হচ্ছে…' : bcScheduledFor ? 'শিডিউল করুন' : 'ঘোষণা প্রকাশ করুন'}
+                  {bcSubmitting ? 'সংরক্ষণ হচ্ছে…' : bcSchedDate ? 'শিডিউল করুন' : 'ঘোষণা প্রকাশ করুন'}
                 </button>
               </div>
             </form>
@@ -4071,7 +4239,7 @@ export function SuperAdminDashboardPage() {
                     checked={settingsDraft.maintenanceMode}
                     onChange={(e) => setSettingsDraft((p) => ({ ...p, maintenanceMode: e.target.checked }))}
                   />
-                  রক্ষণাবেক্ষণ মোড (Maintenance Mode)
+                  রক্ষণাবেক্ষণ মোড (সব ব্যবহারকারীর জন্য সাময়িক বিরতি)
                 </label>
                 <input
                   type="text"
@@ -4088,7 +4256,7 @@ export function SuperAdminDashboardPage() {
                     checked={settingsDraft.crossPromoEnabled}
                     onChange={(e) => setSettingsDraft((p) => ({ ...p, crossPromoEnabled: e.target.checked }))}
                   />
-                  ফ্রি/Trial ক্লাবে ক্রস-প্রোমো ব্যানার দেখান
+                  ফ্রি ও ট্রায়াল ক্লাবে ক্রস-প্রোমো ব্যানার দেখান
                 </label>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                   <input
@@ -4309,7 +4477,7 @@ export function SuperAdminDashboardPage() {
             </div>
             <div className="mt-3 grid grid-cols-2 gap-2 text-xs tabular-nums">
               <div className="rounded-xl bg-slate-50 p-3">
-                সদস্য: <strong>{toBanglaDigits(selectedClub.memberCount)} / {toBanglaDigits(selectedClub.memberLimit)}</strong>
+                সদস্য: <strong>{toBanglaDigits(selectedClub.memberCount)} / {selectedClub.memberLimit >= 99999 ? 'আনলিমিটেড' : toBanglaDigits(selectedClub.memberLimit)}</strong>
               </div>
               <div className="rounded-xl bg-slate-50 p-3">
                 অবস্থা: <strong>{SUBSCRIPTION_STATUS_LABELS[getEffectiveClubStatus(selectedClub)]}</strong>
@@ -4332,13 +4500,39 @@ export function SuperAdminDashboardPage() {
               />
               <div className="flex gap-2">
                 <select
+                  value={newClubDistrict}
+                  onChange={(e) => setNewClubDistrict(e.target.value)}
+                  aria-label="ক্লাবের জেলা"
+                  className="min-h-[40px] flex-1 rounded-xl border border-slate-200 bg-white px-2 text-xs"
+                >
+                  <option value="">জেলা নির্বাচন করুন</option>
+                  {Object.entries(BD_DIVISIONS_DISTRICTS).map(([division, districts]) => (
+                    <optgroup key={division} label={`${division} বিভাগ`}>
+                      {districts.map((dist) => (
+                        <option key={dist} value={dist}>
+                          {dist}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => void handleChangeClubDistrict(selectedClub)}
+                  className="rounded-xl border border-[#065F46]/25 bg-emerald-50 px-3 text-xs font-bold text-[#065F46] hover:bg-emerald-100"
+                >
+                  জেলা সংরক্ষণ
+                </button>
+              </div>
+              <div className="flex gap-2">
+                <select
                   value={newClubPlanId}
                   onChange={(e) => setNewClubPlanId(e.target.value)}
                   className="min-h-[40px] flex-1 rounded-xl border border-slate-200 px-2 text-xs"
                 >
                   {plans.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.name}
+                      {getPlanNameBn(p.name || p.id)}
                     </option>
                   ))}
                 </select>
@@ -4352,10 +4546,12 @@ export function SuperAdminDashboardPage() {
               </div>
               <div className="flex gap-2">
                 <input
-                  type="number"
-                  value={extendDays}
-                  onChange={(e) => setExtendDays(e.target.value)}
-                  className="min-h-[40px] flex-1 rounded-xl border border-slate-200 px-3 text-xs"
+                  type="text"
+                  inputMode="numeric"
+                  value={toBanglaDigits(extendDays)}
+                  onChange={(e) => setExtendDays(toEnglishDigits(e.target.value).replace(/\D/g, ''))}
+                  placeholder="যেমন: ৩০"
+                  className="min-h-[40px] flex-1 rounded-xl border border-slate-200 px-3 text-xs tabular-nums"
                 />
                 <button
                   type="button"
@@ -4512,28 +4708,46 @@ export function SuperAdminDashboardPage() {
               <div>
                 <label className="mb-1 block text-[11px] font-semibold text-[#47635A]">মাসিক (৳)</label>
                 <input
-                  type="number"
-                  value={editingPlan.monthlyPrice ?? 0}
-                  onChange={(e) => setEditingPlan((p) => ({ ...p, monthlyPrice: Number(e.target.value) }))}
-                  className="min-h-[42px] w-full rounded-xl border border-slate-200 px-2 text-xs"
+                  type="text"
+                  inputMode="numeric"
+                  value={toBanglaDigits(editingPlan.monthlyPrice ?? 0)}
+                  onChange={(e) =>
+                    setEditingPlan((p) => ({
+                      ...p,
+                      monthlyPrice: Number(toEnglishDigits(e.target.value).replace(/\D/g, '') || 0),
+                    }))
+                  }
+                  className="min-h-[42px] w-full rounded-xl border border-slate-200 px-2 text-xs tabular-nums"
                 />
               </div>
               <div>
                 <label className="mb-1 block text-[11px] font-semibold text-[#47635A]">বার্ষিক (৳)</label>
                 <input
-                  type="number"
-                  value={editingPlan.yearlyPrice ?? 0}
-                  onChange={(e) => setEditingPlan((p) => ({ ...p, yearlyPrice: Number(e.target.value) }))}
-                  className="min-h-[42px] w-full rounded-xl border border-slate-200 px-2 text-xs"
+                  type="text"
+                  inputMode="numeric"
+                  value={toBanglaDigits(editingPlan.yearlyPrice ?? 0)}
+                  onChange={(e) =>
+                    setEditingPlan((p) => ({
+                      ...p,
+                      yearlyPrice: Number(toEnglishDigits(e.target.value).replace(/\D/g, '') || 0),
+                    }))
+                  }
+                  className="min-h-[42px] w-full rounded-xl border border-slate-200 px-2 text-xs tabular-nums"
                 />
               </div>
               <div>
                 <label className="mb-1 block text-[11px] font-semibold text-[#47635A]">সদস্য সীমা</label>
                 <input
-                  type="number"
-                  value={editingPlan.memberLimit ?? 50}
-                  onChange={(e) => setEditingPlan((p) => ({ ...p, memberLimit: Number(e.target.value) }))}
-                  className="min-h-[42px] w-full rounded-xl border border-slate-200 px-2 text-xs"
+                  type="text"
+                  inputMode="numeric"
+                  value={toBanglaDigits(editingPlan.memberLimit ?? 50)}
+                  onChange={(e) =>
+                    setEditingPlan((p) => ({
+                      ...p,
+                      memberLimit: Number(toEnglishDigits(e.target.value).replace(/\D/g, '') || 0),
+                    }))
+                  }
+                  className="min-h-[42px] w-full rounded-xl border border-slate-200 px-2 text-xs tabular-nums"
                 />
               </div>
             </div>
@@ -4674,6 +4888,7 @@ export function SuperAdminDashboardPage() {
           setSelectedClub(club);
           setClubPrivateNote(club.privateNote || '');
           setNewClubPlanId(club.planId);
+          setNewClubDistrict(club.district || '');
           setActionReason('');
         }}
       />

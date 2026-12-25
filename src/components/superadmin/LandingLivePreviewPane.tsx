@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Monitor, Smartphone } from 'lucide-react';
+import { toBanglaDigits } from '../../lib/format';
 import { BrandMark } from '../BrandMark';
 import type { PlatformSettings } from '../../types/platform';
 
@@ -117,8 +118,8 @@ export function LandingLivePreviewPane({ draft, logoUrl }: Props) {
           )}
 
           {draft.supportMobile && (
-            <div className="border-t border-[#10231C]/8 bg-[#F8FAF9] px-4 py-2 text-center text-[10px] text-[#47635A]">
-              সাপোর্ট: {draft.supportMobile}
+            <div className="border-t border-[#10231C]/8 bg-[#F8FAF9] px-4 py-2 text-center text-[10px] text-[#47635A] tabular-nums">
+              সাপোর্ট: {toBanglaDigits(draft.supportMobile)}
             </div>
           )}
         </div>

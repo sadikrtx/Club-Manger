@@ -140,10 +140,10 @@ export function ModerationAndSupportSection({ mode = 'both', onLogAudit, onToast
   };
 
   return (
-    <div className={mode === 'both' ? 'grid grid-cols-1 gap-4 lg:grid-cols-2' : 'space-y-4'}>
+    <div className={mode === 'both' ? 'grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-start' : 'space-y-4'}>
       {/* Support Inbox */}
       {showSupport && (
-        <section className="rounded-[22px] border border-[#10231C]/10 bg-white p-5 space-y-4">
+        <section className="h-fit rounded-[22px] border border-[#10231C]/10 bg-white p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
               <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-[#059669]">
@@ -184,15 +184,36 @@ export function ModerationAndSupportSection({ mode = 'both', onLogAudit, onToast
           </div>
 
           {filteredTickets.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-[#065F46]/20 bg-[#F4F7F6]/60 px-4 py-8 text-center">
-              <Inbox className="mx-auto h-7 w-7 text-[#059669]/50" />
-              <p className="mt-2 text-sm font-semibold text-[#10231C]">কোনো সাপোর্ট টিকিট নেই</p>
-              <p className="mt-0.5 text-xs text-[#47635A]">
-                ক্লাব অ্যাডমিনরা সহায়তা চাইলে এখানে দেখা যাবে।
-              </p>
+            <div className="space-y-3.5">
+              <div className="rounded-2xl border border-dashed border-[#065F46]/20 bg-[#F4F7F6]/65 px-4 py-6 text-center">
+                <Inbox className="mx-auto h-7 w-7 text-[#059669]/60" />
+                <p className="mt-2 text-sm font-bold text-[#10231C]">
+                  {ticketFilter === 'all'
+                    ? 'এই মুহূর্তে কোনো সাপোর্ট টিকিট নেই'
+                    : 'এই ফিল্টারে কোনো সাপোর্ট টিকিট নেই'}
+                </p>
+                <p className="mt-0.5 text-xs text-[#47635A]">
+                  কোনো ক্লাবের সভাপতি বা অ্যাডমিন সহায়তা পাঠালে তাৎক্ষণিকভাবে এখানে দেখা যাবে।
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 gap-2.5 text-xs text-[#47635A] sm:grid-cols-3">
+                <div className="rounded-xl border border-[#10231C]/8 bg-[#F8FAF9] p-3">
+                  <p className="font-bold text-[#064E3B]">১. বিলিং ও প্ল্যান</p>
+                  <p className="mt-0.5">পেমেন্ট বা সাবস্ক্রিপশন সংক্রান্ত প্রশ্ন এলে লেনদেন আইডি মিলিয়ে উত্তর দিন।</p>
+                </div>
+                <div className="rounded-xl border border-[#10231C]/8 bg-[#F8FAF9] p-3">
+                  <p className="font-bold text-[#064E3B]">২. দ্রুত সমাধান লক্ষ্য</p>
+                  <p className="mt-0.5">টিকিটের উত্তর লিখে “চলমান” বা “সমাধান” চিহ্নিত করলে ক্লাবে আপডেট পৌঁছায়।</p>
+                </div>
+                <div className="rounded-xl border border-[#10231C]/8 bg-[#F8FAF9] p-3">
+                  <p className="font-bold text-[#064E3B]">৩. অডিট লগে সংরক্ষণ</p>
+                  <p className="mt-0.5">প্রতিটি টিকিট আপডেট স্বয়ংক্রিয়ভাবে সুপার অ্যাডমিন অডিট লগে সংরক্ষিত হয়।</p>
+                </div>
+              </div>
             </div>
           ) : (
-            <div className={mode === 'both' ? 'space-y-2.5 max-h-96 overflow-y-auto pr-1' : 'divide-y divide-[#10231C]/8'}>
+            <div className={mode === 'both' ? 'max-h-96 space-y-2.5 overflow-y-auto pr-1' : 'divide-y divide-[#10231C]/8'}>
               {filteredTickets.map((t) => (
                 <div
                   key={t.id}
@@ -206,7 +227,7 @@ export function ModerationAndSupportSection({ mode = 'both', onLogAudit, onToast
                     <div className="min-w-0">
                       <p className="text-sm font-bold text-[#10231C]">{t.subject}</p>
                       <p className="text-xs text-[#47635A]">
-                        {t.clubNameBn || 'ক্লাব'} · {t.createdByName}
+                        {t.clubNameBn || 'ক্লাব'} · প্রেরক: {t.createdByName}
                       </p>
                     </div>
                     <span
@@ -222,10 +243,10 @@ export function ModerationAndSupportSection({ mode = 'both', onLogAudit, onToast
                     <input
                       value={replyDrafts[t.id] ?? t.adminReply ?? ''}
                       onChange={(e) => setReplyDrafts((prev) => ({ ...prev, [t.id]: e.target.value }))}
-                      placeholder="ক্লাবের জন্য উত্তর লিখুন..."
+                      placeholder="ক্লাবের জন্য উত্তর লিখুন…"
                       className="min-h-[38px] flex-1 rounded-xl border border-[#10231C]/12 bg-white px-3 text-xs focus:border-[#059669] focus:outline-none"
                     />
-                    <div className="flex gap-1.5 shrink-0">
+                    <div className="flex shrink-0 gap-1.5">
                       <button
                         type="button"
                         disabled={busyId === t.id}
@@ -254,7 +275,7 @@ export function ModerationAndSupportSection({ mode = 'both', onLogAudit, onToast
 
       {/* Moderation Queue */}
       {showModeration && (
-        <section className="rounded-[22px] border border-[#10231C]/10 bg-white p-5 space-y-4">
+        <section className="h-fit rounded-[22px] border border-[#10231C]/10 bg-white p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
               <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-rose-50 text-rose-600">
@@ -295,15 +316,27 @@ export function ModerationAndSupportSection({ mode = 'both', onLogAudit, onToast
           </div>
 
           {filteredReports.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-[#065F46]/20 bg-[#F4F7F6]/60 px-4 py-8 text-center">
-              <ShieldAlert className="mx-auto h-7 w-7 text-[#059669]/50" />
-              <p className="mt-2 text-sm font-semibold text-[#10231C]">কোনো অভিযোগ বা ফ্ল্যাগ নেই</p>
-              <p className="mt-0.5 text-xs text-[#47635A]">
-                ব্যবহারকারীরা কোনো কনটেন্ট রিপোর্ট করলে এখানে তালিকাভুক্ত হবে।
-              </p>
+            <div className="space-y-3.5">
+              <div className="rounded-2xl border border-dashed border-[#065F46]/20 bg-[#F4F7F6]/65 px-4 py-6 text-center">
+                <ShieldAlert className="mx-auto h-7 w-7 text-[#059669]/60" />
+                <p className="mt-2 text-sm font-bold text-[#10231C]">কোনো অভিযোগ বা ফ্ল্যাগ নেই</p>
+                <p className="mt-0.5 text-xs text-[#47635A]">
+                  সকল ক্লাব ও কনটেন্ট এখন নীতিমালা অনুযায়ী নিরাপদ অবস্থায় রয়েছে।
+                </p>
+              </div>
+              <div className="grid grid-cols-1 gap-2.5 text-xs text-[#47635A] sm:grid-cols-2">
+                <div className="rounded-xl border border-[#10231C]/8 bg-[#F8FAF9] p-3">
+                  <p className="font-bold text-[#064E3B]">নীতিমালা যাচাই</p>
+                  <p className="mt-0.5">সদস্য বা ভিজিটর কোনো ক্লাব পেজ বা নোটিশ রিপোর্ট করলে এখানে অগ্রাধিকার তালিকায় আসবে।</p>
+                </div>
+                <div className="rounded-xl border border-[#10231C]/8 bg-[#F8FAF9] p-3">
+                  <p className="font-bold text-[#064E3B]">ক্লাব স্থগিত ক্ষমতা</p>
+                  <p className="mt-0.5">গুরুতর অভিযোগ প্রমাণিত হলে “সব ক্লাব” থেকে কারণ উল্লেখ করে সাময়িক স্থগিত করা যাবে।</p>
+                </div>
+              </div>
             </div>
           ) : (
-            <div className={mode === 'both' ? 'space-y-2.5 max-h-96 overflow-y-auto pr-1' : 'divide-y divide-[#10231C]/8'}>
+            <div className={mode === 'both' ? 'max-h-96 space-y-2.5 overflow-y-auto pr-1' : 'divide-y divide-[#10231C]/8'}>
               {filteredReports.map((r) => (
                 <div
                   key={r.id}

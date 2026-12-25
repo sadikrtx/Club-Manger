@@ -15,7 +15,9 @@ import {
 } from 'lucide-react';
 import { BottomSheet } from './BottomSheet';
 import { useAuth } from '../context/AuthContext';
+import { formatTimeBnEn } from '../lib/datetime';
 import { isValidEmail, normalizeEmail } from '../lib/errors';
+import { BANGLA_MONTHS, toBanglaDigits } from '../lib/format';
 import { ROLE_META, isClubRole } from '../lib/roles';
 import { ClubRole } from '../types/club';
 
@@ -23,33 +25,14 @@ interface LoginSecuritySectionProps {
   onToast: (type: 'success' | 'error', text: string) => void;
 }
 
-const BN_MONTHS = [
-  'জানুয়ারি',
-  'ফেব্রুয়ারি',
-  'মার্চ',
-  'এপ্রিল',
-  'মে',
-  'জুন',
-  'জুলাই',
-  'আগস্ট',
-  'সেপ্টেম্বর',
-  'অক্টোবর',
-  'নভেম্বর',
-  'ডিসেম্বর',
-];
-
 function formatBnDateTime(value: string | Date | null | undefined): string {
   if (!value) return 'তথ্য নেই';
   const d = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(d.getTime())) return 'তথ্য নেই';
-  const day = d.getDate();
-  const month = BN_MONTHS[d.getMonth()] || '';
-  const year = d.getFullYear();
-  const hours = d.getHours();
-  const mins = String(d.getMinutes()).padStart(2, '0');
-  const period = hours >= 12 ? 'PM' : 'AM';
-  const h12 = hours % 12 || 12;
-  return `${day} ${month} ${year}, ${h12}:${mins} ${period}`;
+  const day = toBanglaDigits(d.getDate());
+  const month = BANGLA_MONTHS[d.getMonth()] || '';
+  const year = toBanglaDigits(d.getFullYear());
+  return `${day} ${month} ${year}, ${formatTimeBnEn(d.getHours(), d.getMinutes())}`;
 }
 
 function GoogleIcon() {
@@ -539,7 +522,7 @@ export function LoginSecuritySection({ onToast }: LoginSecuritySectionProps) {
             className="flex min-h-[48px] w-full items-center justify-between gap-2 px-4 py-3 text-left hover:bg-emerald-50/50"
           >
             <span className="text-sm font-bold text-[#064E3B]">
-              স্থানান্তর লগ (সভাপতি) — {transferLogs.length} টি
+              স্থানান্তর লগ (সভাপতি) — {toBanglaDigits(transferLogs.length)} টি
             </span>
             {logsExpanded ? (
               <ChevronUp className="h-4 w-4 text-[#064E3B]" />
