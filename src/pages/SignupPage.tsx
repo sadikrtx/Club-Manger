@@ -1,13 +1,16 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { AlertCircle, ArrowLeft, ArrowRight, Eye, EyeOff, Info, UserPlus } from 'lucide-react';
+import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { AuthDesktopShell } from '../components/AuthDesktopShell';
 import { BrandMark } from '../components/BrandMark';
 import { useAuth } from '../context/AuthContext';
 import { usePublicClubBrand } from '../hooks/usePublicClubBrand';
 import { getAuthErrorMessage } from '../lib/errors';
+import { auth, db } from '../lib/firebase';
 import { normalizeMobile, toEnglishDigits } from '../lib/members';
 import { FIELD_LIMITS } from '../types/club';
+import { OWNER_CLUB_ID } from '../types/platform';
 
 interface SignupFieldErrors {
   name?: string;
@@ -19,7 +22,12 @@ interface SignupFieldErrors {
 
 export function SignupPage() {
   const { slug } = useParams<{ slug?: string }>();
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const nextPath = searchParams.get('next');
+  const inviteId = searchParams.get('invite') || '';
   const brand = usePublicClubBrand(slug);
+  const hasClubContext = Boolean(brand.slug && !brand.notFound);
   const basePrefix = brand.slug ? `/c/${brand.slug}` : '';
   const { signupWithEmail, loginWithGoogle } = useAuth();
   const [step, setStep] = useState<1 | 2>(1);
@@ -33,6 +41,30 @@ export function SignupPage() {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [googleSubmitting, setGoogleSubmitting] = useState(false);
+
+  const attachPendingClubIfScoped = async () => {
+    const user = auth.currentUser;
+    if (!user || !hasClubContext || !brand.slug) return;
+    const targetClubId = brand.isOwnerClub ? OWNER_CLUB_ID : brand.clubId;
+    if (!targetClubId) return;
+    await setDoc(
+      doc(db, 'clubMemberships', `${user.uid}_${targetClubId}`),
+      {
+        id: `${user.uid}_${targetClubId}`,
+        uid: user.uid,
+        clubId: targetClubId,
+        clubNameBn: (brand.nameBn || 'ক্লাব').slice(0, 140),
+        clubSlug: brand.slug.slice(0, 80),
+        role: 'member',
+        status: 'pending',
+        approverName: 'সভাপতি',
+        ...(inviteId ? { inviteId: inviteId.slice(0, 128) } : {}),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true },
+    ).catch(() => {});
+  };
 
   const passwordStrength = useMemo(() => {
     if (!password) return { score: 0, label: '', barClass: 'bg-slate-200' };
@@ -128,6 +160,10 @@ export function SignupPage() {
         email: email.trim(),
         password,
       });
+      await attachPendingClubIfScoped();
+      if (nextPath && nextPath.startsWith('/')) {
+        navigate(nextPath, { replace: true });
+      }
     } catch (err) {
       setError(getAuthErrorMessage(err));
     } finally {
@@ -140,6 +176,10 @@ export function SignupPage() {
     setGoogleSubmitting(true);
     try {
       await loginWithGoogle();
+      await attachPendingClubIfScoped();
+      if (nextPath && nextPath.startsWith('/')) {
+        navigate(nextPath, { replace: true });
+      }
     } catch (err) {
       const msg = getAuthErrorMessage(err);
       if (msg) setError(msg);
@@ -187,7 +227,13 @@ export function SignupPage() {
         <div className="mt-4 flex items-start gap-2 rounded-2xl border border-emerald-200 bg-emerald-50/80 px-3.5 py-2.5 text-xs leading-relaxed text-[#065F46]">
           <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#059669]" />
           <p>
-            সাইনআপ করার পর সভাপতির অনুমোদন পেলেই আপনি ক্লাবের সকল তথ্য দেখতে পারবেন।
+            {hasClubContext ? (
+              <>
+                অ্যাকাউন্ট খোলার পর <strong>{brand.nameBn}</strong>-এর সভাপতির অনুমোদন পেলেই আপনি ক্লাবে প্রবেশ করতে পারবেন।
+              </>
+            ) : (
+              'অ্যাকাউন্ট খোলার পর আপনি দুটি পথ পাবেন: বিদ্যমান কোনো ক্লাবে যোগ দেওয়া অথবা নিজের নতুন ক্লাব খোলা।'
+            )}
           </p>
         </div>
 
@@ -442,12 +488,21 @@ export function SignupPage() {
           >
             আগেই অ্যাকাউন্ট আছে? লগইন করুন
           </Link>
-          <Link
-            to={`${basePrefix}/apply`}
-            className="tap-scale flex min-h-[48px] w-full items-center justify-center rounded-2xl px-4 text-sm font-semibold text-[#47635A] hover:bg-white/80 hover:text-[#065F46]"
-          >
-            শুধু সদস্য হতে আবেদন করতে চান? আবেদন ফর্ম
-          </Link>
+          {hasClubContext ? (
+            <Link
+              to={`${basePrefix}/apply`}
+              className="tap-scale flex min-h-[48px] w-full items-center justify-center rounded-2xl px-4 text-sm font-semibold text-[#47635A] hover:bg-white/80 hover:text-[#065F46]"
+            >
+              শুধু সদস্য হতে আবেদন করতে চান? আবেদন ফর্ম
+            </Link>
+          ) : (
+            <Link
+              to="/join"
+              className="tap-scale flex min-h-[48px] w-full items-center justify-center rounded-2xl px-4 text-sm font-semibold text-[#065F46] hover:bg-emerald-50"
+            >
+              কোনো ক্লাবে যোগ দিতে চান?
+            </Link>
+          )}
         </div>
       </div>
     </AuthDesktopShell>

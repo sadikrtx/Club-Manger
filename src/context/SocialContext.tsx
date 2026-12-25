@@ -74,6 +74,7 @@ export interface SaveDonorInput {
   mobile: string;
   bloodGroup: SocialBloodGroup;
   area: string;
+  upazila?: string;
   lastDonationDate: string;
   willingToDonate: boolean;
   note: string;
@@ -700,6 +701,7 @@ export function SocialProvider({ children }: { children: ReactNode }) {
         mobile,
         bloodGroup: existingDonor?.isMember ? existingDonor.bloodGroup : bloodGroup,
         area,
+        upazila: (input.upazila || '').trim().slice(0, 120),
         lastDonationDate: input.lastDonationDate || '',
         donationCount: existingDonor ? existingDonor.donationCount : 0,
         willingToDonate: input.willingToDonate,

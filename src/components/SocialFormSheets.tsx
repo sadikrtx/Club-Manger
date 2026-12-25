@@ -63,6 +63,7 @@ export function DonorFormSheet({
   const [mobile, setMobile] = useState('');
   const [bloodGroup, setBloodGroup] = useState<SocialBloodGroup>('O+');
   const [area, setArea] = useState('');
+  const [upazila, setUpazila] = useState('');
   const [lastDonationDate, setLastDonationDate] = useState('');
   const [willingToDonate, setWillingToDonate] = useState(true);
   const [note, setNote] = useState('');
@@ -86,6 +87,7 @@ export function DonorFormSheet({
       setMobile(editingDonor.mobile);
       setBloodGroup(editingDonor.bloodGroup);
       setArea(editingDonor.area);
+      setUpazila(editingDonor.upazila || '');
       setLastDonationDate(editingDonor.lastDonationDate || '');
       setWillingToDonate(editingDonor.willingToDonate);
       setNote(donorNoteMap[editingDonor.id] || '');
@@ -96,6 +98,7 @@ export function DonorFormSheet({
       setMobile('');
       setBloodGroup('O+');
       setArea('');
+      setUpazila('');
       setLastDonationDate('');
       setWillingToDonate(true);
       setNote('');
@@ -161,6 +164,7 @@ export function DonorFormSheet({
         mobile: mobile.trim(),
         bloodGroup,
         area: area.trim(),
+        upazila: upazila.trim(),
         lastDonationDate,
         willingToDonate,
         note: note.trim(),
@@ -318,6 +322,18 @@ export function DonorFormSheet({
             placeholder="যেমন: বানবাড়িয়া পূর্বপাড়া"
             className={inputCls}
             maxLength={SOCIAL_LIMITS.AREA_MAX}
+          />
+        </div>
+
+        <div>
+          <label className={labelCls}>উপজেলা / থানা</label>
+          <input
+            type="text"
+            value={upazila}
+            onChange={(e) => setUpazila(e.target.value)}
+            placeholder="যেমন: সদর / কালীগঞ্জ"
+            className={inputCls}
+            maxLength={120}
           />
         </div>
 

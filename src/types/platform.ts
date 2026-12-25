@@ -134,6 +134,7 @@ export interface ClubRecord {
   hasLogo: boolean;
   chandaAmount: number;
   approvalThreshold: number;
+  clubCode?: string;
   archived?: boolean;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
@@ -146,10 +147,99 @@ export interface ClubSlugRecord {
   clubNameEn: string;
   district: string;
   clubType: ClubType;
+  clubCode?: string;
+  memberCount?: number;
+  presidentName?: string;
   hasLogo: boolean;
   isOwnerClub: boolean;
   active: boolean;
   createdAt?: Timestamp;
+}
+
+export interface ClubCodeRecord {
+  code: string;
+  slug: string;
+  clubId: string;
+  clubNameBn: string;
+  clubNameEn: string;
+  district: string;
+  clubType: ClubType;
+  memberCount?: number;
+  active: boolean;
+  updatedAt?: Timestamp;
+}
+
+export interface ClubInviteRecord {
+  id: string;
+  clubId: string;
+  clubNameBn: string;
+  clubSlug: string;
+  clubCode?: string;
+  targetEmail: string;
+  targetMobile: string;
+  targetName?: string;
+  role: ClubRole;
+  status: 'pending' | 'accepted' | 'revoked';
+  invitedByUid: string;
+  invitedByName: string;
+  acceptedByUid?: string;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+/** Generate a clean, unambiguous 6-character uppercase club join code (e.g. KLR482). */
+export function generateClubCode(slugOrName = ''): string {
+  const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const cleanPrefix = slugOrName
+    .toUpperCase()
+    .replace(/[^A-Z]/g, '')
+    .slice(0, 3);
+  let prefix = cleanPrefix;
+  while (prefix.length < 3) {
+    prefix += letters[Math.floor(Math.random() * letters.length)];
+  }
+  let suffix = '';
+  for (let i = 0; i < 3; i += 1) {
+    suffix += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return `${prefix}${suffix}`;
+}
+
+/**
+ * Parse a pasted invite link, slug, or club code into `{ type: 'slug' | 'code' | 'invite', value }`.
+ */
+export function parseClubJoinInput(raw: string): {
+  slug?: string;
+  code?: string;
+  inviteId?: string;
+} {
+  const text = raw.trim();
+  if (!text) return {};
+
+  // Check if it looks like a URL or path containing /c/<slug>
+  const slugMatch = text.match(/\/c\/([a-z0-9-]{2,64})/i);
+  const inviteMatch = text.match(/[?&]invite=([a-zA-Z0-9_-]{6,128})/);
+  const codeParamMatch = text.match(/[?&]code=([a-zA-Z0-9-]{3,20})/);
+  const slugParamMatch = text.match(/[?&]slug=([a-z0-9-]{2,64})/i);
+
+  const result: { slug?: string; code?: string; inviteId?: string } = {};
+  if (inviteMatch?.[1]) result.inviteId = inviteMatch[1];
+  if (slugMatch?.[1]) result.slug = slugMatch[1].toLowerCase();
+  else if (slugParamMatch?.[1]) result.slug = slugParamMatch[1].toLowerCase();
+  if (codeParamMatch?.[1]) result.code = codeParamMatch[1].toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+  if (result.slug || result.code || result.inviteId) return result;
+
+  // Bare input: if uppercase/short alphanumeric with no spaces -> treat as potential code AND slug
+  const cleanBare = text.replace(/\s+/g, '');
+  if (/^[a-zA-Z0-9-]{3,20}$/.test(cleanBare)) {
+    return {
+      code: cleanBare.toUpperCase().replace(/[^A-Z0-9]/g, ''),
+      slug: cleanBare.toLowerCase(),
+    };
+  }
+  return {};
 }
 
 export interface ClubMembership {
@@ -158,8 +248,9 @@ export interface ClubMembership {
   clubId: string;
   clubNameBn: string;
   clubSlug: string;
+  approverName?: string;
   role: ClubRole;
-  status: 'active' | 'left';
+  status: 'active' | 'pending' | 'rejected' | 'left';
   memberId: string;
   memberNumber: string;
   userName: string;
@@ -202,10 +293,27 @@ export interface PlatformBroadcast {
   segment: BroadcastSegment;
   targetPlanId: string;
   active: boolean;
+  scheduledFor?: Timestamp | null;
   createdBy: string;
   createdByName: string;
   deliveredCount: number;
   readCount: number;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export interface CouponRecord {
+  id: string;
+  code: string;
+  title: string;
+  discountType: 'percent' | 'flat';
+  discountValue: number;
+  planId: string; // '' = all plans
+  maxUses: number; // 0 = unlimited
+  usedCount: number;
+  expiresAt: string; // YYYY-MM-DD or ''
+  active: boolean;
+  createdBy: string;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
 }

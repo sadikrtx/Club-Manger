@@ -1,15 +1,19 @@
 import { useState, type FormEvent } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { AlertCircle, Eye, EyeOff, LogIn } from 'lucide-react';
+import { doc, getDoc } from 'firebase/firestore';
 import { AuthDesktopShell } from '../components/AuthDesktopShell';
 import { BrandMark } from '../components/BrandMark';
 import { PendingGoogleLinkPrompt } from '../components/PendingGoogleLinkPrompt';
 import { useAuth } from '../context/AuthContext';
 import { usePublicClubBrand } from '../hooks/usePublicClubBrand';
 import { getAuthErrorMessage } from '../lib/errors';
+import { db } from '../lib/firebase';
+import { isValidBdMobile, normalizeMobile } from '../lib/members';
 
 export function LoginPage() {
   const { slug } = useParams<{ slug?: string }>();
+  const navigate = useNavigate();
   const brand = usePublicClubBrand(slug);
   const basePrefix = brand.slug ? `/c/${brand.slug}` : '';
   const { loginWithEmail, loginWithGoogle, pendingGoogleLink } = useAuth();
@@ -36,11 +40,13 @@ export function LoginPage() {
     setError(null);
     const errs: { email?: string; password?: string } = {};
 
-    const cleanEmail = email.trim();
-    if (!cleanEmail) {
-      errs.email = 'আপনার ইমেইল ঠিকানা লিখুন।';
-    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-      errs.email = 'সঠিক ইমেইল ঠিকানা লিখুন।';
+    const cleanIdentifier = email.trim();
+    const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanIdentifier);
+    const isPhone = isValidBdMobile(cleanIdentifier);
+    if (!cleanIdentifier) {
+      errs.email = 'আপনার ইমেইল অথবা ১১ সংখ্যার মোবাইল নম্বর লিখুন।';
+    } else if (!isEmail && !isPhone) {
+      errs.email = 'সঠিক ইমেইল অথবা মোবাইল নম্বর লিখুন (যেমন: 017XXXXXXXX)।';
     }
     if (!password) {
       errs.password = 'আপনার পাসওয়ার্ড লিখুন।';
@@ -55,7 +61,25 @@ export function LoginPage() {
 
     setSubmitting(true);
     try {
-      await loginWithEmail(cleanEmail, password, 'member');
+      let resolvedEmail = cleanIdentifier;
+      if (isPhone && !isEmail) {
+        const mobileNorm = normalizeMobile(cleanIdentifier);
+        const snap = await getDoc(doc(db, 'phoneLoginIndex', mobileNorm));
+        if (!snap.exists()) {
+          setError('এই মোবাইল নম্বরে কোনো অ্যাকাউন্ট পাওয়া যায়নি। ইমেইল দিয়ে লগইন করুন অথবা নতুন অ্যাকাউন্ট খুলুন।');
+          return;
+        }
+        const data = snap.data() as { email?: string };
+        if (!data.email) {
+          setError('এই মোবাইল নম্বরে ইমেইল যুক্ত নেই। ইমেইল দিয়ে লগইন করুন।');
+          return;
+        }
+        resolvedEmail = data.email;
+      }
+      await loginWithEmail(resolvedEmail, password, 'member');
+      if (nextPath && nextPath.startsWith('/')) {
+        navigate(nextPath, { replace: true });
+      }
     } catch (err) {
       setError(getAuthErrorMessage(err));
     } finally {
@@ -68,6 +92,9 @@ export function LoginPage() {
     setGoogleSubmitting(true);
     try {
       await loginWithGoogle('member');
+      if (nextPath && nextPath.startsWith('/')) {
+        navigate(nextPath, { replace: true });
+      }
     } catch (err) {
       const code =
         typeof err === 'object' && err !== null && 'code' in err
@@ -96,7 +123,7 @@ export function LoginPage() {
             <span className="text-sm font-bold text-[#065F46]">{brand.nameBn}</span>
           </div>
           <h2 className="text-2xl font-bold text-[#10231C]">সদস্য লগইন</h2>
-          <p className="mt-1 text-sm text-[#47635A]">আপনার অ্যাকাউন্টে প্রবেশ করুন</p>
+          <p className="mt-1 text-sm text-[#47635A]">ইমেইল অথবা মোবাইল নম্বর দিয়ে প্রবেশ করুন</p>
         </div>
 
         {noticeMessage && (
@@ -120,20 +147,19 @@ export function LoginPage() {
 
           <div>
             <label htmlFor="login-email" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
-              ইমেইল
+              ইমেইল অথবা মোবাইল নম্বর
             </label>
             <input
               id="login-email"
-              type="email"
-              inputMode="email"
-              autoComplete="email"
+              type="text"
+              autoComplete="username"
               value={email}
               onChange={(e) => {
                 setEmail(e.target.value);
                 if (fieldErrors.email) setFieldErrors((p) => ({ ...p, email: undefined }));
                 if (error) setError(null);
               }}
-              placeholder="name@example.com"
+              placeholder="name@example.com অথবা 017XXXXXXXX"
               disabled={submitting || googleSubmitting}
               className={`min-h-[48px] w-full rounded-xl border bg-white px-4 text-sm text-[#10231C] placeholder:text-[#47635A]/55 focus:outline-none focus:ring-2 ${
                 fieldErrors.email
@@ -239,8 +265,8 @@ export function LoginPage() {
             </Link>
           </p>
           <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 font-medium text-[#47635A]">
-            <Link to={`${basePrefix}/apply`} className="hover:text-[#059669] hover:underline">
-              সদস্য আবেদন
+            <Link to="/join" className="font-semibold text-[#065F46] hover:underline">
+              কোনো ক্লাবে যোগ দিতে চান?
             </Link>
             <span aria-hidden="true">·</span>
             <Link to={`${basePrefix}/committee-login`} className="hover:text-[#059669] hover:underline">

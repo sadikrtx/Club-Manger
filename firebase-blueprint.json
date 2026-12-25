@@ -1568,6 +1568,50 @@
     "/libraryLoans/{loanId}": {
       "schema": { "type": "object" },
       "description": "Library book borrowing and overdue records."
+    },
+    "/duesPaymentProofs/{proofId}": {
+      "schema": { "type": "object" },
+      "description": "bKash/Nagad manual dues payment screenshot proofs and verification queue."
+    },
+    "/duesReminders/{remId}": {
+      "schema": { "type": "object" },
+      "description": "Club-isolated history log of WhatsApp and SMS dues reminders."
+    },
+    "/sponsorRecords/{sponsorId}": {
+      "schema": { "type": "object" },
+      "description": "Club Sponsor CRM records linked to fund entries."
+    },
+    "/trainingCourses/{courseId}": {
+      "schema": { "type": "object" },
+      "description": "Club training workshops and course participant registries."
+    },
+    "/reliefDistributions/{distId}": {
+      "schema": { "type": "object" },
+      "description": "Relief distribution drives and beneficiary lists."
+    },
+    "/constitutionDocs/{clubId}": {
+      "schema": { "type": "object" },
+      "description": "Current versioned club constitution document."
+    },
+    "/constitutionAcks/{ackId}": {
+      "schema": { "type": "object" },
+      "description": "Timestamped member acknowledgements per constitution version."
+    },
+    "/birthdayWishLogs/{logId}": {
+      "schema": { "type": "object" },
+      "description": "Automated and manual birthday wish log history."
+    },
+    "/supportTickets/{ticketId}": {
+      "schema": { "type": "object" },
+      "description": "Club support inbox tickets reviewed by Super Admin."
+    },
+    "/moderationReports/{reportId}": {
+      "schema": { "type": "object" },
+      "description": "Flagged content moderation queue for Super Admin."
+    },
+    "/platformCmsItems/{itemId}": {
+      "schema": { "type": "object" },
+      "description": "Testimonials and FAQ CMS entries shown on the public landing page."
     }
   }
 }

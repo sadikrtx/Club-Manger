@@ -22,6 +22,7 @@ import { useMembers } from '../context/MembersContext';
 import { db, handleFirestoreError } from '../lib/firebase';
 import { getSaveErrorMessage, normalizeEmail } from '../lib/errors';
 import { compressImageToDataUrl } from '../lib/image';
+import { normalizeMobile } from '../lib/members';
 import { ROLE_META, isClubRole } from '../lib/roles';
 import {
   BLOOD_GROUPS,
@@ -205,6 +206,19 @@ export function UserProfilePage({ onToast }: UserProfilePageProps) {
       }
 
       batch.update(doc(db, 'users', firebaseUser.uid), userUpdate);
+      const mobileNorm = normalizeMobile(cleanPhone);
+      if (/^01[3-9]\d{8}$/.test(mobileNorm) && firebaseUser.email) {
+        batch.set(
+          doc(db, 'phoneLoginIndex', mobileNorm),
+          {
+            mobileNorm,
+            uid: firebaseUser.uid,
+            email: firebaseUser.email.toLowerCase(),
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true },
+        );
+      }
       // Sync DOB & blood group to linked member record so Birthdays & Donor directory stay updated
       if (linkedMember) {
         batch.update(doc(db, 'members', linkedMember.id), {

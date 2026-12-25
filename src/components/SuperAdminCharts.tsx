@@ -1,6 +1,16 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { BarChart3, TrendingUp } from 'lucide-react';
-import { BANGLA_MONTHS, toBanglaDigits } from '../lib/format';
+import {
+  AreaSparklineChart,
+  CHART_COLORS,
+  GroupedBarChart,
+} from './Charts';
+import {
+  BANGLA_MONTHS,
+  formatCompactMoneyBn,
+  formatMonthShortBn,
+  toBanglaDigits,
+} from '../lib/format';
 import type { UserProfile } from '../types/club';
 import type { ClubRecord, SubscriptionPayment } from '../types/platform';
 
@@ -17,6 +27,7 @@ export const DASHBOARD_RANGE_OPTIONS: Array<{ id: DashboardDateRange; label: str
 interface TrendBucket {
   key: string;
   label: string;
+  shortLabel: string;
   clubs: number;
   users: number;
   revenue: number;
@@ -44,17 +55,26 @@ function buildBuckets(
   clubs: ClubRecord[],
   users: UserProfile[],
   payments: SubscriptionPayment[],
+  cumulative: boolean,
 ): TrendBucket[] {
   const now = new Date();
-  const buckets: Array<{ key: string; label: string; startMs: number; endMs: number }> = [];
+  const buckets: Array<{
+    key: string;
+    label: string;
+    shortLabel: string;
+    startMs: number;
+    endMs: number;
+  }> = [];
 
   if (range === '7d') {
     for (let i = 6; i >= 0; i--) {
       const dayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
       const dayEnd = new Date(dayStart.getFullYear(), dayStart.getMonth(), dayStart.getDate() + 1);
+      const label = `${toBanglaDigits(dayStart.getDate())} ${formatMonthShortBn(dayStart.getMonth())}`;
       buckets.push({
         key: `${dayStart.getFullYear()}-${dayStart.getMonth()}-${dayStart.getDate()}`,
-        label: `${toBanglaDigits(dayStart.getDate())}/${toBanglaDigits(dayStart.getMonth() + 1)}`,
+        label,
+        shortLabel: `${toBanglaDigits(dayStart.getDate())}/${toBanglaDigits(dayStart.getMonth() + 1)}`,
         startMs: dayStart.getTime(),
         endMs: dayEnd.getTime(),
       });
@@ -67,9 +87,11 @@ function buildBuckets(
       const endMs = todayEnd - i * stepDays * 24 * 60 * 60 * 1000;
       const startMs = endMs - stepDays * 24 * 60 * 60 * 1000;
       const dStart = new Date(startMs);
+      const shortLabel = `${toBanglaDigits(dStart.getDate())} ${formatMonthShortBn(dStart.getMonth())}`;
       buckets.push({
         key: `b-${i}`,
-        label: `${toBanglaDigits(dStart.getDate())} ${BANGLA_MONTHS[dStart.getMonth()].slice(0, 3)}`,
+        label: shortLabel,
+        shortLabel,
         startMs,
         endMs,
       });
@@ -87,9 +109,11 @@ function buildBuckets(
       const endMs = nextDay
         ? Math.min(monthEnd, new Date(year, month, nextDay).getTime())
         : monthEnd;
+      const label = `সপ্তাহ ${toBanglaDigits(i + 1)}`;
       buckets.push({
         key: `w-${i + 1}`,
-        label: `সপ্তাহ ${toBanglaDigits(i + 1)}`,
+        label,
+        shortLabel: `স-${toBanglaDigits(i + 1)}`,
         startMs: startDate.getTime(),
         endMs,
       });
@@ -100,7 +124,8 @@ function buildBuckets(
       const next = new Date(d.getFullYear(), d.getMonth() + 1, 1);
       buckets.push({
         key: `${d.getFullYear()}-${d.getMonth()}`,
-        label: BANGLA_MONTHS[d.getMonth()].slice(0, 4),
+        label: `${BANGLA_MONTHS[d.getMonth()]} ${toBanglaDigits(d.getFullYear())}`,
+        shortLabel: formatMonthShortBn(d.getMonth()),
         startMs: d.getTime(),
         endMs: next.getTime(),
       });
@@ -108,6 +133,28 @@ function buildBuckets(
   }
 
   const confirmedPayments = payments.filter((p) => p.status === 'confirmed');
+  const rangeStartMs = buckets[0]?.startMs ?? 0;
+
+  let runningClubs = cumulative
+    ? clubs.filter((c) => {
+        const ms = c.createdAt?.toMillis?.() ?? 0;
+        return ms > 0 && ms < rangeStartMs;
+      }).length
+    : 0;
+  let runningUsers = cumulative
+    ? users.filter((u) => {
+        const ms = u.createdAt?.toMillis?.() ?? 0;
+        return ms > 0 && ms < rangeStartMs;
+      }).length
+    : 0;
+  let runningRevenue = cumulative
+    ? confirmedPayments
+        .filter((p) => {
+          const ms = p.confirmedAt?.toMillis?.() ?? p.createdAt?.toMillis?.() ?? 0;
+          return ms > 0 && ms < rangeStartMs;
+        })
+        .reduce((sum, p) => sum + Number(p.amount || 0), 0)
+    : 0;
 
   return buckets.map((b) => {
     const clubCount = clubs.filter((c) => {
@@ -125,9 +172,24 @@ function buildBuckets(
       })
       .reduce((sum, p) => sum + Number(p.amount || 0), 0);
 
+    if (cumulative) {
+      runningClubs += clubCount;
+      runningUsers += userCount;
+      runningRevenue += revSum;
+      return {
+        key: b.key,
+        label: b.label,
+        shortLabel: b.shortLabel,
+        clubs: runningClubs,
+        users: runningUsers,
+        revenue: runningRevenue,
+      };
+    }
+
     return {
       key: b.key,
       label: b.label,
+      shortLabel: b.shortLabel,
       clubs: clubCount,
       users: userCount,
       revenue: revSum,
@@ -142,23 +204,45 @@ export function SuperAdminCharts({
   dateRange,
   loading,
 }: SuperAdminChartsProps) {
+  const [chartMode, setChartMode] = useState<'period' | 'cumulative'>('period');
+  const isCumulative = chartMode === 'cumulative';
+
   const series = useMemo(
-    () => buildBuckets(dateRange, clubs, users, payments),
-    [dateRange, clubs, users, payments],
+    () => buildBuckets(dateRange, clubs, users, payments, isCumulative),
+    [dateRange, clubs, users, payments, isCumulative],
   );
 
-  const maxGrowth = useMemo(
-    () => Math.max(1, ...series.flatMap((s) => [s.clubs, s.users])),
-    [series],
-  );
-  const maxRevenue = useMemo(
-    () => Math.max(1, ...series.map((s) => s.revenue)),
+  const growthData = useMemo(
+    () =>
+      series.map((s) => ({
+        key: s.key,
+        label: s.label,
+        shortLabel: s.shortLabel,
+        values: { clubs: s.clubs, users: s.users },
+      })),
     [series],
   );
 
-  const totalPeriodClubs = series.reduce((s, item) => s + item.clubs, 0);
-  const totalPeriodUsers = series.reduce((s, item) => s + item.users, 0);
-  const totalPeriodRevenue = series.reduce((s, item) => s + item.revenue, 0);
+  const revenueData = useMemo(
+    () =>
+      series.map((s) => ({
+        key: s.key,
+        label: s.label,
+        shortLabel: s.shortLabel,
+        value: s.revenue,
+      })),
+    [series],
+  );
+
+  const totalClubsShown = isCumulative
+    ? series[series.length - 1]?.clubs ?? 0
+    : series.reduce((s, item) => s + item.clubs, 0);
+  const totalUsersShown = isCumulative
+    ? series[series.length - 1]?.users ?? 0
+    : series.reduce((s, item) => s + item.users, 0);
+  const totalRevenueShown = isCumulative
+    ? series[series.length - 1]?.revenue ?? 0
+    : series.reduce((s, item) => s + item.revenue, 0);
 
   if (loading) {
     return (
@@ -167,10 +251,10 @@ export function SuperAdminCharts({
           <div key={idx} className="glass-surface animate-pulse rounded-[22px] p-5 space-y-4">
             <div className="flex items-center justify-between gap-2">
               <div className="h-5 w-44 rounded-lg bg-emerald-100/80" />
-              <div className="h-4 w-24 rounded-lg bg-slate-200/80" />
+              <div className="h-6 w-28 rounded-lg bg-slate-200/80" />
             </div>
-            <div className="flex h-40 items-end gap-3 pt-4">
-              {[50, 75, 40, 90, 65, 80].map((h, i) => (
+            <div className="flex h-44 items-end gap-3 pt-4">
+              {[48, 72, 38, 86, 62, 78].map((h, i) => (
                 <div
                   key={i}
                   className="flex-1 rounded-t-lg bg-emerald-100/70"
@@ -185,117 +269,112 @@ export function SuperAdminCharts({
   }
 
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-      {/* Clubs & Users Growth Trend */}
-      <section className="glass-surface rounded-[22px] border border-[#065F46]/10 p-5">
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <div>
-            <h2 className="flex items-center gap-2 text-base font-bold text-[#10231C]">
-              <BarChart3 className="h-4.5 w-4.5 text-[#059669]" />
-              <span>ক্লাব ও ব্যবহারকারী ট্রেন্ড</span>
-            </h2>
-            <p className="mt-0.5 text-xs text-[#47635A] tabular-nums">
-              নির্বাচিত সময়ে: {toBanglaDigits(totalPeriodClubs)} ক্লাব · {toBanglaDigits(totalPeriodUsers)} ব্যবহারকারী
-            </p>
-          </div>
-          <div className="flex items-center gap-3 text-[11px] font-semibold text-[#47635A]">
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-sm bg-[#059669]" />
-              ক্লাব
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-sm bg-[#0D9488]/65" />
-              ব্যবহারকারী
-            </span>
-          </div>
+    <div className="space-y-3">
+      {/* Period vs Cumulative toggle */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs font-semibold text-[#47635A]">
+          {isCumulative
+            ? 'সর্বমোট ক্রমবর্ধমান বৃদ্ধি দেখানো হচ্ছে'
+            : 'নির্বাচিত সময়ের প্রতিটি ভাগের নতুন সংখ্যা'}
+        </p>
+        <div
+          className="inline-flex rounded-xl border border-[#065F46]/12 bg-white/90 p-0.5"
+          role="group"
+          aria-label="চার্ট দেখার ধরন"
+        >
+          <button
+            type="button"
+            onClick={() => setChartMode('period')}
+            className={`min-h-[30px] rounded-lg px-3 text-xs font-semibold transition-colors ${
+              !isCumulative
+                ? 'bg-[#064E3B] text-white'
+                : 'text-[#47635A] hover:text-[#10231C]'
+            }`}
+          >
+            নির্দিষ্ট সময়
+          </button>
+          <button
+            type="button"
+            onClick={() => setChartMode('cumulative')}
+            className={`min-h-[30px] rounded-lg px-3 text-xs font-semibold transition-colors ${
+              isCumulative
+                ? 'bg-[#064E3B] text-white'
+                : 'text-[#47635A] hover:text-[#10231C]'
+            }`}
+          >
+            ক্রমবর্ধমান
+          </button>
         </div>
+      </div>
 
-        <div className="mt-5 flex h-44 items-end gap-2 border-b border-[#065F46]/12 pb-1 sm:gap-3">
-          {series.map((item) => {
-            const clubPct = item.clubs > 0 ? Math.max(8, Math.round((item.clubs / maxGrowth) * 100)) : 3;
-            const userPct = item.users > 0 ? Math.max(8, Math.round((item.users / maxGrowth) * 100)) : 3;
-            return (
-              <div key={item.key} className="flex flex-1 flex-col items-center justify-end h-full min-w-0">
-                <div className="mb-1 flex items-center gap-1 text-[10px] font-bold tabular-nums text-[#10231C]">
-                  <span>{toBanglaDigits(item.clubs)}</span>
-                  <span className="text-[#47635A]/60">/</span>
-                  <span className="text-teal-700">{toBanglaDigits(item.users)}</span>
-                </div>
-                <div className="flex w-full max-w-[44px] flex-1 items-end justify-center gap-1">
-                  <div
-                    title={`ক্লাব: ${toBanglaDigits(item.clubs)}`}
-                    className={`w-1/2 rounded-t-md transition-all duration-300 ${
-                      item.clubs > 0 ? 'bg-[#059669]' : 'bg-slate-200/70'
-                    }`}
-                    style={{ height: `${clubPct}%` }}
-                  />
-                  <div
-                    title={`ব্যবহারকারী: ${toBanglaDigits(item.users)}`}
-                    className={`w-1/2 rounded-t-md transition-all duration-300 ${
-                      item.users > 0 ? 'bg-[#0D9488]/70' : 'bg-slate-200/50'
-                    }`}
-                    style={{ height: `${userPct}%` }}
-                  />
-                </div>
-              </div>
-            );
-          })}
-        </div>
-        <div className="mt-1.5 flex gap-2 text-center text-[10px] font-semibold text-[#47635A] sm:gap-3">
-          {series.map((item) => (
-            <span key={item.key} className="flex-1 truncate">
-              {item.label}
-            </span>
-          ))}
-        </div>
-      </section>
-
-      {/* Revenue Trend */}
-      <section className="glass-surface rounded-[22px] border border-[#065F46]/10 p-5">
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <div>
-            <h2 className="flex items-center gap-2 text-base font-bold text-[#10231C]">
-              <TrendingUp className="h-4.5 w-4.5 text-[#059669]" />
-              <span>সাবস্ক্রিপশন আয় ট্রেন্ড</span>
-            </h2>
-            <p className="mt-0.5 text-xs text-[#47635A] tabular-nums">
-              নির্বাচিত সময়ে নিশ্চিত আয়: <strong className="text-[#064E3B]">৳{toBanglaDigits(totalPeriodRevenue)}</strong>
-            </p>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        {/* Clubs & Users Growth Trend */}
+        <section className="glass-surface rounded-[22px] border border-[#065F46]/10 p-5 space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h2 className="flex items-center gap-2 text-base font-bold text-[#10231C]">
+                <BarChart3 className="h-4.5 w-4.5 text-[#059669]" />
+                <span>ক্লাব ও ব্যবহারকারী ট্রেন্ড</span>
+              </h2>
+              <p className="mt-0.5 text-xs text-[#47635A] tabular-nums">
+                {isCumulative ? 'মোট সঞ্চয়:' : 'নির্বাচিত সময়ে:'}{' '}
+                <strong className="text-[#065F46]">{toBanglaDigits(totalClubsShown)}</strong> ক্লাব ·{' '}
+                <strong className="text-teal-700">{toBanglaDigits(totalUsersShown)}</strong> ব্যবহারকারী
+              </p>
+            </div>
           </div>
-          <span className="text-[11px] font-semibold text-[#47635A]">নিশ্চিত পেমেন্ট (৳)</span>
-        </div>
 
-        <div className="mt-5 flex h-44 items-end gap-2 border-b border-[#065F46]/12 pb-1 sm:gap-3">
-          {series.map((item) => {
-            const revPct = item.revenue > 0 ? Math.max(10, Math.round((item.revenue / maxRevenue) * 100)) : 3;
-            return (
-              <div key={item.key} className="flex h-full flex-1 flex-col items-center justify-end min-w-0">
-                <span className="mb-1 truncate text-[10px] font-bold tabular-nums text-[#064E3B]">
-                  {item.revenue > 0 ? `৳${toBanglaDigits(item.revenue)}` : '০'}
-                </span>
-                <div className="flex w-full max-w-[36px] flex-1 items-end justify-center">
-                  <div
-                    title={`আয়: ৳${toBanglaDigits(item.revenue)}`}
-                    className={`w-full rounded-t-lg transition-all duration-300 ${
-                      item.revenue > 0
-                        ? 'bg-gradient-to-t from-[#065F46] to-[#10B981]'
-                        : 'bg-slate-200/70'
-                    }`}
-                    style={{ height: `${revPct}%` }}
-                  />
-                </div>
-              </div>
-            );
-          })}
-        </div>
-        <div className="mt-1.5 flex gap-2 text-center text-[10px] font-semibold text-[#47635A] sm:gap-3">
-          {series.map((item) => (
-            <span key={item.key} className="flex-1 truncate">
-              {item.label}
-            </span>
-          ))}
-        </div>
-      </section>
+          <GroupedBarChart
+            data={growthData}
+            series={[
+              {
+                key: 'clubs',
+                label: 'ক্লাব',
+                color: CHART_COLORS.incomeDark,
+                gradientTo: CHART_COLORS.incomeLight,
+              },
+              {
+                key: 'users',
+                label: 'ব্যবহারকারী',
+                color: CHART_COLORS.users,
+                gradientTo: CHART_COLORS.usersLight,
+              },
+            ]}
+            valueFormat="count"
+            height={188}
+            emptyMessage="এই সময়ে এখনো কোনো নতুন ক্লাব বা ব্যবহারকারী নেই"
+            hideZeroLabels
+          />
+        </section>
+
+        {/* Revenue Trend */}
+        <section className="glass-surface rounded-[22px] border border-[#065F46]/10 p-5 space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h2 className="flex items-center gap-2 text-base font-bold text-[#10231C]">
+                <TrendingUp className="h-4.5 w-4.5 text-[#059669]" />
+                <span>সাবস্ক্রিপশন আয় ট্রেন্ড</span>
+              </h2>
+              <p className="mt-0.5 text-xs text-[#47635A] tabular-nums">
+                {isCumulative ? 'মোট নিশ্চিত আয়:' : 'নির্বাচিত সময়ে নিশ্চিত আয়:'}{' '}
+                <strong className="text-[#064E3B]">{formatCompactMoneyBn(totalRevenueShown)}</strong>
+              </p>
+            </div>
+            <span className="text-[11px] font-semibold text-[#47635A]">নিশ্চিত পেমেন্ট (৳)</span>
+          </div>
+
+          <AreaSparklineChart
+            data={revenueData}
+            color={CHART_COLORS.income}
+            gradientFrom={CHART_COLORS.incomeLight}
+            valueFormat="money"
+            height={188}
+            showPeakCallout
+            seriesLabel="সাবস্ক্রিপশন আয়"
+            emptyMessage="এই সময়ে এখনো নিশ্চিত পেমেন্ট আসেনি"
+          />
+        </section>
+      </div>
     </div>
   );
 }

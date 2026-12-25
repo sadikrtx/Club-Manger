@@ -1,20 +1,32 @@
 import { useMemo } from 'react';
 import {
   Activity,
-  BarChart3,
   ShieldAlert,
   TrendingUp,
   Users,
   Wallet,
 } from 'lucide-react';
+import {
+  AreaSparklineChart,
+  CHART_COLORS,
+  ChartEmptyGhost,
+  GroupedBarChart,
+  MiniSparkline,
+} from '../components/Charts';
 import { useAuth } from '../context/AuthContext';
 import { useFinance } from '../context/FinanceContext';
 import { useMembers } from '../context/MembersContext';
 import { useNoticeMeeting } from '../context/NoticeMeetingContext';
-import { formatMoney, formatMonthLabel, shiftMonth, getCurrentMonth } from '../lib/finance';
+import { formatMoney, formatMonthLabel, getCurrentMonth, shiftMonth } from '../lib/finance';
+import { formatPercentBn, toBanglaDigits } from '../lib/format';
 import { ClubRole, MemberStatus } from '../types/club';
 import { MoneyEntryStatus, MoneyEntryType } from '../types/finance';
 import { AttendanceStatus } from '../types/noticeMeeting';
+
+function deltaPct(curr: number, prev: number): number | null {
+  if (prev <= 0) return curr > 0 ? 100 : null;
+  return Math.round(((curr - prev) / prev) * 100);
+}
 
 export function InsightsAnalyticsPage() {
   const { profile } = useAuth();
@@ -36,12 +48,20 @@ export function InsightsAnalyticsPage() {
   );
 
   // 1. Cumulative member growth per month (last 6 months)
-  const memberGrowthSeries = useMemo(() => {
-    return months6.map((ym) => {
-      const count = activeMembers.filter((m) => (m.joinedDate || '').slice(0, 7) <= ym).length;
-      return { ym, label: formatMonthLabel(ym), count };
-    });
-  }, [activeMembers, months6]);
+  const memberGrowthSeries = useMemo(
+    () =>
+      months6.map((ym) => {
+        const count = activeMembers.filter((m) => (m.joinedDate || '').slice(0, 7) <= ym).length;
+        const lbl = formatMonthLabel(ym);
+        return {
+          key: ym,
+          label: lbl,
+          shortLabel: lbl.split(' ')[0],
+          value: count,
+        };
+      }),
+    [activeMembers, months6],
+  );
 
   // 2. Monthly dues collection % + total collected per month (last 6 months)
   const duesSeries = useMemo(() => {
@@ -56,7 +76,14 @@ export function InsightsAnalyticsPage() {
         }
       });
       const pct = monthlyFee > 0 ? Math.min(100, Math.round((collected / expectedTotal) * 100)) : 0;
-      return { ym, label: formatMonthLabel(ym), collected, pct };
+      const lbl = formatMonthLabel(ym);
+      return {
+        ym,
+        label: lbl,
+        shortLabel: lbl.split(' ')[0],
+        collected,
+        pct,
+      };
     });
   }, [activeMembers.length, chandaSettings, entries, months6]);
 
@@ -124,116 +151,186 @@ export function InsightsAnalyticsPage() {
     );
   }
 
-  const maxGrowth = Math.max(1, ...memberGrowthSeries.map((d) => d.count));
+  const memberDelta = deltaPct(
+    memberGrowthSeries[memberGrowthSeries.length - 1]?.value ?? 0,
+    memberGrowthSeries[memberGrowthSeries.length - 2]?.value ?? 0,
+  );
+  const duesLatest = duesSeries[duesSeries.length - 1];
+  const duesPrev = duesSeries[duesSeries.length - 2];
+  const duesDelta = deltaPct(duesLatest?.collected ?? 0, duesPrev?.collected ?? 0);
+  const avgAttendance =
+    attendanceTrend.length > 0
+      ? Math.round(attendanceTrend.reduce((s, t) => s + t.pct, 0) / attendanceTrend.length)
+      : null;
 
   return (
     <div className="space-y-5 pb-8">
-      <section className="glass-surface rounded-[24px] p-5 flex items-center gap-3">
-        <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#ECFDF5] text-[#065F46]">
-          <BarChart3 className="h-6 w-6" />
+      {/* KPI Row with Sparklines & vs Last Month Delta */}
+      <section className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
+        <div className="list-card rounded-[20px] p-4 space-y-2">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <p className="text-xs font-semibold text-[#47635A]">সক্রিয় সদস্য</p>
+              <p className="mt-1 text-2xl font-bold tabular-nums text-[#10231C]">
+                {toBanglaDigits(activeMembers.length)} জন
+              </p>
+            </div>
+            {memberDelta !== null && (
+              <span
+                className={`rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${
+                  memberDelta >= 0
+                    ? 'bg-[#ECFDF5] text-[#065F46]'
+                    : 'bg-rose-50 text-rose-700'
+                }`}
+              >
+                {memberDelta >= 0 ? `+${toBanglaDigits(memberDelta)}%` : `${toBanglaDigits(memberDelta)}%`} গত মাস
+              </span>
+            )}
+          </div>
+          <MiniSparkline
+            values={memberGrowthSeries.map((d) => d.value)}
+            color={CHART_COLORS.users}
+            height={32}
+          />
         </div>
-        <div>
-          <h1 className="text-xl font-bold text-[#10231C]">ইনসাইট ও বিশ্লেষণ</h1>
-          <p className="text-xs text-[#47635A]">
-            সদস্য বৃদ্ধি, মাসিক চাঁদা আদায় %, উপস্থিতির ধারা ও সক্রিয় সদস্যদের বাস্তব পরিসংখ্যান।
-          </p>
+
+        <div className="list-card rounded-[20px] p-4 space-y-2">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <p className="text-xs font-semibold text-[#47635A]">এই মাসের চাঁদা আদায়</p>
+              <p className="mt-1 text-2xl font-bold tabular-nums text-[#10231C]">
+                {formatMoney(duesLatest?.collected ?? 0)}
+              </p>
+            </div>
+            {duesDelta !== null && (
+              <span
+                className={`rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${
+                  duesDelta >= 0
+                    ? 'bg-[#ECFDF5] text-[#065F46]'
+                    : 'bg-rose-50 text-rose-700'
+                }`}
+              >
+                {duesDelta >= 0 ? `+${toBanglaDigits(duesDelta)}%` : `${toBanglaDigits(duesDelta)}%`} গত মাস
+              </span>
+            )}
+          </div>
+          <MiniSparkline
+            values={duesSeries.map((d) => d.collected)}
+            color={CHART_COLORS.income}
+            height={32}
+          />
+        </div>
+
+        <div className="list-card rounded-[20px] p-4 space-y-2">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <p className="text-xs font-semibold text-[#47635A]">গড় সভার উপস্থিতি</p>
+              <p className="mt-1 text-2xl font-bold tabular-nums text-[#10231C]">
+                {avgAttendance !== null ? formatPercentBn(avgAttendance) : '—'}
+              </p>
+            </div>
+            <span className="text-[11px] font-semibold text-[#47635A]">
+              {attendanceTrend.length > 0
+                ? `${toBanglaDigits(attendanceTrend.length)}টি সভা`
+                : 'তথ্য নেই'}
+            </span>
+          </div>
+          <MiniSparkline
+            values={attendanceTrend.map((d) => d.pct)}
+            color={CHART_COLORS.incomeDark}
+            height={32}
+          />
         </div>
       </section>
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        {/* Member Growth Chart */}
+        {/* Member Growth Area Chart */}
         <section className="list-card rounded-[24px] p-5 space-y-4">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Users className="h-5 w-5 text-[#059669]" />
+              <Users className="h-5 w-5 text-[#0D9488]" />
               <h2 className="text-base font-bold text-[#10231C]">সদস্য বৃদ্ধির ধারা (৬ মাস)</h2>
             </div>
-            <span className="text-sm font-bold tabular-nums text-[#065F46]">
-              মোট {activeMembers.length} জন
+            <span className="text-xs font-bold tabular-nums text-[#065F46]">
+              মোট {toBanglaDigits(activeMembers.length)} জন
             </span>
           </div>
-          <div className="grid grid-cols-6 items-end gap-2 pt-4" style={{ height: 180 }}>
-            {memberGrowthSeries.map((item) => {
-              const hPct = Math.max(10, Math.round((item.count / maxGrowth) * 100));
-              return (
-                <div key={item.ym} className="flex h-full flex-col items-center justify-end gap-1.5">
-                  <span className="text-[11px] font-bold tabular-nums text-[#065F46]">
-                    {item.count}
-                  </span>
-                  <div className="flex w-full flex-1 items-end">
-                    <div
-                      className="w-full rounded-t-xl bg-[#059669] transition-all"
-                      style={{ height: `${hPct}%` }}
-                    />
-                  </div>
-                  <span className="truncate text-[10px] font-semibold text-[#47635A]">
-                    {item.label.split(' ')[0]}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
+          <AreaSparklineChart
+            data={memberGrowthSeries}
+            color={CHART_COLORS.users}
+            gradientFrom={CHART_COLORS.usersLight}
+            valueFormat="count"
+            seriesLabel="সদস্য"
+            showPeakCallout
+            emptyMessage="এখনো কোনো সদস্য যুক্ত হয়নি"
+            emptyCtaLabel="সদস্য যোগ করুন"
+            emptyCtaTo="/members"
+          />
         </section>
 
-        {/* Monthly Dues Collection % */}
+        {/* Monthly Dues Collection % Bars */}
         <section className="list-card rounded-[24px] p-5 space-y-4">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Wallet className="h-5 w-5 text-[#059669]" />
-              <h2 className="text-base font-bold text-[#10231C]">মাসিক চাঁদা আদায়ের হার</h2>
+              <h2 className="text-base font-bold text-[#10231C]">মাসিক চাঁদা আদায়ের হার (%)</h2>
             </div>
             <span className="text-xs font-semibold text-[#47635A]">গত ৬ মাস</span>
           </div>
-          <div className="space-y-2.5">
-            {duesSeries.map((row) => (
-              <div key={row.ym} className="space-y-1">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold text-[#10231C]">{row.label}</span>
-                  <span className="font-bold tabular-nums text-[#065F46]">
-                    {formatMoney(row.collected)} ({row.pct}%)
-                  </span>
-                </div>
-                <div className="h-2 w-full overflow-hidden rounded-full bg-[#10231C]/8">
-                  <div
-                    className="h-full rounded-full bg-[#059669]"
-                    style={{ width: `${row.pct}%` }}
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
+          <GroupedBarChart
+            data={duesSeries.map((r) => ({
+              key: r.ym,
+              label: r.label,
+              shortLabel: r.shortLabel,
+              values: { pct: r.pct },
+            }))}
+            series={[
+              {
+                key: 'pct',
+                label: 'আদায় %',
+                color: CHART_COLORS.incomeDark,
+                gradientTo: CHART_COLORS.incomeLight,
+              },
+            ]}
+            valueFormat="percent"
+            showLegend={false}
+            thresholdValue={75}
+            thresholdLabel="৭৫%"
+            emptyMessage="চাঁদা আদায়ের তথ্য এখনো নেই"
+            emptyCtaLabel="চাঁদা সেট করুন"
+            emptyCtaTo="/finance/chanda"
+          />
         </section>
 
-        {/* Attendance Trend */}
+        {/* Attendance Trend Bars */}
         <section className="list-card rounded-[24px] p-5 space-y-4">
           <div className="flex items-center gap-2">
             <TrendingUp className="h-5 w-5 text-[#059669]" />
-            <h2 className="text-base font-bold text-[#10231C]">সভায় উপস্থিতির ধারা</h2>
+            <h2 className="text-base font-bold text-[#10231C]">সভায় উপস্থিতির ধারা (%)</h2>
           </div>
-          {attendanceTrend.length === 0 ? (
-            <p className="rounded-2xl bg-[#F3F6F5] px-4 py-6 text-center text-sm text-[#47635A]">
-              এখনো কোনো সভার হাজিরা রেকর্ড করা হয়নি।
-            </p>
-          ) : (
-            <div className="space-y-3">
-              {attendanceTrend.map((m, idx) => (
-                <div key={`${m.title}_${idx}`} className="space-y-1">
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="truncate font-semibold text-[#10231C]">{m.title}</span>
-                    <span className="shrink-0 font-bold tabular-nums text-[#065F46]">
-                      {m.present}/{m.total} ({m.pct}%)
-                    </span>
-                  </div>
-                  <div className="h-2 w-full overflow-hidden rounded-full bg-[#10231C]/8">
-                    <div
-                      className="h-full rounded-full bg-[#059669]"
-                      style={{ width: `${m.pct}%` }}
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
+          <GroupedBarChart
+            data={attendanceTrend.map((m, idx) => ({
+              key: `${m.date}-${idx}`,
+              label: `${m.title} (${toBanglaDigits(m.present)}/${toBanglaDigits(m.total)})`,
+              shortLabel: m.title.slice(0, 7),
+              values: { pct: m.pct },
+            }))}
+            series={[
+              {
+                key: 'pct',
+                label: 'উপস্থিতি %',
+                color: CHART_COLORS.users,
+                gradientTo: CHART_COLORS.usersLight,
+              },
+            ]}
+            valueFormat="percent"
+            showLegend={false}
+            thresholdValue={75}
+            thresholdLabel="৭৫%"
+            emptyMessage="এখনো কোনো সভার হাজিরা রেকর্ড করা হয়নি"
+            emptyCtaLabel="হাজিরা নিন"
+            emptyCtaTo="/attendance"
+          />
         </section>
 
         {/* Top Active Members */}
@@ -243,21 +340,25 @@ export function InsightsAnalyticsPage() {
             <h2 className="text-base font-bold text-[#10231C]">সবচেয়ে সক্রিয় সদস্য</h2>
           </div>
           {topActiveMembers.length === 0 ? (
-            <p className="rounded-2xl bg-[#F3F6F5] px-4 py-6 text-center text-sm text-[#47635A]">
-              সদস্য যুক্ত হলে এখানে সক্রিয়তার সারসংক্ষেপ দেখাবে।
-            </p>
+            <ChartEmptyGhost
+              message="সদস্য যুক্ত হলে এখানে সক্রিয়তার সারসংক্ষেপ দেখাবে"
+              ctaLabel="সদস্য যোগ করুন"
+              ctaTo="/members"
+              variant="bars"
+              heightClass="h-40"
+            />
           ) : (
             <div className="divide-y divide-[#10231C]/8">
               {topActiveMembers.map((row, idx) => (
                 <div key={row.member.id} className="flex items-center justify-between gap-2 py-2.5 text-sm">
                   <div className="flex min-w-0 items-center gap-2.5">
                     <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#ECFDF5] text-xs font-bold tabular-nums text-[#065F46]">
-                      {idx + 1}
+                      {toBanglaDigits(idx + 1)}
                     </span>
                     <span className="truncate font-bold text-[#10231C]">{row.member.name}</span>
                   </div>
                   <span className="shrink-0 text-xs tabular-nums text-[#47635A]">
-                    উপস্থিতি {row.present} · চাঁদা {row.paid}
+                    উপস্থিতি {toBanglaDigits(row.present)} · চাঁদা {toBanglaDigits(row.paid)}
                   </span>
                 </div>
               ))}

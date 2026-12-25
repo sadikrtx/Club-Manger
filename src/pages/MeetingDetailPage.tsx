@@ -21,11 +21,14 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { collection, doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { BottomSheet } from '../components/BottomSheet';
 import { MeetingFormSheet } from '../components/MeetingFormSheet';
 import { SkeletonCards } from '../components/SkeletonCards';
 import { useAuth } from '../context/AuthContext';
+import { usePlatform } from '../context/PlatformContext';
 import { useMembers } from '../context/MembersContext';
+import { db } from '../lib/firebase';
 import { useNoticeMeeting } from '../context/NoticeMeetingContext';
 import { useSms } from '../context/SmsContext';
 import { SmsRecipientGroup, SmsTemplateKey } from '../types/sms';
@@ -56,7 +59,8 @@ interface MeetingDetailPageProps {
 export function MeetingDetailPage({ onToast }: MeetingDetailPageProps) {
   const { meetingId } = useParams<{ meetingId: string }>();
   const navigate = useNavigate();
-  const { firebaseUser } = useAuth();
+  const { firebaseUser, profile } = useAuth();
+  const { activeClubId } = usePlatform();
   const { members } = useMembers();
   const {
     meetings,
@@ -94,6 +98,8 @@ export function MeetingDetailPage({ onToast }: MeetingDetailPageProps) {
   const [decisionDeadline, setDecisionDeadline] = useState('');
   const [decisionBusy, setDecisionBusy] = useState(false);
   const [decisionError, setDecisionError] = useState('');
+  const [autoCreateTask, setAutoCreateTask] = useState(true);
+  const [convertingDecisionId, setConvertingDecisionId] = useState<string | null>(null);
 
   const meeting = useMemo(
     () => meetings.find((m) => m.id === meetingId) || null,
@@ -256,15 +262,70 @@ export function MeetingDetailPage({ onToast }: MeetingDetailPageProps) {
         responsibleMember: responsible,
         deadline: decisionDeadline,
       });
+      if (autoCreateTask && activeClubId && firebaseUser) {
+        const taskRef = doc(collection(db, 'clubTasks'));
+        await setDoc(taskRef, {
+          id: taskRef.id,
+          clubId: activeClubId,
+          title: cleanText.slice(0, 160),
+          description: `সভা "${meeting.title}"-এর কার্যবিবরণী থেকে স্বয়ংক্রিয়ভাবে তৈরি।`,
+          assigneeMemberId: responsible?.id || '',
+          assigneeUid: '',
+          assigneeName: responsible?.name || '',
+          dueDate: decisionDeadline || '',
+          priority: 'medium',
+          status: 'todo',
+          reminderSentAt: null,
+          createdBy: firebaseUser.uid,
+          createdByName: (profile?.name || 'কমিটি').slice(0, 100),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
       setDecisionText('');
       setDecisionMemberId('');
       setDecisionDeadline('');
       setDecisionOpen(false);
-      onToast('success', 'নতুন সিদ্ধান্ত যুক্ত করা হয়েছে।');
+      onToast(
+        'success',
+        autoCreateTask
+          ? 'সিদ্ধান্ত ও স্বয়ংক্রিয় কাজ (Tasks) যুক্ত করা হয়েছে।'
+          : 'নতুন সিদ্ধান্ত যুক্ত করা হয়েছে।',
+      );
     } catch (err) {
       setDecisionError(getSaveErrorMessage(err));
     } finally {
       setDecisionBusy(false);
+    }
+  };
+
+  const handleConvertDecisionToTask = async (d: (typeof meetingDecisions)[number]) => {
+    if (!activeClubId || !firebaseUser || convertingDecisionId) return;
+    setConvertingDecisionId(d.id);
+    try {
+      const taskRef = doc(collection(db, 'clubTasks'));
+      await setDoc(taskRef, {
+        id: taskRef.id,
+        clubId: activeClubId,
+        title: d.text.slice(0, 160),
+        description: `সভা "${meeting.title}"-এর সিদ্ধান্ত থেকে তৈরি।`,
+        assigneeMemberId: d.responsibleMemberId || '',
+        assigneeUid: '',
+        assigneeName: d.responsibleMemberName || '',
+        dueDate: d.deadline || '',
+        priority: 'medium',
+        status: 'todo',
+        reminderSentAt: null,
+        createdBy: firebaseUser.uid,
+        createdByName: (profile?.name || 'কমিটি').slice(0, 100),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      onToast('success', 'সিদ্ধান্তটি “কাজ ও দায়িত্ব” তালিকায় যোগ হয়েছে।');
+    } catch (err) {
+      onToast('error', getSaveErrorMessage(err));
+    } finally {
+      setConvertingDecisionId(null);
     }
   };
 
@@ -661,7 +722,7 @@ export function MeetingDetailPage({ onToast }: MeetingDetailPageProps) {
                 setDecisionError('');
                 setDecisionOpen(true);
               }}
-              className="tap-scale inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-amber-600 px-3.5 text-xs font-bold text-white shadow-sm hover:bg-amber-700"
+              className="tap-scale inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#059669] px-3.5 text-xs font-bold text-white shadow-sm hover:bg-[#065F46]"
             >
               <Plus className="h-4 w-4" />
               <span>নতুন সিদ্ধান্ত</span>
@@ -745,10 +806,21 @@ export function MeetingDetailPage({ onToast }: MeetingDetailPageProps) {
                               onToast('error', getSaveErrorMessage(err));
                             }
                           }}
-                          className="tap-scale inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 text-xs font-bold text-white hover:bg-emerald-700"
+                          className="tap-scale inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 text-xs font-bold text-white hover:bg-emerald-700"
                         >
                           <Check className="h-4 w-4" />
                           <span>সম্পন্ন হিসেবে চিহ্নিত করুন</span>
+                        </button>
+                      )}
+                      {!done && canManage && (
+                        <button
+                          type="button"
+                          disabled={convertingDecisionId === d.id}
+                          onClick={() => void handleConvertDecisionToTask(d)}
+                          className="tap-scale inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-emerald-200 bg-[#ECFDF5] px-3.5 text-xs font-bold text-[#065F46] disabled:opacity-60"
+                        >
+                          <ClipboardList className="h-3.5 w-3.5" />
+                          <span>কাজে রূপান্তর</span>
                         </button>
                       )}
                       {done && canManage && (
@@ -909,9 +981,21 @@ export function MeetingDetailPage({ onToast }: MeetingDetailPageProps) {
             <BanglaDateInput
               value={decisionDeadline}
               onChange={(val) => setDecisionDeadline(val)}
-              className="w-full min-h-[50px] rounded-2xl border border-[#10231C]/15 bg-white px-4 text-base text-[#10231C] focus:border-amber-500 focus:outline-none"
+              className="w-full min-h-[50px] rounded-2xl border border-[#10231C]/15 bg-white px-4 text-base text-[#10231C] focus:border-emerald-500 focus:outline-none"
             />
           </div>
+
+          <label className="flex min-h-[44px] cursor-pointer items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-[#ECFDF5]/60 px-4 py-2">
+            <span className="text-xs font-bold text-[#065F46]">
+              স্বয়ংক্রিয়ভাবে “কাজ ও দায়িত্ব” তালিকায় কাজ তৈরি করুন
+            </span>
+            <input
+              type="checkbox"
+              checked={autoCreateTask}
+              onChange={(e) => setAutoCreateTask(e.target.checked)}
+              className="h-4 w-4 accent-[#059669]"
+            />
+          </label>
         </div>
       </BottomSheet>
     </div>

@@ -26,29 +26,20 @@ import { usePlatform } from '../context/PlatformContext';
 import { useSports } from '../context/SportsContext';
 import { resolveEffectiveClubId } from '../lib/clubScope';
 import { formatDateBnEn } from '../lib/finance';
+import { BANGLA_MONTHS, getLocalTodayIso, toBanglaDigits } from '../lib/format';
 import { COMMITTEE_ROLES, ClubRole, MemberStatus } from '../types/club';
-
-const BN_MONTHS = [
-  'জানুয়ারি',
-  'ফেব্রুয়ারি',
-  'মার্চ',
-  'এপ্রিল',
-  'মে',
-  'জুন',
-  'জুলাই',
-  'আগস্ট',
-  'সেপ্টেম্বর',
-  'অক্টোবর',
-  'নভেম্বর',
-  'ডিসেম্বর',
-];
 
 const BN_DAYS = ['রবি', 'সোম', 'মঙ্গল', 'বুধ', 'বৃহঃ', 'শুক্র', 'শনি'];
 
-const BN_DIGITS = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
-function toBnDigits(n: number | string): string {
-  return String(n).replace(/[0-9]/g, (d) => BN_DIGITS[Number(d)] || d);
-}
+const BD_NATIONAL_HOLIDAYS: Array<{ mmDd: string; title: string; subtitle: string }> = [
+  { mmDd: '02-21', title: 'শহীদ দিবস ও আন্তর্জাতিক মাতৃভাষা দিবস', subtitle: 'জাতীয় দিবস ও সরকারি ছুটি' },
+  { mmDd: '03-26', title: 'স্বাধীনতা ও জাতীয় দিবস', subtitle: 'জাতীয় দিবস ও সরকারি ছুটি' },
+  { mmDd: '04-14', title: 'পহেলা বৈশাখ (বাংলা নববর্ষ)', subtitle: 'বাংলা নববর্ষ ও সরকারি ছুটি' },
+  { mmDd: '05-01', title: 'মে দিবস (আন্তর্জাতিক শ্রমিক দিবস)', subtitle: 'আন্তর্জাতিক দিবস ও সরকারি ছুটি' },
+  { mmDd: '08-05', title: 'জুলাই গণঅভ্যুত্থান দিবস', subtitle: 'জাতীয় দিবস' },
+  { mmDd: '12-16', title: 'বিজয় দিবস', subtitle: 'জাতীয় দিবস ও সরকারি ছুটি' },
+  { mmDd: '12-25', title: 'বড়দিন', subtitle: 'সরকারি ছুটি' },
+];
 
 type CalendarItemKind =
   | 'meeting'
@@ -57,7 +48,8 @@ type CalendarItemKind =
   | 'dues'
   | 'birthday'
   | 'election'
-  | 'task';
+  | 'task'
+  | 'holiday';
 
 interface CalendarItem {
   id: string;
@@ -115,6 +107,11 @@ const KIND_META: Record<
     badgeClass: 'bg-amber-50 text-amber-800',
     dotClass: 'bg-amber-600',
   },
+  holiday: {
+    label: 'জাতীয় দিবস',
+    badgeClass: 'bg-rose-50 text-rose-700',
+    dotClass: 'bg-rose-500',
+  },
 };
 
 function renderKindIcon(kind: CalendarItemKind) {
@@ -133,6 +130,8 @@ function renderKindIcon(kind: CalendarItemKind) {
       return <Vote className="h-4 w-4" />;
     case 'task':
       return <CheckSquare className="h-4 w-4" />;
+    case 'holiday':
+      return <CalendarDays className="h-4 w-4" />;
   }
 }
 
@@ -160,7 +159,7 @@ export function CalendarPlannerPage({
   const role = profile?.role as ClubRole | undefined;
   const isCommittee = Boolean(role && COMMITTEE_ROLES.includes(role));
 
-  const todayIso = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  const todayIso = useMemo(() => getLocalTodayIso(), []);
   const [cursorDate, setCursorDate] = useState(() => {
     const now = new Date();
     return new Date(now.getFullYear(), now.getMonth(), 1);
@@ -225,7 +224,7 @@ export function CalendarPlannerPage({
       const dt = new Date(sunday);
       dt.setDate(sunday.getDate() + i);
       return {
-        date: dt.toISOString().slice(0, 10),
+        date: getLocalTodayIso(dt),
         day: dt.getDate(),
         weekday: dt.getDay(),
       };
@@ -279,10 +278,24 @@ export function CalendarPlannerPage({
         date: duesDay,
         kind: 'dues',
         title: 'মাসিক চাঁদা পরিশোধের শেষ সময়',
-        subtitle: `${BN_MONTHS[monthIdx]} মাসের চাঁদা`,
+        subtitle: `${BANGLA_MONTHS[monthIdx]} মাসের চাঁদা`,
         to: '/finance/chanda',
       });
     }
+
+    const holidayMonthPrefix = `${String(monthIdx + 1).padStart(2, '0')}-`;
+    BD_NATIONAL_HOLIDAYS.forEach((hol) => {
+      if (!hol.mmDd.startsWith(holidayMonthPrefix)) return;
+      const dayNum = Number(hol.mmDd.slice(3, 5));
+      items.push({
+        id: `hol_${year}_${hol.mmDd}`,
+        date: isoDate(year, monthIdx, dayNum),
+        kind: 'holiday',
+        title: hol.title,
+        subtitle: hol.subtitle,
+        to: '',
+      });
+    });
 
     const activeMonthMm = String(monthIdx + 1).padStart(2, '0');
     members.forEach((mem) => {
@@ -378,7 +391,7 @@ export function CalendarPlannerPage({
     if (viewMode === 'week') {
       const dt = new Date(`${selectedDay}T00:00:00`);
       dt.setDate(dt.getDate() + delta * 7);
-      const nextIso = dt.toISOString().slice(0, 10);
+      const nextIso = getLocalTodayIso(dt);
       setSelectedDay(nextIso);
       setCursorDate(new Date(dt.getFullYear(), dt.getMonth(), 1));
       return;
@@ -409,7 +422,7 @@ export function CalendarPlannerPage({
           </button>
           <div className="min-w-[140px] text-center">
             <p className="text-base font-bold text-[#10231C]">
-              {BN_MONTHS[monthIdx]} {toBnDigits(year)}
+              {BANGLA_MONTHS[monthIdx]} {toBanglaDigits(year)}
             </p>
           </div>
           <button
@@ -476,6 +489,7 @@ export function CalendarPlannerPage({
             { key: 'birthday', label: 'জন্মদিন' },
             { key: 'election', label: 'নির্বাচন/ভোট' },
             { key: 'task', label: 'কাজ' },
+            { key: 'holiday', label: 'জাতীয় দিবস' },
           ] as const
         ).map((f) => (
           <button
@@ -544,7 +558,7 @@ export function CalendarPlannerPage({
                             : 'text-[#10231C]'
                       }`}
                     >
-                      {toBnDigits(cell.day)}
+                      {toBanglaDigits(cell.day)}
                     </span>
 
                     {dayItems.length > 0 && (
@@ -556,8 +570,8 @@ export function CalendarPlannerPage({
                           />
                         ))}
                         {dayItems.length > 3 && (
-                          <span className="text-[9px] font-bold text-[#065F46] tabular-nums">
-                            +{toBnDigits(dayItems.length - 3)}
+                          <span className="text-[11px] font-bold text-[#065F46] tabular-nums">
+                            +{toBanglaDigits(dayItems.length - 3)}
                           </span>
                         )}
                       </div>
@@ -591,10 +605,10 @@ export function CalendarPlannerPage({
                         isToday ? 'border-2 border-[#059669] bg-[#ECFDF5] text-[#065F46]' : 'text-[#10231C]'
                       }`}
                     >
-                      {toBnDigits(cell.day)}
+                      {toBanglaDigits(cell.day)}
                     </span>
                     <span className="text-[11px] font-bold text-[#065F46] tabular-nums">
-                      {dayItems.length > 0 ? `${toBnDigits(dayItems.length)}টি` : '—'}
+                      {dayItems.length > 0 ? `${toBanglaDigits(dayItems.length)}টি` : '—'}
                     </span>
                   </button>
                 );
@@ -607,7 +621,7 @@ export function CalendarPlannerPage({
         <section className="list-card rounded-[22px] p-4 lg:col-span-5 xl:col-span-4 space-y-3">
           <SectionBar
             title={formatDateBnEn(selectedDay)}
-            meta={`${toBnDigits(selectedItems.length)}টি নির্ধারিত কার্যক্রম`}
+            meta={`${toBanglaDigits(selectedItems.length)}টি নির্ধারিত কার্যক্রম`}
           />
 
           {selectedItems.length === 0 ? (
@@ -620,12 +634,8 @@ export function CalendarPlannerPage({
             <div className="space-y-2.5">
               {selectedItems.map((item) => {
                 const meta = KIND_META[item.kind];
-                return (
-                  <Link
-                    key={item.id}
-                    to={item.to}
-                    className="flex items-start gap-3 rounded-xl border border-[#10231C]/8 bg-[#F4F7F6]/70 p-3 transition-colors hover:bg-[#ECFDF5]/60"
-                  >
+                const body = (
+                  <>
                     <span
                       className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${meta.badgeClass}`}
                     >
@@ -634,7 +644,7 @@ export function CalendarPlannerPage({
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
                         <span
-                          className={`rounded-md px-2 py-0.5 text-[10px] font-bold ${meta.badgeClass}`}
+                          className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${meta.badgeClass}`}
                         >
                           {meta.label}
                         </span>
@@ -644,6 +654,25 @@ export function CalendarPlannerPage({
                       </p>
                       <p className="truncate text-xs text-[#47635A]">{item.subtitle}</p>
                     </div>
+                  </>
+                );
+                if (!item.to) {
+                  return (
+                    <div
+                      key={item.id}
+                      className="flex items-start gap-3 rounded-xl border border-[#10231C]/8 bg-rose-50/45 p-3"
+                    >
+                      {body}
+                    </div>
+                  );
+                }
+                return (
+                  <Link
+                    key={item.id}
+                    to={item.to}
+                    className="flex items-start gap-3 rounded-xl border border-[#10231C]/8 bg-[#F4F7F6]/70 p-3 transition-colors hover:bg-[#ECFDF5]/60"
+                  >
+                    {body}
                   </Link>
                 );
               })}

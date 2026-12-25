@@ -44,6 +44,7 @@ import {
   getChandaStatusForMonth,
   getCurrentMonth,
 } from '../lib/finance';
+import { getLocalTodayIso, toBanglaDigits } from '../lib/format';
 import {
   getBloodGroupLabel,
   isBirthdayToday,
@@ -124,15 +125,15 @@ export function MembersPage({ onToast }: MembersPageProps) {
     const info = getChandaStatusForMonth(ledger, currentMonth, monthlyFee);
     switch (info.status) {
       case 'paid':
-        return { label: 'পরিশোধিত', cls: 'bg-[#ECFDF5] text-[#065F46]' };
+        return { label: 'পরিশোধিত', cls: 'bg-[#ECFDF5] text-[#065F46]', dot: 'bg-[#059669]' };
       case 'advance':
-        return { label: 'অগ্রিম', cls: 'bg-[#ECFDF5] text-[#065F46]' };
+        return { label: 'অগ্রিম', cls: 'bg-[#ECFDF5] text-[#065F46]', dot: 'bg-[#065F46]' };
       case 'partial':
-        return { label: `বাকি ${formatMoney(info.due)}`, cls: 'bg-amber-50 text-amber-800' };
+        return { label: `বাকি ${formatMoney(info.due)}`, cls: 'bg-amber-50 text-amber-800', dot: 'bg-amber-500' };
       case 'exempt':
-        return { label: 'প্রযোজ্য নয়', cls: 'bg-[#F3F6F5] text-[#47635A]' };
+        return { label: 'প্রযোজ্য নয়', cls: 'bg-[#F3F6F5] text-[#47635A]', dot: 'bg-slate-400' };
       default:
-        return { label: `বকেয়া ${formatMoney(info.due)}`, cls: 'bg-rose-50 text-rose-700' };
+        return { label: `বকেয়া ${formatMoney(info.due)}`, cls: 'bg-rose-50 text-rose-700', dot: 'bg-rose-500' };
     }
   };
 
@@ -295,7 +296,7 @@ export function MembersPage({ onToast }: MembersPageProps) {
                   : 'text-[#47635A] hover:text-[#10231C]'
               }`}
             >
-              তালিকা ({activeMembers.length})
+              তালিকা ({toBanglaDigits(activeMembers.length)})
             </button>
             <button
               type="button"
@@ -306,7 +307,7 @@ export function MembersPage({ onToast }: MembersPageProps) {
                   : 'text-[#47635A] hover:text-[#10231C]'
               }`}
             >
-              কমিটি ({committeeCount})
+              কমিটি ({toBanglaDigits(committeeCount)})
             </button>
           </div>
 
@@ -314,7 +315,7 @@ export function MembersPage({ onToast }: MembersPageProps) {
             <div className="flex items-center gap-2">
               {newThisMonthCount > 0 && (
                 <span className="hidden text-xs font-medium text-[#47635A] sm:inline">
-                  এই মাসে নতুন: <strong className="tabular-nums text-[#10231C]">{newThisMonthCount}</strong>
+                  এই মাসে নতুন: <strong className="tabular-nums text-[#10231C]">{toBanglaDigits(newThisMonthCount)}</strong>
                 </span>
               )}
               <div className="relative">
@@ -344,7 +345,7 @@ export function MembersPage({ onToast }: MembersPageProps) {
                       onClick={() => {
                         setMenuOpen(false);
                         downloadCsv(
-                          `club-members-${new Date().toISOString().slice(0, 10)}.csv`,
+                          `club-members-${getLocalTodayIso()}.csv`,
                           ['memberNumber', 'name', 'role', 'mobile', 'email', 'bloodGroup', 'address', 'status', 'joinedDate'],
                           members.map((m) => [
                             m.memberNumber,
@@ -646,7 +647,8 @@ export function MembersPage({ onToast }: MembersPageProps) {
                           {bloodLabel}
                         </span>
                         {chandaBadge && (
-                          <span className={`inline-flex items-center rounded-full px-2 py-0.5 font-semibold tabular-nums ${chandaBadge.cls}`}>
+                          <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-semibold tabular-nums ${chandaBadge.cls}`}>
+                            <span className={`h-1.5 w-1.5 rounded-full ${chandaBadge.dot}`} aria-hidden="true" />
                             {chandaBadge.label}
                           </span>
                         )}

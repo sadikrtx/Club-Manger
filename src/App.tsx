@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AlertCircle, LogOut, ShieldOff, X } from 'lucide-react';
+import { AccessDeniedPage } from './components/AccessDeniedPage';
 import { AppLoading } from './components/AppLoading';
 import { AppShell } from './components/AppShell';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Toast, type ToastMessage } from './components/Toast';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { RoleViewProvider, useRoleView } from './context/RoleViewContext';
 import { SettingsProvider } from './context/SettingsContext';
 import { PlatformProvider, usePlatform } from './context/PlatformContext';
-import { CardApplicationProvider } from './context/CardApplicationContext';
+import { CardApplicationProvider, useCardApplication } from './context/CardApplicationContext';
+import { canAccessRoute } from './lib/rolePermissions';
 import { ChatProvider } from './context/ChatContext';
 import { EventsProvider } from './context/EventsContext';
 import { FinanceProvider } from './context/FinanceContext';
@@ -82,6 +85,7 @@ import { PublicVerifyIndexPage } from './pages/PublicVerifyIndexPage';
 import { PublicVerifyPage } from './pages/PublicVerifyPage';
 import { CreateClubPage } from './pages/CreateClubPage';
 import { ClubSlugPublicPage } from './pages/ClubSlugPublicPage';
+import { JoinClubPage } from './pages/JoinClubPage';
 import { TenantClubWorkspacePage } from './pages/TenantClubWorkspacePage';
 import { SuperAdminLoginPage } from './pages/SuperAdminLoginPage';
 import { SuperAdminDashboardPage } from './pages/SuperAdminDashboardPage';
@@ -105,6 +109,29 @@ import { VolunteerRosterPage } from './pages/VolunteerRosterPage';
 import { InsightsAnalyticsPage } from './pages/InsightsAnalyticsPage';
 import { HelpSetupPage } from './pages/HelpSetupPage';
 import { LibraryPage } from './pages/LibraryPage';
+import { CertificatesIdPage } from './pages/CertificatesIdPage';
+import { AnnualReportPage } from './pages/AnnualReportPage';
+import { SponsorCrmPage } from './pages/SponsorCrmPage';
+import { TrainingCoursesPage } from './pages/TrainingCoursesPage';
+import { ReliefCoordinationPage } from './pages/ReliefCoordinationPage';
+import { ClubNetworkPage } from './pages/ClubNetworkPage';
+import { ConstitutionPage } from './pages/ConstitutionPage';
+
+function RoleRouteGuard({ children }: { children: React.ReactNode }) {
+  const location = useLocation();
+  const { effectiveRole } = useRoleView();
+  const { myMemberRecord } = useCardApplication();
+
+  if (
+    !canAccessRoute(effectiveRole, location.pathname, {
+      myMemberId: myMemberRecord?.id ?? null,
+    })
+  ) {
+    return <AccessDeniedPage pathname={location.pathname} />;
+  }
+  return <>{children}</>;
+}
+import { OfflineIndicator } from './components/OfflineIndicator';
 import { AccountStatus, COMMITTEE_ROLES, ClubRole } from './types/club';
 
 const KNOWN_PROTECTED_PREFIXES = [
@@ -151,6 +178,12 @@ const KNOWN_PROTECTED_PREFIXES = [
   '/insights',
   '/help',
   '/library',
+  '/certificates',
+  '/sponsors',
+  '/training',
+  '/relief',
+  '/network',
+  '/constitution',
 ];
 
 function isSafeInternalPath(path: string | null): path is string {
@@ -262,6 +295,14 @@ function AppRoutes() {
       </>
     );
   }
+  if (path === '/join') {
+    return (
+      <>
+        <JoinClubPage />
+        <Toast toast={toast} onDismiss={() => setToast(null)} />
+      </>
+    );
+  }
   if (path === '/create-club') {
     return (
       <>
@@ -311,14 +352,11 @@ function AppRoutes() {
     );
   }
 
-  // First-ever setup (permanently closes once a president exists)
-  if (needsFirstSetup) {
+  // Explicit legacy first-setup route only (never hijacks normal signups/members)
+  if (path === '/setup' && needsFirstSetup) {
     return (
       <>
-        <Routes>
-          <Route path="/setup" element={<FirstSetupPage />} />
-          <Route path="*" element={<Navigate to="/setup" replace />} />
-        </Routes>
+        <FirstSetupPage />
         <Toast toast={toast} onDismiss={() => setToast(null)} />
       </>
     );
@@ -404,25 +442,24 @@ function AppRoutes() {
     );
   }
 
-  const isPresident = profile?.role === ClubRole.PRESIDENT;
-
   // Approved users: URL-backed sections preserving exact screen on reload
   return (
-    <MembersProvider>
-      <FinanceProvider>
-        <NoticeMeetingProvider>
-          <EventsProvider>
-            <ChatProvider>
-              <SportsProvider>
-                <TournamentProvider>
-                <InventoryProvider>
-                  <SocialProvider>
-                    <CardApplicationProvider>
-                      <ElectionProvider>
-                        <GalleryProvider>
-                          <SmsProvider>
-            <AppShell>
-            {gateNotice && (
+    <RoleViewProvider>
+      <MembersProvider>
+        <FinanceProvider>
+          <NoticeMeetingProvider>
+            <EventsProvider>
+              <ChatProvider>
+                <SportsProvider>
+                  <TournamentProvider>
+                  <InventoryProvider>
+                    <SocialProvider>
+                      <CardApplicationProvider>
+                        <ElectionProvider>
+                          <GalleryProvider>
+                            <SmsProvider>
+              <AppShell>
+              {gateNotice && (
               <div
                 role="alert"
                 className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-950 shadow-sm"
@@ -441,6 +478,7 @@ function AppRoutes() {
                 </button>
               </div>
             )}
+            <RoleRouteGuard>
             <Routes>
               <Route path="/" element={<ApprovedEntryRedirect />} />
               <Route path="/login" element={<ApprovedEntryRedirect />} />
@@ -615,13 +653,7 @@ function AppRoutes() {
               />
               <Route
                 path="/approvals"
-                element={
-                  isPresident ? (
-                    <ApprovalsPage onToast={showToast} />
-                  ) : (
-                    <Navigate to="/home" replace />
-                  )
-                }
+                element={<ApprovalsPage onToast={showToast} />}
               />
               <Route
                 path="/profile"
@@ -692,8 +724,16 @@ function AppRoutes() {
               <Route path="/insights" element={<InsightsAnalyticsPage />} />
               <Route path="/help" element={<HelpSetupPage />} />
               <Route path="/library" element={<LibraryPage onToast={showToast} />} />
+              <Route path="/certificates" element={<CertificatesIdPage />} />
+              <Route path="/finance/annual-report" element={<AnnualReportPage />} />
+              <Route path="/sponsors" element={<SponsorCrmPage onToast={showToast} />} />
+              <Route path="/training" element={<TrainingCoursesPage onToast={showToast} />} />
+              <Route path="/relief" element={<ReliefCoordinationPage onToast={showToast} />} />
+              <Route path="/network" element={<ClubNetworkPage />} />
+              <Route path="/constitution" element={<ConstitutionPage onToast={showToast} />} />
               <Route path="*" element={<NotFoundPage />} />
             </Routes>
+            </RoleRouteGuard>
             <Toast toast={toast} onDismiss={() => setToast(null)} />
           </AppShell>
                           </SmsProvider>
@@ -708,7 +748,8 @@ function AppRoutes() {
           </EventsProvider>
         </NoticeMeetingProvider>
       </FinanceProvider>
-    </MembersProvider>
+      </MembersProvider>
+    </RoleViewProvider>
   );
 }
 
@@ -717,6 +758,7 @@ export default function App() {
     <ErrorBoundary>
       <div className="bg-glow-emerald" aria-hidden="true" />
       <div className="bg-glow-sky" aria-hidden="true" />
+      <OfflineIndicator />
       <BrowserRouter>
         <AuthProvider>
           <SettingsProvider>

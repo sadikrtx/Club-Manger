@@ -1,33 +1,60 @@
 import { useAuth } from '../context/AuthContext';
-import { ClubRole } from '../types/club';
-import {
-  CashierDashboard,
-  GeneralSecretaryDashboard,
-  MemberDashboard,
-  PresidentDashboard,
-  SocialWelfareSecretaryDashboard,
-  SportsSecretaryDashboard,
-} from './RoleDashboards';
+import { useRoleView } from '../context/RoleViewContext';
+import { CashierDashboard } from './dashboards/CashierDashboard';
+import { GeneralSecretaryDashboard } from './dashboards/GeneralSecretaryDashboard';
+import { MemberDashboard } from './dashboards/MemberDashboard';
+import { PresidentDashboard } from './dashboards/PresidentDashboard';
+import { SocialWelfareSecretaryDashboard } from './dashboards/SocialWelfareSecretaryDashboard';
+import { SportsSecretaryDashboard } from './dashboards/SportsSecretaryDashboard';
 
 export function HomePage() {
-  const { profile, clubProfile, clubLogoUrl, pendingCount } = useAuth();
+  const { profile, clubProfile, pendingCount } = useAuth();
+  const { effectiveRole, archetype } = useRoleView();
   if (!profile) return null;
 
-  const shared = { profile, clubProfile, clubLogoUrl };
-
-  switch (profile.role) {
-    case ClubRole.PRESIDENT:
-      return <PresidentDashboard {...shared} pendingCount={pendingCount} />;
-    case ClubRole.GENERAL_SECRETARY:
-      return <GeneralSecretaryDashboard {...shared} />;
-    case ClubRole.CASHIER:
-      return <CashierDashboard {...shared} />;
-    case ClubRole.SPORTS_SECRETARY:
-      return <SportsSecretaryDashboard {...shared} />;
-    case ClubRole.SOCIAL_WELFARE_SECRETARY:
-      return <SocialWelfareSecretaryDashboard {...shared} />;
-    case ClubRole.MEMBER:
+  switch (archetype) {
+    case 'president':
+      return (
+        <PresidentDashboard
+          profile={profile}
+          clubProfile={clubProfile}
+          pendingCount={pendingCount}
+          effectiveRole={effectiveRole}
+        />
+      );
+    case 'secretary':
+      return (
+        <GeneralSecretaryDashboard
+          profile={profile}
+          clubProfile={clubProfile}
+          effectiveRole={effectiveRole}
+        />
+      );
+    case 'cashier':
+      return <CashierDashboard profile={profile} clubProfile={clubProfile} />;
+    case 'sports':
+      return (
+        <SportsSecretaryDashboard
+          profile={profile}
+          clubProfile={clubProfile}
+          effectiveRole={effectiveRole}
+        />
+      );
+    case 'social':
+      return (
+        <SocialWelfareSecretaryDashboard
+          profile={profile}
+          clubProfile={clubProfile}
+        />
+      );
+    case 'member':
     default:
-      return <MemberDashboard {...shared} />;
+      return (
+        <MemberDashboard
+          profile={profile}
+          clubProfile={clubProfile}
+          effectiveRole={effectiveRole}
+        />
+      );
   }
 }

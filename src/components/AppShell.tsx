@@ -5,11 +5,15 @@ import {
   BarChart3,
   Bell,
   BookOpen,
+  Briefcase,
   Building2,
   CalendarDays,
   CalendarHeart,
   CheckSquare,
+  ChevronDown,
   ClipboardCheck,
+  CreditCard,
+  FileCheck2,
   FolderOpen,
   Globe,
   GraduationCap,
@@ -28,6 +32,7 @@ import {
   Search,
   Settings,
   ShieldCheck,
+  Star,
   Trophy,
   Users,
   Vote,
@@ -37,7 +42,10 @@ import {
 } from 'lucide-react';
 import { BrandMark } from './BrandMark';
 import { ClubSwitcher } from './ClubSwitcher';
+import { PWAInstallButton } from './PWAInstallButton';
+import { CommandPalette, type CommandPaletteRoute, type CommandPaletteSportHit } from './CommandPalette';
 import { useAuth } from '../context/AuthContext';
+import { useRoleView } from '../context/RoleViewContext';
 import { usePlatform } from '../context/PlatformContext';
 import { useCardApplication } from '../context/CardApplicationContext';
 import { useChat } from '../context/ChatContext';
@@ -49,8 +57,14 @@ import { useNoticeMeeting } from '../context/NoticeMeetingContext';
 import { useSettings } from '../context/SettingsContext';
 import { useSports } from '../context/SportsContext';
 import { formatDateBnEn } from '../lib/finance';
-import { getTodayIso } from '../lib/members';
-import { ROLE_META, isClubRole } from '../lib/roles';
+import { getLocalTodayIso, toBanglaDigits } from '../lib/format';
+import {
+  canAccessRoute,
+  isCommitteeRole as checkCommitteeRole,
+  isManagerRole as checkManagerRole,
+  isPresidentOnly,
+} from '../lib/rolePermissions';
+import { ROLE_META } from '../lib/roles';
 import {
   ClubRole,
   OFFICIAL_CLUB_NAME_BN,
@@ -131,6 +145,13 @@ const ROUTE_TITLES: Record<string, [string, string]> = {
   '/insights': ['ইনসাইট ও বিশ্লেষণ', 'Insights'],
   '/help': ['সাহায্য ও সেটআপ', 'Help & Setup'],
   '/library': ['ক্লাব লাইব্রেরি', 'Library'],
+  '/certificates': ['সার্টিফিকেট ও ID কার্ড', 'Certificates & ID'],
+  '/finance/annual-report': ['বার্ষিক ও অডিট রিপোর্ট', 'Annual Report'],
+  '/sponsors': ['স্পন্সর CRM', 'Sponsors'],
+  '/training': ['প্রশিক্ষণ ও কোর্স', 'Training & Courses'],
+  '/relief': ['ত্রাণ সমন্বয়', 'Relief Drives'],
+  '/network': ['ক্লাব নেটওয়ার্ক', 'Club Network'],
+  '/constitution': ['ক্লাবের গঠনতন্ত্র', 'Constitution'],
 };
 
 function isNavActive(pathname: string, item: NavItem): boolean {
@@ -154,16 +175,16 @@ function getBadgeToneClasses(tone: NavItem['badgeTone'], active: boolean): strin
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { profile, clubProfile, clubLogoUrl, pendingCount, logout } = useAuth();
+  const { profile, avatarUrl, clubProfile, clubLogoUrl, pendingCount, logout } = useAuth();
+  const { effectiveRole, availableRoles, setRoleView } = useRoleView();
   const { visibleBroadcasts, dismissBroadcast, memberships } = usePlatform();
   const { members } = useMembers();
   const { notices, unreadNoticeCount, readNoticeIds, markNoticeRead } = useNoticeMeeting();
   const { events } = useEvents();
-  const { isCommittee, totalUnreadBadge } = useChat();
+  const { totalUnreadBadge } = useChat();
   const {
+    myMemberRecord,
     pendingApplicationsCount,
-    todayBirthdaysCount,
-    isManager,
   } = useCardApplication();
   const { openVotingElections, openPolls } = useElection();
   const { pendingPhotos, complaints } = useGallery();
@@ -176,11 +197,67 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
+  const [mobileFabOpen, setMobileFabOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+
+  const [pinnedRoutes, setPinnedRoutes] = useState<string[]>(() => {
+    try {
+      const raw = window.localStorage.getItem('cm_sidebar_pins');
+      const parsed = raw ? JSON.parse(raw) : ['/home', '/calendar', '/members', '/finance'];
+      return Array.isArray(parsed) ? parsed.slice(0, 8) : ['/home', '/calendar', '/members'];
+    } catch {
+      return ['/home', '/calendar', '/members', '/finance'];
+    }
+  });
+
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>(() => {
+    try {
+      const raw = window.localStorage.getItem('cm_sidebar_collapsed');
+      return raw ? (JSON.parse(raw) as Record<string, boolean>) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  const togglePin = (to: string) => {
+    setPinnedRoutes((prev) => {
+      const next = prev.includes(to) ? prev.filter((p) => p !== to) : [...prev, to].slice(0, 8);
+      try {
+        window.localStorage.setItem('cm_sidebar_pins', JSON.stringify(next));
+      } catch {
+        /* ignore */
+      }
+      return next;
+    });
+  };
+
+  const toggleGroup = (label: string) => {
+    setCollapsedGroups((prev) => {
+      const next = { ...prev, [label]: !prev[label] };
+      try {
+        window.localStorage.setItem('cm_sidebar_collapsed', JSON.stringify(next));
+      } catch {
+        /* ignore */
+      }
+      return next;
+    });
+  };
 
   const searchRef = useRef<HTMLDivElement>(null);
   const quickAddRef = useRef<HTMLDivElement>(null);
   const notifRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const onShortcut = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onShortcut);
+    return () => window.removeEventListener('keydown', onShortcut);
+  }, []);
 
   useEffect(() => {
     const handleOutside = (e: MouseEvent) => {
@@ -205,13 +282,16 @@ export function AppShell({ children }: { children: ReactNode }) {
     setMobileSearchOpen(false);
     setSearchQuery('');
     setQuickAddOpen(false);
+    setMobileFabOpen(false);
     setNotifOpen(false);
   }, [location.pathname]);
 
-  const role = isClubRole(profile?.role) ? profile.role : ClubRole.MEMBER;
+  const role = effectiveRole;
   const roleMeta = ROLE_META[role];
-  const isPresident = role === ClubRole.PRESIDENT;
-  const openVotingCount = openVotingElections.length + openPolls.length;
+  const isPresident = isPresidentOnly(role);
+  const isManager = checkManagerRole(role);
+  const isCommittee = checkCommitteeRole(role);
+  const myMemberId = myMemberRecord?.id ?? null;
   const galleryBadgeCount =
     (isCommittee ? pendingPhotos.length : 0) +
     (isManager
@@ -231,10 +311,11 @@ export function AppShell({ children }: { children: ReactNode }) {
   const isChatRoute =
     location.pathname === '/chat' || location.pathname.startsWith('/chat/');
 
-  const mobileNavItems: NavItem[] = [
+  const mobileNavLeft: NavItem[] = [
     { to: '/home', label: t('হোম', 'Home'), icon: Home },
-    { to: '/members', label: t('সদস্য', 'Members'), icon: Users, matchPrefixes: ['/members'] },
-    { to: '/finance', label: t('হিসাব', 'Finance'), icon: Wallet, matchPrefixes: ['/finance'] },
+    { to: '/calendar', label: t('ক্যালেন্ডার', 'Calendar'), icon: CalendarDays, matchPrefixes: ['/calendar'] },
+  ];
+  const mobileNavRight: NavItem[] = [
     { to: '/chat', label: t('চ্যাট', 'Chat'), icon: MessageCircle, matchPrefixes: ['/chat'] },
     {
       to: '/more',
@@ -277,15 +358,32 @@ export function AppShell({ children }: { children: ReactNode }) {
         '/insights',
         '/help',
         '/library',
+        '/certificates',
+        '/sponsors',
+        '/training',
+        '/relief',
+        '/network',
+        '/constitution',
       ],
     },
   ];
 
-  const sidebarGroups: SidebarGroup[] = [
+  const userAvatarUrl = avatarUrl || '';
+  const userInitials = useMemo(() => {
+    const raw = (profile?.name || 'স').trim();
+    const parts = raw.split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) return `${parts[0].charAt(0)}${parts[1].charAt(0)}`;
+    return raw.slice(0, 2);
+  }, [profile?.name]);
+
+  const rawSidebarGroups: SidebarGroup[] = [
     {
       label: t('প্রধান', 'Main'),
       items: [
         { to: '/home', label: t('হোম', 'Home'), icon: Home },
+        ...(role === ClubRole.MEMBER
+          ? [{ to: '/card', label: t('আমার কার্ড', 'My Card'), icon: CreditCard, matchPrefixes: ['/card'] }]
+          : []),
         { to: '/calendar', label: t('ক্যালেন্ডার', 'Calendar'), icon: CalendarDays, matchPrefixes: ['/calendar'] },
         { to: '/tasks', label: t('কাজ ও দায়িত্ব', 'Tasks'), icon: CheckSquare, matchPrefixes: ['/tasks'] },
         {
@@ -310,8 +408,9 @@ export function AppShell({ children }: { children: ReactNode }) {
       label: t('সদস্য ও হিসাব', 'Members & Finance'),
       items: [
         { to: '/members', label: t('সদস্য', 'Members'), icon: Users, matchPrefixes: ['/members'] },
-        { to: '/finance', label: t('হিসাব ও চাঁদা', 'Finance'), icon: Wallet, matchPrefixes: ['/finance'] },
+        { to: '/finance', label: role === ClubRole.MEMBER ? t('আমার চাঁদা ও হিসাব', 'My Dues') : t('হিসাব ও চাঁদা', 'Finance'), icon: Wallet, matchPrefixes: ['/finance'] },
         { to: '/fundraising', label: t('তহবিল সংগ্রহ ও দাতা', 'Fundraising'), icon: HandCoins, matchPrefixes: ['/fundraising'] },
+        { to: '/sponsors', label: t('স্পন্সর CRM', 'Sponsors'), icon: Briefcase, matchPrefixes: ['/sponsors'] },
         { to: '/attendance', label: t('হাজিরা', 'Attendance'), icon: ClipboardCheck, matchPrefixes: ['/attendance'] },
         { to: '/alumni', label: t('প্রাক্তন সদস্য', 'Alumni'), icon: GraduationCap, matchPrefixes: ['/alumni'] },
       ],
@@ -331,6 +430,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         { to: '/volunteers', label: t('স্বেচ্ছাসেবী', 'Volunteers'), icon: HandHelping, matchPrefixes: ['/volunteers'] },
         { to: '/sports', label: t('খেলাধুলা', 'Sports'), icon: Trophy, matchPrefixes: ['/sports'] },
         { to: '/social', label: t('সামাজিক কাজ', 'Social Work'), icon: HeartHandshake, matchPrefixes: ['/social'] },
+        { to: '/relief', label: t('ত্রাণ সমন্বয়', 'Relief'), icon: HandHelping, matchPrefixes: ['/relief'] },
+        { to: '/training', label: t('প্রশিক্ষণ ও কোর্স', 'Training'), icon: BookOpen, matchPrefixes: ['/training'] },
         {
           to: '/gallery',
           label: t('গ্যালারি ও ইতিহাস', 'Gallery & History'),
@@ -362,6 +463,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           badgeTone: 'violet',
         },
         { to: '/vault', label: t('নথি ও আর্কাইভ', 'Documents'), icon: FolderOpen, matchPrefixes: ['/vault'] },
+        { to: '/constitution', label: t('গঠনতন্ত্র', 'Constitution'), icon: FileCheck2, matchPrefixes: ['/constitution'] },
+        { to: '/certificates', label: t('সার্টিফিকেট ও ID', 'Certificates & ID'), icon: CreditCard, matchPrefixes: ['/certificates'] },
         { to: '/assets', label: t('ক্লাব সম্পদ', 'Assets'), icon: Package, matchPrefixes: ['/assets'] },
         { to: '/library', label: t('লাইব্রেরি', 'Library'), icon: BookOpen, matchPrefixes: ['/library'] },
       ],
@@ -369,40 +472,72 @@ export function AppShell({ children }: { children: ReactNode }) {
     {
       label: t('পরিচালনা ও সহায়তা', 'Admin & Help'),
       items: [
-        ...(isPresident
-          ? [
-              {
-                to: '/insights',
-                label: t('ইনসাইট', 'Insights'),
-                icon: BarChart3,
-                matchPrefixes: ['/insights'],
-              },
-              {
-                to: '/approvals',
-                label: t('অনুমোদন', 'Approvals'),
-                icon: ShieldCheck,
-                matchPrefixes: ['/approvals'],
-                badge: pendingCount,
-                badgeTone: 'amber' as const,
-              },
-            ]
-          : []),
-        ...(isManager
-          ? [
-              {
-                to: '/public-page',
-                label: t('পাবলিক ক্লাব পেজ', 'Public Page'),
-                icon: Globe,
-                matchPrefixes: ['/public-page'],
-              },
-            ]
-          : []),
-        { to: '/club', label: t('ক্লাব প্রোফাইল', 'Club Profile'), icon: Building2, matchPrefixes: ['/club'] },
+        {
+          to: '/insights',
+          label: t('ইনসাইট', 'Insights'),
+          icon: BarChart3,
+          matchPrefixes: ['/insights'],
+        },
+        {
+          to: '/approvals',
+          label: t('অনুমোদন', 'Approvals'),
+          icon: ShieldCheck,
+          matchPrefixes: ['/approvals'],
+          badge: pendingCount,
+          badgeTone: 'amber' as const,
+        },
+        {
+          to: '/applications',
+          label: t('সদস্য আবেদন', 'Applications'),
+          icon: Users,
+          matchPrefixes: ['/applications'],
+          badge: pendingApplicationsCount,
+          badgeTone: 'amber' as const,
+        },
+        {
+          to: '/public-page',
+          label: t('পাবলিক ক্লাব পেজ', 'Public Page'),
+          icon: Globe,
+          matchPrefixes: ['/public-page'],
+        },
+        { to: '/network', label: t('ক্লাব নেটওয়ার্ক', 'Club Network'), icon: Globe, matchPrefixes: ['/network'] },
+        {
+          to: isManager ? '/club' : '/club/summary',
+          label: isManager ? t('ক্লাব প্রোফাইল', 'Club Profile') : t('আমাদের ক্লাব', 'Our Club'),
+          icon: Building2,
+          matchPrefixes: ['/club'],
+        },
         { to: '/help', label: t('সাহায্য ও সেটআপ', 'Help & Setup'), icon: HelpCircle, matchPrefixes: ['/help'] },
         { to: '/settings', label: t('সেটিংস', 'Settings'), icon: Settings, matchPrefixes: ['/settings'] },
       ],
     },
   ];
+
+  // Strictly show only permitted navigation items for the active role view
+  const sidebarGroups: SidebarGroup[] = useMemo(
+    () =>
+      rawSidebarGroups
+        .map((grp) => ({
+          ...grp,
+          items: grp.items.filter((it) => canAccessRoute(role, it.to, { myMemberId })),
+        }))
+        .filter((grp) => grp.items.length > 0),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      role,
+      myMemberId,
+      isManager,
+      totalUnreadBadge,
+      totalNotificationCount,
+      unreadNoticeCount,
+      galleryBadgeCount,
+      openVotingElections.length,
+      openPolls.length,
+      pendingCount,
+      pendingApplicationsCount,
+      language,
+    ],
+  );
 
   const pageTitle =
     location.pathname.endsWith('/card') && location.pathname.startsWith('/members/')
@@ -470,7 +605,44 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const clubNameEn = clubProfile?.nameEn || OFFICIAL_CLUB_NAME_EN;
   const clubNameBn = clubProfile?.nameBn || OFFICIAL_CLUB_NAME_BN;
-  const todayLabel = formatDateBnEn(getTodayIso());
+  const todayLabel = formatDateBnEn(getLocalTodayIso());
+
+  const flatNavItems = useMemo(() => {
+    const list: Array<NavItem & { group: string }> = [];
+    for (const grp of sidebarGroups) {
+      for (const it of grp.items) list.push({ ...it, group: grp.label });
+    }
+    return list;
+  }, [sidebarGroups]);
+
+  const pinnedItems = useMemo(
+    () => pinnedRoutes.map((path) => flatNavItems.find((i) => i.to === path)).filter(Boolean) as Array<NavItem & { group: string }>,
+    [pinnedRoutes, flatNavItems],
+  );
+
+  const paletteRoutes = useMemo<CommandPaletteRoute[]>(
+    () => flatNavItems.map((i) => ({ to: i.to, label: i.label, group: i.group, icon: i.icon })),
+    [flatNavItems],
+  );
+
+  const paletteSports = useMemo<CommandPaletteSportHit[]>(() => {
+    const list: CommandPaletteSportHit[] = [];
+    for (const m of matches) {
+      list.push({
+        id: `match-${m.id}`,
+        title: `${m.teamName} বনাম ${m.opponent}`,
+        subtitle: `${m.sport} · ${m.venue || 'ম্যাচ'}`,
+        to: `/sports/matches/${m.id}`,
+      });
+    }
+    for (const tm of teams) {
+      list.push({ id: `team-${tm.id}`, title: tm.name, subtitle: `${tm.sport} দল`, to: `/sports/teams/${tm.id}` });
+    }
+    for (const p of players) {
+      list.push({ id: `player-${p.id}`, title: p.memberName, subtitle: `${p.sport} খেলোয়াড়`, to: `/sports/players/${p.id}` });
+    }
+    return list;
+  }, [matches, teams, players]);
 
   const searchResults = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -521,14 +693,16 @@ export function AppShell({ children }: { children: ReactNode }) {
     }
 
     return {
-      members: members
-        .filter(
-          (m) =>
-            m.name.toLowerCase().includes(q) ||
-            (m.memberNumber || '').toLowerCase().includes(q) ||
-            (m.mobile || '').includes(q),
-        )
-        .slice(0, 4),
+      members: isCommittee
+        ? members
+            .filter(
+              (m) =>
+                m.name.toLowerCase().includes(q) ||
+                (m.memberNumber || '').toLowerCase().includes(q) ||
+                (m.mobile || '').includes(q),
+            )
+            .slice(0, 4)
+        : [],
       notices: notices
         .filter((n) => n.title.toLowerCase().includes(q))
         .slice(0, 3),
@@ -537,7 +711,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         .slice(0, 3),
       sports: sportsHits,
     };
-  }, [searchQuery, members, notices, events, matches, teams, players]);
+  }, [searchQuery, isCommittee, members, notices, events, matches, teams, players]);
 
   const hasSearchHits =
     searchResults.members.length > 0 ||
@@ -555,10 +729,10 @@ export function AppShell({ children }: { children: ReactNode }) {
         >
           <BrandMark logoUrl={clubLogoUrl} size="sm" className="shrink-0" />
           <div className="min-w-0 flex-1">
-            <p className="truncate text-[14.5px] font-bold leading-snug text-[#065F46]">
+            <p className="line-clamp-2 text-[14px] font-bold leading-snug text-[#065F46]">
               {clubNameBn}
             </p>
-            <p className="truncate text-[11px] font-medium leading-tight text-[#47635A]">
+            <p className="line-clamp-1 text-[11px] font-medium leading-tight text-[#47635A]">
               {clubNameEn}
             </p>
           </div>
@@ -570,52 +744,133 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         )}
 
-        {/* Bounded nav scroll area — clean bottom fade above footer, zero clipped rows */}
+        {/* Bounded nav scroll area — pinned favourites + collapsible groups + clean bottom fade */}
         <div className="relative mt-3 flex min-h-0 flex-1 flex-col">
           <nav
-            className="min-h-0 flex-1 space-y-4 overflow-y-auto pb-8 pr-1"
+            className="min-h-0 flex-1 space-y-3 overflow-y-auto pb-8 pr-1"
             aria-label="প্রধান মেনু"
           >
-            {sidebarGroups.map((group) => (
-              <div key={group.label}>
-                <p className="mb-1.5 px-3 text-[11px] font-semibold tracking-wide text-[#47635A]">
-                  {group.label}
+            {pinnedItems.length > 0 && (
+              <div>
+                <p className="mb-1 flex items-center gap-1.5 px-3 text-[11px] font-semibold tracking-wide text-[#47635A]">
+                  <Star className="h-3 w-3 fill-[#059669] text-[#059669]" aria-hidden="true" />
+                  <span>{t('পিন করা', 'Pinned')}</span>
                 </p>
                 <div className="space-y-0.5">
-                  {group.items.map((item) => {
+                  {pinnedItems.map((item) => {
                     const Icon = item.icon;
                     const active = isNavActive(location.pathname, item);
                     const badgeCount = item.badge ?? 0;
                     return (
-                      <NavLink
-                        key={item.to}
-                        to={item.to}
-                        className={`tap-scale flex min-h-[38px] items-center justify-between gap-2.5 rounded-xl px-3 text-[13.5px] font-semibold transition-colors ${
-                          active
-                            ? 'bg-[#059669] text-white'
-                            : 'text-[#47635A] hover:bg-[#F3F6F5] hover:text-[#10231C]'
-                        }`}
-                      >
-                        <span className="flex min-w-0 items-center gap-2.5">
-                          <Icon className="h-[18px] w-[18px] shrink-0" />
-                          <span className="truncate">{item.label}</span>
-                        </span>
-                        {badgeCount > 0 && (
-                          <span
-                            className={`min-w-[20px] rounded-full px-1.5 py-0.5 text-center text-[11px] font-bold tabular-nums leading-none ${getBadgeToneClasses(
-                              item.badgeTone,
-                              active,
-                            )}`}
-                          >
-                            {badgeCount > 99 ? '99+' : badgeCount}
+                      <div key={`pin-${item.to}`} className="group flex items-center gap-0.5">
+                        <NavLink
+                          to={item.to}
+                          className={`tap-scale flex min-h-[36px] flex-1 min-w-0 items-center justify-between gap-2 rounded-xl px-3 text-[13px] font-semibold transition-colors ${
+                            active
+                              ? 'bg-[#059669] text-white'
+                              : 'text-[#47635A] hover:bg-[#F3F6F5] hover:text-[#10231C]'
+                          }`}
+                        >
+                          <span className="flex min-w-0 items-center gap-2.5">
+                            <Icon className="h-[17px] w-[17px] shrink-0" />
+                            <span className="truncate">{item.label}</span>
                           </span>
-                        )}
-                      </NavLink>
+                          {badgeCount > 0 && (
+                            <span
+                              className={`min-w-[20px] rounded-full px-1.5 py-0.5 text-center text-[11px] font-bold tabular-nums leading-none ${getBadgeToneClasses(
+                                item.badgeTone,
+                                active,
+                              )}`}
+                            >
+                              {badgeCount > 99 ? '৯৯+' : toBanglaDigits(badgeCount)}
+                            </span>
+                          )}
+                        </NavLink>
+                      </div>
                     );
                   })}
                 </div>
               </div>
-            ))}
+            )}
+
+            {sidebarGroups.map((group) => {
+              const isCollapsed = Boolean(collapsedGroups[group.label]);
+              const groupBadgeSum = group.items.reduce((s, it) => s + (it.badge ?? 0), 0);
+              return (
+                <div key={group.label}>
+                  <button
+                    type="button"
+                    onClick={() => toggleGroup(group.label)}
+                    aria-expanded={!isCollapsed}
+                    className="mb-1 flex w-full items-center justify-between rounded-lg px-3 py-1 text-[11px] font-semibold tracking-wide text-[#47635A] hover:bg-[#F3F6F5]"
+                  >
+                    <span className="truncate">{group.label}</span>
+                    <span className="flex shrink-0 items-center gap-1.5">
+                      {isCollapsed && groupBadgeSum > 0 && (
+                        <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold leading-none text-amber-800 tabular-nums">
+                          {toBanglaDigits(groupBadgeSum)}
+                        </span>
+                      )}
+                      <ChevronDown
+                        className={`h-3.5 w-3.5 transition-transform duration-150 ${
+                          isCollapsed ? '-rotate-90' : ''
+                        }`}
+                      />
+                    </span>
+                  </button>
+                  {!isCollapsed && (
+                    <div className="space-y-0.5">
+                      {group.items.map((item) => {
+                        const Icon = item.icon;
+                        const active = isNavActive(location.pathname, item);
+                        const badgeCount = item.badge ?? 0;
+                        const isPinned = pinnedRoutes.includes(item.to);
+                        return (
+                          <div key={item.to} className="group flex items-center gap-0.5">
+                            <NavLink
+                              to={item.to}
+                              className={`tap-scale flex min-h-[37px] flex-1 min-w-0 items-center justify-between gap-2 rounded-xl px-3 text-[13.5px] font-semibold transition-colors ${
+                                active
+                                  ? 'bg-[#059669] text-white'
+                                  : 'text-[#47635A] hover:bg-[#F3F6F5] hover:text-[#10231C]'
+                              }`}
+                            >
+                              <span className="flex min-w-0 items-center gap-2.5">
+                                <Icon className="h-[18px] w-[18px] shrink-0" />
+                                <span className="truncate">{item.label}</span>
+                              </span>
+                              {badgeCount > 0 && (
+                                <span
+                                  className={`min-w-[20px] rounded-full px-1.5 py-0.5 text-center text-[11px] font-bold tabular-nums leading-none ${getBadgeToneClasses(
+                                    item.badgeTone,
+                                    active,
+                                  )}`}
+                                >
+                                  {badgeCount > 99 ? '৯৯+' : toBanglaDigits(badgeCount)}
+                                </span>
+                              )}
+                            </NavLink>
+                            <button
+                              type="button"
+                              onClick={() => togglePin(item.to)}
+                              title={isPinned ? 'পিন সরান' : 'পিন করুন'}
+                              aria-label={isPinned ? `${item.label} পিন সরান` : `${item.label} পিন করুন`}
+                              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition-opacity hover:bg-[#ECFDF5] ${
+                                isPinned
+                                  ? 'text-[#059669] opacity-100'
+                                  : 'text-[#47635A]/60 opacity-0 group-hover:opacity-100 focus:opacity-100'
+                              }`}
+                            >
+                              <Star className={`h-3.5 w-3.5 ${isPinned ? 'fill-[#059669]' : ''}`} />
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </nav>
           <div
             aria-hidden="true"
@@ -625,11 +880,17 @@ export function AppShell({ children }: { children: ReactNode }) {
 
         <div className="mt-auto shrink-0 space-y-2 border-t border-[#10231C]/8 pt-3">
           <Link to="/profile" className="flex min-w-0 items-center gap-2.5 rounded-xl p-1.5 transition-colors hover:bg-[#F3F6F5]">
-            <div
-              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${roleMeta.circleBg} ${roleMeta.circleText}`}
-            >
-              <roleMeta.icon className="h-[18px] w-[18px]" />
-            </div>
+            {userAvatarUrl ? (
+              <img
+                src={userAvatarUrl}
+                alt={profile?.name || 'সদস্য'}
+                className="h-9 w-9 shrink-0 rounded-full object-cover ring-1 ring-[#059669]/20"
+              />
+            ) : (
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#ECFDF5] text-xs font-bold text-[#065F46] ring-1 ring-[#059669]/20">
+                {userInitials}
+              </div>
+            )}
             <div className="min-w-0 flex-1">
               <p className="truncate text-[13px] font-semibold leading-tight text-[#10231C]">
                 {profile?.name || 'সদস্য'}
@@ -637,6 +898,28 @@ export function AppShell({ children }: { children: ReactNode }) {
               <p className="truncate text-[11px] text-[#47635A]">{roleMeta.label}</p>
             </div>
           </Link>
+          {availableRoles.length > 1 && (
+            <div className="flex items-center gap-1 rounded-xl bg-[#F4F7F6] p-1">
+              {availableRoles.map((r) => {
+                const active = r === role;
+                return (
+                  <button
+                    key={r}
+                    type="button"
+                    onClick={() => setRoleView(r)}
+                    className={`min-h-[28px] flex-1 truncate rounded-lg px-2 text-[11px] font-semibold transition-colors ${
+                      active
+                        ? 'bg-white text-[#065F46] shadow-sm'
+                        : 'text-[#47635A] hover:text-[#10231C]'
+                    }`}
+                  >
+                    {ROLE_META[r].label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          <PWAInstallButton compact className="w-full" />
           <button
             type="button"
             onClick={() => void logout()}
@@ -801,7 +1084,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
 
             <div className="flex items-center gap-3">
-              {/* Global Search */}
+              {/* Global Search / Ctrl+K Command Palette trigger */}
               <div ref={searchRef} className="relative w-64 xl:w-80">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#47635A]" />
                 <input
@@ -812,9 +1095,19 @@ export function AppShell({ children }: { children: ReactNode }) {
                     setSearchQuery(e.target.value);
                     setSearchOpen(true);
                   }}
-                  placeholder={t('সদস্য, নোটিশ, অনুষ্ঠান বা খেলা খুঁজুন...', 'Search members, notices, events or sports...')}
-                  className="h-10 w-full rounded-xl border border-[#10231C]/10 bg-white/80 pl-9 pr-8 text-sm text-[#10231C] placeholder:text-[#47635A]/70 focus:border-[#059669] focus:bg-white focus:outline-none"
+                  placeholder={t('খুঁজুন (Ctrl+K)...', 'Search (Ctrl+K)...')}
+                  className="h-10 w-full rounded-xl border border-[#10231C]/10 bg-white/80 pl-9 pr-14 text-sm text-[#10231C] placeholder:text-[#47635A]/70 focus:border-[#059669] focus:bg-white focus:outline-none"
                 />
+                {!searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setPaletteOpen(true)}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md border border-[#10231C]/12 bg-[#F4F7F6] px-1.5 py-0.5 text-[10px] font-bold text-[#47635A] hover:border-[#059669]/40 hover:text-[#065F46]"
+                    title="কমান্ড প্যালেট খুলুন (Ctrl+K)"
+                  >
+                    Ctrl K
+                  </button>
+                )}
                 {searchQuery && (
                   <button
                     type="button"
@@ -937,39 +1230,50 @@ export function AppShell({ children }: { children: ReactNode }) {
                 )}
               </div>
 
-              {/* Quick-Add Dropdown */}
-              <div ref={quickAddRef} className="relative">
-                <button
-                  type="button"
-                  onClick={() => setQuickAddOpen((v) => !v)}
-                  className="tap-scale flex h-10 items-center gap-1.5 rounded-xl bg-[#059669] px-3.5 text-sm font-semibold text-white shadow-sm hover:bg-[#047857]"
-                >
-                  <Plus className="h-4 w-4" />
-                  <span>{t('নতুন', 'New')}</span>
-                </button>
-                {quickAddOpen && (
-                  <div className="absolute right-0 top-12 z-40 w-52 overflow-hidden rounded-2xl border border-[#10231C]/10 bg-white/98 p-1.5 shadow-xl">
-                    {[
-                      { label: t('নতুন সদস্য', 'Add Member'), to: '/members?add=1', icon: Users },
-                      { label: t('নতুন লেনদেন', 'New Entry'), to: '/finance/entries', icon: Wallet },
-                      { label: t('নতুন কাজ', 'New Task'), to: '/tasks', icon: CheckSquare },
-                      { label: t('নতুন নোটিশ', 'New Notice'), to: '/notices?add=1', icon: Megaphone },
-                      { label: t('নতুন অনুষ্ঠান', 'New Event'), to: '/events?add=1', icon: CalendarHeart },
-                      { label: t('নতুন ম্যাচ', 'New Match'), to: '/sports?add=1', icon: Trophy },
-                    ].map((action) => (
-                      <Link
-                        key={action.to}
-                        to={action.to}
-                        onClick={() => setQuickAddOpen(false)}
-                        className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold text-[#10231C] hover:bg-[#ECFDF5]"
-                      >
-                        <action.icon className="h-4 w-4 text-[#059669]" />
-                        <span>{action.label}</span>
-                      </Link>
-                    ))}
+              {/* Quick-Add Dropdown (filtered strictly by role permissions) */}
+              {(() => {
+                const allowedQuickActions = [
+                  { label: t('নতুন সদস্য', 'Add Member'), to: '/members?add=1', icon: Users },
+                  { label: t('নতুন লেনদেন', 'New Entry'), to: '/finance/entries', icon: Wallet },
+                  { label: t('নতুন কাজ', 'New Task'), to: '/tasks', icon: CheckSquare },
+                  { label: t('নতুন নোটিশ', 'New Notice'), to: '/notices?add=1', icon: Megaphone },
+                  { label: t('নতুন অনুষ্ঠান', 'New Event'), to: '/events?add=1', icon: CalendarHeart },
+                  { label: t('নতুন ম্যাচ', 'New Match'), to: '/sports?add=1', icon: Trophy },
+                  { label: t('আমার কার্ড', 'My Card'), to: '/card', icon: CreditCard },
+                ].filter((a) =>
+                  a.to === '/card'
+                    ? role === ClubRole.MEMBER
+                    : isCommittee && canAccessRoute(role, a.to, { myMemberId }),
+                );
+                if (allowedQuickActions.length === 0) return null;
+                return (
+                  <div ref={quickAddRef} className="relative">
+                    <button
+                      type="button"
+                      onClick={() => setQuickAddOpen((v) => !v)}
+                      className="tap-scale flex h-10 items-center gap-1.5 rounded-xl bg-[#059669] px-3.5 text-sm font-semibold text-white shadow-sm hover:bg-[#047857]"
+                    >
+                      <Plus className="h-4 w-4" />
+                      <span>{t('নতুন', 'New')}</span>
+                    </button>
+                    {quickAddOpen && (
+                      <div className="absolute right-0 top-12 z-40 w-52 overflow-hidden rounded-2xl border border-[#10231C]/10 bg-white/98 p-1.5 shadow-xl">
+                        {allowedQuickActions.map((action) => (
+                          <Link
+                            key={action.to}
+                            to={action.to}
+                            onClick={() => setQuickAddOpen(false)}
+                            className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold text-[#10231C] hover:bg-[#ECFDF5]"
+                          >
+                            <action.icon className="h-4 w-4 text-[#059669]" />
+                            <span>{action.label}</span>
+                          </Link>
+                        ))}
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
+                );
+              })()}
 
               {/* Notifications Dropdown */}
               <div ref={notifRef} className="relative">
@@ -1070,13 +1374,21 @@ export function AppShell({ children }: { children: ReactNode }) {
                 )}
               </div>
 
-              {/* Profile Link Avatar */}
+              {/* Profile Link Avatar (photo or initials, never crown icon) */}
               <Link
                 to="/profile"
                 title={profile?.name || 'প্রোফাইল'}
-                className={`tap-scale flex h-10 w-10 items-center justify-center rounded-full border border-white shadow-sm ${roleMeta.circleBg} ${roleMeta.circleText}`}
+                className="tap-scale flex h-10 w-10 items-center justify-center overflow-hidden rounded-full border border-[#059669]/20 bg-[#ECFDF5] text-xs font-bold text-[#065F46] shadow-sm"
               >
-                <roleMeta.icon className="h-5 w-5" />
+                {userAvatarUrl ? (
+                  <img
+                    src={userAvatarUrl}
+                    alt={profile?.name || 'প্রোফাইল'}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  userInitials
+                )}
               </Link>
             </div>
           </div>
@@ -1119,13 +1431,44 @@ export function AppShell({ children }: { children: ReactNode }) {
         </main>
       </div>
 
-      {/* Mobile Floating Glass Bottom Navigation Pill (unchanged ≤767px) */}
+      {/* Mobile Floating Glass Bottom Navigation: হোম / ক্যালেন্ডার / ＋ / চ্যাট / আরও */}
       <nav
         aria-label="নিচের নেভিগেশন"
         className="glass-nav fixed inset-x-3 bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-40 mx-auto max-w-md rounded-full px-1.5 py-1 md:hidden print:hidden"
       >
         <div className="grid grid-cols-5 items-center gap-0.5">
-          {mobileNavItems.map((item) => {
+          {mobileNavLeft.map((item) => {
+            const Icon = item.icon;
+            const active = isNavActive(location.pathname, item);
+            return (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                className={`tap-scale relative flex min-h-[48px] min-w-0 flex-col items-center justify-center rounded-full px-0.5 py-1 text-center transition-colors ${
+                  active
+                    ? 'bg-[#059669] text-white shadow-sm'
+                    : 'text-[#47635A] hover:text-[#10231C]'
+                }`}
+              >
+                <Icon className="h-[19px] w-[19px]" />
+                <span className="mt-0.5 whitespace-nowrap text-[10.5px] font-semibold leading-tight">
+                  {item.label}
+                </span>
+              </NavLink>
+            );
+          })}
+
+          {/* Center Emerald Quick-Add FAB */}
+          <button
+            type="button"
+            onClick={() => setMobileFabOpen(true)}
+            aria-label="নতুন যোগ করুন"
+            className="tap-scale mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#059669] text-white shadow-lg shadow-emerald-900/25 ring-2 ring-white hover:bg-[#065F46]"
+          >
+            <Plus className="h-6 w-6" />
+          </button>
+
+          {mobileNavRight.map((item) => {
             const Icon = item.icon;
             const active = isNavActive(location.pathname, item);
             const isChatNav = item.to === '/chat';
@@ -1148,10 +1491,8 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <span className="relative flex items-center justify-center">
                   <Icon className="h-[19px] w-[19px]" />
                   {showBadge && (
-                    <span
-                      className="absolute -right-2.5 -top-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-amber-500 px-1 text-[9px] font-bold leading-none text-white tabular-nums"
-                    >
-                      {badgeCount > 9 ? '9+' : badgeCount}
+                    <span className="absolute -right-2.5 -top-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-amber-500 px-1 text-[9px] font-bold leading-none text-white tabular-nums">
+                      {badgeCount > 9 ? '৯+' : toBanglaDigits(badgeCount)}
                     </span>
                   )}
                 </span>
@@ -1163,6 +1504,71 @@ export function AppShell({ children }: { children: ReactNode }) {
           })}
         </div>
       </nav>
+
+      {/* Mobile Quick-Add Bottom Sheet */}
+      {mobileFabOpen && (
+        <div
+          className="backdrop-enter fixed inset-0 z-[80] flex items-end justify-center bg-[#071410]/45 backdrop-blur-[2px] md:hidden"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setMobileFabOpen(false);
+          }}
+        >
+          <div className="sheet-enter w-full max-w-md rounded-t-[26px] bg-white p-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl dark:bg-[#0D221B]">
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="text-base font-bold text-[#10231C]">নতুন তৈরি করুন</h2>
+              <button
+                type="button"
+                onClick={() => setMobileFabOpen(false)}
+                aria-label="বন্ধ করুন"
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-[#F4F7F6] text-[#47635A]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5">
+              {(isCommittee
+                ? [
+                    { label: 'নতুন সদস্য', to: '/members?add=1', icon: Users },
+                    { label: 'নতুন লেনদেন', to: '/finance/entries', icon: Wallet },
+                    { label: 'নতুন কাজ', to: '/tasks', icon: CheckSquare },
+                    { label: 'নতুন নোটিশ', to: '/notices?add=1', icon: Megaphone },
+                    { label: 'নতুন অনুষ্ঠান', to: '/events?add=1', icon: CalendarHeart },
+                    { label: 'নতুন ম্যাচ', to: '/sports?add=1', icon: Trophy },
+                  ].filter((a) => canAccessRoute(role, a.to, { myMemberId }))
+                : [
+                    { label: 'আমার কার্ড', to: '/card', icon: CreditCard },
+                    { label: 'আমার চাঁদা', to: '/finance', icon: Wallet },
+                    { label: 'আমার কাজ', to: '/tasks', icon: CheckSquare },
+                    { label: 'স্বেচ্ছাসেবী', to: '/volunteers', icon: HandHelping },
+                    { label: 'নোটিশ', to: '/notices', icon: Megaphone },
+                    { label: 'রক্তদান', to: '/social', icon: HeartHandshake },
+                  ]
+              ).map((action) => (
+                <Link
+                  key={action.to}
+                  to={action.to}
+                  onClick={() => setMobileFabOpen(false)}
+                  className="tap-scale flex min-h-[52px] items-center gap-2.5 rounded-2xl border border-[#10231C]/8 bg-[#F4F7F6] px-3.5 text-sm font-semibold text-[#10231C] hover:border-[#059669]/30 hover:bg-[#ECFDF5]"
+                >
+                  <action.icon className="h-4 w-4 shrink-0 text-[#059669]" />
+                  <span className="truncate">{action.label}</span>
+                </Link>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Global Ctrl+K Command Palette */}
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        routes={paletteRoutes}
+        members={isCommittee ? members : []}
+        notices={notices}
+        events={events}
+        sports={paletteSports}
+      />
     </div>
   );
 }

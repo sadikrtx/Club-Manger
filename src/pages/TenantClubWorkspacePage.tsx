@@ -33,9 +33,11 @@ import {
   serverTimestamp,
   setDoc,
   updateDoc,
+  where,
   writeBatch,
 } from 'firebase/firestore';
 import { BrandMark } from '../components/BrandMark';
+import { ClubInviteTools } from '../components/ClubInviteTools';
 import { ClubSwitcher } from '../components/ClubSwitcher';
 import { useAuth } from '../context/AuthContext';
 import { usePlatform } from '../context/PlatformContext';
@@ -47,6 +49,7 @@ import { ClubRole } from '../types/club';
 import {
   CLUB_TYPE_LABELS,
   SUBSCRIPTION_STATUS_LABELS,
+  type ClubMembership,
   type TenantApplication,
   type TenantChatMessage,
   type TenantEntry,
@@ -79,6 +82,7 @@ export function TenantClubWorkspacePage() {
   // Tenant-scoped collections (strictly under clubs/{clubId}/...)
   const [members, setMembers] = useState<TenantMember[]>([]);
   const [applications, setApplications] = useState<TenantApplication[]>([]);
+  const [pendingJoins, setPendingJoins] = useState<ClubMembership[]>([]);
   const [funds, setFunds] = useState<TenantFund[]>([]);
   const [entries, setEntries] = useState<TenantEntry[]>([]);
   const [notices, setNotices] = useState<TenantNotice[]>([]);
@@ -208,6 +212,19 @@ export function TenantClubWorkspacePage() {
       () => setMessages([]),
     );
 
+    const uJoins = onSnapshot(
+      query(
+        collection(db, 'clubMemberships'),
+        where('clubId', '==', activeClubId),
+        where('status', '==', 'pending'),
+        limit(50),
+      ),
+      (snap) => {
+        setPendingJoins(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ClubMembership, 'id'>) })));
+      },
+      () => setPendingJoins([]),
+    );
+
     return () => {
       uMem();
       uApps();
@@ -215,6 +232,7 @@ export function TenantClubWorkspacePage() {
       uEntries();
       uNotices();
       uChat();
+      uJoins();
     };
   }, [firebaseUser, activeClubId]);
 
@@ -403,6 +421,24 @@ export function TenantClubWorkspacePage() {
       showNotice('success', `${app.name} সদস্য হিসেবে অনুমোদিত হয়েছেন।`);
     } catch {
       showNotice('error', 'আবেদন অনুমোদন করা যায়নি।');
+    }
+  };
+
+  const handleJoinDecision = async (req: ClubMembership, decision: 'active' | 'rejected') => {
+    if (!isPresident || isReadOnly) return;
+    try {
+      await updateDoc(doc(db, 'clubMemberships', req.id), {
+        status: decision,
+        updatedAt: serverTimestamp(),
+      });
+      showNotice(
+        'success',
+        decision === 'active'
+          ? 'সদস্যকে ক্লাবে অনুমোদন করা হয়েছে।'
+          : 'যোগদানের অনুরোধ প্রত্যাখ্যান করা হয়েছে।',
+      );
+    } catch {
+      showNotice('error', 'অনুরোধ হালনাগাদ করা যায়নি।');
     }
   };
 
@@ -977,6 +1013,55 @@ export function TenantClubWorkspacePage() {
                 </div>
               </section>
             )}
+
+            {pendingJoins.length > 0 && isPresident && (
+              <section className="glass-surface rounded-[24px] p-4">
+                <h2 className="text-sm font-bold text-[#065F46]">
+                  অ্যাকাউন্ট যোগদানের অনুরোধ ({pendingJoins.length})
+                </h2>
+                <div className="mt-3 grid grid-cols-1 gap-2.5 md:grid-cols-2">
+                  {pendingJoins.map((req) => (
+                    <div
+                      key={req.id}
+                      className="flex items-center justify-between gap-2 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-bold text-[#10231C]">
+                          {req.clubNameBn} — নতুন সদস্য
+                        </p>
+                        <p className="truncate text-xs text-[#47635A]">UID: {req.uid.slice(0, 10)}…</p>
+                      </div>
+                      <div className="flex shrink-0 gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => void handleJoinDecision(req, 'active')}
+                          className="tap-scale inline-flex min-h-[36px] items-center rounded-xl bg-[#059669] px-3 text-xs font-bold text-white"
+                        >
+                          অনুমোদন
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleJoinDecision(req, 'rejected')}
+                          className="tap-scale inline-flex min-h-[36px] items-center rounded-xl bg-rose-50 px-2.5 text-xs font-bold text-rose-700"
+                        >
+                          বাতিল
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            <ClubInviteTools
+              clubId={activeClub.id}
+              clubSlug={activeClub.slug}
+              clubNameBn={activeClub.nameBn}
+              district={activeClub.district}
+              initialClubCode={activeClub.clubCode || ''}
+              canManage={isPresident}
+              onToast={showNotice}
+            />
 
             <section className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
               {members.map((m) => (

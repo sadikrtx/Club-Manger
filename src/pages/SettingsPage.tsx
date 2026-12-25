@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Bell, ChevronRight, CreditCard, DatabaseBackup, Globe, Moon, ShieldCheck, Sun } from 'lucide-react';
+import { Bell, CheckCircle2, ChevronRight, CreditCard, DatabaseBackup, Globe, Moon, ShieldCheck, Sun } from 'lucide-react';
 import { useSettings, type NotificationPrefs } from '../context/SettingsContext';
 import { useAuth } from '../context/AuthContext';
 import { usePlatform } from '../context/PlatformContext';
 import { logClubAudit } from '../lib/audit';
+import { formatMemberLimitBn, getPlanNameBn, toBanglaDigits } from '../lib/format';
 import { ClubRole } from '../types/club';
 import { getDaysRemaining, getEffectiveClubStatus, SUBSCRIPTION_STATUS_LABELS } from '../types/platform';
 
@@ -30,9 +31,17 @@ export function SettingsPage({ onToast }: SettingsPageProps) {
   const effectiveStatus = activeClub ? getEffectiveClubStatus(activeClub) : null;
   const daysLeft = activeClub ? getDaysRemaining(activeClub) : null;
   const [pushLoading, setPushLoading] = useState(false);
+  const [section, setSection] = useState<'all' | 'appearance' | 'notifications' | 'billing'>('all');
+  const [savedNotice, setSavedNotice] = useState(false);
+
+  const flashSaved = () => {
+    setSavedNotice(true);
+    window.setTimeout(() => setSavedNotice(false), 1800);
+  };
 
   const togglePref = (key: keyof NotificationPrefs) => {
     updateNotifPrefs({ [key]: !notifPrefs[key] });
+    flashSaved();
   };
 
   const handleEnablePush = async () => {
@@ -47,6 +56,7 @@ export function SettingsPage({ onToast }: SettingsPageProps) {
 
   const handleLanguageChange = (next: 'bn' | 'en') => {
     setLanguage(next);
+    flashSaved();
     if (firebaseUser && profile) {
       void logClubAudit({
         action: 'language_changed',
@@ -69,19 +79,47 @@ export function SettingsPage({ onToast }: SettingsPageProps) {
   ];
 
   return (
-    <div className="space-y-5 lg:space-y-6">
-      <section className="glass-surface rounded-[24px] p-5 lg:p-6">
-        <h1 className="text-2xl font-bold text-[#10231C]">
-          {t('সেটিংস', 'Settings')}
-        </h1>
-        <p className="mt-1 text-sm text-[#47635A]">
-          {t(
-            'ভাষা, ডার্ক মোড এবং বিজ্ঞপ্তির পছন্দ — আপনার অ্যাকাউন্টের জন্য সংরক্ষিত থাকে।',
-            'Language, dark mode, and notification preferences are saved per user.',
-          )}
-        </p>
+    <div className="space-y-5 pb-16 lg:space-y-6">
+      <section className="glass-surface rounded-[24px] p-5 space-y-4 lg:p-6">
+        <div>
+          <h1 className="text-2xl font-bold text-[#10231C]">
+            {t('সেটিংস', 'Settings')}
+          </h1>
+          <p className="mt-1 text-sm text-[#47635A]">
+            {t(
+              'ভাষা, ডার্ক মোড এবং বিজ্ঞপ্তির পছন্দ — আপনার অ্যাকাউন্টের জন্য সংরক্ষিত থাকে।',
+              'Language, dark mode, and notification preferences are saved per user.',
+            )}
+          </p>
+        </div>
+
+        {/* Sub-navigation section tabs */}
+        <div className="flex gap-2 overflow-x-auto no-scrollbar pb-0.5">
+          {(
+            [
+              { id: 'all', bn: 'সব সেটিংস', en: 'All' },
+              { id: 'appearance', bn: 'ভাষা ও থিম', en: 'Language & Theme' },
+              { id: 'notifications', bn: 'বিজ্ঞপ্তি', en: 'Notifications' },
+              { id: 'billing', bn: 'প্ল্যান ও ব্যাকআপ', en: 'Plan & Backup' },
+            ] as const
+          ).map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setSection(item.id)}
+              className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-full border px-4 text-xs font-semibold transition-colors ${
+                section === item.id
+                  ? 'border-[#059669] bg-[#059669] text-white'
+                  : 'border-[#10231C]/12 bg-white text-[#47635A] hover:text-[#10231C]'
+              }`}
+            >
+              {t(item.bn, item.en)}
+            </button>
+          ))}
+        </div>
       </section>
 
+      {(section === 'all' || section === 'appearance') && (
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         {/* Language */}
         <section className="list-card rounded-[22px] p-5 space-y-4">
@@ -144,7 +182,7 @@ export function SettingsPage({ onToast }: SettingsPageProps) {
           <div className="grid grid-cols-2 gap-3">
             <button
               type="button"
-              onClick={() => setTheme('light')}
+              onClick={() => { setTheme('light'); flashSaved(); }}
               className={`tap-scale flex min-h-[52px] items-center justify-center gap-2 rounded-2xl border px-4 text-sm font-bold transition-colors ${
                 theme === 'light'
                   ? 'border-[#059669] bg-[#059669] text-white shadow-sm'
@@ -156,7 +194,7 @@ export function SettingsPage({ onToast }: SettingsPageProps) {
             </button>
             <button
               type="button"
-              onClick={() => setTheme('dark')}
+              onClick={() => { setTheme('dark'); flashSaved(); }}
               className={`tap-scale flex min-h-[52px] items-center justify-center gap-2 rounded-2xl border px-4 text-sm font-bold transition-colors ${
                 theme === 'dark'
                   ? 'border-[#059669] bg-[#059669] text-white shadow-sm'
@@ -169,8 +207,10 @@ export function SettingsPage({ onToast }: SettingsPageProps) {
           </div>
         </section>
       </div>
+      )}
 
       {/* Notification Preferences */}
+      {(section === 'all' || section === 'notifications') && (
       <section className="list-card rounded-[22px] p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -240,8 +280,10 @@ export function SettingsPage({ onToast }: SettingsPageProps) {
           })}
         </div>
       </section>
+      )}
 
       {/* Club Plan / Billing Summary & Data Export */}
+      {(section === 'all' || section === 'billing') && (
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         {activeClub && effectiveStatus && (
           <section className="list-card rounded-[22px] p-5 space-y-3">
@@ -254,7 +296,7 @@ export function SettingsPage({ onToast }: SettingsPageProps) {
                   {t('ক্লাব প্ল্যান ও বিলিং', 'Club Plan & Billing')}
                 </h2>
                 <p className="text-xs text-[#47635A]">
-                  {activeClub.planName || 'Starter'} · {SUBSCRIPTION_STATUS_LABELS[effectiveStatus]}
+                  {getPlanNameBn(activeClub.planName || activeClub.planId)} · {SUBSCRIPTION_STATUS_LABELS[effectiveStatus]}
                 </p>
               </div>
             </div>
@@ -263,11 +305,11 @@ export function SettingsPage({ onToast }: SettingsPageProps) {
                 {daysLeft === null
                   ? t('আজীবন ফ্রি অ্যাক্সেস সক্রিয় আছে', 'Lifetime free access is active')
                   : daysLeft > 0
-                    ? t(`মেয়াদ বাকি: ${daysLeft} দিন`, `${daysLeft} days remaining`)
+                    ? t(`মেয়াদ বাকি: ${toBanglaDigits(daysLeft)} দিন`, `${daysLeft} days remaining`)
                     : t('মেয়াদ শেষ — প্ল্যান নবায়ন করুন', 'Expired — please renew plan')}
               </p>
               <p className="mt-0.5 text-xs text-[#47635A]">
-                {t(`সদস্য সীমা: ${activeClub.memberLimit} জন`, `Member limit: ${activeClub.memberLimit}`)}
+                {t(`সদস্য সীমা: ${formatMemberLimitBn(activeClub.memberLimit, false)}`, `Member limit: ${activeClub.memberLimit >= 99999 ? 'Unlimited' : activeClub.memberLimit}`)}
               </p>
             </div>
           </section>
@@ -294,6 +336,22 @@ export function SettingsPage({ onToast }: SettingsPageProps) {
             <ChevronRight className="h-5 w-5 shrink-0 text-[#47635A]" />
           </Link>
         )}
+      </div>
+      )}
+
+      {/* Sticky auto-save confirmation bar */}
+      <div
+        className={`fixed bottom-[78px] left-1/2 z-40 -translate-x-1/2 transition-all duration-200 md:bottom-6 ${
+          savedNotice
+            ? 'translate-y-0 opacity-100'
+            : 'pointer-events-none translate-y-3 opacity-0'
+        }`}
+        aria-live="polite"
+      >
+        <div className="inline-flex items-center gap-2 rounded-full bg-[#064E3B] px-4 py-2 text-xs font-bold text-white shadow-xl">
+          <CheckCircle2 className="h-4 w-4 text-emerald-300" />
+          <span>{t('পরিবর্তন স্বয়ংক্রিয়ভাবে সংরক্ষিত হয়েছে', 'Preferences saved automatically')}</span>
+        </div>
       </div>
     </div>
   );

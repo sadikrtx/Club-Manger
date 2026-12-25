@@ -42,6 +42,8 @@ import {
 import { AttendanceStatus } from '../types/noticeMeeting';
 import { EmptyState } from '../components/DesignSystem';
 import { BanglaDateInput } from '../components/BanglaDateInput';
+import { AreaSparklineChart, CHART_COLORS, HorizontalBarChart } from '../components/Charts';
+import { getLocalTodayIso, toBanglaDigits } from '../lib/format';
 
 type SessionType = 'meeting' | 'event' | 'practice';
 
@@ -88,9 +90,7 @@ export function AttendanceCheckInPage({ onToast }: AttendanceCheckInPageProps) {
   const [selectedEventId, setSelectedEventId] = useState(
     searchParams.get('eventId') || '',
   );
-  const [practiceDate, setPracticeDate] = useState(() =>
-    new Date().toISOString().slice(0, 10),
-  );
+  const [practiceDate, setPracticeDate] = useState(() => getLocalTodayIso());
   const [practiceTitle, setPracticeTitle] = useState('অনুশীলন / সাধারণ কার্যক্রম');
 
   const [tab, setTab] = useState<'scan' | 'manual' | 'stats'>('scan');
@@ -386,7 +386,7 @@ export function AttendanceCheckInPage({ onToast }: AttendanceCheckInPageProps) {
     );
   }, [activeMembers, search]);
 
-  const todayIso = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  const todayIso = useMemo(() => getLocalTodayIso(), []);
   const selectedSessionDate = useMemo(() => {
     if (sessionType === 'meeting') {
       return meetings.find((m) => m.id === selectedMeetingId)?.date || '';
@@ -457,11 +457,84 @@ export function AttendanceCheckInPage({ onToast }: AttendanceCheckInPageProps) {
       rows: activeMembers.map((member) => {
         const st = map[member.id] || { present: 0, total: 0 };
         const pct = st.total > 0 ? Math.round((st.present / st.total) * 100) : 0;
-        const eligible = st.total > 0 ? pct >= 60 : true;
+        const eligible = st.total > 0 ? pct >= 75 : true;
         return { member, ...st, pct, eligible };
       }),
     };
   }, [activeMembers, attendanceByMeeting, allCustomRecords, meetings, reportMonth]);
+
+  // Monthly attendance % area series + 28-day heatmap grid
+  const monthlyAttendanceTrend = useMemo(() => {
+    const byMonth = new Map<string, { present: number; total: number }>();
+    const meetingDateById = new Map(meetings.map((m) => [m.id, m.date || '']));
+    Object.entries(attendanceByMeeting).forEach(([meetingId, recMap]) => {
+      const ym = (meetingDateById.get(meetingId) || '').slice(0, 7);
+      if (!/^\d{4}-\d{2}$/.test(ym)) return;
+      const cur = byMonth.get(ym) ?? { present: 0, total: 0 };
+      Object.values(recMap).forEach((r) => {
+        cur.total += 1;
+        if (r.status === AttendanceStatus.PRESENT) cur.present += 1;
+      });
+      byMonth.set(ym, cur);
+    });
+    allCustomRecords.forEach((rec) => {
+      const ym = (rec.date || '').slice(0, 7);
+      if (!/^\d{4}-\d{2}$/.test(ym)) return;
+      const cur = byMonth.get(ym) ?? { present: 0, total: 0 };
+      cur.total += 1;
+      if (rec.status === 'present') cur.present += 1;
+      byMonth.set(ym, cur);
+    });
+    return Array.from(byMonth.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .slice(-6)
+      .map(([ym, stats]) => {
+        const lbl = formatMonthLabel(ym);
+        return {
+          key: ym,
+          label: lbl,
+          shortLabel: lbl.split(' ')[0],
+          value: stats.total > 0 ? Math.round((stats.present / stats.total) * 100) : 0,
+        };
+      });
+  }, [meetings, attendanceByMeeting, allCustomRecords]);
+
+  const heatmapDays = useMemo(() => {
+    const byDate = new Map<string, { present: number; total: number }>();
+    const meetingDateById = new Map(meetings.map((m) => [m.id, m.date || '']));
+    Object.entries(attendanceByMeeting).forEach(([meetingId, recMap]) => {
+      const d = (meetingDateById.get(meetingId) || '').slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return;
+      const cur = byDate.get(d) ?? { present: 0, total: 0 };
+      Object.values(recMap).forEach((r) => {
+        cur.total += 1;
+        if (r.status === AttendanceStatus.PRESENT) cur.present += 1;
+      });
+      byDate.set(d, cur);
+    });
+    allCustomRecords.forEach((rec) => {
+      const d = (rec.date || '').slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return;
+      const cur = byDate.get(d) ?? { present: 0, total: 0 };
+      cur.total += 1;
+      if (rec.status === 'present') cur.present += 1;
+      byDate.set(d, cur);
+    });
+    const out: Array<{ iso: string; dayNum: number; pct: number | null; count: number }> = [];
+    const now = new Date();
+    for (let i = 27; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+      const iso = getLocalTodayIso(d);
+      const rec = byDate.get(iso);
+      out.push({
+        iso,
+        dayNum: d.getDate(),
+        pct: rec && rec.total > 0 ? Math.round((rec.present / rec.total) * 100) : null,
+        count: rec?.total ?? 0,
+      });
+    }
+    return out;
+  }, [meetings, attendanceByMeeting, allCustomRecords]);
 
   const exportStatsCsv = () => {
     const header = ['Member Number', 'Name', 'Present', 'Total Sessions', 'Percentage', 'Eligibility'];
@@ -471,7 +544,7 @@ export function AttendanceCheckInPage({ onToast }: AttendanceCheckInPageProps) {
       r.present,
       r.total,
       `${r.pct}%`,
-      r.total === 0 ? 'নতুন/সেশন নেই' : r.eligible ? 'যোগ্য (≥60%)' : 'কম উপস্থিতি (<60%)',
+      r.total === 0 ? 'নতুন/সেশন নেই' : r.eligible ? 'যোগ্য (≥75%)' : 'কম উপস্থিতি (<75%)',
     ]);
     const csv = [header.join(','), ...lines.map((l) => l.join(','))].join('\n');
     const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8;' });
@@ -584,19 +657,19 @@ export function AttendanceCheckInPage({ onToast }: AttendanceCheckInPageProps) {
             {activeMembers.length > 0 && (
               <div className="rounded-2xl border border-white bg-white/80 p-3 text-center">
                 <p className="text-[11px] font-semibold text-[#47635A]">সক্রিয় সদস্য</p>
-                <p className="text-xl font-bold tabular-nums text-[#10231C]">{activeMembers.length}</p>
+                <p className="text-xl font-bold tabular-nums text-[#10231C]">{toBanglaDigits(activeMembers.length)}</p>
               </div>
             )}
             {presentCount > 0 && (
               <div className="rounded-2xl border border-emerald-100 bg-emerald-50 p-3 text-center">
                 <p className="text-[11px] font-semibold text-emerald-800">উপস্থিত</p>
-                <p className="text-xl font-bold tabular-nums text-emerald-800">{presentCount}</p>
+                <p className="text-xl font-bold tabular-nums text-emerald-800">{toBanglaDigits(presentCount)}</p>
               </div>
             )}
             {absentCount > 0 && (
               <div className="rounded-2xl border border-rose-100 bg-rose-50 p-3 text-center">
                 <p className="text-[11px] font-semibold text-rose-800">অনুপস্থিত</p>
-                <p className="text-xl font-bold tabular-nums text-rose-800">{absentCount}</p>
+                <p className="text-xl font-bold tabular-nums text-rose-800">{toBanglaDigits(absentCount)}</p>
               </div>
             )}
           </div>
@@ -777,95 +850,167 @@ export function AttendanceCheckInPage({ onToast }: AttendanceCheckInPageProps) {
       )}
 
       {tab === 'stats' && (
-        <section className="list-card rounded-[24px] p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <Users className="h-5 w-5 text-[#059669]" />
+        <section className="space-y-4">
+          {/* Monthly % Area Chart & 28-Day Heatmap */}
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <div className="list-card rounded-[24px] p-5 space-y-3">
               <div>
-                <h2 className="text-base font-bold text-[#10231C]">মাসিক ও সার্বিক উপস্থিতির হার</h2>
-                <p className="text-xs text-[#47635A]">
-                  মোট সেশন: {memberStats.totalSessions} · নির্বাচন ও টুর্নামেন্টে ৬০%+ উপস্থিতি সুপারিশকৃত
-                </p>
+                <h2 className="text-base font-bold text-[#10231C]">মাসিক উপস্থিতির ধারা (%)</h2>
+                <p className="text-xs text-[#47635A]">সর্বশেষ রেকর্ডকৃত মাসগুলোর গড় উপস্থিতি</p>
               </div>
+              <AreaSparklineChart
+                data={monthlyAttendanceTrend}
+                color={CHART_COLORS.income}
+                gradientFrom={CHART_COLORS.incomeLight}
+                valueFormat="percent"
+                seriesLabel="উপস্থিতি"
+                showPeakCallout
+                emptyMessage="হাজিরা নেওয়া শুরু হলে মাসিক ধারা এখানে দেখাবে"
+              />
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <select
-                value={reportMonth}
-                onChange={(e) => setReportMonth(e.target.value)}
-                aria-label="মাস নির্বাচন"
-                className="min-h-[42px] rounded-xl border border-[#10231C]/12 bg-white px-3 text-xs font-semibold text-[#10231C]"
-              >
-                <option value="all">সব মাস (মোট)</option>
-                {availableMonths.map((ym) => (
-                  <option key={ym} value={ym}>
-                    {formatMonthLabel(ym)}
-                  </option>
-                ))}
-              </select>
-              {memberStats.totalSessions > 0 && memberStats.rows.length > 0 && (
-                <button
-                  type="button"
-                  onClick={exportStatsCsv}
-                  className="tap-scale inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#10231C]/12 bg-white px-3 text-xs font-bold text-[#065F46] hover:bg-[#ECFDF5]"
-                >
-                  <Download className="h-4 w-4" />
-                  <span>রিপোর্ট CSV</span>
-                </button>
-              )}
+
+            <div className="list-card rounded-[24px] p-5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-bold text-[#10231C]">গত ২৮ দিনের হিটম্যাপ</h2>
+                  <p className="text-xs text-[#47635A]">সেশনের দিনগুলোতে উপস্থিতির ঘনত্ব</p>
+                </div>
+                <div className="flex items-center gap-1 text-[11px] text-[#47635A]">
+                  <span>কম</span>
+                  <span className="h-3 w-3 rounded bg-emerald-100" />
+                  <span className="h-3 w-3 rounded bg-emerald-400" />
+                  <span className="h-3 w-3 rounded bg-[#065F46]" />
+                  <span>বেশি</span>
+                </div>
+              </div>
+              <div className="grid grid-cols-7 gap-1.5">
+                {heatmapDays.map((cell) => {
+                  const bg =
+                    cell.pct === null
+                      ? 'bg-[#F4F7F6] text-[#47635A]/60'
+                      : cell.pct >= 80
+                        ? 'bg-[#065F46] text-white'
+                        : cell.pct >= 50
+                          ? 'bg-[#10B981] text-white'
+                          : 'bg-amber-200 text-amber-900';
+                  return (
+                    <div
+                      key={cell.iso}
+                      title={
+                        cell.pct === null
+                          ? `${formatDateBnEn(cell.iso)}: কোনো সেশন নেই`
+                          : `${formatDateBnEn(cell.iso)}: ${toBanglaDigits(cell.pct)}% (${toBanglaDigits(cell.count)} রেকর্ড)`
+                      }
+                      className={`flex aspect-square items-center justify-center rounded-lg text-[11px] font-bold tabular-nums ${bg}`}
+                    >
+                      {toBanglaDigits(cell.dayNum)}
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           </div>
 
-          {memberStats.totalSessions === 0 || memberStats.rows.length === 0 ? (
-            <EmptyState
-              icon={ClipboardCheck}
-              title={
-                memberStats.totalSessions === 0
-                  ? 'এখনো কোনো হাজিরা নথিভুক্ত হয়নি'
-                  : 'কোনো সক্রিয় সদস্য পাওয়া যায়নি'
-              }
-              description="QR স্ক্যান বা টিক তালিকা থেকে প্রথম হাজিরা নিলেই প্রতিটি সদস্যের উপস্থিতির হার এখানে দেখা যাবে।"
-            />
-          ) : (
-            <div className="divide-y divide-[#10231C]/8">
-              {memberStats.rows.map(({ member, present, total, pct, eligible }) => (
-                <div key={member.id} className="space-y-1.5 py-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                    <div className="min-w-0">
-                      <p className="truncate font-bold text-[#10231C]">{member.name}</p>
-                      <p className="text-xs tabular-nums text-[#47635A]">
-                        {member.memberNumber} · উপস্থিত {present}/{total}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      {total > 0 && (
-                        <span
-                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                            eligible
-                              ? 'bg-[#ECFDF5] text-[#065F46]'
-                              : 'bg-amber-50 text-amber-800'
-                          }`}
-                        >
-                          {eligible ? 'নির্বাচন/টুর্নামেন্ট যোগ্য' : 'উপস্থিতি কম (<৬০%)'}
-                        </span>
-                      )}
-                      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold tabular-nums text-[#065F46]">
-                        <UserCheck className="h-3.5 w-3.5" />
-                        {pct}%
-                      </span>
-                    </div>
-                  </div>
-                  <div className="h-2 w-full overflow-hidden rounded-full bg-[#10231C]/8">
-                    <div
-                      className={`h-full rounded-full transition-all ${
-                        total > 0 && !eligible ? 'bg-amber-500' : 'bg-[#059669]'
-                      }`}
-                      style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
-                    />
-                  </div>
+          <div className="list-card rounded-[24px] p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Users className="h-5 w-5 text-[#059669]" />
+                <div>
+                  <h2 className="text-base font-bold text-[#10231C]">মাসিক ও সার্বিক উপস্থিতির হার</h2>
+                  <p className="text-xs text-[#47635A]">
+                    মোট সেশন: {toBanglaDigits(memberStats.totalSessions)} · নির্বাচন ও টুর্নামেন্টে ৭৫%+ উপস্থিতি সুপারিশকৃত
+                  </p>
                 </div>
-              ))}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={reportMonth}
+                  onChange={(e) => setReportMonth(e.target.value)}
+                  aria-label="মাস নির্বাচন"
+                  className="min-h-[42px] rounded-xl border border-[#10231C]/12 bg-white px-3 text-xs font-semibold text-[#10231C]"
+                >
+                  <option value="all">সব মাস (মোট)</option>
+                  {availableMonths.map((ym) => (
+                    <option key={ym} value={ym}>
+                      {formatMonthLabel(ym)}
+                    </option>
+                  ))}
+                </select>
+                {memberStats.totalSessions > 0 && memberStats.rows.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={exportStatsCsv}
+                    className="tap-scale inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#10231C]/12 bg-white px-3 text-xs font-bold text-[#065F46] hover:bg-[#ECFDF5]"
+                  >
+                    <Download className="h-4 w-4" />
+                    <span>রিপোর্ট CSV</span>
+                  </button>
+                )}
+              </div>
             </div>
-          )}
+
+            {memberStats.totalSessions === 0 || memberStats.rows.length === 0 ? (
+              <EmptyState
+                icon={ClipboardCheck}
+                title={
+                  memberStats.totalSessions === 0
+                    ? 'এখনো কোনো হাজিরা নথিভুক্ত হয়নি'
+                    : 'কোনো সক্রিয় সদস্য পাওয়া যায়নি'
+                }
+                description="QR স্ক্যান বা টিক তালিকা থেকে প্রথম হাজিরা নিলেই প্রতিটি সদস্যের উপস্থিতির হার এখানে দেখা যাবে।"
+              />
+            ) : (
+              <>
+                <HorizontalBarChart
+                  items={memberStats.rows
+                    .slice()
+                    .sort((a, b) => b.pct - a.pct)
+                    .slice(0, 12)
+                    .map((r) => ({
+                      key: r.member.id,
+                      label: r.member.name,
+                      sublabel: `${toBanglaDigits(r.present)}/${toBanglaDigits(r.total)}`,
+                      value: r.pct,
+                      color: r.total > 0 && !r.eligible ? CHART_COLORS.warning : CHART_COLORS.income,
+                    }))}
+                  maxValue={100}
+                  valueFormat="percent"
+                  thresholdValue={75}
+                  thresholdLabel="৭৫%"
+                />
+
+                <div className="divide-y divide-[#10231C]/8 border-t border-[#10231C]/8 pt-2">
+                  {memberStats.rows.map(({ member, present, total, pct, eligible }) => (
+                    <div key={member.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-bold text-[#10231C]">{member.name}</p>
+                        <p className="text-xs tabular-nums text-[#47635A]">
+                          {member.memberNumber} · উপস্থিত {toBanglaDigits(present)}/{toBanglaDigits(total)}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {total > 0 && (
+                          <span
+                            className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                              eligible
+                                ? 'bg-[#ECFDF5] text-[#065F46]'
+                                : 'bg-amber-50 text-amber-800'
+                            }`}
+                          >
+                            {eligible ? 'নির্বাচন/টুর্নামেন্ট যোগ্য' : 'উপস্থিতি কম (<৭৫%)'}
+                          </span>
+                        )}
+                        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold tabular-nums text-[#065F46]">
+                          <UserCheck className="h-3.5 w-3.5" />
+                          {toBanglaDigits(pct)}%
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
         </section>
       )}
     </div>

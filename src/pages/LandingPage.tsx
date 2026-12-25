@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
@@ -14,9 +14,12 @@ import {
   Users,
   Wallet,
 } from 'lucide-react';
+import { collection, getDocs, limit, query, where } from 'firebase/firestore';
 import { BrandMark } from '../components/BrandMark';
 import { usePlatform } from '../context/PlatformContext';
-import { toBanglaDigits } from '../lib/format';
+import { db } from '../lib/firebase';
+import { formatMemberLimitBn, getPlanNameBn, toBanglaDigits } from '../lib/format';
+import type { PlatformCmsItem } from '../types/features2';
 import heroClubImg from '../assets/images/club_hero_community_1798129671060.jpg';
 import sportsMatchImg from '../assets/images/club_sports_match_1798129674118.jpg';
 import socialServiceImg from '../assets/images/club_social_service_1798129671555.jpg';
@@ -79,6 +82,28 @@ interface LandingPageProps {
 export function LandingPage({ initialSection }: LandingPageProps) {
   const { platformSettings, platformLogoUrl, plans } = usePlatform();
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'yearly'>('monthly');
+  const [chartVisible, setChartVisible] = useState(false);
+  const [cmsItems, setCmsItems] = useState<PlatformCmsItem[]>([]);
+  const mockupRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    let active = true;
+    void getDocs(
+      query(collection(db, 'platformCmsItems'), where('active', '==', true), limit(50)),
+    )
+      .then((snap) => {
+        if (!active) return;
+        const list = snap.docs.map((d) => d.data() as PlatformCmsItem);
+        list.sort((a, b) => (a.order || 0) - (b.order || 0));
+        setCmsItems(list);
+      })
+      .catch(() => {
+        /* keep default FAQ fallback */
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (initialSection === 'pricing') {
@@ -88,6 +113,26 @@ export function LandingPage({ initialSection }: LandingPageProps) {
       }
     }
   }, [initialSection]);
+
+  useEffect(() => {
+    const node = mockupRef.current;
+    if (!node) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      setChartVisible(true);
+      return;
+    }
+    const obs = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setChartVisible(true);
+          obs.disconnect();
+        }
+      },
+      { threshold: 0.2 },
+    );
+    obs.observe(node);
+    return () => obs.disconnect();
+  }, []);
 
   const activePlans = plans.filter((p) => p.isActive);
 
@@ -106,12 +151,19 @@ export function LandingPage({ initialSection }: LandingPageProps) {
               'পাবলিক পেজটি সাময়িকভাবে বন্ধ আছে। নিবন্ধিত ক্লাবের সদস্য ও কমিটির লগইন সম্পূর্ণ চালু রয়েছে।'}
           </p>
 
-          <div className="mt-6 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          <div className="mt-6 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
             <Link
-              to="/login"
+              to="/join"
               className="tap-scale flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#059669] px-4 text-sm font-semibold text-white hover:bg-[#065F46]"
             >
               <Users className="h-4 w-4" />
+              <span>ক্লাবে যোগ দিন</span>
+            </Link>
+            <Link
+              to="/login"
+              className="tap-scale flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-[#10231C]/15 bg-white px-4 text-sm font-semibold text-[#10231C] hover:bg-[#F3F6F5]"
+            >
+              <Users className="h-4 w-4 text-[#059669]" />
               <span>সদস্য লগইন</span>
             </Link>
             <Link
@@ -137,7 +189,7 @@ export function LandingPage({ initialSection }: LandingPageProps) {
   }
 
   return (
-    <div className="relative z-10 min-h-dvh overflow-x-clip bg-[#F4F7F6] pb-12">
+    <div className="relative z-10 min-h-dvh overflow-x-clip bg-[#F4F7F6] pb-20 sm:pb-12">
       {/* Opaque 3-Zone Top Bar */}
       <header className="header-opaque sticky top-0 z-30 rounded-none border-x-0 border-t-0 px-4 sm:px-6 lg:px-10">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-6">
@@ -200,50 +252,57 @@ export function LandingPage({ initialSection }: LandingPageProps) {
 
           <div className="mt-7 flex flex-col gap-3 sm:flex-row">
             <Link
-              to="/create-club"
+              to="/join"
               className="tap-scale inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#059669] px-6 text-sm font-semibold text-white hover:bg-[#065F46]"
             >
-              <Building2 className="h-4 w-4" />
-              <span>বিনামূল্যে ক্লাব খুলুন</span>
+              <Users className="h-4 w-4" />
+              <span>ক্লাবে যোগ দিন</span>
               <ArrowRight className="h-4 w-4" />
             </Link>
-            <a
-              href="#pricing"
-              className="tap-scale inline-flex min-h-[48px] items-center justify-center rounded-xl border border-[#10231C]/15 bg-white px-6 text-sm font-semibold text-[#10231C] hover:bg-[#F3F6F5]"
+            <Link
+              to="/create-club"
+              className="tap-scale inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-[#10231C]/15 bg-white px-6 text-sm font-semibold text-[#10231C] hover:bg-[#F3F6F5]"
             >
+              <Building2 className="h-4 w-4 text-[#059669]" />
+              <span>নতুন ক্লাব খুলুন</span>
+            </Link>
+          </div>
+          <p className="mt-3 text-xs text-[#47635A]">
+            সদস্য হিসেবে যোগ দিতে ক্লাব কোড, নাম বা QR ব্যবহার করুন ·{' '}
+            <a href="#pricing" className="font-semibold text-[#065F46] underline-offset-2 hover:underline">
               প্যাকেজ দেখুন
             </a>
-          </div>
+          </p>
         </div>
 
-        {/* Right Showcase: Authentic CSS-Built Bangla Dashboard Preview Mockup (explicitly labeled preview, zero fake claims) */}
-        <div className="mt-10 lg:col-span-7 lg:mt-0">
-          <div className="relative pb-4 sm:pb-8 sm:pr-4">
+        {/* Right Showcase: Authentic CSS-Built Bangla Dashboard Preview Mockup (single preview badge) */}
+        <div ref={mockupRef} className="mt-10 lg:col-span-7 lg:mt-0">
+          <div className="relative pb-4 sm:pb-9 sm:pr-4">
             {/* Desktop Dashboard Frame */}
-            <div className="overflow-hidden rounded-[22px] border border-[#10231C]/12 bg-white shadow-[0_22px_50px_-18px_rgba(6,95,70,0.22)]">
-              {/* Clean Browser Chrome Bar */}
-              <div className="flex items-center justify-between border-b border-[#10231C]/8 bg-[#F8FAF9] px-4 py-2.5">
+            <div className="overflow-hidden rounded-[24px] border border-[#10231C]/12 bg-white shadow-[0_26px_60px_-20px_rgba(6,95,70,0.24)]">
+              {/* Clean Browser Chrome Bar — ONLY নমুনা badge */}
+              <div className="flex items-center justify-between border-b border-[#10231C]/8 bg-[#F8FAF9] px-4 py-3">
                 <div className="flex items-center gap-2">
                   <BrandMark logoUrl={platformLogoUrl} size="sm" className="!h-6 !w-6" />
                   <span className="text-xs font-bold text-[#065F46]">{platformSettings.appName}</span>
                 </div>
-                <span className="rounded-md border border-[#059669]/25 bg-[#ECFDF5] px-2.5 py-0.5 text-[10px] font-bold text-[#065F46]">
-                  ড্যাশবোর্ড প্রিভিউ · নমুনা
+                <span className="rounded-md border border-[#059669]/25 bg-[#ECFDF5] px-2.5 py-0.5 text-[11px] font-bold text-[#065F46]">
+                  নমুনা প্রিভিউ
                 </span>
               </div>
 
-              {/* Dashboard App Grid: Sidebar + Stats + CSS Chart */}
+              {/* Dashboard App Grid: Sidebar + Stats + Gradient Chart */}
               <div className="grid grid-cols-12 bg-[#F4F7F6]">
                 {/* Left Mini Bangla Sidebar */}
-                <aside className="col-span-4 hidden flex-col justify-between border-r border-[#10231C]/8 bg-white p-3 sm:flex">
+                <aside className="col-span-4 hidden flex-col justify-between border-r border-[#10231C]/8 bg-white p-3.5 sm:flex">
                   <div className="space-y-1">
                     {[
                       { label: 'হোম', active: true },
+                      { label: 'ক্যালেন্ডার', active: false },
                       { label: 'সদস্য তালিকা', active: false },
                       { label: 'হিসাব ও চাঁদা', active: false },
-                      { label: 'ক্যালেন্ডার', active: false },
+                      { label: 'হাজিরা ও QR', active: false },
                       { label: 'খেলাধুলা', active: false },
-                      { label: 'সাধারণ চ্যাট', active: false },
                     ].map((row) => (
                       <div
                         key={row.label}
@@ -257,74 +316,100 @@ export function LandingPage({ initialSection }: LandingPageProps) {
                       </div>
                     ))}
                   </div>
-                  <div className="rounded-xl bg-[#F4F7F6] p-2 text-[10px] text-[#47635A]">
-                    <p className="font-bold text-[#10231C]">নমুনা প্রিভিউ</p>
-                    <p>আপনার ক্লাবের নিজস্ব ডেটা</p>
+                  <div className="rounded-xl bg-[#ECFDF5]/70 p-2.5 text-[11px] text-[#065F46]">
+                    <p className="font-bold">আলাদা ক্লাব ডেটা</p>
+                    <p className="text-[#47635A]">সম্পূর্ণ নিরাপদ পোর্টাল</p>
                   </div>
                 </aside>
 
-                {/* Main Workspace Canvas: Stats + CSS Chart + Today Tasks */}
+                {/* Main Workspace Canvas: Stats + Gradient Chart + Activity */}
                 <div className="col-span-12 space-y-3 p-4 sm:col-span-8">
-                  {/* Top Summary Card (no fake numeric claims) */}
-                  <div className="rounded-2xl bg-gradient-to-br from-[#065F46] to-[#022C22] p-3.5 text-white">
+                  {/* Top Summary Card */}
+                  <div className="rounded-2xl bg-gradient-to-br from-[#065F46] to-[#022C22] p-4 text-white">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-medium text-emerald-100">
+                      <span className="text-xs font-medium text-emerald-100">
                         তহবিল ও চাঁদা হিসাব
                       </span>
-                      <span className="rounded-md bg-white/15 px-2 py-0.5 text-[10px] font-bold">
-                        নমুনা প্রিভিউ
+                      <span className="text-[11px] font-semibold text-emerald-200">
+                        মাসিক সারসংক্ষেপ
                       </span>
                     </div>
-                    <div className="mt-2.5 grid grid-cols-3 gap-2">
-                      <div className="rounded-xl bg-white/10 p-2">
-                        <p className="text-[10px] text-emerald-100/85">মোট জের</p>
-                        <p className="mt-0.5 text-xs font-bold">তহবিল অনুযায়ী</p>
+                    <div className="mt-3 grid grid-cols-3 gap-2">
+                      <div className="rounded-xl bg-white/10 p-2.5">
+                        <p className="text-[11px] text-emerald-100/85">মোট জের</p>
+                        <p className="mt-0.5 text-xs font-bold">স্বচ্ছ হিসাব</p>
                       </div>
-                      <div className="rounded-xl bg-white/10 p-2">
-                        <p className="text-[10px] text-emerald-100/85">চাঁদা আদায়</p>
+                      <div className="rounded-xl bg-white/10 p-2.5">
+                        <p className="text-[11px] text-emerald-100/85">চাঁদা আদায়</p>
                         <p className="mt-0.5 text-xs font-bold">বিকাশ ও নগদ</p>
                       </div>
-                      <div className="rounded-xl bg-white/10 p-2">
-                        <p className="text-[10px] text-emerald-100/85">সদস্য ও হাজিরা</p>
+                      <div className="rounded-xl bg-white/10 p-2.5">
+                        <p className="text-[11px] text-emerald-100/85">হাজিরা</p>
                         <p className="mt-0.5 text-xs font-bold">QR চেক-ইন</p>
                       </div>
                     </div>
                   </div>
 
-                  {/* CSS-Built Monthly Income vs Expense Chart */}
-                  <div className="rounded-2xl border border-[#10231C]/8 bg-white p-3">
-                    <div className="flex items-center justify-between gap-2 pb-2">
+                  {/* Gradient Monthly Income vs Expense Chart */}
+                  <div className="rounded-2xl border border-[#10231C]/8 bg-white p-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5">
                       <span className="text-xs font-bold text-[#10231C]">
-                        মাসিক আয়-ব্যয় চিত্র (নমুনা)
+                        মাসিক আয়-ব্যয় প্রবণতা
                       </span>
-                      <div className="flex items-center gap-2.5 text-[10px] font-semibold text-[#47635A]">
+                      <div className="flex items-center gap-3 text-[11px] font-semibold text-[#47635A]">
                         <span className="inline-flex items-center gap-1">
-                          <span className="h-2 w-2 rounded-xs bg-[#059669]" /> আয়
+                          <span className="h-2.5 w-2.5 rounded-sm bg-gradient-to-t from-[#065F46] to-[#10B981]" /> আয়
                         </span>
                         <span className="inline-flex items-center gap-1">
-                          <span className="h-2 w-2 rounded-xs bg-[#CBD5E1]" /> ব্যয়
+                          <span className="h-2.5 w-2.5 rounded-sm bg-gradient-to-t from-[#E11D48] to-[#FB7185]" /> ব্যয়
                         </span>
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-6 items-end gap-2 border-b border-[#10231C]/10 pt-2">
-                      {[
-                        { month: 'জুলা', inH: 'h-10', outH: 'h-6' },
-                        { month: 'আগ', inH: 'h-12', outH: 'h-7' },
-                        { month: 'সেপ্টে', inH: 'h-9', outH: 'h-5' },
-                        { month: 'অক্টো', inH: 'h-14', outH: 'h-8' },
-                        { month: 'নভে', inH: 'h-11', outH: 'h-6' },
-                        { month: 'ডিসে', inH: 'h-16', outH: 'h-7' },
-                      ].map((bar) => (
-                        <div key={bar.month} className="flex flex-col items-center">
-                          <div className="flex h-16 items-end gap-1">
-                            <div className={`w-2.5 rounded-t-sm bg-[#059669] ${bar.inH}`} />
-                            <div className={`w-2.5 rounded-t-sm bg-[#CBD5E1] ${bar.outH}`} />
+                    <div className="relative pt-4">
+                      {/* Peak callout */}
+                      <span className="absolute right-1 top-0 rounded-md bg-[#065F46] px-2 py-0.5 text-[11px] font-bold text-white shadow-sm">
+                        সর্বোচ্চ মাস
+                      </span>
+                      {/* Dashed gridlines */}
+                      <div className="pointer-events-none absolute inset-x-0 bottom-0 top-4 flex flex-col justify-between" aria-hidden="true">
+                        <div className="border-t border-dashed border-[#10231C]/10" />
+                        <div className="border-t border-dashed border-[#10231C]/10" />
+                        <div className="border-t border-[#10231C]/15" />
+                      </div>
+                      <div className="relative z-10 grid grid-cols-6 items-end gap-2 pt-2">
+                        {[
+                          { month: 'জুলা', inPct: 58, outPct: 34 },
+                          { month: 'আগ', inPct: 70, outPct: 42 },
+                          { month: 'সেপ্টে', inPct: 52, outPct: 28 },
+                          { month: 'অক্টো', inPct: 82, outPct: 46 },
+                          { month: 'নভে', inPct: 66, outPct: 36 },
+                          { month: 'ডিসে', inPct: 96, outPct: 40 },
+                        ].map((bar, idx) => (
+                          <div key={bar.month} className="flex h-24 items-end justify-center gap-1.5">
+                            <div
+                              className={`w-3 rounded-t-md bg-gradient-to-t from-[#065F46] to-[#10B981] transition-all duration-700 ease-out sm:w-3.5 ${
+                                chartVisible ? 'opacity-100' : 'opacity-0'
+                              }`}
+                              style={{
+                                height: chartVisible ? `${bar.inPct}%` : '4%',
+                                transitionDelay: `${idx * 60}ms`,
+                              }}
+                            />
+                            <div
+                              className={`w-3 rounded-t-md bg-gradient-to-t from-[#E11D48] to-[#FB7185] transition-all duration-700 ease-out sm:w-3.5 ${
+                                chartVisible ? 'opacity-100' : 'opacity-0'
+                              }`}
+                              style={{
+                                height: chartVisible ? `${bar.outPct}%` : '4%',
+                                transitionDelay: `${idx * 60 + 40}ms`,
+                              }}
+                            />
                           </div>
-                        </div>
-                      ))}
+                        ))}
+                      </div>
                     </div>
-                    <div className="mt-1.5 grid grid-cols-6 gap-2 text-center text-[10px] font-medium text-[#47635A]">
+                    <div className="mt-1.5 grid grid-cols-6 gap-2 text-center text-[11px] font-semibold text-[#47635A]">
                       {['জুলা', 'আগ', 'সেপ্টে', 'অক্টো', 'নভে', 'ডিসে'].map((m) => (
                         <span key={m}>{m}</span>
                       ))}
@@ -332,28 +417,22 @@ export function LandingPage({ initialSection }: LandingPageProps) {
                   </div>
 
                   {/* Actionable Feed Preview */}
-                  <div className="rounded-2xl border border-[#10231C]/8 bg-white p-3">
-                    <div className="flex items-center justify-between pb-1.5">
-                      <span className="text-xs font-bold text-[#10231C]">ক্লাব কার্যক্রম (প্রিভিউ)</span>
-                      <span className="text-[10px] font-semibold text-[#065F46]">দৈনন্দিন ফ্লো</span>
-                    </div>
-                    <div className="space-y-1.5">
-                      {[
-                        { title: 'মাসিক সভা ও উপস্থিতি', sub: 'QR চেক-ইন, কার্যবিবরণী ও RSVP' },
-                        { title: 'খেলাধুলা ও টুর্নামেন্ট', sub: 'স্কোরবোর্ড, সূচি ও পয়েন্ট টেবিল' },
-                      ].map((item) => (
-                        <div
-                          key={item.title}
-                          className="flex items-center justify-between gap-2 rounded-xl bg-[#F4F7F6] px-2.5 py-2"
-                        >
-                          <div className="min-w-0">
-                            <p className="truncate text-[11px] font-bold text-[#10231C]">{item.title}</p>
-                            <p className="truncate text-[10px] text-[#47635A]">{item.sub}</p>
-                          </div>
-                          <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[#059669]" />
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {[
+                      { title: 'মাসিক সভা ও উপস্থিতি', sub: 'QR চেক-ইন ও RSVP' },
+                      { title: 'খেলাধুলা ও স্কোরবোর্ড', sub: 'সূচি ও পয়েন্ট টেবিল' },
+                    ].map((item) => (
+                      <div
+                        key={item.title}
+                        className="flex items-center justify-between gap-2 rounded-xl border border-[#10231C]/8 bg-white px-3 py-2.5"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-bold text-[#10231C]">{item.title}</p>
+                          <p className="truncate text-[11px] text-[#47635A]">{item.sub}</p>
                         </div>
-                      ))}
-                    </div>
+                        <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[#059669]" />
+                      </div>
+                    ))}
                   </div>
                 </div>
               </div>
@@ -363,20 +442,18 @@ export function LandingPage({ initialSection }: LandingPageProps) {
             <div className="mt-4 rounded-2xl border border-[#10231C]/12 bg-white p-3.5 shadow-lg sm:absolute sm:bottom-0 sm:right-0 sm:mt-0 sm:w-56">
               <div className="flex items-center justify-between border-b border-[#10231C]/8 pb-2">
                 <div>
-                  <p className="text-[10px] font-bold tracking-wide text-[#059669]">
+                  <p className="text-[11px] font-bold tracking-wide text-[#059669]">
                     ডিজিটাল সদস্য কার্ড
                   </p>
-                  <p className="text-xs font-bold text-[#10231C]">সদস্য আইডি · নমুনা</p>
+                  <p className="text-xs font-bold text-[#10231C]">QR যাচাইযোগ্য আইডি</p>
                 </div>
                 <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#ECFDF5] text-[#065F46]">
                   <QrCode className="h-5 w-5" />
                 </div>
               </div>
               <div className="mt-2 flex items-center justify-between text-[11px]">
-                <span className="font-semibold text-[#47635A]">QR যাচাইযোগ্য</span>
-                <span className="rounded-md bg-[#ECFDF5] px-2 py-0.5 font-bold text-[#065F46]">
-                  নমুনা প্রিভিউ
-                </span>
+                <span className="font-semibold text-[#47635A]">স্ক্যান করে তাৎক্ষণিক যাচাই</span>
+                <span className="font-bold text-[#059669]">সক্রিয়</span>
               </div>
             </div>
           </div>
@@ -446,7 +523,7 @@ export function LandingPage({ initialSection }: LandingPageProps) {
         </div>
       </section>
 
-      {/* Features (Single Emerald + Soft Neutral Icon System) */}
+      {/* Bento Feature Grid */}
       <section id="features" className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-10">
         <div className="max-w-xl">
           <h2 className="text-2xl font-bold text-[#10231C] sm:text-3xl">
@@ -457,11 +534,20 @@ export function LandingPage({ initialSection }: LandingPageProps) {
           </p>
         </div>
 
-        <div className="mt-7 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {FEATURES.map((f) => {
+        <div className="mt-7 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {FEATURES.map((f, idx) => {
             const Icon = f.icon;
+            const spanClass =
+              idx === 0 || idx === 3
+                ? 'lg:col-span-2 bg-white'
+                : 'lg:col-span-1 bg-white';
             return (
-              <article key={f.title} className="list-card rounded-[20px] p-5">
+              <article
+                key={f.title}
+                className={`list-card card-hover rounded-[22px] p-5 ${spanClass} ${
+                  idx === 1 ? 'border-[#059669]/20 bg-[#ECFDF5]/40' : ''
+                }`}
+              >
                 <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#ECFDF5] text-[#059669]">
                   <Icon className="h-5 w-5" aria-hidden="true" />
                 </div>
@@ -543,7 +629,7 @@ export function LandingPage({ initialSection }: LandingPageProps) {
                 <div>
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <h3 className="text-lg font-bold text-[#10231C]">{plan.name}</h3>
+                      <h3 className="text-lg font-bold text-[#10231C]">{getPlanNameBn(plan.name)}</h3>
                       <p className="mt-0.5 text-xs text-[#47635A]">{bnSubtitle}</p>
                     </div>
                     {isPopular && (
@@ -557,7 +643,7 @@ export function LandingPage({ initialSection }: LandingPageProps) {
                   <div className="mt-4 rounded-xl bg-[#ECFDF5] px-3.5 py-2.5">
                     <p className="text-xs text-[#065F46]">সদস্য সীমা</p>
                     <p className="text-base font-bold tabular-nums text-[#065F46]">
-                      সর্বোচ্চ {toBanglaDigits(plan.memberLimit)} জন সদস্য
+                      {formatMemberLimitBn(plan.memberLimit)}
                     </p>
                   </div>
 
@@ -597,7 +683,7 @@ export function LandingPage({ initialSection }: LandingPageProps) {
                       : 'border border-[#10231C]/15 bg-white text-[#10231C] hover:bg-[#F3F6F5]'
                   }`}
                 >
-                  {plan.name} শুরু করুন
+                  {getPlanNameBn(plan.name)} শুরু করুন
                 </Link>
               </article>
             );
@@ -609,6 +695,30 @@ export function LandingPage({ initialSection }: LandingPageProps) {
         </p>
       </section>
 
+      {/* Testimonials Section (renders only when real active items exist in Super Admin CMS) */}
+      {(() => {
+        const testimonials = cmsItems.filter((i) => i.kind === 'testimonial');
+        if (testimonials.length === 0) return null;
+        return (
+          <section className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-10">
+            <div className="max-w-xl">
+              <h2 className="text-2xl font-bold text-[#10231C] sm:text-3xl">ক্লাবগুলোর অভিজ্ঞতা</h2>
+            </div>
+            <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-3">
+              {testimonials.map((t) => (
+                <article key={t.id} className="list-card flex flex-col justify-between rounded-[20px] p-5">
+                  <p className="text-sm leading-relaxed text-[#10231C]">“{t.body}”</p>
+                  <div className="mt-4 border-t border-[#10231C]/8 pt-3">
+                    <p className="text-sm font-bold text-[#065F46]">{t.title}</p>
+                    {t.subtitle && <p className="text-xs text-[#47635A]">{t.subtitle}</p>}
+                  </div>
+                </article>
+              ))}
+            </div>
+          </section>
+        );
+      })()}
+
       {/* FAQ Section */}
       <section id="faq" className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-10">
         <div className="max-w-xl">
@@ -616,29 +726,36 @@ export function LandingPage({ initialSection }: LandingPageProps) {
         </div>
 
         <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
-          {[
-            {
-              q: 'আমাদের ক্লাবের ডেটা কি নিরাপদ ও আলাদা থাকবে?',
-              a: 'হ্যাঁ। প্রতিটি ক্লাবের সদস্য, তহবিল হিসাব, চ্যাট ও ছবি সম্পূর্ণ আলাদাভাবে সংরক্ষিত থাকে — অন্য কোনো ক্লাব তা দেখতে পারে না।',
-            },
-            {
-              q: 'ফ্রি ট্রায়াল শেষ হলে কি ডেটা মুছে যাবে?',
-              a: 'কখনোই না। মেয়াদ শেষ হলেও আপনার ক্লাবের সব হিসাব ও সদস্যের তথ্য নিরাপদ থাকে; নবায়ন করলেই আবার চালু হবে।',
-            },
-            {
-              q: 'কমিটি ও সাধারণ সদস্যের লগইন কি আলাদা?',
-              a: 'হ্যাঁ। সাধারণ সদস্যরা সদস্য লগইন দিয়ে ঢোকেন এবং সভাপতি ও কমিটির জন্য আলাদা কমিটি লগইন রয়েছে।',
-            },
-            {
-              q: 'SMS সুবিধা কীভাবে কাজ করে?',
-              a: 'প্রতিটি ক্লাব নিজস্ব SMS সংযোগ চালু করে চাঁদার তাগাদা, সভার নোটিশ ও জরুরি রক্তের ডাক পাঠাতে পারে।',
-            },
-          ].map((item) => (
-            <article key={item.q} className="list-card rounded-[20px] p-5">
-              <h3 className="text-sm font-bold text-[#10231C]">{item.q}</h3>
-              <p className="mt-1.5 text-sm leading-relaxed text-[#47635A]">{item.a}</p>
-            </article>
-          ))}
+          {(() => {
+            const cmsFaqs = cmsItems.filter((i) => i.kind === 'faq');
+            const displayFaqs =
+              cmsFaqs.length > 0
+                ? cmsFaqs.map((f) => ({ q: f.title, a: f.body }))
+                : [
+                    {
+                      q: 'আমাদের ক্লাবের ডেটা কি নিরাপদ ও আলাদা থাকবে?',
+                      a: 'হ্যাঁ। প্রতিটি ক্লাবের সদস্য, তহবিল হিসাব, চ্যাট ও ছবি সম্পূর্ণ আলাদাভাবে সংরক্ষিত থাকে — অন্য কোনো ক্লাব তা দেখতে পারে না।',
+                    },
+                    {
+                      q: 'ফ্রি ট্রায়াল শেষ হলে কি ডেটা মুছে যাবে?',
+                      a: 'কখনোই না। মেয়াদ শেষ হলেও আপনার ক্লাবের সব হিসাব ও সদস্যের তথ্য নিরাপদ থাকে; নবায়ন করলেই আবার চালু হবে।',
+                    },
+                    {
+                      q: 'কমিটি ও সাধারণ সদস্যের লগইন কি আলাদা?',
+                      a: 'হ্যাঁ। সাধারণ সদস্যরা সদস্য লগইন দিয়ে ঢোকেন এবং সভাপতি ও কমিটির জন্য আলাদা কমিটি লগইন রয়েছে।',
+                    },
+                    {
+                      q: 'SMS সুবিধা কীভাবে কাজ করে?',
+                      a: 'প্রতিটি ক্লাব নিজস্ব SMS সংযোগ চালু করে চাঁদার তাগাদা, সভার নোটিশ ও জরুরি রক্তের ডাক পাঠাতে পারে।',
+                    },
+                  ];
+            return displayFaqs.map((item) => (
+              <article key={item.q} className="list-card rounded-[20px] p-5">
+                <h3 className="text-sm font-bold text-[#10231C]">{item.q}</h3>
+                <p className="mt-1.5 text-sm leading-relaxed text-[#47635A]">{item.a}</p>
+              </article>
+            ));
+          })()}
         </div>
       </section>
 
@@ -693,6 +810,23 @@ export function LandingPage({ initialSection }: LandingPageProps) {
           </div>
         </div>
       </footer>
+
+      {/* Compact Sticky Mobile CTA Bar */}
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-[#10231C]/10 bg-white/95 px-4 py-2.5 backdrop-blur-md sm:hidden">
+        <div className="mx-auto flex max-w-md items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="truncate text-xs font-bold text-[#10231C]">৭ দিন ফ্রি ট্রায়াল</p>
+            <p className="truncate text-[11px] text-[#47635A]">কার্ড ছাড়াই শুরু করুন</p>
+          </div>
+          <Link
+            to="/create-club"
+            className="tap-scale inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl bg-[#059669] px-4 text-xs font-bold text-white"
+          >
+            <span>ক্লাব খুলুন</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
+      </div>
     </div>
   );
 }

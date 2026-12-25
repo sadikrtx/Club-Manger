@@ -13,6 +13,12 @@ import {
   Users,
 } from 'lucide-react';
 import { EmptyState } from '../components/DesignSystem';
+import {
+  CHART_COLORS,
+  DonutChart,
+  GroupedBarChart,
+  HorizontalBarChart,
+} from '../components/Charts';
 import { SkeletonCards } from '../components/SkeletonCards';
 import {
   MatchFormSheet,
@@ -201,6 +207,50 @@ export function SportsPage({ tab, onToast }: SportsPageProps) {
     ? getTeamById(scoreboardMatch.teamId)?.color || '#10B981'
     : '#10B981';
 
+  const resultAnalytics = useMemo(() => {
+    let wins = 0;
+    let losses = 0;
+    let draws = 0;
+    const momCounts = new Map<string, number>();
+    const recentForm: Array<{ id: string; code: 'জ' | 'হা' | 'ড্র'; outcome: MatchOutcome }> = [];
+
+    for (const m of resultMatches) {
+      const outcome = m.result?.outcome;
+      if (!outcome) continue;
+      if (outcome === MatchOutcome.WIN) wins += 1;
+      else if (outcome === MatchOutcome.LOSS) losses += 1;
+      else if (outcome === MatchOutcome.DRAW) draws += 1;
+
+      if (recentForm.length < 5) {
+        recentForm.push({
+          id: m.id,
+          code:
+            outcome === MatchOutcome.WIN
+              ? 'জ'
+              : outcome === MatchOutcome.LOSS
+                ? 'হা'
+                : 'ড্র',
+          outcome,
+        });
+      }
+
+      const mom = m.result?.manOfTheMatchName?.trim();
+      if (mom) momCounts.set(mom, (momCounts.get(mom) ?? 0) + 1);
+    }
+
+    const topPerformers = Array.from(momCounts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 5)
+      .map(([name, count]) => ({
+        key: name,
+        label: name,
+        value: count,
+        color: CHART_COLORS.income,
+      }));
+
+    return { wins, losses, draws, total: wins + losses + draws, recentForm, topPerformers };
+  }, [resultMatches]);
+
   return (
     <div className="space-y-4">
       {/* Compact Navigation Chips + Single Mobile Create Action (no duplicate H1/search) */}
@@ -376,8 +426,7 @@ export function SportsPage({ tab, onToast }: SportsPageProps) {
                 <Link
                   key={m.id}
                   to={`/sports/matches/${m.id}`}
-                  className="list-card card-hover tap-scale flex h-full flex-col overflow-hidden rounded-[22px] border-l-4 transition-colors hover:bg-white"
-                  style={{ borderLeftColor: teamColor }}
+                  className="list-card card-hover tap-scale flex h-full flex-col overflow-hidden rounded-[22px] transition-colors hover:bg-white"
                 >
                   <div className="flex items-center justify-between gap-2 border-b border-[#10231C]/6 px-4 py-2.5">
                     <span className="text-xs font-bold text-[#065F46]">
@@ -690,6 +739,80 @@ export function SportsPage({ tab, onToast }: SportsPageProps) {
             );
           })}
         </div>
+      )}
+
+      {/* Sports Analytics Strip: W/L/D Donut, Form Pills, Top Performers */}
+      {!loading && (tab === 'upcoming' || tab === 'results') && (resultAnalytics.total > 0 || featuredStandings.length > 0) && (
+        <section className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <div className="list-card rounded-[22px] p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-bold text-[#10231C]">ম্যাচ ফলাফল পরিসংখ্যান</h2>
+              {resultAnalytics.recentForm.length > 0 && (
+                <div className="flex items-center gap-1" aria-label="সাম্প্রতিক ফর্ম">
+                  <span className="mr-1 text-[11px] font-semibold text-[#47635A]">ফর্ম:</span>
+                  {resultAnalytics.recentForm.map((f) => (
+                    <span
+                      key={f.id}
+                      className={`inline-flex h-6 min-w-[24px] items-center justify-center rounded-md px-1 text-[11px] font-bold ${
+                        f.outcome === MatchOutcome.WIN
+                          ? 'bg-[#059669] text-white'
+                          : f.outcome === MatchOutcome.LOSS
+                            ? 'bg-rose-600 text-white'
+                            : 'bg-amber-400 text-amber-950'
+                      }`}
+                    >
+                      {f.code}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+            <DonutChart
+              segments={[
+                { key: 'win', label: 'জয়', value: resultAnalytics.wins, color: CHART_COLORS.income },
+                { key: 'loss', label: 'হার', value: resultAnalytics.losses, color: CHART_COLORS.expense },
+                { key: 'draw', label: 'ড্র', value: resultAnalytics.draws, color: CHART_COLORS.warning },
+              ]}
+              centerLabel="মোট ম্যাচ"
+              valueFormat="count"
+              size={152}
+              emptyMessage="ফলাফল সংরক্ষণ হলে জয়-হারের চিত্র দেখাবে"
+            />
+          </div>
+
+          <div className="list-card rounded-[22px] p-5 space-y-4">
+            <h2 className="text-sm font-bold text-[#10231C]">
+              {featuredStandings.length > 0 ? 'দলীয় পয়েন্ট চার্ট' : 'সেরা পারফর্মার (ম্যান অব দ্য ম্যাচ)'}
+            </h2>
+            {featuredStandings.length > 0 ? (
+              <GroupedBarChart
+                data={featuredStandings.map((row) => ({
+                  key: row.entryId,
+                  label: row.teamName,
+                  shortLabel: row.teamName.slice(0, 8),
+                  values: { points: row.points },
+                }))}
+                series={[
+                  {
+                    key: 'points',
+                    label: 'পয়েন্ট',
+                    color: CHART_COLORS.incomeDark,
+                    gradientTo: CHART_COLORS.incomeLight,
+                  },
+                ]}
+                valueFormat="count"
+                showLegend={false}
+                height={160}
+              />
+            ) : (
+              <HorizontalBarChart
+                items={resultAnalytics.topPerformers}
+                valueFormat="count"
+                emptyMessage="ম্যান অব দ্য ম্যাচ তথ্য যুক্ত হলে এখানে দেখাবে"
+              />
+            )}
+          </div>
+        </section>
       )}
 
       {/* Styled Points Table Band (Upcoming & Results) */}

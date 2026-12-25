@@ -1,15 +1,19 @@
 import { useState, type FormEvent } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { AlertCircle, Eye, EyeOff, LogIn, ShieldCheck } from 'lucide-react';
+import { doc, getDoc } from 'firebase/firestore';
 import { AuthDesktopShell } from '../components/AuthDesktopShell';
 import { BrandMark } from '../components/BrandMark';
 import { PendingGoogleLinkPrompt } from '../components/PendingGoogleLinkPrompt';
 import { useAuth } from '../context/AuthContext';
 import { usePublicClubBrand } from '../hooks/usePublicClubBrand';
 import { getAuthErrorMessage } from '../lib/errors';
+import { db } from '../lib/firebase';
+import { isValidBdMobile, normalizeMobile } from '../lib/members';
 
 export function CommitteeLoginPage() {
   const { slug } = useParams<{ slug?: string }>();
+  const navigate = useNavigate();
   const brand = usePublicClubBrand(slug);
   const basePrefix = brand.slug ? `/c/${brand.slug}` : '';
   const { loginWithEmail, loginWithGoogle, pendingGoogleLink } = useAuth();
@@ -36,11 +40,13 @@ export function CommitteeLoginPage() {
     setError(null);
     const errs: { email?: string; password?: string } = {};
 
-    const cleanEmail = email.trim();
-    if (!cleanEmail) {
-      errs.email = 'আপনার ইমেইল ঠিকানা লিখুন।';
-    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-      errs.email = 'সঠিক ইমেইল ঠিকানা লিখুন।';
+    const cleanIdentifier = email.trim();
+    const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanIdentifier);
+    const isPhone = isValidBdMobile(cleanIdentifier);
+    if (!cleanIdentifier) {
+      errs.email = 'আপনার ইমেইল অথবা ১১ সংখ্যার মোবাইল নম্বর লিখুন।';
+    } else if (!isEmail && !isPhone) {
+      errs.email = 'সঠিক ইমেইল অথবা মোবাইল নম্বর লিখুন (যেমন: 017XXXXXXXX)।';
     }
     if (!password) {
       errs.password = 'আপনার পাসওয়ার্ড লিখুন।';
@@ -55,7 +61,25 @@ export function CommitteeLoginPage() {
 
     setSubmitting(true);
     try {
-      await loginWithEmail(cleanEmail, password, 'committee');
+      let resolvedEmail = cleanIdentifier;
+      if (isPhone && !isEmail) {
+        const mobileNorm = normalizeMobile(cleanIdentifier);
+        const snap = await getDoc(doc(db, 'phoneLoginIndex', mobileNorm));
+        if (!snap.exists()) {
+          setError('এই মোবাইল নম্বরে কোনো অ্যাকাউন্ট পাওয়া যায়নি। ইমেইল দিয়ে লগইন করুন।');
+          return;
+        }
+        const data = snap.data() as { email?: string };
+        if (!data.email) {
+          setError('এই মোবাইল নম্বরে ইমেইল যুক্ত নেই। ইমেইল দিয়ে লগইন করুন।');
+          return;
+        }
+        resolvedEmail = data.email;
+      }
+      await loginWithEmail(resolvedEmail, password, 'committee');
+      if (nextPath && nextPath.startsWith('/')) {
+        navigate(nextPath, { replace: true });
+      }
     } catch (err) {
       setError(getAuthErrorMessage(err));
     } finally {
@@ -68,6 +92,9 @@ export function CommitteeLoginPage() {
     setGoogleSubmitting(true);
     try {
       await loginWithGoogle('committee');
+      if (nextPath && nextPath.startsWith('/')) {
+        navigate(nextPath, { replace: true });
+      }
     } catch (err) {
       const code =
         typeof err === 'object' && err !== null && 'code' in err
@@ -90,7 +117,6 @@ export function CommitteeLoginPage() {
       logoUrl={brand.logoUrl}
       tagline={brand.tagline}
     >
-      {/* Same unified shell as member login — committee badge cleanly distinguishes it */}
       <div className="list-card mx-auto w-full max-w-[440px] rounded-[24px] p-6 sm:p-8">
         <div className="flex flex-col items-start">
           <div className="mb-4 flex items-center gap-2.5 lg:hidden">
@@ -103,7 +129,7 @@ export function CommitteeLoginPage() {
           </div>
           <h2 className="mt-3 text-2xl font-bold text-[#10231C]">কমিটি লগইন</h2>
           <p className="mt-1 text-sm text-[#47635A]">
-            দায়িত্বশীলদের ইমেইল ও পাসওয়ার্ড দিয়ে প্রবেশ করুন
+            দায়িত্বশীলদের ইমেইল বা মোবাইল নম্বর দিয়ে প্রবেশ করুন
           </p>
         </div>
 
@@ -128,20 +154,19 @@ export function CommitteeLoginPage() {
 
           <div>
             <label htmlFor="committee-email" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
-              ইমেইল
+              ইমেইল অথবা মোবাইল নম্বর
             </label>
             <input
               id="committee-email"
-              type="email"
-              inputMode="email"
-              autoComplete="email"
+              type="text"
+              autoComplete="username"
               value={email}
               onChange={(e) => {
                 setEmail(e.target.value);
                 if (fieldErrors.email) setFieldErrors((p) => ({ ...p, email: undefined }));
                 if (error) setError(null);
               }}
-              placeholder="name@example.com"
+              placeholder="name@example.com অথবা 017XXXXXXXX"
               disabled={submitting || googleSubmitting}
               className={`min-h-[48px] w-full rounded-xl border bg-white px-4 text-sm text-[#10231C] placeholder:text-[#47635A]/55 focus:outline-none focus:ring-2 ${
                 fieldErrors.email
@@ -238,9 +263,13 @@ export function CommitteeLoginPage() {
           <span>Google দিয়ে চালিয়ে যান</span>
         </button>
 
-        <div className="mt-6 border-t border-[#10231C]/8 pt-5 text-center text-xs text-[#47635A]">
+        <div className="mt-6 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 border-t border-[#10231C]/8 pt-5 text-center text-xs text-[#47635A]">
           <Link to={`${basePrefix}/login`} className="font-semibold text-[#059669] hover:underline">
-            সাধারণ সদস্য লগইনে যান
+            সাধারণ সদস্য লগইন
+          </Link>
+          <span aria-hidden="true">·</span>
+          <Link to="/join" className="font-semibold text-[#065F46] hover:underline">
+            যোগ দিতে চান?
           </Link>
         </div>
       </div>

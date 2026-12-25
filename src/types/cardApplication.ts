@@ -2,7 +2,7 @@ import type { Timestamp } from 'firebase/firestore';
 import type { ClubRole, MemberBloodGroup, MemberRecord, MemberStatus } from './club';
 
 export const DEFAULT_APPLICATION_INTRO =
-  'বানবাড়িয়া জিনিয়াস স্টুডেন্ট ক্লাবে যোগ দিতে নিচের ফর্মটি পূরণ করুন। কমিটি যাচাই করে আপনার সাথে যোগাযোগ করবে।';
+  'এই ক্লাবে সদস্য হিসেবে যোগ দিতে নিচের ফর্মটি পূরণ করুন। ক্লাবের কমিটি যাচাই করে আপনার সাথে যোগাযোগ করবে।';
 
 export const CARD_APP_LIMITS = {
   INTRO_MAX: 500,

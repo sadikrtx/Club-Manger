@@ -103,6 +103,12 @@ export function CreateClubPage() {
               আগে থেকেই অ্যাকাউন্ট আছে? লগইন করুন
             </Link>
             <Link
+              to="/join"
+              className="tap-scale flex min-h-[46px] w-full items-center justify-center rounded-2xl border border-[#10231C]/12 bg-white/80 px-5 text-xs font-bold text-[#065F46] hover:bg-emerald-50"
+            >
+              কোনো ক্লাবে যোগ দিতে চান?
+            </Link>
+            <Link
               to="/"
               className="inline-flex min-h-[44px] items-center justify-center gap-1.5 text-xs font-semibold text-[#47635A] hover:text-[#065F46]"
             >
@@ -168,13 +174,21 @@ export function CreateClubPage() {
               আপনি স্বয়ংক্রিয়ভাবে এই ক্লাবের সভাপতি হবেন এবং আপনার সদস্য রেকর্ড তৈরি হবে।
             </p>
           </div>
-          <Link
-            to="/home"
-            className="inline-flex min-h-[40px] items-center gap-1 rounded-xl px-3 text-xs font-semibold text-[#47635A] hover:bg-white"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            <span>ফিরে যান</span>
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              to="/join"
+              className="inline-flex min-h-[40px] items-center rounded-xl border border-[#059669]/25 bg-emerald-50 px-3 text-xs font-bold text-[#065F46] hover:bg-emerald-100"
+            >
+              কোনো ক্লাবে যোগ দিতে চান?
+            </Link>
+            <Link
+              to="/home"
+              className="inline-flex min-h-[40px] items-center gap-1 rounded-xl px-3 text-xs font-semibold text-[#47635A] hover:bg-white"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              <span>ফিরে যান</span>
+            </Link>
+          </div>
         </div>
 
         {planSummaryBanner}

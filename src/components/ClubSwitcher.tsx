@@ -102,11 +102,19 @@ export function ClubSwitcher({ compact = false }: ClubSwitcherProps) {
                 );
               })}
             </div>
-            <div className="mt-1 border-t border-slate-100 pt-1">
+            <div className="mt-1 space-y-1 border-t border-slate-100 pt-1">
+              <Link
+                to="/join"
+                onClick={() => setOpen(false)}
+                className="flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-xl border border-[#059669]/20 bg-white px-2.5 text-xs font-bold text-[#065F46] hover:bg-emerald-50"
+              >
+                <Building2 className="h-3.5 w-3.5" />
+                <span>অন্য ক্লাবে যোগ দিন</span>
+              </Link>
               <Link
                 to="/create-club"
                 onClick={() => setOpen(false)}
-                className="flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-50/80 px-2.5 text-xs font-bold text-[#065F46] hover:bg-emerald-100"
+                className="flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-50/80 px-2.5 text-xs font-bold text-[#065F46] hover:bg-emerald-100"
               >
                 <Plus className="h-3.5 w-3.5" />
                 <span>নতুন ক্লাব খুলুন</span>

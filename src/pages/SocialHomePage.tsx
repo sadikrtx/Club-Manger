@@ -79,6 +79,7 @@ export function SocialHomePage({ tab }: { tab: SocialTab }) {
 
   // URL-synced filters
   const selectedGroup = (searchParams.get('group') || '') as '' | SocialBloodGroup;
+  const selectedUpazila = searchParams.get('upazila') || '';
   const searchQuery = searchParams.get('q') || '';
   const aidStatusFilter = (searchParams.get('status') || AidCaseStatus.OPEN) as
     | 'all'
@@ -93,6 +94,14 @@ export function SocialHomePage({ tab }: { tab: SocialTab }) {
     setSearchParams(next, { replace: true });
   };
 
+  const upazilaOptions = useMemo(() => {
+    const set = new Set<string>();
+    for (const d of activeDonors) {
+      if (d.upazila?.trim()) set.add(d.upazila.trim());
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'bn'));
+  }, [activeDonors]);
+
   const filteredDonors = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return activeDonors
@@ -103,8 +112,9 @@ export function SocialHomePage({ tab }: { tab: SocialTab }) {
       })
       .filter(({ donor }) => {
         if (selectedGroup && donor.bloodGroup !== selectedGroup) return false;
+        if (selectedUpazila && (donor.upazila || '').trim() !== selectedUpazila) return false;
         if (q) {
-          const hay = `${donor.name} ${donor.area} ${donor.mobile} ${donor.bloodGroup}`.toLowerCase();
+          const hay = `${donor.name} ${donor.area} ${donor.upazila || ''} ${donor.mobile} ${donor.bloodGroup}`.toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;
@@ -118,7 +128,7 @@ export function SocialHomePage({ tab }: { tab: SocialTab }) {
         }
         return a.donor.name.localeCompare(b.donor.name);
       });
-  }, [activeDonors, getDonorStats, selectedGroup, searchQuery]);
+  }, [activeDonors, getDonorStats, selectedGroup, selectedUpazila, searchQuery]);
 
   const filteredAidCases = useMemo(() => {
     return aidCases.filter((c) => {
@@ -393,25 +403,39 @@ export function SocialHomePage({ tab }: { tab: SocialTab }) {
               })}
             </div>
 
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5B7068]" />
-              <input
-                type="search"
-                value={searchQuery}
-                onChange={(e) => updateParam('q', e.target.value)}
-                placeholder="যেমন: নাম, এলাকা বা মোবাইল..."
-                className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/12 bg-white pl-10 pr-10 text-[14px] text-[#10231C] placeholder:text-[#5B7068]/70 focus:border-rose-500 focus:outline-none focus:ring-2 focus:ring-rose-500/20"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => updateParam('q', '')}
-                  aria-label="খোঁজা মুছুন"
-                  className="absolute right-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-xl text-[#5B7068]"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              )}
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <div className="relative sm:col-span-2">
+                <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5B7068]" />
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => updateParam('q', e.target.value)}
+                  placeholder="যেমন: নাম, এলাকা, উপজেলা বা মোবাইল..."
+                  className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/12 bg-white pl-10 pr-10 text-[14px] text-[#10231C] placeholder:text-[#5B7068]/70 focus:border-rose-500 focus:outline-none focus:ring-2 focus:ring-rose-500/20"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => updateParam('q', '')}
+                    aria-label="খোঁজা মুছুন"
+                    className="absolute right-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-xl text-[#5B7068]"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
+              <select
+                value={selectedUpazila}
+                onChange={(e) => updateParam('upazila', e.target.value)}
+                className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/12 bg-white px-3.5 text-[14px] font-medium text-[#10231C] focus:border-rose-500 focus:outline-none focus:ring-2 focus:ring-rose-500/20"
+              >
+                <option value="">সব উপজেলা</option>
+                {upazilaOptions.map((u) => (
+                  <option key={u} value={u}>
+                    {u}
+                  </option>
+                ))}
+              </select>
             </div>
 
             <p className="text-[11px] text-[#5B7068]">
@@ -470,7 +494,13 @@ export function SocialHomePage({ tab }: { tab: SocialTab }) {
                       </Link>
                       <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[12px] text-[#5B7068]">
                         {donor.area && <span>{donor.area}</span>}
-                        {donor.area && <span>·</span>}
+                        {donor.upazila && (
+                          <>
+                            {donor.area && <span>·</span>}
+                            <span className="font-semibold text-[#10231C]">{donor.upazila}</span>
+                          </>
+                        )}
+                        {(donor.area || donor.upazila) && <span>·</span>}
                         <span>{donor.isMember ? 'ক্লাব সদস্য' : 'বাইরের দাতা'}</span>
                       </div>
 

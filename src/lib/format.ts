@@ -117,3 +117,118 @@ export function formatJsDateUnified(dt: Date): string {
   const month = BANGLA_MONTHS[dt.getMonth()] ?? '';
   return `${day} ${month} ${toBanglaDigits(dt.getFullYear())}`;
 }
+
+/**
+ * Returns local calendar date as YYYY-MM-DD (avoids UTC shift bug in BD UTC+6).
+ */
+export function getLocalTodayIso(date: Date = new Date()): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+/**
+ * Formats money amounts strictly in Bangla digits with ৳ symbol (e.g., "৳১,৫০০").
+ */
+export function formatMoneyBn(amount: number): string {
+  const safe = Number.isFinite(amount) ? Math.round(amount * 100) / 100 : 0;
+  const abs = Math.abs(safe);
+  const formatted = abs.toLocaleString('en-IN', {
+    maximumFractionDigits: 2,
+  });
+  return safe < 0 ? `-৳${toBanglaDigits(formatted)}` : `৳${toBanglaDigits(formatted)}`;
+}
+
+/**
+ * Formats money compactly in Bangla digits (e.g., "৳১.২ হা", "৳২.৫ লক্ষ", "৳১.১ কোটি").
+ */
+export function formatCompactMoneyBn(amount: number): string {
+  const safe = Number.isFinite(amount) ? amount : 0;
+  const sign = safe < 0 ? '-' : '';
+  const abs = Math.abs(safe);
+  const trim = (v: number) => toBanglaDigits(v.toFixed(v >= 100 ? 0 : 1).replace(/\.0$/, ''));
+  if (abs >= 10_000_000) return `${sign}৳${trim(abs / 10_000_000)} কোটি`;
+  if (abs >= 100_000) return `${sign}৳${trim(abs / 100_000)} লক্ষ`;
+  if (abs >= 1_000) return `${sign}৳${trim(abs / 1_000)} হা`;
+  return `${sign}৳${toBanglaDigits(Math.round(abs))}`;
+}
+
+/**
+ * Formats a percentage in Bangla digits (e.g., "৭৫%").
+ */
+export function formatPercentBn(value: number, decimals = 0): string {
+  const safe = Number.isFinite(value) ? value : 0;
+  const str = decimals > 0 ? safe.toFixed(decimals).replace(/\.0$/, '') : String(Math.round(safe));
+  return `${toBanglaDigits(str)}%`;
+}
+
+/**
+ * Formats plan member limit cleanly in Bangla with proper spacing.
+ * Values >= 99999 are displayed as "আনলিমিটেড".
+ */
+export function formatMemberLimitBn(limit: number | null | undefined, includeSuffix = true): string {
+  const n = Number(limit ?? 0);
+  if (!Number.isFinite(n) || n <= 0) return 'সদস্য সীমা নির্ধারিত নয়';
+  if (n >= 99999) return includeSuffix ? 'আনলিমিটেড সদস্য' : 'আনলিমিটেড';
+  return includeSuffix
+    ? `সর্বোচ্চ ${toBanglaDigits(Math.round(n))} জন সদস্য`
+    : `সর্বোচ্চ ${toBanglaDigits(Math.round(n))} জন`;
+}
+
+const PLAN_NAME_BN_MAP: Record<string, string> = {
+  starter: 'স্টার্টার',
+  standard: 'স্ট্যান্ডার্ড',
+  vip: 'ভিআইপি',
+  pro: 'প্রো',
+  basic: 'বেসিক',
+  free: 'ফ্রি',
+  trial: 'ট্রায়াল',
+  enterprise: 'এন্টারপ্রাইজ',
+  premium: 'প্রিমিয়াম',
+};
+
+/**
+ * Localizes English plan names/IDs to clean Bangla labels.
+ */
+export function getPlanNameBn(nameOrId?: string | null): string {
+  if (!nameOrId) return 'স্ট্যান্ডার্ড';
+  const raw = nameOrId.trim();
+  const key = raw.toLowerCase();
+  if (PLAN_NAME_BN_MAP[key]) return PLAN_NAME_BN_MAP[key];
+  return raw;
+}
+
+/**
+ * Formats short Bangla month + year (e.g. "ডিসে ২০২৬") or short month for chart ticks.
+ */
+export function formatMonthShortBn(monthIdx: number): string {
+  const names = [
+    'জানু',
+    'ফেব্রু',
+    'মার্চ',
+    'এপ্রি',
+    'মে',
+    'জুন',
+    'জুলা',
+    'আগস্ট',
+    'সেপ্টে',
+    'অক্টো',
+    'নভে',
+    'ডিসে',
+  ];
+  return names[monthIdx] ?? '';
+}
+
+/**
+ * Masks an email address for privacy in UI banners and settings (e.g., "ab***@gmail.com").
+ */
+export function maskEmail(email?: string | null): string {
+  if (!email) return '';
+  const parts = email.trim().split('@');
+  if (parts.length !== 2) return '***';
+  const [local, domain] = parts;
+  const visible = local.length <= 2 ? local.slice(0, 1) : local.slice(0, 2);
+  return `${visible}***@${domain}`;
+}
+

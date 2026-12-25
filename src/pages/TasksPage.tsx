@@ -34,6 +34,7 @@ import { logClubAudit } from '../lib/audit';
 import { pushClubNotification, resolveEffectiveClubId } from '../lib/clubScope';
 import { getSaveErrorMessage, normalizeEmail } from '../lib/errors';
 import { formatDateBnEn } from '../lib/finance';
+import { getLocalTodayIso, toBanglaDigits } from '../lib/format';
 import { COMMITTEE_ROLES, ClubRole, MemberStatus } from '../types/club';
 
 type TaskPriority = 'high' | 'medium' | 'low';
@@ -97,7 +98,7 @@ export function TasksPage({
   const [description, setDescription] = useState('');
   const [assigneeMemberId, setAssigneeMemberId] = useState('');
   const [dueDate, setDueDate] = useState(
-    () => searchParams.get('due') || new Date().toISOString().slice(0, 10),
+    () => searchParams.get('due') || getLocalTodayIso(),
   );
   const [priority, setPriority] = useState<TaskPriority>('medium');
   const [busy, setBusy] = useState(false);
@@ -139,7 +140,7 @@ export function TasksPage({
     return () => unsub();
   }, [clubId]);
 
-  const todayIso = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  const todayIso = useMemo(() => getLocalTodayIso(), []);
 
   const summary = useMemo(() => {
     const todo = tasks.filter((t) => t.status === 'todo').length;
@@ -323,19 +324,19 @@ export function TasksPage({
           <div className="list-card rounded-[18px] p-3.5">
             <p className="text-xs font-semibold text-[#47635A]">বাকি</p>
             <p className="mt-1 text-2xl font-bold tabular-nums text-[#10231C]">
-              {summary.todo}
+              {toBanglaDigits(summary.todo)}
             </p>
           </div>
           <div className="list-card rounded-[18px] p-3.5">
             <p className="text-xs font-semibold text-amber-800">চলছে</p>
             <p className="mt-1 text-2xl font-bold tabular-nums text-amber-700">
-              {summary.inProgress}
+              {toBanglaDigits(summary.inProgress)}
             </p>
           </div>
           <div className="list-card rounded-[18px] p-3.5">
             <p className="text-xs font-semibold text-[#065F46]">শেষ হয়েছে</p>
             <p className="mt-1 text-2xl font-bold tabular-nums text-[#065F46]">
-              {summary.done}
+              {toBanglaDigits(summary.done)}
             </p>
           </div>
           <div
@@ -357,7 +358,7 @@ export function TasksPage({
                 summary.overdue > 0 ? 'text-rose-700' : 'text-[#10231C]'
               }`}
             >
-              {summary.overdue}
+              {toBanglaDigits(summary.overdue)}
             </p>
           </div>
         </section>
@@ -413,11 +414,47 @@ export function TasksPage({
           }
           description={
             isCommittee
-              ? 'কমিটি বা সদস্যদের দায়িত্ব ভাগ করে দিতে "নতুন কাজ" চাপুন।'
+              ? 'কমিটি বা সদস্যদের দায়িত্ব ভাগ করে দিতে নিচের টেমপ্লেট বা "নতুন কাজ" বেছে নিন।'
               : 'আপনার নামে কোনো দায়িত্ব দেওয়া হলে এখানে দেখতে পাবেন।'
           }
           ctaLabel={isCommittee ? 'নতুন কাজ তৈরি করুন' : undefined}
           onCtaClick={isCommittee ? () => setFormOpen(true) : undefined}
+          templates={
+            isCommittee
+              ? [
+                  {
+                    id: 'task-tpl-meeting',
+                    label: 'মাসিক সভা আয়োজন',
+                    onClick: () => {
+                      setTitle('মাসিক সাধারণ সভা আয়োজন ও আলোচ্যসূচি প্রস্তুত');
+                      setPriority('high');
+                      setDescription('সদস্যদের নোটিশ, বসার ব্যবস্থা ও উপস্থিতি খাতা প্রস্তুত রাখা।');
+                      setFormOpen(true);
+                    },
+                  },
+                  {
+                    id: 'task-tpl-chanda',
+                    label: 'চাঁদা সংগ্রহ তাগাদা',
+                    onClick: () => {
+                      setTitle('চলতি মাসের বকেয়া চাঁদা সংগ্রহ ও রসিদ আপডেট');
+                      setPriority('medium');
+                      setDescription('বকেয়া সদস্যদের সাথে যোগাযোগ করে হিসাব হালনাগাদ করা।');
+                      setFormOpen(true);
+                    },
+                  },
+                  {
+                    id: 'task-tpl-field',
+                    label: 'মাঠ পরিষ্কার',
+                    onClick: () => {
+                      setTitle('খেলার মাঠ পরিষ্কার ও সরঞ্জাম যাচাই');
+                      setPriority('low');
+                      setDescription('অনুশীলনের আগে মাঠ, বল ও নেট পরীক্ষা করা।');
+                      setFormOpen(true);
+                    },
+                  },
+                ]
+              : undefined
+          }
         />
       ) : (
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">

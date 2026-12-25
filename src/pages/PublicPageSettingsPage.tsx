@@ -2,10 +2,14 @@ import { useEffect, useState, type ChangeEvent } from 'react';
 import {
   Award,
   CalendarHeart,
+  Check,
+  Copy,
+  Download,
   ExternalLink,
   Eye,
   Globe,
   Images,
+  QrCode,
   ShieldAlert,
   Sparkles,
   Trash2,
@@ -13,8 +17,10 @@ import {
   UploadCloud,
   Users,
 } from 'lucide-react';
+import QRCode from 'qrcode';
 import { collection, doc, getDoc, getDocs, query, serverTimestamp, setDoc, where } from 'firebase/firestore';
 import { BrandMark } from '../components/BrandMark';
+import { ClubInviteTools } from '../components/ClubInviteTools';
 import { db } from '../lib/firebase';
 import { useAuth } from '../context/AuthContext';
 import { useEvents } from '../context/EventsContext';
@@ -24,6 +30,7 @@ import { usePlatform } from '../context/PlatformContext';
 import { logClubAudit } from '../lib/audit';
 import { resolveEffectiveClubId } from '../lib/clubScope';
 import { getSaveErrorMessage } from '../lib/errors';
+import { getLocalTodayIso, toBanglaDigits } from '../lib/format';
 import { compressImageToDataUrl } from '../lib/image';
 import { ROLE_META } from '../lib/roles';
 import {
@@ -59,6 +66,80 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
   const [coverUrl, setCoverUrl] = useState('');
   const [publicSponsors, setPublicSponsors] = useState<Array<{ name: string; logoDataUrl?: string }>>([]);
   const [busy, setBusy] = useState(false);
+  const [qrDataUrl, setQrDataUrl] = useState('');
+  const [copiedLink, setCopiedLink] = useState(false);
+
+  const publicUrl =
+    typeof window !== 'undefined'
+      ? `${window.location.origin}/c/${slug}`
+      : `https://clubmanager-bd.web.app/c/${slug}`;
+
+  useEffect(() => {
+    let alive = true;
+    QRCode.toDataURL(publicUrl, {
+      width: 480,
+      margin: 2,
+      color: { dark: '#064E3B', light: '#FFFFFF' },
+    })
+      .then((url) => {
+        if (alive) setQrDataUrl(url);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [publicUrl]);
+
+  const handleCopyPublicLink = async () => {
+    try {
+      await navigator.clipboard.writeText(publicUrl);
+      setCopiedLink(true);
+      onToast('success', 'পাবলিক পেজের লিংক কপি হয়েছে।');
+      window.setTimeout(() => setCopiedLink(false), 2000);
+    } catch {
+      onToast('error', 'লিংক কপি করা যায়নি।');
+    }
+  };
+
+  const handleDownloadQrPoster = () => {
+    if (!qrDataUrl) return;
+    const canvas = document.createElement('canvas');
+    canvas.width = 720;
+    canvas.height = 900;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#065F46';
+    ctx.fillRect(0, 0, canvas.width, 190);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 34px sans-serif';
+    ctx.fillText(clubProfile?.nameBn || OFFICIAL_CLUB_NAME_BN, 360, 96);
+    ctx.font = '20px sans-serif';
+    ctx.fillStyle = '#D1FAE5';
+    ctx.fillText('স্ক্যান করে ক্লাবের পাবলিক পেজ দেখুন ও আবেদন করুন', 360, 142);
+
+    const img = new Image();
+    img.onload = () => {
+      ctx.strokeStyle = '#A7F3D0';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(140, 250, 440, 440);
+      ctx.drawImage(img, 160, 270, 400, 400);
+      ctx.fillStyle = '#10231C';
+      ctx.font = 'bold 22px sans-serif';
+      ctx.fillText(publicUrl.replace(/^https?:\/\//, ''), 360, 760);
+      ctx.fillStyle = '#47635A';
+      ctx.font = '18px sans-serif';
+      ctx.fillText('নিরাপদ পাবলিক ক্লাব পেজ', 360, 810);
+      const a = document.createElement('a');
+      a.download = `${slug}-qr-poster.png`;
+      a.href = canvas.toDataURL('image/png');
+      a.click();
+      onToast('success', 'QR পোস্টার ডাউনলোড হয়েছে।');
+    };
+    img.src = qrDataUrl;
+  };
 
   useEffect(() => {
     let active = true;
@@ -116,7 +197,7 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
       photoUrl: m.hasPhoto && photoMap[m.id] ? photoMap[m.id] : '',
     }));
 
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = getLocalTodayIso();
   const upcomingEvents = events
     .filter((ev) => (ev.date || '') >= todayIso)
     .slice(0, 6)
@@ -178,11 +259,20 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
           gallery: publicGallery,
           achievements: publicAchievements,
           sponsors: publicSponsors,
+          memberCount: members.filter((m) => m.status === MemberStatus.ACTIVE).length,
           updatedBy: firebaseUser.uid,
           updatedAt: serverTimestamp(),
         },
         { merge: true },
       );
+      await setDoc(
+        doc(db, 'clubSlugs', slug),
+        {
+          memberCount: members.filter((m) => m.status === MemberStatus.ACTIVE).length,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true },
+      ).catch(() => {});
       void logClubAudit({
         action: 'public_page_published',
         category: 'public_page',
@@ -217,15 +307,25 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
             </p>
           </div>
         </div>
-        <a
-          href={`/c/${slug}`}
-          target="_blank"
-          rel="noreferrer"
-          className="tap-scale inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#059669]/25 bg-[#ECFDF5] px-4 text-xs font-bold text-[#065F46]"
-        >
-          <ExternalLink className="h-4 w-4" />
-          <span>লাইভ পেজ দেখুন</span>
-        </a>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void handleCopyPublicLink()}
+            className="tap-scale inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#10231C]/12 bg-white px-3.5 text-xs font-bold text-[#10231C] hover:bg-[#F3F6F5]"
+          >
+            {copiedLink ? <Check className="h-4 w-4 text-[#059669]" /> : <Copy className="h-4 w-4 text-[#059669]" />}
+            <span>{copiedLink ? 'কপি হয়েছে' : 'লিংক কপি'}</span>
+          </button>
+          <a
+            href={`/c/${slug}`}
+            target="_blank"
+            rel="noreferrer"
+            className="tap-scale inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#059669]/25 bg-[#ECFDF5] px-4 text-xs font-bold text-[#065F46]"
+          >
+            <ExternalLink className="h-4 w-4" />
+            <span>লাইভ পেজ দেখুন</span>
+          </a>
+        </div>
       </section>
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
@@ -279,9 +379,9 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
           <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 text-xs text-[#065F46] space-y-1">
             <p className="font-bold">যা প্রকাশিত হবে (নিরাপদ তথ্যমাত্র):</p>
             <p>• ক্লাবের নাম, লোগো, কভার ছবি ও পরিচিতি</p>
-            <p>• কমিটির {publicCommittee.length} জনের নাম, পদবি ও ছবি</p>
-            <p>• আসন্ন {upcomingEvents.length}টি অনুষ্ঠান, {publicAchievements.length}টি অর্জন ও {publicGallery.length}টি ছবি</p>
-            <p>• {publicSponsors.length} জন অনুমোদিত স্পন্সর ও অনলাইন সদস্য আবেদন ফর্ম</p>
+            <p>• কমিটির {toBanglaDigits(publicCommittee.length)} জনের নাম, পদবি ও ছবি</p>
+            <p>• আসন্ন {toBanglaDigits(upcomingEvents.length)}টি অনুষ্ঠান, {toBanglaDigits(publicAchievements.length)}টি অর্জন ও {toBanglaDigits(publicGallery.length)}টি ছবি</p>
+            <p>• {toBanglaDigits(publicSponsors.length)} জন অনুমোদিত স্পন্সর ও অনলাইন সদস্য আবেদন ফর্ম</p>
             <p className="pt-1 font-bold text-rose-700">
               গোপন থাকবে: মোবাইল নম্বর, ইমেইল, ঠিকানা, তহবিলের টাকা, চ্যাট ও নোট।
             </p>
@@ -296,6 +396,44 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
             <UploadCloud className="h-5 w-5" />
             <span>{busy ? 'প্রকাশ হচ্ছে…' : 'পাবলিক পেজ প্রকাশ / আপডেট করুন'}</span>
           </button>
+
+          {/* Share & QR Poster Card */}
+          <div className="rounded-2xl border border-[#10231C]/10 bg-[#F4F7F6]/70 p-4 flex flex-col gap-4 sm:flex-row sm:items-center">
+            {qrDataUrl ? (
+              <img
+                src={qrDataUrl}
+                alt="পাবলিক পেজ QR কোড"
+                className="h-24 w-24 shrink-0 rounded-xl border border-[#065F46]/15 bg-white p-1.5"
+              />
+            ) : (
+              <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-xl bg-white text-[#059669]">
+                <QrCode className="h-8 w-8" />
+              </div>
+            )}
+            <div className="min-w-0 flex-1 space-y-2">
+              <p className="text-sm font-bold text-[#10231C]">QR কোড পোস্টার</p>
+              <p className="truncate text-xs text-[#47635A]">{publicUrl}</p>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={handleDownloadQrPoster}
+                  disabled={!qrDataUrl}
+                  className="tap-scale inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#059669] px-3.5 text-xs font-bold text-white hover:bg-[#065F46] disabled:opacity-50"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span>পোস্টার ডাউনলোড</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleCopyPublicLink()}
+                  className="tap-scale inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#10231C]/12 bg-white px-3 text-xs font-bold text-[#10231C] hover:bg-emerald-50"
+                >
+                  <Copy className="h-3.5 w-3.5 text-[#059669]" />
+                  <span>লিংক কপি</span>
+                </button>
+              </div>
+            </div>
+          </div>
         </section>
 
         {/* Live Preview */}
@@ -330,7 +468,7 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
                 <div className="rounded-xl bg-white p-3 space-y-1.5">
                   <p className="flex items-center gap-1.5 font-bold text-[#10231C]">
                     <Users className="h-3.5 w-3.5 text-[#059669]" />
-                    কমিটি ({publicCommittee.length})
+                    কমিটি ({toBanglaDigits(publicCommittee.length)})
                   </p>
                   <div className="flex flex-wrap gap-1.5">
                     {publicCommittee.slice(0, 4).map((m, i) => (
@@ -346,7 +484,7 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
                 <div className="rounded-xl bg-white p-3 space-y-1">
                   <p className="flex items-center gap-1.5 font-bold text-[#10231C]">
                     <Award className="h-3.5 w-3.5 text-[#059669]" />
-                    অর্জন ({publicAchievements.length})
+                    অর্জন ({toBanglaDigits(publicAchievements.length)})
                   </p>
                   {publicAchievements.slice(0, 2).map((a, i) => (
                     <p key={i} className="truncate text-[11px] text-[#47635A]">
@@ -360,7 +498,7 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
                 <div className="rounded-xl bg-white p-3 space-y-1">
                   <p className="flex items-center gap-1.5 font-bold text-[#10231C]">
                     <CalendarHeart className="h-3.5 w-3.5 text-[#059669]" />
-                    আসন্ন অনুষ্ঠান ({upcomingEvents.length})
+                    আসন্ন অনুষ্ঠান ({toBanglaDigits(upcomingEvents.length)})
                   </p>
                   {upcomingEvents.slice(0, 2).map((ev, i) => (
                     <p key={i} className="truncate text-[11px] text-[#47635A]">
@@ -374,7 +512,7 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
                 <div className="rounded-xl bg-white p-3 space-y-1.5">
                   <p className="flex items-center gap-1.5 font-bold text-[#10231C]">
                     <Images className="h-3.5 w-3.5 text-[#059669]" />
-                    গ্যালারি ({publicGallery.length}টি ছবি)
+                    গ্যালারি ({toBanglaDigits(publicGallery.length)}টি ছবি)
                   </p>
                 </div>
               )}
@@ -383,7 +521,7 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
                 <div className="rounded-xl bg-white p-3 space-y-1.5">
                   <p className="flex items-center gap-1.5 font-bold text-[#10231C]">
                     <Sparkles className="h-3.5 w-3.5 text-[#059669]" />
-                    স্পন্সর ({publicSponsors.length})
+                    স্পন্সর ({toBanglaDigits(publicSponsors.length)})
                   </p>
                   <div className="flex flex-wrap gap-1.5">
                     {publicSponsors.map((sp, i) => (
@@ -398,6 +536,16 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
           </div>
         </section>
       </div>
+
+      <ClubInviteTools
+        clubId={effectiveClubId}
+        clubSlug={slug}
+        clubNameBn={clubNameBn}
+        district={activeClub?.district || ''}
+        initialClubCode={activeClub?.clubCode || ''}
+        canManage={isManager}
+        onToast={onToast}
+      />
     </div>
   );
 }

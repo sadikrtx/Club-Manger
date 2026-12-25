@@ -301,6 +301,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
+        const mobileNorm = normalizeMobile(phone);
+        if (/^01[3-9]\d{8}$/.test(mobileNorm) && email) {
+          await setDoc(
+            doc(db, 'phoneLoginIndex', mobileNorm),
+            {
+              mobileNorm,
+              uid,
+              email,
+              updatedAt: serverTimestamp(),
+            },
+            { merge: true },
+          ).catch(() => {});
+        }
       } catch (error) {
         handleFirestoreError(error, OperationType.CREATE, userPath);
       }
@@ -313,21 +326,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (resolvingUidRef.current === user.uid) return;
       resolvingUidRef.current = user.uid;
       try {
-        const bootSnap = await getDoc(doc(db, 'system', 'bootstrap'));
-        if (!bootSnap.exists()) {
-          const draft = {
-            name: (preferredName || user.displayName || '').trim(),
-            phone: (preferredPhone || '').trim(),
-          };
-          draftRef.current = draft;
-          setSetupDraft(draft);
+        const bootSnap = await getDoc(doc(db, 'system', 'bootstrap')).catch(() => null);
+        if (bootSnap?.exists()) {
+          setBootstrapState(bootSnap.data() as BootstrapState);
+        } else {
           setBootstrapState(null);
-          setNeedsFirstSetup(true);
-          setAuthReady(true);
-          return;
         }
-
-        setBootstrapState(bootSnap.data() as BootstrapState);
         setNeedsFirstSetup(false);
         await ensurePostBootstrapUserDoc(user, preferredName, preferredPhone);
       } catch (error) {

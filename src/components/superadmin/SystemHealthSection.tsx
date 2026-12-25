@@ -1,0 +1,229 @@
+import { useEffect, useState } from 'react';
+import {
+  Activity,
+  AlertTriangle,
+  Database,
+  RefreshCw,
+  ShieldCheck,
+  Trash2,
+} from 'lucide-react';
+import { collection, getDocs, limit, query } from 'firebase/firestore';
+import { db } from '../../lib/firebase';
+import { toBanglaDigits } from '../../lib/format';
+
+// Known deployed rules budget & size (updated with Prompt 39 platformCoupons addition)
+const RULES_LIMIT_BYTES = 256 * 1024;
+const ESTIMATED_RULES_BYTES = 111387;
+
+interface RuntimeErrorEntry {
+  id: string;
+  message: string;
+  time: string;
+}
+
+interface Props {
+  clubsCount: number;
+  usersCount: number;
+  paymentsCount: number;
+  broadcastsCount: number;
+  auditLogsCount: number;
+}
+
+export function SystemHealthSection({
+  clubsCount,
+  usersCount,
+  paymentsCount,
+  broadcastsCount,
+  auditLogsCount,
+}: Props) {
+  const [latencyMs, setLatencyMs] = useState<number | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [errors, setErrors] = useState<RuntimeErrorEntry[]>([]);
+
+  const checkLatency = async () => {
+    setChecking(true);
+    const t0 = performance.now();
+    try {
+      await getDocs(query(collection(db, 'plans'), limit(1)));
+      setLatencyMs(Math.round(performance.now() - t0));
+    } catch {
+      setLatencyMs(-1);
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  useEffect(() => {
+    void checkLatency();
+    const onErr = (ev: ErrorEvent) => {
+      setErrors((prev) =>
+        [
+          {
+            id: `${Date.now()}-${Math.random()}`,
+            message: ev.message || 'অজানা ক্লায়েন্ট ত্রুটি',
+            time: new Date().toLocaleTimeString('bn-BD'),
+          },
+          ...prev,
+        ].slice(0, 15),
+      );
+    };
+    const onRej = (ev: PromiseRejectionEvent) => {
+      const msg =
+        ev.reason instanceof Error ? ev.reason.message : String(ev.reason || 'Promise rejection');
+      setErrors((prev) =>
+        [
+          {
+            id: `${Date.now()}-${Math.random()}`,
+            message: msg.slice(0, 200),
+            time: new Date().toLocaleTimeString('bn-BD'),
+          },
+          ...prev,
+        ].slice(0, 15),
+      );
+    };
+    window.addEventListener('error', onErr);
+    window.addEventListener('unhandledrejection', onRej);
+    return () => {
+      window.removeEventListener('error', onErr);
+      window.removeEventListener('unhandledrejection', onRej);
+    };
+  }, []);
+
+  const rulesPct = Math.min(100, Math.round((ESTIMATED_RULES_BYTES / RULES_LIMIT_BYTES) * 100));
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="text-lg font-bold text-[#10231C]">সিস্টেম হেলথ ও ডায়াগনস্টিক</h2>
+          <p className="text-xs text-[#47635A]">ডেটাবেস সাড়া দেওয়ার সময়, নিরাপত্তা রুলস বাজেট ও রিয়েল-টাইম ত্রুটি পর্যবেক্ষণ</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => void checkLatency()}
+          disabled={checking}
+          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#10231C]/12 bg-white px-3.5 text-xs font-semibold text-[#10231C] hover:bg-[#ECFDF5]"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${checking ? 'animate-spin' : ''}`} />
+          পুনরায় পরীক্ষা
+        </button>
+      </div>
+
+      {/* Key metrics */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="rounded-2xl border border-[#10231C]/10 bg-white p-4">
+          <div className="flex items-center gap-2 text-xs font-medium text-[#47635A]">
+            <Activity className="h-4 w-4 text-[#059669]" />
+            Firestore ল্যাটেন্সি
+          </div>
+          <p className={`mt-2 text-2xl font-bold tabular-nums ${latencyMs !== null && latencyMs < 0 ? 'text-rose-700' : 'text-[#064E3B]'}`}>
+            {latencyMs === null ? '…' : latencyMs < 0 ? 'সংযোগ ত্রুটি' : `${toBanglaDigits(latencyMs)} ms`}
+          </p>
+        </div>
+        <div className="rounded-2xl border border-[#10231C]/10 bg-white p-4">
+          <div className="flex items-center gap-2 text-xs font-medium text-[#47635A]">
+            <ShieldCheck className="h-4 w-4 text-[#059669]" />
+            রুলস সাইজ ব্যবহার
+          </div>
+          <p className="mt-2 text-2xl font-bold tabular-nums text-[#10231C]">
+            {toBanglaDigits(rulesPct)}%
+          </p>
+          <p className="mt-0.5 text-[11px] tabular-nums text-[#47635A]">
+            ~{toBanglaDigits(Math.round(ESTIMATED_RULES_BYTES / 1024))} KB / ২৫৬ KB
+          </p>
+        </div>
+        <div className="rounded-2xl border border-[#10231C]/10 bg-white p-4">
+          <div className="flex items-center gap-2 text-xs font-medium text-[#47635A]">
+            <Database className="h-4 w-4 text-[#059669]" />
+            লোড হওয়া রেকর্ড
+          </div>
+          <p className="mt-2 text-2xl font-bold tabular-nums text-[#10231C]">
+            {toBanglaDigits(clubsCount + usersCount + paymentsCount + broadcastsCount + auditLogsCount)}
+          </p>
+        </div>
+        <div className="rounded-2xl border border-[#10231C]/10 bg-white p-4">
+          <div className="flex items-center gap-2 text-xs font-medium text-[#47635A]">
+            <AlertTriangle className={`h-4 w-4 ${errors.length > 0 ? 'text-rose-600' : 'text-[#059669]'}`} />
+            সেশন ত্রুটি
+          </div>
+          <p className={`mt-2 text-2xl font-bold tabular-nums ${errors.length > 0 ? 'text-rose-700' : 'text-[#065F46]'}`}>
+            {toBanglaDigits(errors.length)}
+          </p>
+        </div>
+      </div>
+
+      {/* Rules size bar */}
+      <section className="rounded-[22px] border border-[#10231C]/10 bg-white p-5 space-y-3">
+        <div className="flex items-center justify-between text-xs font-semibold">
+          <span className="text-[#10231C]">নিরাপত্তা রুলস বাজেট (firestore.rules)</span>
+          <span className="tabular-nums text-[#065F46]">
+            {toBanglaDigits(ESTIMATED_RULES_BYTES)} বাইট / ২৬২,১৪৪ বাইট
+          </span>
+        </div>
+        <div className="h-3 overflow-hidden rounded-full bg-[#F4F7F6]">
+          <div
+            className={`h-full rounded-full transition-all ${
+              rulesPct > 85 ? 'bg-rose-600' : rulesPct > 65 ? 'bg-amber-500' : 'bg-[#059669]'
+            }`}
+            style={{ width: `${rulesPct}%` }}
+          />
+        </div>
+        <p className="text-[11px] text-[#47635A]">
+          ক্লাব, ব্যবহারকারী, পেমেন্ট, সাপোর্ট, মডারেশন, CMS এবং কুপন — সব কালেকশনে কঠোর সুপার অ্যাডমিন রুলস সক্রিয় আছে।
+        </p>
+      </section>
+
+      {/* Collection snapshot */}
+      <section className="rounded-[22px] border border-[#10231C]/10 bg-white p-5">
+        <h3 className="mb-3 text-sm font-bold text-[#10231C]">প্রধান কালেকশন পরিসংখ্যান</h3>
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
+          {[
+            { label: 'ক্লাব', count: clubsCount },
+            { label: 'ব্যবহারকারী', count: usersCount },
+            { label: 'পেমেন্ট', count: paymentsCount },
+            { label: 'ব্রডকাস্ট', count: broadcastsCount },
+            { label: 'অডিট লগ', count: auditLogsCount },
+          ].map((item) => (
+            <div key={item.label} className="rounded-xl bg-[#F4F7F6] px-3.5 py-3">
+              <p className="text-[11px] text-[#47635A]">{item.label}</p>
+              <p className="mt-1 text-lg font-bold tabular-nums text-[#10231C]">
+                {toBanglaDigits(item.count)}
+              </p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Runtime error log */}
+      <section className="rounded-[22px] border border-[#10231C]/10 bg-white p-5">
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <h3 className="text-sm font-bold text-[#10231C]">এই সেশনের ব্রাউজার ত্রুটি লগ</h3>
+          {errors.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setErrors([])}
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[#47635A] hover:text-rose-700"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              পরিষ্কার করুন
+            </button>
+          )}
+        </div>
+        {errors.length === 0 ? (
+          <p className="rounded-xl bg-[#ECFDF5] px-4 py-3 text-xs font-medium text-[#065F46]">
+            এই সেশনে কোনো রানটাইম ত্রুটি ধরা পড়েনি।
+          </p>
+        ) : (
+          <div className="divide-y divide-[#10231C]/6">
+            {errors.map((err) => (
+              <div key={err.id} className="flex items-start justify-between gap-3 py-2.5 text-xs">
+                <p className="font-mono text-rose-700 break-all">{err.message}</p>
+                <span className="shrink-0 tabular-nums text-[#47635A]">{err.time}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}

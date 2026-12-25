@@ -9,10 +9,10 @@ import {
   type MoneyEntryRecord,
 } from '../types/finance';
 
-import { formatDateUnified, formatJsDateUnified, formatMoneyEn, formatMonthUnified } from './format';
+import { formatDateUnified, formatJsDateUnified, formatMoneyBn, formatMonthUnified, toBanglaDigits } from './format';
 
 export function formatMoney(amount: number): string {
-  return formatMoneyEn(amount);
+  return formatMoneyBn(amount);
 }
 
 export function formatSignedMoney(amount: number, direction: 'in' | 'out' | 'neutral'): string {
@@ -44,8 +44,8 @@ export function formatDateBnEn(isoDate: string): string {
 export function formatTimestampBnEn(ts?: { toDate?: () => Date } | null): string {
   if (!ts || typeof ts.toDate !== 'function') return '';
   const d = ts.toDate();
-  const hr = String(d.getHours()).padStart(2, '0');
-  const min = String(d.getMinutes()).padStart(2, '0');
+  const hr = toBanglaDigits(String(d.getHours()).padStart(2, '0'));
+  const min = toBanglaDigits(String(d.getMinutes()).padStart(2, '0'));
   return `${formatJsDateUnified(d)}, ${hr}:${min}`;
 }
 

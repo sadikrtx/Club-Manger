@@ -33,6 +33,14 @@ import {
 import { OFFICIAL_CLUB_NAME_BN, OFFICIAL_CLUB_NAME_EN } from '../types/club';
 import { type ReportPeriodPreset } from '../types/finance';
 import { BanglaDateInput } from '../components/BanglaDateInput';
+import {
+  CHART_COLORS,
+  DonutChart,
+  GroupedBarChart,
+  HorizontalBarChart,
+  ProgressRing,
+} from '../components/Charts';
+import { toBanglaDigits } from '../lib/format';
 
 interface ReportsPageProps {
   onToast: (type: 'success' | 'error', text: string) => void;
@@ -104,7 +112,6 @@ export function ReportsPage({ onToast }: ReportsPageProps) {
   const ownEmail = profile?.email ? normalizeEmail(profile.email) : '';
 
   const maxIncomeCat = Math.max(1, ...report.incomeCategories.map((c) => c.amount));
-  const maxExpenseCat = Math.max(1, ...report.expenseCategories.map((c) => c.amount));
   const maxMonthVal = Math.max(
     1,
     ...report.monthlyBars.flatMap((b) => [b.income, b.expense]),
@@ -138,11 +145,25 @@ export function ReportsPage({ onToast }: ReportsPageProps) {
       expense: map.get(m)?.expense ?? 0,
     }));
   }, [entries]);
-  const sixMonthMax = Math.max(
-    1,
-    ...sixMonthBars.flatMap((b) => [b.income, b.expense]),
+  const sixMonthGroupedData = useMemo(
+    () =>
+      sixMonthBars.map((b) => ({
+        key: b.month,
+        label: formatMonthLabel(b.month),
+        shortLabel: b.label,
+        values: { income: b.income, expense: b.expense },
+      })),
+    [sixMonthBars],
   );
-  const hasSixMonthData = sixMonthBars.some((b) => b.income > 0 || b.expense > 0);
+  const expenseDonutSegments = useMemo(() => {
+    const palette = ['#E11D48', '#FB7185', '#D97706', '#0D9488', '#059669', '#64748B'];
+    return report.expenseCategories.map((c, idx) => ({
+      key: c.category,
+      label: c.category,
+      value: c.amount,
+      color: palette[idx % palette.length],
+    }));
+  }, [report.expenseCategories]);
 
   const handleCopySummary = async () => {
     const text = buildShareSummaryText(report, clubNameEn);
@@ -281,6 +302,16 @@ export function ReportsPage({ onToast }: ReportsPageProps) {
         </button>
       </div>
 
+      <div className="no-print flex justify-end">
+        <Link
+          to="/finance/annual-report"
+          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-emerald-200 bg-[#ECFDF5] px-3.5 text-xs font-bold text-[#065F46] hover:bg-emerald-100"
+        >
+          <Printer className="h-3.5 w-3.5" />
+          <span>বার্ষিক / অডিট ও হ্যান্ডওভার প্যাক (PDF)</span>
+        </Link>
+      </div>
+
       {/* 1. Solid Emerald Report Hero Summary */}
       <section className="print-hero overflow-hidden rounded-[24px] bg-[#065F46] p-5 text-white shadow-sm sm:p-6">
         <p className="text-xs font-semibold text-emerald-100">{report.period.label}</p>
@@ -327,7 +358,7 @@ export function ReportsPage({ onToast }: ReportsPageProps) {
               সভাপতির সরাসরি খরচ
             </span>
             <span className="truncate text-xs text-[#47635A]">
-              {report.presidentDirectExpenseCount}টি এন্ট্রি
+              {toBanglaDigits(report.presidentDirectExpenseCount)}টি এন্ট্রি
             </span>
           </div>
           <span className="shrink-0 font-bold tabular-nums text-rose-700">
@@ -408,117 +439,70 @@ export function ReportsPage({ onToast }: ReportsPageProps) {
         </div>
       </section>
 
-      {/* Real-Data 6-Month Comparison Chart (mobile + desktop) */}
-      <section className="list-card rounded-[22px] p-4 space-y-4 sm:p-5">
+      {/* Real-Data 6-Month Comparison Chart (GroupedBarChart with gridlines, dark tooltip & legend toggles) */}
+      <section className="list-card rounded-[22px] p-4 space-y-3 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base font-bold text-[#10231C]">গত ৬ মাসের আয় বনাম ব্যয়</h2>
-          <div className="flex items-center gap-3 text-xs font-semibold text-[#47635A]">
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-sm bg-emerald-600" /> আয়
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-sm bg-rose-500" /> ব্যয়
-            </span>
-          </div>
+          <span className="text-xs font-medium text-[#47635A]">মাসিক তুলনা</span>
         </div>
-
-        {!hasSixMonthData ? (
-          <div className="rounded-2xl border border-dashed border-[#10231C]/15 py-8 text-center text-sm text-[#47635A]">
-            তুলনা চার্ট দেখানোর মতো পর্যাপ্ত লেনদেন এখনো নেই।
-          </div>
-        ) : (
-          <div className="grid h-44 grid-cols-6 items-end gap-2 pt-3 sm:h-56 sm:gap-4">
-            {sixMonthBars.map((b) => {
-              const incH = b.income > 0 ? Math.max(6, Math.round((b.income / sixMonthMax) * 100)) : 2;
-              const expH = b.expense > 0 ? Math.max(6, Math.round((b.expense / sixMonthMax) * 100)) : 2;
-              return (
-                <div key={b.month} className="flex h-full flex-col items-center justify-end gap-1.5">
-                  <div className="flex w-full flex-1 items-end justify-center gap-1 px-0.5 sm:gap-1.5 sm:px-2">
-                    <div
-                      title={`আয়: ${formatMoney(b.income)}`}
-                      className={`w-full max-w-[26px] rounded-t-lg transition-all ${b.income > 0 ? 'bg-emerald-600' : 'bg-emerald-100'}`}
-                      style={{ height: `${incH}%` }}
-                    />
-                    <div
-                      title={`ব্যয়: ${formatMoney(b.expense)}`}
-                      className={`w-full max-w-[26px] rounded-t-lg transition-all ${b.expense > 0 ? 'bg-rose-500' : 'bg-rose-100'}`}
-                      style={{ height: `${expH}%` }}
-                    />
-                  </div>
-                  <div className="text-center">
-                    <p className="truncate text-[10px] font-bold text-[#10231C] sm:text-xs">{b.label}</p>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
+        <GroupedBarChart
+          data={sixMonthGroupedData}
+          series={[
+            {
+              key: 'income',
+              label: 'আয়',
+              color: CHART_COLORS.incomeDark,
+              gradientTo: CHART_COLORS.incomeLight,
+            },
+            {
+              key: 'expense',
+              label: 'ব্যয়',
+              color: CHART_COLORS.expense,
+              gradientTo: CHART_COLORS.expenseLight,
+            },
+          ]}
+          valueFormat="money"
+          height={196}
+          emptyMessage="তুলনা চার্ট দেখানোর মতো এখনো পর্যাপ্ত লেনদেন নেই"
+          emptyCtaLabel={canManageFinance ? 'লেনদেন যোগ করুন' : undefined}
+          emptyCtaTo={canManageFinance ? '/finance/entries' : undefined}
+        />
       </section>
 
-      {/* 3. Category-wise Horizontal Bars (collapse zero sections) */}
+      {/* 3. Category-wise Income Bars & Expense Donut with Center Total */}
       {(report.incomeCategories.length > 0 || report.expenseCategories.length > 0) && (
-        <section className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <section className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {report.incomeCategories.length > 0 && (
-            <div className="list-card rounded-[22px] p-4 space-y-3">
+            <div className="list-card rounded-[22px] p-4 space-y-4 sm:p-5">
               <div className="flex items-center gap-2">
                 <TrendingUp className="h-5 w-5 text-emerald-700" />
                 <h2 className="text-base font-bold text-[#10231C]">খাত অনুযায়ী আয়</h2>
               </div>
-              <div className="space-y-3">
-                {report.incomeCategories.map((item) => {
-                  const pct = Math.max(4, Math.round((item.amount / maxIncomeCat) * 100));
-                  return (
-                    <div key={item.category} className="space-y-1">
-                      <div className="flex items-center justify-between gap-2 text-sm">
-                        <span className="truncate font-semibold text-[#10231C]">
-                          {item.category}
-                        </span>
-                        <span className="shrink-0 font-bold tabular-nums text-emerald-700">
-                          {formatMoney(item.amount)}
-                        </span>
-                      </div>
-                      <div className="h-2.5 w-full overflow-hidden rounded-full bg-emerald-100">
-                        <div
-                          className="h-full rounded-full bg-emerald-600"
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+              <HorizontalBarChart
+                items={report.incomeCategories.map((item) => ({
+                  key: item.category,
+                  label: item.category,
+                  value: item.amount,
+                  color: CHART_COLORS.income,
+                }))}
+                maxValue={maxIncomeCat}
+                valueFormat="money"
+              />
             </div>
           )}
 
           {report.expenseCategories.length > 0 && (
-            <div className="list-card rounded-[22px] p-4 space-y-3">
+            <div className="list-card rounded-[22px] p-4 space-y-4 sm:p-5">
               <div className="flex items-center gap-2">
                 <TrendingDown className="h-5 w-5 text-rose-700" />
                 <h2 className="text-base font-bold text-[#10231C]">খাত অনুযায়ী ব্যয়</h2>
               </div>
-              <div className="space-y-3">
-                {report.expenseCategories.map((item) => {
-                  const pct = Math.max(4, Math.round((item.amount / maxExpenseCat) * 100));
-                  return (
-                    <div key={item.category} className="space-y-1">
-                      <div className="flex items-center justify-between gap-2 text-sm">
-                        <span className="truncate font-semibold text-[#10231C]">
-                          {item.category}
-                        </span>
-                        <span className="shrink-0 font-bold tabular-nums text-rose-700">
-                          {formatMoney(item.amount)}
-                        </span>
-                      </div>
-                      <div className="h-2.5 w-full overflow-hidden rounded-full bg-rose-100">
-                        <div
-                          className="h-full rounded-full bg-rose-500"
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+              <DonutChart
+                segments={expenseDonutSegments}
+                centerLabel="মোট ব্যয়"
+                valueFormat="money"
+                size={168}
+              />
             </div>
           )}
         </section>
@@ -588,13 +572,23 @@ export function ReportsPage({ onToast }: ReportsPageProps) {
         </section>
       )}
 
-      {/* 5. Chanda Report */}
-      <section className="list-card rounded-[22px] p-4 space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-base font-bold text-[#10231C]">চাঁদা রিপোর্ট</h2>
-          <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold tabular-nums text-emerald-800">
-            আদায় {report.chandaPercent}%
-          </span>
+      {/* 5. Chanda Report with Collection Ring */}
+      <section className="list-card rounded-[22px] p-4 space-y-4 sm:p-5">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3.5">
+            <ProgressRing
+              percent={report.chandaExpected > 0 ? report.chandaPercent : null}
+              size={64}
+              strokeWidth={7}
+              color={report.chandaPercent >= 75 ? CHART_COLORS.income : CHART_COLORS.warning}
+            />
+            <div>
+              <h2 className="text-base font-bold text-[#10231C]">চাঁদা রিপোর্ট</h2>
+              <p className="text-xs text-[#47635A]">
+                আদায়ের হার {toBanglaDigits(report.chandaPercent)}%
+              </p>
+            </div>
+          </div>
         </div>
 
         <div className="grid grid-cols-3 gap-2 text-center">
@@ -616,13 +610,6 @@ export function ReportsPage({ onToast }: ReportsPageProps) {
               {formatMoney(report.chandaDue)}
             </p>
           </div>
-        </div>
-
-        <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
-          <div
-            className="h-full rounded-full bg-[#059669]"
-            style={{ width: `${report.chandaPercent}%` }}
-          />
         </div>
 
         {report.chandaRows.length === 0 ? (
@@ -739,31 +726,31 @@ export function ReportsPage({ onToast }: ReportsPageProps) {
             <div className="rounded-xl bg-slate-50 p-3 border border-[#10231C]/6">
               <p className="text-xs text-[#47635A]">মোট আবেদন</p>
               <p className="mt-0.5 text-xl font-bold tabular-nums text-[#10231C]">
-                {report.approvalSummary.totalRequests}
+                {toBanglaDigits(report.approvalSummary.totalRequests)}
               </p>
             </div>
             <div className="rounded-xl bg-amber-50 p-3 border border-amber-100">
               <p className="text-xs text-amber-800">অপেক্ষমাণ</p>
               <p className="mt-0.5 text-xl font-bold tabular-nums text-amber-900">
-                {report.approvalSummary.pending}
+                {toBanglaDigits(report.approvalSummary.pending)}
               </p>
             </div>
             <div className="rounded-xl bg-emerald-50 p-3 border border-emerald-100">
               <p className="text-xs text-emerald-800">অনুমোদিত</p>
               <p className="mt-0.5 text-xl font-bold tabular-nums text-emerald-900">
-                {report.approvalSummary.approved}
+                {toBanglaDigits(report.approvalSummary.approved)}
               </p>
             </div>
             <div className="rounded-xl bg-[#ECFDF5] p-3 border border-emerald-100">
               <p className="text-xs text-[#065F46]">পরিশোধিত</p>
               <p className="mt-0.5 text-xl font-bold tabular-nums text-[#065F46]">
-                {report.approvalSummary.paid}
+                {toBanglaDigits(report.approvalSummary.paid)}
               </p>
             </div>
             <div className="rounded-xl bg-rose-50 p-3 border border-rose-100">
               <p className="text-xs text-rose-800">বাতিল</p>
               <p className="mt-0.5 text-xl font-bold tabular-nums text-rose-900">
-                {report.approvalSummary.rejected}
+                {toBanglaDigits(report.approvalSummary.rejected)}
               </p>
             </div>
             <div className="rounded-xl bg-emerald-50/70 p-3 border border-emerald-100">

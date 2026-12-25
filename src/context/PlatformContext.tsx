@@ -46,6 +46,7 @@ import {
   type SuperAdminEmailEntry,
   type SuperAdminRecord,
   TRIAL_DAYS,
+  generateClubCode,
   getDaysRemaining,
   getEffectiveClubStatus,
   maskEmail,
@@ -74,6 +75,7 @@ interface PlatformContextValue {
   plansReady: boolean;
   refetchPlans: () => Promise<void>;
   memberships: ClubMembership[];
+  pendingMemberships: ClubMembership[];
   activeClubId: string;
   activeClub: ClubRecord | null;
   activeMembership: ClubMembership | null;
@@ -161,6 +163,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
   const [plans, setPlans] = useState<SubscriptionPlan[]>(makeFallbackPlans);
   const [plansReady, setPlansReady] = useState(false);
   const [memberships, setMemberships] = useState<ClubMembership[]>([]);
+  const [pendingMemberships, setPendingMemberships] = useState<ClubMembership[]>([]);
   const [activeClubId, setActiveClubId] = useState<string>(() => readStoredActiveClubId());
   const [activeClubDoc, setActiveClubDoc] = useState<ClubRecord | null>(null);
   const [superAdminRecord, setSuperAdminRecord] = useState<SuperAdminRecord | null>(null);
@@ -457,6 +460,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!firebaseUser) {
       setMemberships([]);
+      setPendingMemberships([]);
       setMembershipsLoaded(true);
       return;
     }
@@ -469,17 +473,17 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
     const unsub = onSnapshot(
       q,
       (snap) => {
-        const list = snap.docs
-          .map((d) => ({
-            id: d.id,
-            ...(d.data() as Omit<ClubMembership, 'id'>),
-          }))
-          .filter((m) => m.status === 'active');
-        setMemberships(list);
+        const all = snap.docs.map((d) => ({
+          id: d.id,
+          ...(d.data() as Omit<ClubMembership, 'id'>),
+        }));
+        setMemberships(all.filter((m) => m.status === 'active'));
+        setPendingMemberships(all.filter((m) => m.status === 'pending' || m.status === 'rejected'));
         setMembershipsLoaded(true);
       },
       () => {
         setMemberships([]);
+        setPendingMemberships([]);
         setMembershipsLoaded(true);
       },
     );
@@ -801,10 +805,12 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       const presidentName = (profile?.name || firebaseUser.displayName || 'সভাপতি').trim();
       const presidentEmail = normalizeEmail(firebaseUser.email || profile?.email || '');
 
+      const clubCode = generateClubCode(slug || nameEn);
       const batch = writeBatch(db);
       const clubPayload = {
         id: clubId,
         slug,
+        clubCode,
         nameBn: nameBn.slice(0, 140),
         nameEn: nameEn.slice(0, 120),
         district: district.slice(0, 120),
@@ -841,14 +847,29 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       batch.set(doc(db, 'clubSlugs', slug), {
         slug,
         clubId,
+        clubCode,
         clubNameBn: nameBn.slice(0, 140),
         clubNameEn: nameEn.slice(0, 120),
         district: district.slice(0, 120),
         clubType: input.clubType,
+        memberCount: 1,
+        presidentName: presidentName.slice(0, 100),
         hasLogo: false,
         isOwnerClub: false,
         active: true,
         createdAt: serverTimestamp(),
+      });
+      batch.set(doc(db, 'clubCodes', clubCode), {
+        code: clubCode,
+        slug,
+        clubId,
+        clubNameBn: nameBn.slice(0, 140),
+        clubNameEn: nameEn.slice(0, 120),
+        district: district.slice(0, 120),
+        clubType: input.clubType,
+        memberCount: 1,
+        active: true,
+        updatedAt: serverTimestamp(),
       });
       batch.set(doc(db, 'clubMemberships', `${firebaseUser.uid}_${clubId}`), {
         id: `${firebaseUser.uid}_${clubId}`,
@@ -1053,6 +1074,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       plansReady,
       refetchPlans,
       memberships,
+      pendingMemberships,
       activeClubId,
       activeClub,
       activeMembership,
@@ -1084,6 +1106,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       plansReady,
       refetchPlans,
       memberships,
+      pendingMemberships,
       activeClubId,
       activeClub,
       activeMembership,

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -18,10 +18,12 @@ import {
 } from 'firebase/firestore';
 import { AuthDesktopShell } from '../components/AuthDesktopShell';
 import { BrandMark } from '../components/BrandMark';
+import { useAuth } from '../context/AuthContext';
 import { usePublicClubBrand } from '../hooks/usePublicClubBrand';
 import { db } from '../lib/firebase';
 import { compressImageToDataUrl } from '../lib/image';
 import { isValidBdMobile, normalizeMobile, toEnglishDigits } from '../lib/members';
+import { JoinClubPage } from './JoinClubPage';
 import {
   MEMBER_BLOOD_GROUPS,
   type MemberBloodGroup,
@@ -32,6 +34,7 @@ import {
   DEFAULT_APPLICATION_INTRO,
   type PublicClubInfo,
 } from '../types/cardApplication';
+import { OWNER_CLUB_ID } from '../types/platform';
 
 interface ApplyFieldErrors {
   name?: string;
@@ -44,14 +47,17 @@ interface ApplyFieldErrors {
 const labelCls = 'mb-1.5 block text-[13px] font-semibold text-[#10231C]';
 
 /**
- * PUBLIC new member application page (/apply) — NO login required.
- * Glassy emerald theme, no pre-selected blood group, optional email, sticky mobile submit bar.
+ * PUBLIC new member application page (/c/:slug/apply) — NO login required.
+ * Plain /apply NEVER defaults to any club; it prompts user to pick/search/scan a club first.
  */
 export function PublicApplicationPage() {
   const { slug } = useParams<{ slug?: string }>();
-  const brand = usePublicClubBrand(slug);
+  const [searchParams] = useSearchParams();
+  const inviteId = searchParams.get('invite') || '';
+  const { firebaseUser } = useAuth();
+  const effectiveSlug = slug?.trim().toLowerCase() || (searchParams.get('slug') || '').trim().toLowerCase();
+  const brand = usePublicClubBrand(effectiveSlug || undefined);
   const isTenantClub = Boolean(brand.slug && !brand.isOwnerClub && brand.clubId);
-  const isLegacyOwnerRoute = !brand.slug || brand.isOwnerClub;
   const basePrefix = brand.slug ? `/c/${brand.slug}` : '';
 
   const fileRef = useRef<HTMLInputElement | null>(null);
@@ -72,7 +78,7 @@ export function PublicApplicationPage() {
   const [submitted, setSubmitted] = useState(false);
 
   useEffect(() => {
-    if (!brand.isOwnerClub) return;
+    if (!effectiveSlug || !brand.isOwnerClub) return;
     getDoc(doc(db, 'publicClubInfo', 'main'))
       .then((snap) => {
         if (snap.exists()) setClubInfo(snap.data() as PublicClubInfo);
@@ -80,7 +86,7 @@ export function PublicApplicationPage() {
       .catch(() => {
         // Fallback to resolved brand defaults
       });
-  }, [brand.isOwnerClub]);
+  }, [effectiveSlug, brand.isOwnerClub]);
 
   const inputCls = (err?: string) =>
     `w-full min-h-[50px] rounded-2xl border bg-white/95 px-4 py-2.5 text-[15px] text-[#10231C] placeholder:text-[#47635A]/60 focus:outline-none focus:ring-2 ${
@@ -88,6 +94,30 @@ export function PublicApplicationPage() {
         ? 'border-rose-500 focus:border-rose-500 focus:ring-rose-200'
         : 'border-[#065F46]/15 focus:border-[#059669] focus:ring-[#059669]/20'
     }`;
+
+  if (!effectiveSlug) {
+    return (
+      <AuthDesktopShell
+        wideForm
+        clubNameBn="ক্লাব বেছে নিন"
+        clubNameEn="Club Selection Required"
+        tagline="আবেদন জমা দেওয়ার আগে অবশ্যই যে ক্লাবে যোগ দিতে চান সেটি নির্বাচন করুন।"
+      >
+        <div className="space-y-4">
+          <div className="flex items-start gap-2.5 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-950">
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
+            <div>
+              <p className="font-bold">আগে একটি ক্লাব নির্বাচন করুন</p>
+              <p className="mt-0.5 text-xs leading-relaxed text-amber-900">
+                আবেদন ফর্ম কোনো ক্লাবে স্বয়ংক্রিয়ভাবে পাঠানো হয় না। নিচে নাম/জেলা দিয়ে খুঁজুন, ক্লাব কোড দিন অথবা QR স্ক্যান করুন।
+              </p>
+            </div>
+          </div>
+          <JoinClubPage embedded />
+        </div>
+      </AuthDesktopShell>
+    );
+  }
 
   const handlePhotoChange = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -141,6 +171,31 @@ export function PublicApplicationPage() {
 
     setSubmitting(true);
     try {
+      const targetClubId = isTenantClub && brand.clubId ? brand.clubId : OWNER_CLUB_ID;
+      const writePendingMembershipIfSignedIn = async () => {
+        if (!firebaseUser) return;
+        const memRef = doc(db, 'clubMemberships', `${firebaseUser.uid}_${targetClubId}`);
+        await setDoc(
+          memRef,
+          {
+            id: `${firebaseUser.uid}_${targetClubId}`,
+            uid: firebaseUser.uid,
+            clubId: targetClubId,
+            clubNameBn: (brand.nameBn || 'ক্লাব').slice(0, 140),
+            clubSlug: (brand.slug || effectiveSlug).slice(0, 80),
+            role: 'member',
+            status: 'pending',
+            approverName: 'সভাপতি',
+            ...(inviteId ? { inviteId: inviteId.slice(0, 128) } : {}),
+            updatedAt: serverTimestamp(),
+            createdAt: serverTimestamp(),
+          },
+          { merge: true },
+        ).catch(() => {
+          // non-blocking if user already active member
+        });
+      };
+
       if (isTenantClub && brand.clubId) {
         const appRef = doc(collection(db, 'clubs', brand.clubId, 'applications'));
         await setDoc(appRef, {
@@ -151,11 +206,15 @@ export function PublicApplicationPage() {
           email: cleanEmail.slice(0, 128),
           bloodGroup,
           address: cleanAddress.slice(0, 300),
-          note: [profession.trim(), reason.trim()].filter(Boolean).join(' · ').slice(0, 500),
+          note: [profession.trim(), reason.trim(), inviteId ? `invite:${inviteId}` : '']
+            .filter(Boolean)
+            .join(' · ')
+            .slice(0, 500),
           status: 'pending',
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
+        await writePendingMembershipIfSignedIn();
         setSubmitted(true);
         return;
       }
@@ -198,6 +257,7 @@ export function PublicApplicationPage() {
       batch.set(appRef, payload);
 
       await batch.commit();
+      await writePendingMembershipIfSignedIn();
       setSubmitted(true);
     } catch (err) {
       const code = (err as { code?: string })?.code || '';
@@ -222,10 +282,10 @@ export function PublicApplicationPage() {
             আবেদন লিংকটি সঠিক নয় অথবা ক্লাবটি বর্তমানে বন্ধ আছে।
           </p>
           <Link
-            to="/"
+            to="/join"
             className="tap-scale mt-5 inline-flex min-h-[48px] items-center justify-center rounded-2xl bg-[#059669] px-5 text-sm font-bold text-white"
           >
-            প্রথম পাতায় ফিরুন
+            ক্লাব খুঁজুন
           </Link>
         </div>
       </AuthDesktopShell>
@@ -237,7 +297,8 @@ export function PublicApplicationPage() {
   const logoUrl = (brand.isOwnerClub && clubInfo?.hasLogo ? clubInfo.logoDataUrl : null) || brand.logoUrl;
   const introText =
     (brand.isOwnerClub && clubInfo?.applicationIntro?.trim()) ||
-    (isLegacyOwnerRoute ? DEFAULT_APPLICATION_INTRO : brand.tagline || DEFAULT_APPLICATION_INTRO);
+    brand.tagline ||
+    DEFAULT_APPLICATION_INTRO;
 
   return (
     <AuthDesktopShell
@@ -265,33 +326,35 @@ export function PublicApplicationPage() {
       }
     >
       <div className="mx-auto w-full space-y-4">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <Link
-            to={`${basePrefix}/login`}
-            className="tap-scale inline-flex min-h-[48px] items-center gap-1.5 rounded-2xl border border-white bg-white/85 px-3.5 text-sm font-semibold text-[#065F46] shadow-xs"
+            to={basePrefix || '/join'}
+            className="tap-scale inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl border border-white bg-white/85 px-3.5 text-sm font-semibold text-[#065F46] shadow-xs"
           >
             <ArrowLeft className="h-4 w-4" />
-            <span>লগইন পেজ</span>
+            <span>ক্লাব পেজ</span>
           </Link>
           <Link
-            to="/"
-            className="tap-scale inline-flex min-h-[48px] items-center rounded-2xl px-3 text-sm font-semibold text-[#47635A] hover:text-[#065F46]"
+            to="/join"
+            className="tap-scale inline-flex min-h-[44px] items-center rounded-2xl px-3 text-xs font-semibold text-[#47635A] hover:text-[#065F46]"
           >
-            প্রথম পাতা
+            অন্য ক্লাব বেছে নিন
           </Link>
+        </div>
+
+        {/* Locked Club Indicator */}
+        <div className="flex items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/90 px-4 py-3 text-xs text-[#065F46]">
+          <BrandMark logoUrl={logoUrl} size="sm" className="!h-9 !w-9 shrink-0" />
+          <div className="min-w-0 flex-1">
+            <p className="font-bold truncate">আবেদন যাচ্ছে: {clubNameBn}</p>
+            <p className="text-[11px] text-[#47635A]">অনুমোদন করবেন: ক্লাবের সভাপতি / কমিটি</p>
+          </div>
         </div>
 
         {/* Glassy Emerald Club Branding Header (mobile only — desktop uses AuthDesktopShell left panel) */}
         <header className="glass-surface overflow-hidden rounded-[26px] lg:hidden">
           <div className="bg-gradient-to-br from-[#065F46] via-[#059669] to-[#0D9488] p-5 text-center text-white">
-            <div className="mx-auto flex justify-center">
-              <BrandMark logoUrl={logoUrl} size="md" />
-            </div>
-            <p className="mt-3 text-balance text-lg font-bold leading-snug text-white">
-              {clubNameBn}
-            </p>
-            <p className="mt-0.5 text-xs font-medium text-emerald-100">{clubNameEn}</p>
-            <h1 className="mt-3 text-xl font-bold text-white">নতুন সদস্য আবেদন</h1>
+            <h1 className="text-xl font-bold text-white">নতুন সদস্য আবেদন</h1>
             <p className="mt-1.5 text-xs leading-relaxed text-emerald-50">{introText}</p>
           </div>
         </header>
@@ -307,23 +370,33 @@ export function PublicApplicationPage() {
               <CheckCircle2 className="h-9 w-9" />
             </div>
             <h2 className="mt-4 text-xl font-bold text-[#10231C]">
-              আবেদন পৌঁছেছে, কমিটি যাচাই করে জানাবে
+              অনুমোদন অপেক্ষমাণ — আবেদন পৌঁছেছে
             </h2>
             <p className="mt-2 text-sm leading-relaxed text-[#47635A]">
-              ধন্যবাদ, <span className="font-bold text-[#10231C]">{name}</span>। আপনার আবেদনটি কমিটির কাছে পাঠানো হয়েছে। যাচাই সম্পন্ন হলে আপনার নম্বরে যোগাযোগ করা হবে।
+              ধন্যবাদ, <span className="font-bold text-[#10231C]">{name}</span>। আপনার আবেদনটি{' '}
+              <span className="font-bold text-[#065F46]">{clubNameBn}</span>-এর সভাপতির কাছে পাঠানো হয়েছে। অনুমোদন হলেই আপনি ক্লাবে প্রবেশ করতে পারবেন।
             </p>
             <div className="mt-5 flex flex-col gap-2.5">
+              {firebaseUser ? (
+                <Link
+                  to="/pending"
+                  className="tap-scale flex min-h-[50px] w-full items-center justify-center rounded-2xl bg-[#059669] px-4 text-sm font-bold text-white hover:bg-[#065F46]"
+                >
+                  আবেদনের স্ট্যাটাস দেখুন
+                </Link>
+              ) : (
+                <Link
+                  to={`${basePrefix}/signup${inviteId ? `?invite=${encodeURIComponent(inviteId)}` : ''}`}
+                  className="tap-scale flex min-h-[50px] w-full items-center justify-center rounded-2xl bg-[#059669] px-4 text-sm font-bold text-white hover:bg-[#065F46]"
+                >
+                  অ্যাকাউন্ট খুলে স্ট্যাটাস দেখুন
+                </Link>
+              )}
               <Link
                 to={`${basePrefix}/login`}
-                className="tap-scale flex min-h-[50px] w-full items-center justify-center rounded-2xl bg-[#059669] px-4 text-sm font-bold text-white hover:bg-[#065F46]"
-              >
-                লগইন পেজে যান
-              </Link>
-              <Link
-                to="/"
                 className="tap-scale flex min-h-[48px] w-full items-center justify-center rounded-2xl border border-[#10231C]/12 bg-white px-4 text-sm font-semibold text-[#47635A]"
               >
-                প্রথম পাতায় ফিরুন
+                লগইন পেজে যান
               </Link>
             </div>
           </section>

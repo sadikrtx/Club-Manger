@@ -181,6 +181,7 @@ export interface BloodDonorRecord {
   mobile: string;
   bloodGroup: SocialBloodGroup;
   area: string;
+  upazila?: string;
   lastDonationDate: string; // '' or YYYY-MM-DD
   donationCount: number;
   willingToDonate: boolean;

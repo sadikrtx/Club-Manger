@@ -34,11 +34,17 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useRoleView } from '../context/RoleViewContext';
 import { useCardApplication } from '../context/CardApplicationContext';
 import { useElection } from '../context/ElectionContext';
 import { useGallery } from '../context/GalleryContext';
 import { useNoticeMeeting } from '../context/NoticeMeetingContext';
-import { ClubRole } from '../types/club';
+import {
+  canAccessRoute,
+  isCommitteeRole,
+  isManagerRole,
+  isPresidentOnly,
+} from '../lib/rolePermissions';
 import { ComplaintStatus } from '../types/gallery';
 
 interface ToolTile {
@@ -56,22 +62,25 @@ interface ToolGroup {
 }
 
 export function MorePage() {
-  const { profile, pendingCount } = useAuth();
+  const { pendingCount } = useAuth();
+  const { effectiveRole } = useRoleView();
   const { unreadNoticeCount } = useNoticeMeeting();
   const {
-    isCommittee,
-    isManager,
+    myMemberRecord,
     pendingApplicationsCount,
     todayBirthdaysCount,
   } = useCardApplication();
   const { openVotingElections, openPolls } = useElection();
   const { pendingPhotos, complaints } = useGallery();
+  const isCommittee = isCommitteeRole(effectiveRole);
+  const isManager = isManagerRole(effectiveRole);
+  const isPresident = isPresidentOnly(effectiveRole);
+  const myMemberId = myMemberRecord?.id ?? null;
   const galleryBadgeCount =
     (isCommittee ? pendingPhotos.length : 0) +
     (isManager
       ? complaints.filter((c) => c.status === ComplaintStatus.NEW).length
       : 0);
-  const isPresident = profile?.role === ClubRole.PRESIDENT;
 
   const groups: ToolGroup[] = [
     {
@@ -329,6 +338,13 @@ export function MorePage() {
     },
   ];
 
+  const visibleGroups = groups
+    .map((g) => ({
+      ...g,
+      items: g.items.filter((it) => canAccessRoute(effectiveRole, it.to, { myMemberId })),
+    }))
+    .filter((g) => g.items.length > 0);
+
   return (
     <div className="space-y-6 pb-8">
       <p className="text-sm text-[#47635A]">
@@ -339,7 +355,7 @@ export function MorePage() {
 
       {/* Mobile stacked list (<=1023px) */}
       <div className="space-y-5 lg:hidden">
-        {groups.map((group) => (
+        {visibleGroups.map((group) => (
           <section key={group.label} className="space-y-2">
             <h2 className="px-1 text-xs font-bold text-[#47635A]">{group.label}</h2>
             <div className="list-card overflow-hidden rounded-[22px] divide-y divide-[#10231C]/8">
@@ -383,7 +399,7 @@ export function MorePage() {
 
       {/* Desktop Tile Grid (>=1024px) */}
       <div className="hidden space-y-6 lg:block">
-        {groups.map((group) => (
+        {visibleGroups.map((group) => (
           <section key={group.label} className="space-y-3">
             <h2 className="px-1 text-xs font-bold tracking-wide text-[#47635A]">
               {group.label}

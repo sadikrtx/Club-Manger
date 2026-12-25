@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
@@ -12,6 +12,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { EmptyState } from '../components/DesignSystem';
+import { AreaSparklineChart, CHART_COLORS, ProgressRing } from '../components/Charts';
 import { EntryDetailSheet } from '../components/EntryDetailSheet';
 import { EntryFormSheet } from '../components/EntryFormSheet';
 import { EntryRowCard } from '../components/EntryRowCard';
@@ -19,7 +20,14 @@ import { ApprovalThresholdSheet } from '../components/ExpenseRequestModals';
 import { FundFormSheet, QuickAddActionSheet } from '../components/FundModals';
 import { SkeletonCards } from '../components/SkeletonCards';
 import { useFinance } from '../context/FinanceContext';
-import { formatDateBnEn, formatMoney } from '../lib/finance';
+import {
+  formatDateBnEn,
+  formatMoney,
+  formatMonthLabel,
+  getCurrentMonth,
+  shiftMonth,
+} from '../lib/finance';
+import { toBanglaDigits } from '../lib/format';
 import {
   ENTRY_TYPE_META,
   MoneyEntryType,
@@ -103,6 +111,49 @@ export function FinancePage({ onToast }: FinancePageProps) {
 
   const recentEntries = entries.slice(0, 8);
 
+  const balanceTrend = useMemo(() => {
+    const cur = getCurrentMonth();
+    const months = [-5, -4, -3, -2, -1, 0].map((d) => shiftMonth(cur, d));
+    let running = 0;
+    const beforeFirst = months[0];
+    for (const e of entries) {
+      if (e.status !== 'active') continue;
+      if (e.date.slice(0, 7) < beforeFirst) {
+        if (
+          e.type === MoneyEntryType.OPENING ||
+          e.type === MoneyEntryType.INCOME ||
+          e.type === MoneyEntryType.DONATION ||
+          e.type === MoneyEntryType.CHANDA
+        ) running += e.amount;
+        else if (e.type === MoneyEntryType.EXPENSE) running -= e.amount;
+      }
+    }
+    return months.map((m) => {
+      for (const e of entries) {
+        if (e.status !== 'active' || !e.date.startsWith(m)) continue;
+        if (
+          e.type === MoneyEntryType.OPENING ||
+          e.type === MoneyEntryType.INCOME ||
+          e.type === MoneyEntryType.DONATION ||
+          e.type === MoneyEntryType.CHANDA
+        ) running += e.amount;
+        else if (e.type === MoneyEntryType.EXPENSE) running -= e.amount;
+      }
+      return {
+        key: m,
+        label: formatMonthLabel(m),
+        shortLabel: formatMonthLabel(m).split(' ')[0],
+        value: running,
+      };
+    });
+  }, [entries]);
+
+  const duesRatioPct = useMemo(() => {
+    const total = totals.monthIncome + totalDueAmount;
+    if (total <= 0) return null;
+    return Math.min(100, Math.round((totals.monthIncome / total) * 100));
+  }, [totals.monthIncome, totalDueAmount]);
+
   const handleOpenCreate = (type: MoneyEntryType) => {
     setEditingEntry(null);
     setEditingReceipt(null);
@@ -146,8 +197,20 @@ export function FinancePage({ onToast }: FinancePageProps) {
             </div>
           </div>
 
+          {entries.length > 0 && (
+            <div className="mt-4">
+              <AreaSparklineChart
+                data={balanceTrend}
+                darkSurface
+                height={108}
+                seriesLabel="মোট জের"
+                valueFormat="money"
+              />
+            </div>
+          )}
+
           {/* Income vs Expense visual comparison bars */}
-          <div className="mt-5 grid grid-cols-2 gap-3 border-t border-white/15 pt-4">
+          <div className="mt-4 grid grid-cols-2 gap-3 border-t border-white/15 pt-4">
             <button
               type="button"
               onClick={() => navigate('/finance/entries?type=income')}
@@ -208,14 +271,23 @@ export function FinancePage({ onToast }: FinancePageProps) {
         className="glass-surface tap-scale flex min-h-[74px] items-center justify-between gap-3 rounded-[22px] p-4 hover:bg-white/85"
       >
         <div className="flex min-w-0 items-center gap-3.5">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700">
-            <AlertCircle className="h-6 w-6" />
-          </div>
+          {duesRatioPct !== null ? (
+            <ProgressRing
+              percent={duesRatioPct}
+              size={52}
+              strokeWidth={5.5}
+              color={dueMemberCount > 0 ? CHART_COLORS.warning : CHART_COLORS.income}
+            />
+          ) : (
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700">
+              <AlertCircle className="h-6 w-6" />
+            </div>
+          )}
           <div className="min-w-0">
             <p className="text-base font-bold text-[#10231C]">বকেয়া চাঁদা</p>
             <p className="text-xs text-[#47635A]">
               {dueMemberCount > 0
-                ? `${dueMemberCount} জন সদস্যের চাঁদা বাকি আছে`
+                ? `${toBanglaDigits(dueMemberCount)} জন সদস্যের চাঁদা বাকি আছে`
                 : 'কোনো বকেয়া চাঁদা নেই'}
             </p>
           </div>
@@ -258,21 +330,23 @@ export function FinancePage({ onToast }: FinancePageProps) {
                 <p className="text-xs text-[#47635A]">
                   {isPresident
                     ? pendingRequestCount > 0
-                      ? `${pendingRequestCount}টি আবেদন অনুমোদনের অপেক্ষায়`
+                      ? `${toBanglaDigits(pendingRequestCount)}টি আবেদন অনুমোদনের অপেক্ষায়`
                       : 'কোনো অপেক্ষমাণ আবেদন নেই'
                     : isCashier
-                      ? `${approvedUnpaidCount}টি পরিশোধ বাকি · ${pendingRequestCount}টি অপেক্ষমাণ`
-                      : `অপেক্ষমাণ: ${myPendingRequestCount} · বাতিল: ${myRejectedRequestCount}`}
+                      ? `${toBanglaDigits(approvedUnpaidCount)}টি পরিশোধ বাকি · ${toBanglaDigits(pendingRequestCount)}টি অপেক্ষমাণ`
+                      : `অপেক্ষমাণ: ${toBanglaDigits(myPendingRequestCount)} · বাতিল: ${toBanglaDigits(myRejectedRequestCount)}`}
                 </p>
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
               <span className="text-xl font-bold tabular-nums text-[#065F46]">
-                {isPresident
-                  ? pendingRequestCount
-                  : isCashier
-                    ? approvedUnpaidCount
-                    : myPendingRequestCount + myRejectedRequestCount}
+                {toBanglaDigits(
+                  isPresident
+                    ? pendingRequestCount
+                    : isCashier
+                      ? approvedUnpaidCount
+                      : myPendingRequestCount + myRejectedRequestCount,
+                )}
               </span>
               <ChevronRight className="h-5 w-5 text-[#47635A]" />
             </div>

@@ -33,6 +33,7 @@ import { logClubAudit } from '../lib/audit';
 import { resolveEffectiveClubId } from '../lib/clubScope';
 import { getSaveErrorMessage } from '../lib/errors';
 import { formatDateBnEn, formatMoney } from '../lib/finance';
+import { formatCompactMoneyBn, formatPercentBn, toBanglaDigits } from '../lib/format';
 import { compressImageToDataUrl } from '../lib/image';
 import { getTodayIso } from '../lib/members';
 import { ClubRole, MemberStatus } from '../types/club';
@@ -86,6 +87,27 @@ interface FundraisingDonation {
   createdByName: string;
   createdAt?: Timestamp | null;
 }
+
+const CAMPAIGN_TEMPLATES = [
+  {
+    label: 'ঈদ উপহার',
+    title: 'ঈদ উপহার বিতরণ ২০২৬',
+    target: '30000',
+    description: 'সুবিধাবঞ্চিত পরিবারের জন্য ঈদ খাদ্য ও উপহার সামগ্রী সংগ্রহ।',
+  },
+  {
+    label: 'বন্যা ত্রাণ',
+    title: 'জরুরি বন্যা ত্রাণ তহবিল',
+    target: '50000',
+    description: 'বন্যার্ত মানুষের জন্য শুকনো খাবার, বিশুদ্ধ পানি ও জরুরি ওষুধ সংগ্রহ।',
+  },
+  {
+    label: 'শীতবস্ত্র বিতরণ',
+    title: 'শীতবস্ত্র বিতরণ ২০২৬',
+    target: '40000',
+    description: 'অসহায় ও শীতার্ত মানুষের মাঝে কম্বল ও গরম কাপড় বিতরণ কর্মসূচি।',
+  },
+] as const;
 
 interface FundraisingPageProps {
   onToast: (type: 'success' | 'error', text: string) => void;
@@ -489,17 +511,17 @@ export function FundraisingPage({ onToast }: FundraisingPageProps) {
         <div className="grid grid-cols-3 gap-2.5">
           <div className="rounded-2xl border border-[#10231C]/8 bg-white/85 p-3 text-center">
             <p className="text-[11px] font-semibold text-[#47635A]">মোট ক্যাম্পেইন</p>
-            <p className="text-lg font-bold tabular-nums text-[#10231C]">{campaigns.length}</p>
+            <p className="text-lg font-bold tabular-nums text-[#10231C]">{toBanglaDigits(campaigns.length)}</p>
           </div>
           <div className="rounded-2xl border border-emerald-100 bg-[#ECFDF5] p-3 text-center">
             <p className="text-[11px] font-semibold text-[#065F46]">মোট সংগৃহীত</p>
             <p className="text-lg font-bold tabular-nums text-[#065F46]">
-              {formatMoney(totalCollectedAll)}
+              {formatCompactMoneyBn(totalCollectedAll)}
             </p>
           </div>
           <div className="rounded-2xl border border-[#10231C]/8 bg-white/85 p-3 text-center">
             <p className="text-[11px] font-semibold text-[#47635A]">মোট দাতা</p>
-            <p className="text-lg font-bold tabular-nums text-[#10231C]">{donations.length}</p>
+            <p className="text-lg font-bold tabular-nums text-[#10231C]">{toBanglaDigits(donations.length)}</p>
           </div>
         </div>
       </section>
@@ -510,11 +532,25 @@ export function FundraisingPage({ onToast }: FundraisingPageProps) {
           title="এখনো কোনো তহবিল সংগ্রহ ক্যাম্পেইন নেই"
           description={
             canManage
-              ? 'ক্লাবের ইভেন্ট, মসজিদ/বিদ্যালয় বা সমাজকল্যাণ উদ্যোগের জন্য লক্ষ্য নির্ধারণ করে তহবিল সংগ্রহ শুরু করুন।'
+              ? 'ক্লাবের ইভেন্ট, মসজিদ/বিদ্যালয় বা সমাজকল্যাণ উদ্যোগের জন্য নিচের টেমপ্লেট বেছে নিয়ে দ্রুত শুরু করুন।'
               : 'কমিটি নতুন ক্যাম্পেইন চালু করলে এখানে লক্ষ্যমাত্রা ও দাতাদের তালিকা দেখা যাবে।'
           }
           ctaLabel={canManage ? 'প্রথম ক্যাম্পেইন তৈরি করুন' : undefined}
           onCtaClick={canManage ? () => setCampaignSheetOpen(true) : undefined}
+          templates={
+            canManage
+              ? CAMPAIGN_TEMPLATES.map((tpl, idx) => ({
+                  id: `campaign-tpl-${idx}`,
+                  label: tpl.label,
+                  onClick: () => {
+                    setTitle(tpl.title);
+                    setTargetAmount(tpl.target);
+                    setDescription(tpl.description);
+                    setCampaignSheetOpen(true);
+                  },
+                }))
+              : undefined
+          }
         />
       ) : (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
@@ -562,7 +598,7 @@ export function FundraisingPage({ onToast }: FundraisingPageProps) {
                       <h2 className="mt-1.5 text-base font-bold text-[#10231C]">{camp.title}</h2>
                     </div>
                     <span className="text-sm font-bold tabular-nums text-[#059669]">
-                      {pct}%
+                      {formatPercentBn(pct)}
                     </span>
                   </div>
 
@@ -575,7 +611,7 @@ export function FundraisingPage({ onToast }: FundraisingPageProps) {
                   <div>
                     <div className="mb-1.5 flex items-center justify-between text-xs">
                       <span className="font-bold tabular-nums text-[#10231C]">
-                        সংগ্রহ: {formatMoney(stat.total)} ({stat.count} জন)
+                        সংগ্রহ: {formatMoney(stat.total)} ({toBanglaDigits(stat.count)} জন)
                       </span>
                       <span className="tabular-nums text-[#47635A]">
                         লক্ষ্য: {formatMoney(camp.targetAmount)}
@@ -715,6 +751,23 @@ export function FundraisingPage({ onToast }: FundraisingPageProps) {
         subtitle="প্রতিটি অনুদান নির্বাচিত তহবিলের আসল হিসাবের সাথে যুক্ত হবে"
       >
         <form onSubmit={handleCreateCampaign} className="space-y-4">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] font-semibold text-[#47635A]">দ্রুত টেমপ্লেট:</span>
+            {CAMPAIGN_TEMPLATES.map((tpl) => (
+              <button
+                key={tpl.label}
+                type="button"
+                onClick={() => {
+                  setTitle(tpl.title);
+                  setTargetAmount(tpl.target);
+                  setDescription(tpl.description);
+                }}
+                className="rounded-full border border-[#059669]/25 bg-[#ECFDF5] px-2.5 py-1 text-[11px] font-semibold text-[#065F46] hover:bg-emerald-100"
+              >
+                {tpl.label}
+              </button>
+            ))}
+          </div>
           <div>
             <label className="mb-1 block text-xs font-bold text-[#10231C]">শিরোনাম *</label>
             <input
