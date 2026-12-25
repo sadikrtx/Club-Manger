@@ -113,6 +113,79 @@ export function SocialAidTab({
 
   return (
     <div className="space-y-4">
+      {/* Per-tab Header */}
+      <header className="flex flex-wrap items-center justify-between gap-3 rounded-[22px] border border-[#10231C]/8 bg-white px-4 py-3.5 shadow-sm">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-amber-600 text-white">
+            <HandHeart className="h-5 w-5" />
+          </span>
+          <div className="min-w-0">
+            <h1 className="text-lg font-extrabold text-[#10231C] sm:text-xl">
+              মানবিক সাহায্য ও তহবিল
+            </h1>
+            <p className="truncate text-[12px] text-[#5B7068]">
+              গোপনীয় সহায়তা কেস, তহবিল সংগ্রহ ক্যাম্পেইন ও ত্রাণ বিতরণ প্রবাহ
+            </p>
+          </div>
+        </div>
+        {canEditSocial && (
+          <button
+            type="button"
+            onClick={() => onOpenNewAidCase()}
+            className="flex min-h-[42px] items-center gap-1.5 rounded-xl bg-amber-600 px-3.5 text-[13px] font-bold text-white shadow-sm hover:bg-amber-700"
+          >
+            <Plus className="h-4 w-4" />
+            <span>নতুন সাহায্য কেস</span>
+          </button>
+        )}
+      </header>
+
+      {/* Colorful Aid Templates on TOP (Unified Flow: কেস → ক্যাম্পেইন → বিতরণ/রিপোর্ট) */}
+      {canEditSocial && (
+        <section className="rounded-[22px] border border-[#10231C]/8 bg-white p-3.5 shadow-sm">
+          <div className="mb-2.5 flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-[13px] font-bold text-[#10231C]">
+                এক-ক্লিকে সাহায্যের কেস টেমপ্লেট
+              </h2>
+              <p className="text-[11px] text-[#5B7068]">
+                একটি প্রবাহ: সাহায্যের কেস → তহবিল সংগ্রহ ক্যাম্পেইন → সম্পন্ন প্রতিবেদন
+              </p>
+            </div>
+            <Link
+              to="/relief"
+              className="shrink-0 text-[11px] font-bold text-amber-800 hover:underline"
+            >
+              ত্রাণ তালিকা →
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+            {AID_CASE_TEMPLATES.map((tpl) => {
+              const Icon = TEMPLATE_ICONS[tpl.id] || HandHeart;
+              return (
+                <button
+                  key={tpl.id}
+                  type="button"
+                  onClick={() => onOpenNewAidCase(tpl)}
+                  className={`flex flex-col items-start justify-between rounded-2xl border p-3 text-left transition hover:-translate-y-0.5 hover:shadow-sm ${tpl.accentBg} ${tpl.accentBorder} ${tpl.accentText}`}
+                >
+                  <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-white/85 shadow-xs">
+                    <Icon className="h-4 w-4" />
+                  </span>
+                  <div className="mt-2">
+                    <p className="text-[13px] font-bold leading-snug">{tpl.label}</p>
+                    <p className="mt-0.5 text-[11px] opacity-80 tabular-nums">
+                      লক্ষ্য ~{formatMoney(tpl.targetAmount)}
+                    </p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       {/* Per-tab Clickable Stats (Amber Accent) */}
       <div className="grid grid-cols-3 gap-2.5">
         <button
@@ -160,52 +233,6 @@ export function SocialAidTab({
           </p>
         </button>
       </div>
-
-      {/* Colorful Aid Templates on Top (Unified Flow: কেস → ক্যাম্পেইন → বিতরণ/রিপোর্ট) */}
-      {canEditSocial && (
-        <section className="rounded-[22px] border border-[#10231C]/8 bg-white p-3.5 shadow-sm">
-          <div className="mb-2.5 flex items-center justify-between gap-2">
-            <div>
-              <h2 className="text-[13px] font-bold text-[#10231C]">
-                এক-ক্লিকে সাহায্যের কেস টেমপ্লেট
-              </h2>
-              <p className="text-[11px] text-[#5B7068]">
-                একটি প্রবাহ: সাহায্যের কেস → তহবিল সংগ্রহ ক্যাম্পেইন → সম্পন্ন প্রতিবেদন
-              </p>
-            </div>
-            <Link
-              to="/relief"
-              className="shrink-0 text-[11px] font-bold text-amber-800 hover:underline"
-            >
-              ত্রাণ তালিকা →
-            </Link>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-            {AID_CASE_TEMPLATES.map((tpl) => {
-              const Icon = TEMPLATE_ICONS[tpl.id] || HandHeart;
-              return (
-                <button
-                  key={tpl.id}
-                  type="button"
-                  onClick={() => onOpenNewAidCase(tpl)}
-                  className={`flex flex-col items-start justify-between rounded-2xl border p-3 text-left transition hover:-translate-y-0.5 hover:shadow-sm ${tpl.accentBg} ${tpl.accentBorder} ${tpl.accentText}`}
-                >
-                  <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-white/85 shadow-xs">
-                    <Icon className="h-4 w-4" />
-                  </span>
-                  <div className="mt-2">
-                    <p className="text-[13px] font-bold leading-snug">{tpl.label}</p>
-                    <p className="mt-0.5 text-[11px] opacity-80 tabular-nums">
-                      লক্ষ্য ~{formatMoney(tpl.targetAmount)}
-                    </p>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </section>
-      )}
 
       {/* One-row Filter Chips with Counts + Type & Search */}
       <div className="space-y-2.5 rounded-[22px] border border-[#10231C]/8 bg-white p-3.5 shadow-sm">

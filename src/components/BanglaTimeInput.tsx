@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Clock } from 'lucide-react';
 import { formatTimeBnEn } from '../lib/datetime';
 import { toBanglaDigits } from '../lib/format';
@@ -31,7 +32,15 @@ export function BanglaTimeInput({
   ariaLabel = 'সময় নির্বাচন',
 }: BanglaTimeInputProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const popoverRef = useRef<HTMLDivElement | null>(null);
   const [open, setOpen] = useState(false);
+  const [popPos, setPopPos] = useState<{
+    left: number;
+    top?: number;
+    bottom?: number;
+    width: number;
+    maxHeight: number;
+  }>({ left: 8, top: 8, width: 288, maxHeight: 340 });
 
   const parsed = useMemo(() => {
     const m = /^(\d{2}):(\d{2})$/.exec((value || '').trim());
@@ -42,23 +51,61 @@ export function BanglaTimeInput({
     return { hh24, mm, isPm, hour12 };
   }, [value]);
 
+  const updatePopoverPosition = useCallback(() => {
+    const anchor = containerRef.current;
+    if (!anchor) return;
+    const rect = anchor.getBoundingClientRect();
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const margin = 8;
+    const popW = Math.min(288, vw - margin * 2);
+    const left = Math.max(margin, Math.min(rect.right - popW, vw - popW - margin));
+    const spaceBelow = vh - rect.bottom - margin;
+    const spaceAbove = rect.top - margin;
+    if (spaceBelow >= 300 || spaceBelow >= spaceAbove) {
+      setPopPos({
+        left,
+        top: Math.max(margin, Math.min(rect.bottom + 6, vh - margin - 180)),
+        width: popW,
+        maxHeight: Math.max(200, spaceBelow - 6),
+      });
+    } else {
+      setPopPos({
+        left,
+        bottom: Math.max(margin, vh - rect.top + 6),
+        width: popW,
+        maxHeight: Math.max(200, spaceAbove - 6),
+      });
+    }
+  }, []);
+
   useEffect(() => {
     if (!open) return;
+    updatePopoverPosition();
     const handleOutside = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(target) &&
+        (!popoverRef.current || !popoverRef.current.contains(target))
+      ) {
         setOpen(false);
       }
     };
     const handleEsc = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setOpen(false);
     };
+    window.addEventListener('resize', updatePopoverPosition);
+    window.addEventListener('scroll', updatePopoverPosition, true);
     document.addEventListener('mousedown', handleOutside);
     document.addEventListener('keydown', handleEsc);
     return () => {
+      window.removeEventListener('resize', updatePopoverPosition);
+      window.removeEventListener('scroll', updatePopoverPosition, true);
       document.removeEventListener('mousedown', handleOutside);
       document.removeEventListener('keydown', handleEsc);
     };
-  }, [open]);
+  }, [open, updatePopoverPosition]);
 
   const emitTime = (hour12: number, mm: number, isPm: boolean) => {
     let hh24 = hour12 % 12;
@@ -86,12 +133,24 @@ export function BanglaTimeInput({
         <Clock className="h-4 w-4 shrink-0 text-[#065F46]" />
       </button>
 
-      {open && (
-        <div
-          role="dialog"
-          aria-label="বাংলা সময় নির্বাচন"
-          className="absolute right-0 z-50 mt-1.5 w-[290px] max-w-[calc(100vw-2rem)] rounded-2xl border border-[#065F46]/15 bg-white p-3.5 shadow-2xl dark:bg-[#0B1F19]"
-        >
+      {open &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            ref={popoverRef}
+            role="dialog"
+            aria-label="বাংলা সময় নির্বাচন"
+            style={{
+              position: 'fixed',
+              left: popPos.left,
+              top: popPos.top,
+              bottom: popPos.bottom,
+              width: popPos.width,
+              maxHeight: popPos.maxHeight,
+              zIndex: 80,
+            }}
+            className="overflow-y-auto rounded-2xl border border-[#065F46]/15 bg-white p-3.5 shadow-2xl dark:bg-[#0B1F19]"
+          >
           <p className="mb-2 text-xs font-bold text-[#065F46]">প্রচলিত সময়</p>
           <div className="mb-3 flex flex-wrap gap-1.5">
             {QUICK_TIMES.map((qt) => (
@@ -182,8 +241,9 @@ export function BanglaTimeInput({
               ঠিক আছে
             </button>
           </div>
-        </div>
-      )}
+        </div>,
+          document.body,
+        )}
     </div>
   );
 }

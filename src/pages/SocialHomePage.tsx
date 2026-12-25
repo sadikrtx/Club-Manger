@@ -1,17 +1,11 @@
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import {
-  Droplets,
-  HandHeart,
-  HeartHandshake,
-  Plus,
-  Siren,
-  Trees,
-} from 'lucide-react';
+import { Droplets, HandHeart, Trees, X } from 'lucide-react';
 import { useSocial } from '../context/SocialContext';
 import { toBanglaDigits } from '../lib/format';
 import {
   AidCaseStatus,
+  SocialActivityType,
   type AidCaseRecord,
   type AidTemplatePreset,
   type SocialBloodGroup,
@@ -24,12 +18,17 @@ import {
   SocialActivityFormSheet,
 } from '../components/SocialFormSheets';
 import { SocialAidTab } from '../components/social/SocialAidTab';
-import { SocialActivitiesTab } from '../components/social/SocialActivitiesTab';
+import {
+  SocialActivitiesTab,
+  type ActivityTemplatePreset,
+} from '../components/social/SocialActivitiesTab';
 import { SocialBloodTab } from '../components/social/SocialBloodTab';
 import { SkeletonCards } from '../components/SkeletonCards';
 import { Toast, type ToastMessage } from '../components/Toast';
 
 export type SocialTab = 'donors' | 'aid' | 'activities';
+
+const ONBOARDING_STORAGE_KEY = 'cm_social_onboarding_dismissed';
 
 export function SocialHomePage({ tab }: { tab: SocialTab }) {
   const navigate = useNavigate();
@@ -40,7 +39,6 @@ export function SocialHomePage({ tab }: { tab: SocialTab }) {
     aidCases,
     activities,
     loading,
-    canEditSocial,
   } = useSocial();
 
   const [donorSheetOpen, setDonorSheetOpen] = useState(false);
@@ -49,8 +47,27 @@ export function SocialHomePage({ tab }: { tab: SocialTab }) {
   const [selectedAidTemplate, setSelectedAidTemplate] = useState<AidTemplatePreset | null>(null);
   const [donateAidCase, setDonateAidCase] = useState<AidCaseRecord | null>(null);
   const [activitySheetOpen, setActivitySheetOpen] = useState(false);
-  const [activityPrefillTitle, setActivityPrefillTitle] = useState('');
+  const [selectedActivityTemplate, setSelectedActivityTemplate] = useState<
+    { title: string; type: SocialActivityType; details?: string } | null
+  >(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
+
+  const [onboardingDismissed, setOnboardingDismissed] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(ONBOARDING_STORAGE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  const dismissOnboarding = () => {
+    setOnboardingDismissed(true);
+    try {
+      window.localStorage.setItem(ONBOARDING_STORAGE_KEY, '1');
+    } catch {
+      /* ignore */
+    }
+  };
 
   const showToast = (type: 'success' | 'error', text: string) => {
     setToast({ id: Date.now(), type, text });
@@ -90,91 +107,18 @@ export function SocialHomePage({ tab }: { tab: SocialTab }) {
     aidCases.length === 0 &&
     activities.length === 0;
 
+  const showOnboardingOnce = tab === 'donors' && isClubSocialEmpty && !onboardingDismissed;
+
+  const openActivityModal = (tpl?: ActivityTemplatePreset) => {
+    setSelectedActivityTemplate(
+      tpl ? { title: tpl.title, type: tpl.type, details: tpl.details } : null,
+    );
+    setActivitySheetOpen(true);
+  };
+
   return (
     <div className="space-y-4">
-      {/* Slim Shell Header + One Primary CTA per Tab */}
-      <header className="flex flex-wrap items-center justify-between gap-3 rounded-[22px] border border-[#10231C]/8 bg-white px-4 py-3.5 shadow-sm">
-        <div className="flex items-center gap-3 min-w-0">
-          <span
-            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-white ${
-              tab === 'aid'
-                ? 'bg-amber-600'
-                : tab === 'activities'
-                  ? 'bg-teal-700'
-                  : 'bg-[#065F46]'
-            }`}
-          >
-            <HeartHandshake className="h-5 w-5" />
-          </span>
-          <div className="min-w-0">
-            <h1 className="text-lg font-extrabold text-[#10231C] sm:text-xl">
-              সামাজিক কাজ
-            </h1>
-            <p className="truncate text-[12px] text-[#5B7068]">
-              {tab === 'donors'
-                ? 'রক্তদাতা ডিরেক্টরি ও জরুরি সমন্বয়'
-                : tab === 'aid'
-                  ? 'মানবিক সহায়তা, তহবিল সংগ্রহ ও ত্রাণ প্রবাহ'
-                  : 'সামাজিক কর্মসূচি ও স্বেচ্ছাসেবী অংশগ্রহণ'}
-            </p>
-          </div>
-        </div>
-
-        {canEditSocial && (
-          <div className="flex items-center gap-2">
-            {tab === 'donors' && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setBloodNeedSheetOpen(true)}
-                  className="flex min-h-[42px] items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 text-[13px] font-bold text-rose-800 hover:bg-rose-100"
-                >
-                  <Siren className="h-4 w-4" />
-                  <span>জরুরি রক্ত</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDonorSheetOpen(true)}
-                  className="flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#059669] px-3.5 text-[13px] font-bold text-white shadow-sm hover:bg-[#047857]"
-                >
-                  <Plus className="h-4 w-4" />
-                  <span>নতুন রক্তদাতা</span>
-                </button>
-              </>
-            )}
-
-            {tab === 'aid' && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedAidTemplate(null);
-                  setAidSheetOpen(true);
-                }}
-                className="flex min-h-[42px] items-center gap-1.5 rounded-xl bg-amber-600 px-3.5 text-[13px] font-bold text-white shadow-sm hover:bg-amber-700"
-              >
-                <Plus className="h-4 w-4" />
-                <span>নতুন সাহায্য কেস</span>
-              </button>
-            )}
-
-            {tab === 'activities' && (
-              <button
-                type="button"
-                onClick={() => {
-                  setActivityPrefillTitle('');
-                  setActivitySheetOpen(true);
-                }}
-                className="flex min-h-[42px] items-center gap-1.5 rounded-xl bg-teal-700 px-3.5 text-[13px] font-bold text-white shadow-sm hover:bg-teal-800"
-              >
-                <Plus className="h-4 w-4" />
-                <span>নতুন কার্যক্রম</span>
-              </button>
-            )}
-          </div>
-        )}
-      </header>
-
-      {/* Tab Bar with Bangla Counts & Non-Red Section Accents */}
+      {/* Slim Section Tab Switcher (per-tab headers live inside each tab) */}
       <nav
         aria-label="সামাজিক কাজের বিভাগ"
         className="grid grid-cols-3 gap-1.5 rounded-2xl border border-[#10231C]/10 bg-white p-1.5 shadow-sm"
@@ -216,37 +160,56 @@ export function SocialHomePage({ tab }: { tab: SocialTab }) {
         </Link>
       </nav>
 
-      {/* Onboarding Card for Empty Club */}
-      {isClubSocialEmpty && (
-        <section className="rounded-[22px] border border-emerald-200 bg-gradient-to-br from-emerald-50/70 via-white to-amber-50/50 p-4 shadow-sm">
-          <h2 className="text-[15px] font-bold text-[#10231C]">
-            আপনার ক্লাবের সামাজিক কাজ এখান থেকেই শুরু করুন
-          </h2>
-          <p className="mt-1 text-[13px] text-[#47635A]">
-            ক্লাবের রক্তদাতা ডিরেক্টরি, গোপনীয় মানবিক সাহায্য ও সামাজিক কর্মসূচি — সবই একসাথে স্বচ্ছভাবে সাজানো।
-          </p>
-          <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+      {/* Dismissible First-Time Onboarding Guide — shown ONLY once on Donors tab for empty clubs */}
+      {showOnboardingOnce && (
+        <section className="rounded-[22px] border border-emerald-200 bg-gradient-to-br from-emerald-50/75 via-white to-teal-50/50 p-4 shadow-sm">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 className="text-[15px] font-bold text-[#10231C]">
+                আপনার ক্লাবের সামাজিক কাজ এখান থেকেই শুরু করুন
+              </h2>
+              <p className="mt-0.5 text-[12px] text-[#47635A]">
+                তিনটি আলাদা বিভাগে রক্তদাতা নেটওয়ার্ক, মানবিক সাহায্য কেস ও সামাজিক কার্যক্রম পরিচালনা করুন।
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={dismissOnboarding}
+              aria-label="পরিচিতি কার্ড বন্ধ করুন"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[#10231C]/10 bg-white text-[#5B7068] hover:bg-slate-50"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
             <div className="rounded-2xl border border-emerald-200/80 bg-white p-3">
-              <Droplets className="h-5 w-5 text-[#059669]" />
-              <p className="mt-1.5 text-[13px] font-bold text-[#10231C]">১. রক্তদাতা নেটওয়ার্ক</p>
+              <Droplets className="h-4 w-4 text-[#059669]" />
+              <p className="mt-1 text-[13px] font-bold text-[#10231C]">১. রক্তদাতা নেটওয়ার্ক</p>
               <p className="mt-0.5 text-[11px] text-[#5B7068]">
-                সদস্য ও বাইরের দাতার গ্রুপ, এলাকা ও প্রস্তুতি হিসাব।
+                গ্রুপ ও উপজেলা অনুযায়ী দাতার তালিকা ও জরুরি সমন্বয়।
               </p>
             </div>
-            <div className="rounded-2xl border border-amber-200/80 bg-white p-3">
-              <HandHeart className="h-5 w-5 text-amber-600" />
-              <p className="mt-1.5 text-[13px] font-bold text-[#10231C]">২. মানবিক সাহায্য কেস</p>
+            <Link
+              to="/social/aid"
+              className="rounded-2xl border border-amber-200/80 bg-white p-3 transition hover:border-amber-300"
+            >
+              <HandHeart className="h-4 w-4 text-amber-600" />
+              <p className="mt-1 text-[13px] font-bold text-[#10231C]">২. মানবিক সাহায্য কেস</p>
               <p className="mt-0.5 text-[11px] text-[#5B7068]">
-                গোপনীয়তা রক্ষা করে সাহায্য ও তহবিল সংগ্রহ পরিচালনা।
+                টেমপ্লেট থেকে কেস তৈরি ও তহবিল সংগ্রহ পরিচালনা।
               </p>
-            </div>
-            <div className="rounded-2xl border border-teal-200/80 bg-white p-3">
-              <Trees className="h-5 w-5 text-teal-700" />
-              <p className="mt-1.5 text-[13px] font-bold text-[#10231C]">৩. সামাজিক কার্যক্রম</p>
+            </Link>
+            <Link
+              to="/social/activities"
+              className="rounded-2xl border border-teal-200/80 bg-white p-3 transition hover:border-teal-300"
+            >
+              <Trees className="h-4 w-4 text-teal-700" />
+              <p className="mt-1 text-[13px] font-bold text-[#10231C]">৩. সামাজিক কার্যক্রম</p>
               <p className="mt-0.5 text-[11px] text-[#5B7068]">
-                বৃক্ষরোপণ, শীতবস্ত্র বিতরণ ও স্বেচ্ছাসেবক সমন্বয়।
+                বৃক্ষরোপণ, শীতবস্ত্র বিতরণ ও স্বেচ্ছাসেবক দল।
               </p>
-            </div>
+            </Link>
           </div>
         </section>
       )}
@@ -281,10 +244,7 @@ export function SocialHomePage({ tab }: { tab: SocialTab }) {
         <SocialActivitiesTab
           typeFilter={activityTypeFilter}
           onUpdateParam={updateParam}
-          onOpenNewActivity={(title) => {
-            setActivityPrefillTitle(title || '');
-            setActivitySheetOpen(true);
-          }}
+          onOpenNewActivity={openActivityModal}
           onToast={showToast}
         />
       )}
@@ -322,9 +282,9 @@ export function SocialHomePage({ tab }: { tab: SocialTab }) {
         open={activitySheetOpen}
         onClose={() => {
           setActivitySheetOpen(false);
-          setActivityPrefillTitle('');
+          setSelectedActivityTemplate(null);
         }}
-        initialTitle={activityPrefillTitle}
+        initialTemplate={selectedActivityTemplate}
         onSaved={(msg, saved) => {
           showToast('success', msg);
           if (saved) navigate(`/social/activities/${saved.id}`);

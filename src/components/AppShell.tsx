@@ -82,6 +82,7 @@ interface NavItem {
 }
 
 interface SidebarGroup {
+  id: string;
   label: string;
   items: NavItem[];
 }
@@ -205,24 +206,29 @@ export function AppShell({ children }: { children: ReactNode }) {
     try {
       const raw = window.localStorage.getItem('cm_sidebar_pins');
       const parsed = raw ? JSON.parse(raw) : ['/home', '/calendar', '/members', '/finance'];
-      return Array.isArray(parsed) ? parsed.slice(0, 8) : ['/home', '/calendar', '/members'];
+      return Array.isArray(parsed) ? parsed.slice(0, 6) : ['/home', '/calendar', '/members', '/finance'];
     } catch {
       return ['/home', '/calendar', '/members', '/finance'];
     }
   });
 
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>(() => {
+    const defaults: Record<string, boolean> = {
+      activities: true,
+      governance: true,
+      admin_help: true,
+    };
     try {
-      const raw = window.localStorage.getItem('cm_sidebar_collapsed');
-      return raw ? (JSON.parse(raw) as Record<string, boolean>) : {};
+      const raw = window.localStorage.getItem('cm_sidebar_collapsed_v2');
+      return raw ? (JSON.parse(raw) as Record<string, boolean>) : defaults;
     } catch {
-      return {};
+      return defaults;
     }
   });
 
   const togglePin = (to: string) => {
     setPinnedRoutes((prev) => {
-      const next = prev.includes(to) ? prev.filter((p) => p !== to) : [...prev, to].slice(0, 8);
+      const next = prev.includes(to) ? prev.filter((p) => p !== to) : [...prev, to].slice(0, 6);
       try {
         window.localStorage.setItem('cm_sidebar_pins', JSON.stringify(next));
       } catch {
@@ -232,11 +238,11 @@ export function AppShell({ children }: { children: ReactNode }) {
     });
   };
 
-  const toggleGroup = (label: string) => {
+  const toggleGroup = (groupId: string) => {
     setCollapsedGroups((prev) => {
-      const next = { ...prev, [label]: !prev[label] };
+      const next = { ...prev, [groupId]: !prev[groupId] };
       try {
-        window.localStorage.setItem('cm_sidebar_collapsed', JSON.stringify(next));
+        window.localStorage.setItem('cm_sidebar_collapsed_v2', JSON.stringify(next));
       } catch {
         /* ignore */
       }
@@ -244,6 +250,8 @@ export function AppShell({ children }: { children: ReactNode }) {
     });
   };
 
+  const sidebarNavRef = useRef<HTMLElement>(null);
+  const [sidebarHasMore, setSidebarHasMore] = useState(false);
   const searchRef = useRef<HTMLDivElement>(null);
   const quickAddRef = useRef<HTMLDivElement>(null);
   const notifRef = useRef<HTMLDivElement>(null);
@@ -378,6 +386,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const rawSidebarGroups: SidebarGroup[] = [
     {
+      id: 'main',
       label: t('প্রধান', 'Main'),
       items: [
         { to: '/home', label: t('হোম', 'Home'), icon: Home },
@@ -405,6 +414,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       ],
     },
     {
+      id: 'members_finance',
       label: t('সদস্য ও হিসাব', 'Members & Finance'),
       items: [
         { to: '/members', label: t('সদস্য', 'Members'), icon: Users, matchPrefixes: ['/members'] },
@@ -416,6 +426,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       ],
     },
     {
+      id: 'activities',
       label: t('কার্যক্রম ও কমিউনিটি', 'Activities'),
       items: [
         {
@@ -444,6 +455,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       ],
     },
     {
+      id: 'governance',
       label: t('ভোট, নথি ও সম্পদ', 'Governance & Assets'),
       items: [
         {
@@ -470,6 +482,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       ],
     },
     {
+      id: 'admin_help',
       label: t('পরিচালনা ও সহায়তা', 'Admin & Help'),
       items: [
         {
@@ -620,6 +633,35 @@ export function AppShell({ children }: { children: ReactNode }) {
     [pinnedRoutes, flatNavItems],
   );
 
+  const pinnedSet = useMemo(() => new Set(pinnedItems.map((i) => i.to)), [pinnedItems]);
+
+  // Auto-expand the group containing the active route (when not already in Pinned)
+  useEffect(() => {
+    const activeGroup = sidebarGroups.find((grp) =>
+      grp.items.some((it) => !pinnedSet.has(it.to) && isNavActive(location.pathname, it)),
+    );
+    if (activeGroup && collapsedGroups[activeGroup.id]) {
+      setCollapsedGroups((prev) => ({ ...prev, [activeGroup.id]: false }));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.pathname]);
+
+  // Measure whether the sidebar nav has more items below the scroll fold
+  useEffect(() => {
+    const navEl = sidebarNavRef.current;
+    if (!navEl) return;
+    const syncFade = () => {
+      setSidebarHasMore(navEl.scrollHeight - navEl.scrollTop - navEl.clientHeight > 10);
+    };
+    syncFade();
+    navEl.addEventListener('scroll', syncFade, { passive: true });
+    window.addEventListener('resize', syncFade);
+    return () => {
+      navEl.removeEventListener('scroll', syncFade);
+      window.removeEventListener('resize', syncFade);
+    };
+  }, [collapsedGroups, pinnedItems, sidebarGroups]);
+
   const paletteRoutes = useMemo<CommandPaletteRoute[]>(
     () => flatNavItems.map((i) => ({ to: i.to, label: i.label, group: i.group, icon: i.icon })),
     [flatNavItems],
@@ -722,37 +764,38 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="relative z-10 min-h-dvh">
       {/* Desktop & Tablet Left Sidebar (264px on lg) */}
-      <aside className="header-opaque fixed inset-y-0 left-0 z-30 hidden w-60 flex-col rounded-none border-y-0 border-l-0 p-4 md:flex lg:w-[264px] lg:p-5 print:hidden">
+      <aside className="header-opaque fixed inset-y-0 left-0 z-30 hidden w-60 flex-col rounded-none border-y-0 border-l-0 p-3 md:flex lg:w-[264px] lg:p-3.5 print:hidden">
         <Link
           to="/home"
-          className="flex shrink-0 items-center gap-3 border-b border-[#10231C]/8 pb-4"
+          className="flex shrink-0 items-center gap-2.5 border-b border-[#10231C]/8 pb-2.5"
         >
           <BrandMark logoUrl={clubLogoUrl} size="sm" className="shrink-0" />
           <div className="min-w-0 flex-1">
-            <p className="line-clamp-2 text-[14px] font-bold leading-snug text-[#065F46]">
+            <p className="line-clamp-1 text-[13.5px] font-bold leading-snug text-[#065F46]">
               {clubNameBn}
             </p>
-            <p className="line-clamp-1 text-[11px] font-medium leading-tight text-[#47635A]">
+            <p className="line-clamp-1 text-[10.5px] font-medium leading-tight text-[#47635A]">
               {clubNameEn}
             </p>
           </div>
         </Link>
 
         {memberships.length > 0 && (
-          <div className="mt-3 shrink-0">
+          <div className="mt-2 shrink-0">
             <ClubSwitcher compact />
           </div>
         )}
 
-        {/* Bounded nav scroll area — pinned favourites + collapsible groups + clean bottom fade */}
-        <div className="relative mt-3 flex min-h-0 flex-1 flex-col">
+        {/* Bounded nav scroll area — non-duplicated pinned favourites + compact collapsible groups + dynamic bottom fade */}
+        <div className="relative mt-2 flex min-h-0 flex-1 flex-col">
           <nav
-            className="min-h-0 flex-1 space-y-3 overflow-y-auto pb-8 pr-1"
+            ref={sidebarNavRef}
+            className="min-h-0 flex-1 space-y-1.5 overflow-y-auto pb-5 pr-1"
             aria-label="প্রধান মেনু"
           >
             {pinnedItems.length > 0 && (
-              <div>
-                <p className="mb-1 flex items-center gap-1.5 px-3 text-[11px] font-semibold tracking-wide text-[#47635A]">
+              <div className="pb-1">
+                <p className="mb-1 flex items-center gap-1.5 px-2.5 text-[10.5px] font-bold tracking-wide text-[#47635A]">
                   <Star className="h-3 w-3 fill-[#059669] text-[#059669]" aria-hidden="true" />
                   <span>{t('পিন করা', 'Pinned')}</span>
                 </p>
@@ -765,19 +808,19 @@ export function AppShell({ children }: { children: ReactNode }) {
                       <div key={`pin-${item.to}`} className="group flex items-center gap-0.5">
                         <NavLink
                           to={item.to}
-                          className={`tap-scale flex min-h-[36px] flex-1 min-w-0 items-center justify-between gap-2 rounded-xl px-3 text-[13px] font-semibold transition-colors ${
+                          className={`tap-scale flex min-h-[33px] flex-1 min-w-0 items-center justify-between gap-2 rounded-xl px-2.5 text-[13px] font-semibold transition-colors ${
                             active
                               ? 'bg-[#059669] text-white'
                               : 'text-[#47635A] hover:bg-[#F3F6F5] hover:text-[#10231C]'
                           }`}
                         >
-                          <span className="flex min-w-0 items-center gap-2.5">
-                            <Icon className="h-[17px] w-[17px] shrink-0" />
+                          <span className="flex min-w-0 items-center gap-2">
+                            <Icon className="h-4 w-4 shrink-0" />
                             <span className="truncate">{item.label}</span>
                           </span>
                           {badgeCount > 0 && (
                             <span
-                              className={`min-w-[20px] rounded-full px-1.5 py-0.5 text-center text-[11px] font-bold tabular-nums leading-none ${getBadgeToneClasses(
+                              className={`min-w-[18px] rounded-full px-1.5 py-0.5 text-center text-[10px] font-bold tabular-nums leading-none ${getBadgeToneClasses(
                                 item.badgeTone,
                                 active,
                               )}`}
@@ -786,6 +829,15 @@ export function AppShell({ children }: { children: ReactNode }) {
                             </span>
                           )}
                         </NavLink>
+                        <button
+                          type="button"
+                          onClick={() => togglePin(item.to)}
+                          title="পিন সরান"
+                          aria-label={`${item.label} পিন সরান`}
+                          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-[#059669] opacity-60 transition-opacity hover:bg-[#ECFDF5] group-hover:opacity-100 focus:opacity-100"
+                        >
+                          <Star className="h-3 w-3 fill-[#059669]" />
+                        </button>
                       </div>
                     );
                   })}
@@ -794,15 +846,17 @@ export function AppShell({ children }: { children: ReactNode }) {
             )}
 
             {sidebarGroups.map((group) => {
-              const isCollapsed = Boolean(collapsedGroups[group.label]);
-              const groupBadgeSum = group.items.reduce((s, it) => s + (it.badge ?? 0), 0);
+              const groupItems = group.items.filter((it) => !pinnedSet.has(it.to));
+              if (groupItems.length === 0) return null;
+              const isCollapsed = Boolean(collapsedGroups[group.id]);
+              const groupBadgeSum = groupItems.reduce((s, it) => s + (it.badge ?? 0), 0);
               return (
-                <div key={group.label}>
+                <div key={group.id} className="border-t border-[#10231C]/6 pt-1.5 first:border-t-0 first:pt-0">
                   <button
                     type="button"
-                    onClick={() => toggleGroup(group.label)}
+                    onClick={() => toggleGroup(group.id)}
                     aria-expanded={!isCollapsed}
-                    className="mb-1 flex w-full items-center justify-between rounded-lg px-3 py-1 text-[11px] font-semibold tracking-wide text-[#47635A] hover:bg-[#F3F6F5]"
+                    className="mb-0.5 flex w-full items-center justify-between rounded-lg px-2.5 py-1 text-[11px] font-bold tracking-wide text-[#47635A] hover:bg-[#F3F6F5]"
                   >
                     <span className="truncate">{group.label}</span>
                     <span className="flex shrink-0 items-center gap-1.5">
@@ -820,28 +874,27 @@ export function AppShell({ children }: { children: ReactNode }) {
                   </button>
                   {!isCollapsed && (
                     <div className="space-y-0.5">
-                      {group.items.map((item) => {
+                      {groupItems.map((item) => {
                         const Icon = item.icon;
                         const active = isNavActive(location.pathname, item);
                         const badgeCount = item.badge ?? 0;
-                        const isPinned = pinnedRoutes.includes(item.to);
                         return (
                           <div key={item.to} className="group flex items-center gap-0.5">
                             <NavLink
                               to={item.to}
-                              className={`tap-scale flex min-h-[37px] flex-1 min-w-0 items-center justify-between gap-2 rounded-xl px-3 text-[13.5px] font-semibold transition-colors ${
+                              className={`tap-scale flex min-h-[33px] flex-1 min-w-0 items-center justify-between gap-2 rounded-xl px-2.5 text-[13px] font-semibold transition-colors ${
                                 active
                                   ? 'bg-[#059669] text-white'
                                   : 'text-[#47635A] hover:bg-[#F3F6F5] hover:text-[#10231C]'
                               }`}
                             >
-                              <span className="flex min-w-0 items-center gap-2.5">
-                                <Icon className="h-[18px] w-[18px] shrink-0" />
+                              <span className="flex min-w-0 items-center gap-2">
+                                <Icon className="h-4 w-4 shrink-0" />
                                 <span className="truncate">{item.label}</span>
                               </span>
                               {badgeCount > 0 && (
                                 <span
-                                  className={`min-w-[20px] rounded-full px-1.5 py-0.5 text-center text-[11px] font-bold tabular-nums leading-none ${getBadgeToneClasses(
+                                  className={`min-w-[18px] rounded-full px-1.5 py-0.5 text-center text-[10px] font-bold tabular-nums leading-none ${getBadgeToneClasses(
                                     item.badgeTone,
                                     active,
                                   )}`}
@@ -853,15 +906,11 @@ export function AppShell({ children }: { children: ReactNode }) {
                             <button
                               type="button"
                               onClick={() => togglePin(item.to)}
-                              title={isPinned ? 'পিন সরান' : 'পিন করুন'}
-                              aria-label={isPinned ? `${item.label} পিন সরান` : `${item.label} পিন করুন`}
-                              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition-opacity hover:bg-[#ECFDF5] ${
-                                isPinned
-                                  ? 'text-[#059669] opacity-100'
-                                  : 'text-[#47635A]/60 opacity-0 group-hover:opacity-100 focus:opacity-100'
-                              }`}
+                              title="পিন করুন"
+                              aria-label={`${item.label} পিন করুন`}
+                              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-[#47635A]/60 opacity-0 transition-opacity hover:bg-[#ECFDF5] group-hover:opacity-100 focus:opacity-100"
                             >
-                              <Star className={`h-3.5 w-3.5 ${isPinned ? 'fill-[#059669]' : ''}`} />
+                              <Star className="h-3 w-3" />
                             </button>
                           </div>
                         );
@@ -872,34 +921,42 @@ export function AppShell({ children }: { children: ReactNode }) {
               );
             })}
           </nav>
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-white via-white/90 to-transparent dark:from-[#0A1B15] dark:via-[#0A1B15]/90"
-          />
+
+          {sidebarHasMore && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 bottom-0 flex h-9 items-end justify-center bg-gradient-to-t from-white via-white/90 to-transparent pb-1 dark:from-[#0A1B15] dark:via-[#0A1B15]/90"
+            >
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#ECFDF5] px-2 py-0.5 text-[10px] font-bold text-[#065F46] shadow-xs">
+                <span>নিচে আরও মেনু</span>
+                <ChevronDown className="h-2.5 w-2.5" />
+              </span>
+            </div>
+          )}
         </div>
 
-        <div className="mt-auto shrink-0 space-y-2 border-t border-[#10231C]/8 pt-3">
-          <Link to="/profile" className="flex min-w-0 items-center gap-2.5 rounded-xl p-1.5 transition-colors hover:bg-[#F3F6F5]">
+        <div className="mt-auto shrink-0 space-y-1.5 border-t border-[#10231C]/8 pt-2">
+          <Link to="/profile" className="flex min-w-0 items-center gap-2 rounded-xl p-1 transition-colors hover:bg-[#F3F6F5]">
             {userAvatarUrl ? (
               <img
                 src={userAvatarUrl}
                 alt={profile?.name || 'সদস্য'}
-                className="h-9 w-9 shrink-0 rounded-full object-cover ring-1 ring-[#059669]/20"
+                className="h-8 w-8 shrink-0 rounded-full object-cover ring-1 ring-[#059669]/20"
               />
             ) : (
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#ECFDF5] text-xs font-bold text-[#065F46] ring-1 ring-[#059669]/20">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#ECFDF5] text-xs font-bold text-[#065F46] ring-1 ring-[#059669]/20">
                 {userInitials}
               </div>
             )}
             <div className="min-w-0 flex-1">
-              <p className="truncate text-[13px] font-semibold leading-tight text-[#10231C]">
+              <p className="truncate text-[12.5px] font-semibold leading-tight text-[#10231C]">
                 {profile?.name || 'সদস্য'}
               </p>
-              <p className="truncate text-[11px] text-[#47635A]">{roleMeta.label}</p>
+              <p className="truncate text-[10.5px] text-[#47635A]">{roleMeta.label}</p>
             </div>
           </Link>
           {availableRoles.length > 1 && (
-            <div className="flex items-center gap-1 rounded-xl bg-[#F4F7F6] p-1">
+            <div className="flex items-center gap-1 rounded-xl bg-[#F4F7F6] p-0.5">
               {availableRoles.map((r) => {
                 const active = r === role;
                 return (
@@ -907,7 +964,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                     key={r}
                     type="button"
                     onClick={() => setRoleView(r)}
-                    className={`min-h-[28px] flex-1 truncate rounded-lg px-2 text-[11px] font-semibold transition-colors ${
+                    className={`min-h-[26px] flex-1 truncate rounded-lg px-2 text-[11px] font-semibold transition-colors ${
                       active
                         ? 'bg-white text-[#065F46] shadow-sm'
                         : 'text-[#47635A] hover:text-[#10231C]'
@@ -924,9 +981,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             type="button"
             onClick={() => void logout()}
             aria-label="লগআউট"
-            className="tap-scale flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl border border-[#10231C]/12 bg-white px-3 text-sm font-semibold text-[#47635A] transition-colors hover:bg-[#F3F6F5] hover:text-[#10231C]"
+            className="tap-scale flex min-h-[36px] w-full items-center justify-center gap-2 rounded-xl border border-[#10231C]/12 bg-white px-3 text-xs font-semibold text-[#47635A] transition-colors hover:bg-[#F3F6F5] hover:text-[#10231C]"
           >
-            <LogOut className="h-4 w-4 shrink-0" />
+            <LogOut className="h-3.5 w-3.5 shrink-0" />
             <span>{t('লগআউট', 'Log out')}</span>
           </button>
         </div>

@@ -11,6 +11,7 @@ import {
   Gift,
   HeartHandshake,
   MapPin,
+  Plus,
   Share2,
   Snowflake,
   Sparkles,
@@ -34,10 +35,74 @@ import {
   SocialActivityType,
 } from '../../types/social';
 
+export interface ActivityTemplatePreset {
+  id: string;
+  label: string;
+  title: string;
+  type: SocialActivityType;
+  details: string;
+  accentBg: string;
+  accentBorder: string;
+  accentText: string;
+}
+
+const ACTIVITY_TEMPLATES: ActivityTemplatePreset[] = [
+  {
+    id: 'tree',
+    label: 'বৃক্ষরোপণ',
+    title: 'বৃক্ষরোপণ ও সবুজায়ন কর্মসূচি',
+    type: SocialActivityType.TREE_PLANTING,
+    details: 'রাস্তার দুপাশে ও শিক্ষাপ্রতিষ্ঠান প্রাঙ্গণে ফলদ ও বনজ চারা রোপণ ও পরিচর্যা।',
+    accentBg: 'bg-emerald-50/90',
+    accentBorder: 'border-emerald-200',
+    accentText: 'text-emerald-900',
+  },
+  {
+    id: 'winter',
+    label: 'শীতবস্ত্র বিতরণ',
+    title: 'অসহায়দের মাঝে শীতবস্ত্র বিতরণ',
+    type: SocialActivityType.WINTER_CLOTHES,
+    details: 'শীতার্ত ও দুস্থ পরিবারের মাঝে কম্বল এবং গরম কাপড় বিতরণ কর্মসূচি।',
+    accentBg: 'bg-sky-50/90',
+    accentBorder: 'border-sky-200',
+    accentText: 'text-sky-900',
+  },
+  {
+    id: 'eid',
+    label: 'ঈদ উপহার ও খাদ্য',
+    title: 'ঈদ উপহার ও খাদ্য সামগ্রী বিতরণ',
+    type: SocialActivityType.EID_GOODS,
+    details: 'সুবিধাবঞ্চিত পরিবারগুলোর মাঝে ঈদের নিত্যপ্রয়োজনীয় খাদ্য ও উপহার সামগ্রী পৌঁছে দেওয়া।',
+    accentBg: 'bg-amber-50/90',
+    accentBorder: 'border-amber-200',
+    accentText: 'text-amber-900',
+  },
+  {
+    id: 'clean',
+    label: 'পরিচ্ছন্নতা অভিযান',
+    title: 'এলাকা পরিষ্কার-পরিচ্ছন্নতা অভিযান',
+    type: SocialActivityType.CLEANING,
+    details: 'পাড়া-মহল্লা, বাজার ও শিক্ষাপ্রতিষ্ঠান এলাকায় স্বেচ্ছাসেবী পরিচ্ছন্নতা ও সচেতনতা কার্যক্রম।',
+    accentBg: 'bg-teal-50/90',
+    accentBorder: 'border-teal-200',
+    accentText: 'text-teal-900',
+  },
+  {
+    id: 'inst',
+    label: 'প্রতিষ্ঠানে সহায়তা',
+    title: 'মসজিদ/বিদ্যালয় উন্নয়ন সহায়তা',
+    type: SocialActivityType.INSTITUTION_DONATION,
+    details: 'স্থানীয় ধর্মীয় বা শিক্ষাপ্রতিষ্ঠানে প্রয়োজনীয় সামগ্রী ও স্বেচ্ছাশ্রম সহায়তা।',
+    accentBg: 'bg-indigo-50/90',
+    accentBorder: 'border-indigo-200',
+    accentText: 'text-indigo-900',
+  },
+];
+
 interface SocialActivitiesTabProps {
   typeFilter: string;
   onUpdateParam: (key: string, value: string) => void;
-  onOpenNewActivity: (prefillTitle?: string) => void;
+  onOpenNewActivity: (template?: ActivityTemplatePreset) => void;
   onToast: (type: 'success' | 'error', text: string) => void;
 }
 
@@ -63,6 +128,7 @@ export function SocialActivitiesTab({
   const {
     activities,
     yearlySummary,
+    canEditSocial,
     getActivityVolunteers,
     getActivityPhotos,
     joinActivityAsVolunteer,
@@ -141,6 +207,79 @@ export function SocialActivitiesTab({
 
   return (
     <div className="space-y-4">
+      {/* Per-tab Header */}
+      <header className="flex flex-wrap items-center justify-between gap-3 rounded-[22px] border border-[#10231C]/8 bg-white px-4 py-3.5 shadow-sm">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-teal-700 text-white">
+            <Trees className="h-5 w-5" />
+          </span>
+          <div className="min-w-0">
+            <h1 className="text-lg font-extrabold text-[#10231C] sm:text-xl">
+              সামাজিক কার্যক্রম ও স্বেচ্ছাসেবা
+            </h1>
+            <p className="truncate text-[12px] text-[#5B7068]">
+              বৃক্ষরোপণ, শীতবস্ত্র বিতরণ, পরিচ্ছন্নতা অভিযান ও স্বেচ্ছাসেবক দল সমন্বয়
+            </p>
+          </div>
+        </div>
+        {canEditSocial && (
+          <button
+            type="button"
+            onClick={() => onOpenNewActivity()}
+            className="flex min-h-[42px] items-center gap-1.5 rounded-xl bg-teal-700 px-3.5 text-[13px] font-bold text-white shadow-sm hover:bg-teal-800"
+          >
+            <Plus className="h-4 w-4" />
+            <span>নতুন কার্যক্রম</span>
+          </button>
+        )}
+      </header>
+
+      {/* Colorful Activity Templates on TOP */}
+      {canEditSocial && (
+        <section className="rounded-[22px] border border-[#10231C]/8 bg-white p-3.5 shadow-sm">
+          <div className="mb-2.5 flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-[13px] font-bold text-[#10231C]">
+                এক-ক্লিকে কার্যক্রম টেমপ্লেট
+              </h2>
+              <p className="text-[11px] text-[#5B7068]">
+                দ্রুত কর্মসূচি চালু করুন — স্বেচ্ছাসেবক যোগদান ও ছবি গ্যালারি স্বয়ংক্রিয়ভাবে যুক্ত হবে
+              </p>
+            </div>
+            <Link
+              to="/volunteers"
+              className="shrink-0 text-[11px] font-bold text-teal-800 hover:underline"
+            >
+              স্বেচ্ছাসেবী রোস্টার →
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+            {ACTIVITY_TEMPLATES.map((tpl) => {
+              const Icon = ACTIVITY_TYPE_ICON[tpl.type] || Trees;
+              return (
+                <button
+                  key={tpl.id}
+                  type="button"
+                  onClick={() => onOpenNewActivity(tpl)}
+                  className={`flex flex-col items-start justify-between rounded-2xl border p-3 text-left transition hover:-translate-y-0.5 hover:shadow-sm ${tpl.accentBg} ${tpl.accentBorder} ${tpl.accentText}`}
+                >
+                  <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-white/85 shadow-xs">
+                    <Icon className="h-4 w-4" />
+                  </span>
+                  <div className="mt-2">
+                    <p className="text-[13px] font-bold leading-snug">{tpl.label}</p>
+                    <p className="mt-0.5 line-clamp-1 text-[11px] opacity-80">
+                      {SOCIAL_ACTIVITY_TYPE_META[tpl.type].label}
+                    </p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       {/* Per-tab Clickable Stats (Teal Accent) */}
       <div className="grid grid-cols-3 gap-2.5">
         <button
@@ -253,22 +392,16 @@ export function SocialActivitiesTab({
             >
               সব কার্যক্রম দেখুন
             </button>
-          ) : (
-            <div className="mt-4 flex flex-wrap justify-center gap-2">
-              {['বৃক্ষরোপণ ও সবুজায়ন', 'শীতবস্ত্র বিতরণ', 'পরিষ্কার-পরিচ্ছন্নতা অভিযান'].map(
-                (preset) => (
-                  <button
-                    key={preset}
-                    type="button"
-                    onClick={() => onOpenNewActivity(preset)}
-                    className="rounded-xl border border-teal-200 bg-teal-50 px-3 py-2 text-[12px] font-bold text-teal-900"
-                  >
-                    {preset}
-                  </button>
-                ),
-              )}
-            </div>
-          )}
+          ) : canEditSocial ? (
+            <button
+              type="button"
+              onClick={() => onOpenNewActivity()}
+              className="mt-4 inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-teal-700 px-4 text-[13px] font-bold text-white shadow-sm hover:bg-teal-800"
+            >
+              <Plus className="h-4 w-4" />
+              <span>প্রথম কার্যক্রম যোগ করুন</span>
+            </button>
+          ) : null}
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-2 xl:grid-cols-3">

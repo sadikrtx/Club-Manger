@@ -12,6 +12,7 @@ import {
   Plus,
   Search,
   Share2,
+  Siren,
   UserCheck,
   Users,
   X,
@@ -178,6 +179,43 @@ export function SocialBloodTab({
 
   return (
     <div className="space-y-4">
+      {/* Per-tab Header */}
+      <header className="flex flex-wrap items-center justify-between gap-3 rounded-[22px] border border-[#10231C]/8 bg-white px-4 py-3.5 shadow-sm">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#065F46] text-white">
+            <Droplets className="h-5 w-5" />
+          </span>
+          <div className="min-w-0">
+            <h1 className="text-lg font-extrabold text-[#10231C] sm:text-xl">
+              রক্তদাতা ও জরুরি যোগাযোগ
+            </h1>
+            <p className="truncate text-[12px] text-[#5B7068]">
+              গ্রুপ ও উপজেলা অনুযায়ী রক্তদাতা তালিকা এবং জরুরি রক্তের সমন্বয়
+            </p>
+          </div>
+        </div>
+        {canEditSocial && (
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onOpenBloodNeed}
+              className="flex min-h-[42px] items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 text-[13px] font-bold text-rose-800 hover:bg-rose-100"
+            >
+              <Siren className="h-4 w-4" />
+              <span>জরুরি রক্ত</span>
+            </button>
+            <button
+              type="button"
+              onClick={onOpenNewDonor}
+              className="flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#059669] px-3.5 text-[13px] font-bold text-white shadow-sm hover:bg-[#047857]"
+            >
+              <Plus className="h-4 w-4" />
+              <span>নতুন রক্তদাতা</span>
+            </button>
+          </div>
+        )}
+      </header>
+
       {/* Emergency Blood Alert Banner — ONLY rendered when activeBloodNeeds > 0 */}
       {activeBloodNeeds.length > 0 && (
         <section

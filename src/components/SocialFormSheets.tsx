@@ -1704,12 +1704,18 @@ export function SocialActivityFormSheet({
   onClose,
   editingActivity = null,
   initialTitle = '',
+  initialTemplate = null,
   onSaved,
 }: {
   open: boolean;
   onClose: () => void;
   editingActivity?: SocialActivityRecord | null;
   initialTitle?: string;
+  initialTemplate?: {
+    title: string;
+    type: SocialActivityType;
+    details?: string;
+  } | null;
   onSaved: (message: string, saved?: SocialActivityRecord) => void;
 }) {
   const { funds } = useFinance();
@@ -1756,14 +1762,14 @@ export function SocialActivityFormSheet({
       );
       setBeneficiaryLabel(editingActivity.beneficiaryLabel || 'পরিবার');
     } else {
-      setName(initialTitle || '');
-      setType(SocialActivityType.TREE_PLANTING);
+      setName(initialTemplate?.title || initialTitle || '');
+      setType(initialTemplate?.type || SocialActivityType.TREE_PLANTING);
       setStatus('upcoming');
       setDate(getLocalTodayIso());
       setTime('10:00');
       setResponsibleName('');
       setPlace('');
-      setDetails('');
+      setDetails(initialTemplate?.details || '');
       setBudgetStr('');
       const rel = getRelevantSocialFunds(funds);
       setFundId(rel[0]?.id || funds[0]?.id || 'social');
@@ -1772,7 +1778,7 @@ export function SocialActivityFormSheet({
     }
     setSaving(false);
     setError(null);
-  }, [open, editingActivity, initialTitle, funds]);
+  }, [open, editingActivity, initialTitle, initialTemplate, funds]);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
