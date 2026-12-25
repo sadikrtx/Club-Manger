@@ -25,6 +25,7 @@ import { BottomSheet } from '../components/BottomSheet';
 import { EmptyState } from '../components/DesignSystem';
 import { MemberAvatar } from '../components/MemberAvatar';
 import { db } from '../lib/firebase';
+import { toBanglaDigits } from '../lib/format';
 import { useAuth } from '../context/AuthContext';
 import { useFinance } from '../context/FinanceContext';
 import { useGallery } from '../context/GalleryContext';
@@ -286,7 +287,7 @@ export function AchievementsLeaderboardPage({ onToast }: AchievementsLeaderboard
               tab === 'awards' ? 'bg-[#059669] text-white shadow-sm' : 'text-[#47635A]'
             }`}
           >
-            ক্লাব পুরস্কার ({awards.length})
+            ক্লাব পুরস্কার ({toBanglaDigits(awards.length)})
           </button>
         </div>
       </section>

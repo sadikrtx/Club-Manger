@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   AlertCircle,
@@ -9,13 +9,17 @@ import {
   CheckCheck,
   CheckCircle2,
   ClipboardList,
+  Copy,
   FileText,
   MapPin,
   MessageSquareText,
   Pencil,
   Plus,
+  Printer,
   RotateCcw,
+  Save,
   Search,
+  Sparkles,
   UserCheck,
   UserX,
   Users,
@@ -35,11 +39,13 @@ import { SmsRecipientGroup, SmsTemplateKey } from '../types/sms';
 import {
   formatDateShortBnEn,
   formatMeetingDateTimeBnEn,
+  formatTimestampBnEn,
   getMeetingPhase,
   isDecisionOverdue,
   isMeetingStarted,
 } from '../lib/datetime';
 import { getSaveErrorMessage } from '../lib/errors';
+import { toBanglaDigits } from '../lib/format';
 import { MemberStatus } from '../types/club';
 import {
   AttendanceStatus,
@@ -72,6 +78,7 @@ export function MeetingDetailPage({ onToast }: MeetingDetailPageProps) {
     isPresident,
     submitRsvp,
     getMyRsvp,
+    saveMeetingMinutes,
     cancelMeeting,
     setAttendanceStatus,
     markAllPresent,
@@ -100,11 +107,22 @@ export function MeetingDetailPage({ onToast }: MeetingDetailPageProps) {
   const [decisionError, setDecisionError] = useState('');
   const [autoCreateTask, setAutoCreateTask] = useState(true);
   const [convertingDecisionId, setConvertingDecisionId] = useState<string | null>(null);
+  const [decisionSearch, setDecisionSearch] = useState('');
+
+  const [minutesDraft, setMinutesDraft] = useState('');
+  const [minutesStatusDraft, setMinutesStatusDraft] = useState<'draft' | 'finalized'>('draft');
+  const [minutesBusy, setMinutesBusy] = useState(false);
 
   const meeting = useMemo(
     () => meetings.find((m) => m.id === meetingId) || null,
     [meetings, meetingId],
   );
+
+  useEffect(() => {
+    if (!meeting) return;
+    setMinutesDraft(meeting.minutesText || '');
+    setMinutesStatusDraft(meeting.minutesStatus === 'finalized' ? 'finalized' : 'draft');
+  }, [meeting?.id, meeting?.minutesText, meeting?.minutesStatus]);
 
   const activeMembers = useMemo(
     () => members.filter((m) => m.status === MemberStatus.ACTIVE),
@@ -133,6 +151,16 @@ export function MeetingDetailPage({ onToast }: MeetingDetailPageProps) {
         }),
     [decisions, meetingId],
   );
+
+  const filteredDecisions = useMemo(() => {
+    const q = decisionSearch.trim().toLowerCase();
+    if (!q) return meetingDecisions;
+    return meetingDecisions.filter(
+      (d) =>
+        d.text.toLowerCase().includes(q) ||
+        (d.responsibleMemberName || '').toLowerCase().includes(q),
+    );
+  }, [meetingDecisions, decisionSearch]);
 
   if (loading && !meeting) {
     return <SkeletonCards count={4} />;
@@ -219,11 +247,75 @@ export function MeetingDetailPage({ onToast }: MeetingDetailPageProps) {
     setBulkBusy(true);
     try {
       await markAllPresent(meeting, activeMembers);
-      onToast('success', `${activeMembers.length} জন সক্রিয় সদস্যকে উপস্থিত হিসেবে সংরক্ষণ করা হয়েছে।`);
+      onToast('success', `${toBanglaDigits(activeMembers.length)} জন সক্রিয় সদস্যকে উপস্থিত হিসেবে সংরক্ষণ করা হয়েছে।`);
     } catch (err) {
       onToast('error', getSaveErrorMessage(err));
     } finally {
       setBulkBusy(false);
+    }
+  };
+
+  const handleBuildMinutesTemplate = () => {
+    const presentNames = attValues
+      .filter((a) => a.status === AttendanceStatus.PRESENT)
+      .map((a) => a.memberName);
+    const decisionsBlock =
+      meetingDecisions.length > 0
+        ? meetingDecisions
+            .map(
+              (d, idx) =>
+                `${toBanglaDigits(idx + 1)}. ${d.text}${d.responsibleMemberName ? ` (দায়িত্ব: ${d.responsibleMemberName})` : ''}${d.deadline ? ` — শেষ তারিখ: ${formatDateShortBnEn(d.deadline)}` : ''}`,
+            )
+            .join('\n')
+        : '১. [এখানে গৃহীত সিদ্ধান্ত লিখুন]';
+
+    const generated = [
+      `সভার নাম: ${meeting.title}`,
+      `তারিখ ও সময়: ${formatMeetingDateTimeBnEn(meeting.dateTime)}`,
+      `স্থান: ${meeting.place}`,
+      `উপস্থিতি: ${toBanglaDigits(presentNames.length)} জন${presentNames.length > 0 ? ` (${presentNames.join(', ')})` : ''}`,
+      '',
+      'আলোচ্যসূচি ও আলোচনার সারসংক্ষেপ:',
+      meeting.agenda ? meeting.agenda : '- [মূল আলোচনার সারসংক্ষেপ লিখুন]',
+      '',
+      'গৃহীত সিদ্ধান্তসমূহ:',
+      decisionsBlock,
+      '',
+      'সমাপনী: সভাপতির ধন্যবাদ জ্ঞাপনের মাধ্যমে সভার সমাপ্তি ঘোষণা করা হয়।',
+    ].join('\n');
+    setMinutesDraft(generated.slice(0, NOTICE_FIELD_LIMITS.MINUTES_MAX));
+    onToast('success', 'উপস্থিতি ও এজেন্ডা থেকে কার্যবিবরণীর খসড়া বসানো হয়েছে।');
+  };
+
+  const handleSaveMinutes = async () => {
+    if (!canManage || minutesBusy) return;
+    setMinutesBusy(true);
+    try {
+      await saveMeetingMinutes(meeting, minutesDraft, minutesStatusDraft);
+      onToast(
+        'success',
+        minutesStatusDraft === 'finalized'
+          ? 'চূড়ান্ত কার্যবিবরণী সংরক্ষিত হয়েছে।'
+          : 'কার্যবিবরণীর খসড়া সংরক্ষিত হয়েছে।',
+      );
+    } catch (err) {
+      onToast('error', getSaveErrorMessage(err));
+    } finally {
+      setMinutesBusy(false);
+    }
+  };
+
+  const handleCopyMinutes = async () => {
+    const content = (minutesDraft || meeting.minutesText || '').trim();
+    if (!content) {
+      onToast('error', 'কপি করার মতো কোনো কার্যবিবরণী এখনো লেখা হয়নি।');
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(content);
+      onToast('success', 'কার্যবিবরণী কপি করা হয়েছে।');
+    } catch {
+      onToast('error', 'কপি করা যায়নি।');
     }
   };
 
@@ -517,7 +609,7 @@ export function MeetingDetailPage({ onToast }: MeetingDetailPageProps) {
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="rounded-2xl border border-emerald-100 bg-emerald-50/70 p-3.5">
             <p className="text-xs font-bold tabular-nums text-emerald-800">
-              আসব ({yesList.length} জন)
+              আসব ({toBanglaDigits(yesList.length)} জন)
             </p>
             {yesList.length === 0 ? (
               <p className="mt-1.5 text-xs text-[#47635A]">এখনো কেউ জানাননি।</p>
@@ -530,7 +622,7 @@ export function MeetingDetailPage({ onToast }: MeetingDetailPageProps) {
 
           <div className="rounded-2xl border border-rose-100 bg-rose-50/70 p-3.5">
             <p className="text-xs font-bold tabular-nums text-rose-800">
-              আসতে পারব না ({noList.length} জন)
+              আসতে পারব না ({toBanglaDigits(noList.length)} জন)
             </p>
             {noList.length === 0 ? (
               <p className="mt-1.5 text-xs text-[#47635A]">এখনো কেউ জানাননি।</p>
@@ -574,19 +666,19 @@ export function MeetingDetailPage({ onToast }: MeetingDetailPageProps) {
           <div className="rounded-2xl border border-slate-200 bg-slate-50 px-2.5 py-2.5 text-center">
             <p className="text-[11px] font-semibold text-[#47635A]">মোট</p>
             <p className="mt-0.5 text-lg font-bold tabular-nums text-[#10231C]">
-              {markedTotal}
+              {toBanglaDigits(markedTotal)}
             </p>
           </div>
           <div className="rounded-2xl border border-emerald-100 bg-emerald-50 px-2.5 py-2.5 text-center">
             <p className="text-[11px] font-semibold text-emerald-800">উপস্থিত</p>
             <p className="mt-0.5 text-lg font-bold tabular-nums text-emerald-800">
-              {presentCount}
+              {toBanglaDigits(presentCount)}
             </p>
           </div>
           <div className="rounded-2xl border border-rose-100 bg-rose-50 px-2.5 py-2.5 text-center">
             <p className="text-[11px] font-semibold text-rose-800">অনুপস্থিত</p>
             <p className="mt-0.5 text-lg font-bold tabular-nums text-rose-800">
-              {absentCount}
+              {toBanglaDigits(absentCount)}
             </p>
           </div>
         </div>
@@ -626,7 +718,7 @@ export function MeetingDetailPage({ onToast }: MeetingDetailPageProps) {
                           {member.name}
                         </p>
                         <p className="text-xs tabular-nums text-[#47635A]">
-                          {member.memberNumber}
+                          {toBanglaDigits(member.memberNumber)}
                         </p>
                       </div>
 
@@ -700,6 +792,139 @@ export function MeetingDetailPage({ onToast }: MeetingDetailPageProps) {
         )}
       </section>
 
+      {/* Real Meeting Minutes (কার্যবিবরণী) Editor & Reader */}
+      <section className="list-card rounded-[22px] p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#ECFDF5] text-[#065F46]">
+              <FileText className="h-5 w-5" />
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-base font-bold text-[#10231C]">সভার কার্যবিবরণী</h2>
+                {meeting.minutesText?.trim() ? (
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                      meeting.minutesStatus === 'finalized'
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : 'bg-amber-100 text-amber-800'
+                    }`}
+                  >
+                    {meeting.minutesStatus === 'finalized' ? 'চূড়ান্ত' : 'খসড়া'}
+                  </span>
+                ) : (
+                  <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-[#47635A]">
+                    এখনো লেখা হয়নি
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-[#47635A]">
+                {meeting.minutesUpdatedByName
+                  ? `সর্বশেষ সম্পাদনা: ${meeting.minutesUpdatedByName}${
+                      meeting.minutesUpdatedAt
+                        ? ` · ${formatTimestampBnEn(meeting.minutesUpdatedAt)}`
+                        : ''
+                    }`
+                  : 'সভার পূর্ণাঙ্গ আলোচনা, উপস্থিতি ও গৃহীত সিদ্ধান্তের লিখিত নথি'}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-2 no-print">
+            <button
+              type="button"
+              onClick={() => void handleCopyMinutes()}
+              className="tap-scale inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#10231C]/12 bg-white px-3 text-xs font-bold text-[#10231C]"
+            >
+              <Copy className="h-3.5 w-3.5" />
+              <span>কপি</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="tap-scale inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#10231C]/12 bg-white px-3 text-xs font-bold text-[#065F46]"
+            >
+              <Printer className="h-3.5 w-3.5" />
+              <span>প্রিন্ট / PDF</span>
+            </button>
+          </div>
+        </div>
+
+        {canManage ? (
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 no-print">
+              <button
+                type="button"
+                onClick={handleBuildMinutesTemplate}
+                className="tap-scale inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-emerald-200 bg-[#ECFDF5] px-3 text-xs font-bold text-[#065F46]"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                <span>উপস্থিতি ও এজেন্ডা থেকে টেমপ্লেট বসান</span>
+              </button>
+
+              <div className="inline-flex rounded-xl bg-slate-100 p-1">
+                <button
+                  type="button"
+                  onClick={() => setMinutesStatusDraft('draft')}
+                  className={`min-h-[32px] rounded-lg px-3 text-xs font-bold ${
+                    minutesStatusDraft === 'draft'
+                      ? 'bg-white text-amber-800 shadow-xs'
+                      : 'text-[#47635A]'
+                  }`}
+                >
+                  খসড়া
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMinutesStatusDraft('finalized')}
+                  className={`min-h-[32px] rounded-lg px-3 text-xs font-bold ${
+                    minutesStatusDraft === 'finalized'
+                      ? 'bg-white text-[#065F46] shadow-xs'
+                      : 'text-[#47635A]'
+                  }`}
+                >
+                  চূড়ান্ত
+                </button>
+              </div>
+            </div>
+
+            <textarea
+              value={minutesDraft}
+              onChange={(e) => setMinutesDraft(e.target.value)}
+              maxLength={NOTICE_FIELD_LIMITS.MINUTES_MAX}
+              rows={8}
+              placeholder="সভার বিস্তারিত কার্যবিবরণী লিখুন (আলোচনা, প্রস্তাবনা, অনুমোদন ও সমাপনী)..."
+              className="w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 py-3 text-sm leading-relaxed text-[#10231C] focus:border-[#059669] focus:outline-none"
+            />
+
+            <div className="flex flex-wrap items-center justify-between gap-2 no-print">
+              <span className="text-[11px] font-medium tabular-nums text-[#47635A]">
+                অক্ষর: {toBanglaDigits(minutesDraft.length)} / {toBanglaDigits(NOTICE_FIELD_LIMITS.MINUTES_MAX)}
+              </span>
+              <button
+                type="button"
+                disabled={minutesBusy}
+                onClick={() => void handleSaveMinutes()}
+                className="tap-scale inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#059669] px-4 text-xs font-bold text-white shadow-sm hover:bg-[#065F46] disabled:opacity-60"
+              >
+                <Save className="h-4 w-4" />
+                <span>{minutesBusy ? 'সংরক্ষণ হচ্ছে…' : 'কার্যবিবরণী সংরক্ষণ করুন'}</span>
+              </button>
+            </div>
+          </div>
+        ) : meeting.minutesText?.trim() ? (
+          <div className="rounded-2xl border border-[#10231C]/8 bg-[#F8FAF9] p-4">
+            <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-[#10231C]">
+              {meeting.minutesText}
+            </p>
+          </div>
+        ) : (
+          <p className="rounded-2xl bg-slate-50 px-4 py-3 text-sm text-[#47635A]">
+            কমিটি এখনো এই সভার কার্যবিবরণী প্রকাশ করেনি।
+          </p>
+        )}
+      </section>
+
       {/* Decisions Section */}
       <section className="list-card rounded-[22px] p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -708,9 +933,11 @@ export function MeetingDetailPage({ onToast }: MeetingDetailPageProps) {
               <ClipboardList className="h-5 w-5" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-[#10231C]">সভার সিদ্ধান্ত</h2>
+              <h2 className="text-base font-bold text-[#10231C] tabular-nums">
+                সভার সিদ্ধান্ত ও দায়িত্ব ({toBanglaDigits(meetingDecisions.length)})
+              </h2>
               <p className="text-xs text-[#47635A]">
-                সিদ্ধান্ত, দায়িত্বপ্রাপ্ত সদস্য ও শেষ তারিখ
+                সিদ্ধান্ত → দায়িত্বপ্রাপ্ত সদস্য ও শেষ তারিখসহ সরাসরি কাজ তৈরি
               </p>
             </div>
           </div>
@@ -730,13 +957,30 @@ export function MeetingDetailPage({ onToast }: MeetingDetailPageProps) {
           )}
         </div>
 
+        {meetingDecisions.length > 0 && (
+          <div className="relative no-print">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#47635A]" />
+            <input
+              type="search"
+              value={decisionSearch}
+              onChange={(e) => setDecisionSearch(e.target.value)}
+              placeholder="সিদ্ধান্ত বা দায়িত্বপ্রাপ্ত সদস্যের নাম খুঁজুন..."
+              className="w-full min-h-[42px] rounded-xl border border-[#10231C]/12 bg-white pl-9 pr-3 text-xs text-[#10231C] focus:border-[#059669] focus:outline-none sm:text-sm"
+            />
+          </div>
+        )}
+
         {meetingDecisions.length === 0 ? (
           <p className="rounded-2xl bg-slate-50 px-4 py-3 text-sm text-[#47635A]">
             এই সভার কোনো সিদ্ধান্ত এখনো যুক্ত করা হয়নি।
           </p>
+        ) : filteredDecisions.length === 0 ? (
+          <p className="rounded-2xl bg-slate-50 px-4 py-3 text-sm text-[#47635A]">
+            এই খোঁজে কোনো সিদ্ধান্ত পাওয়া যায়নি।
+          </p>
         ) : (
           <div className="space-y-2.5">
-            {meetingDecisions.map((d) => {
+            {filteredDecisions.map((d) => {
               const done = d.status === DecisionStatus.DONE;
               const overdue = isDecisionOverdue(d);
               const canComplete = canCompleteDecision(d);
@@ -965,7 +1209,7 @@ export function MeetingDetailPage({ onToast }: MeetingDetailPageProps) {
               <option value="">— নির্বাচন করুন —</option>
               {activeMembers.map((m) => (
                 <option key={m.id} value={m.id}>
-                  {m.name} ({m.memberNumber})
+                  {m.name} ({toBanglaDigits(m.memberNumber)})
                 </option>
               ))}
             </select>

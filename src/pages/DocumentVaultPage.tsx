@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Archive,
+  CalendarClock,
   ExternalLink,
   FileText,
   FolderOpen,
@@ -147,10 +149,10 @@ export function DocumentVaultPage({ onToast }: DocumentVaultPageProps) {
     });
   }, [docs, isCommittee, showArchived, catFilter, search]);
 
-  const openCreateModal = () => {
+  const openCreateModal = (presetCategory: DocCategory = 'constitution', presetTitle = '') => {
     setEditingVersionDoc(null);
-    setTitle('');
-    setCategory('constitution');
+    setTitle(presetTitle);
+    setCategory(presetCategory);
     setVisibility('all');
     setDescription('');
     setVersionLabel('v1.0');
@@ -326,7 +328,7 @@ export function DocumentVaultPage({ onToast }: DocumentVaultPageProps) {
           {isCommittee && (
             <button
               type="button"
-              onClick={openCreateModal}
+              onClick={() => openCreateModal('constitution')}
               className="tap-scale inline-flex min-h-[48px] items-center gap-2 rounded-2xl bg-[#059669] px-4 text-sm font-bold text-white hover:bg-[#065F46]"
             >
               <Plus className="h-4 w-4" />
@@ -377,17 +379,69 @@ export function DocumentVaultPage({ onToast }: DocumentVaultPageProps) {
       </section>
 
       {visibleDocs.length === 0 ? (
-        <EmptyState
-          icon={FileText}
-          title="কোনো নথি পাওয়া যায়নি"
-          description={
-            isCommittee
-              ? 'ক্লাবের গঠনতন্ত্র, নিবন্ধন, চিঠিপত্র, রসিদ ও অডিট রিপোর্ট নিরাপদে সংরক্ষণ করুন।'
-              : 'কমিটি নথি যুক্ত করলে এখানে দেখা যাবে।'
-          }
-          ctaLabel={isCommittee ? 'প্রথম নথি যুক্ত করুন' : undefined}
-          onCtaClick={isCommittee ? openCreateModal : undefined}
-        />
+        <div className="space-y-4">
+          <EmptyState
+            icon={FileText}
+            title="কোনো নথি পাওয়া যায়নি"
+            description={
+              isCommittee
+                ? 'ক্লাবের গঠনতন্ত্র, নিবন্ধন, চিঠিপত্র, রসিদ ও অডিট রিপোর্ট নিরাপদে সংরক্ষণ করুন।'
+                : 'কমিটি নথি যুক্ত করলে এখানে দেখা যাবে।'
+            }
+            ctaLabel={isCommittee ? 'প্রথম নথি যুক্ত করুন' : undefined}
+            onCtaClick={isCommittee ? () => openCreateModal('constitution') : undefined}
+          />
+
+          <section className="list-card rounded-[22px] p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-bold text-[#10231C]">প্রস্তাবিত নথি ফোল্ডার</h2>
+                <p className="text-xs text-[#47635A]">
+                  সঠিক ফোল্ডার বেছে সরাসরি দলিল বা Google Drive লিংক সংযুক্ত করুন
+                </p>
+              </div>
+              <Link
+                to="/notices?segment=meetings"
+                className="tap-scale inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#ECFDF5] px-3 text-xs font-bold text-[#065F46]"
+              >
+                <CalendarClock className="h-3.5 w-3.5" />
+                <span>সভার লাইভ কার্যবিবরণী দেখুন →</span>
+              </Link>
+            </div>
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+              {(
+                [
+                  { cat: 'constitution' as DocCategory, sample: 'ক্লাবের গঠনতন্ত্র ও বিধিমালা', hint: 'সদস্যদের শপথ ও মৌলিক নিয়মাবলি PDF' },
+                  { cat: 'registration' as DocCategory, sample: 'সরকারি নিবন্ধন ও অনুমোদন সনদ', hint: 'সমাজসেবা / ক্রীড়া সংস্থা রেজিস্ট্রেশন' },
+                  { cat: 'minutes' as DocCategory, sample: 'সভার স্বাক্ষরিত কার্যবিবরণী সংকলন', hint: 'গুরুত্বপূর্ণ সভার স্ক্যানকৃত বা PDF রেজুলেশন' },
+                  { cat: 'audit' as DocCategory, sample: 'বার্ষিক আর্থিক অডিট রিপোর্ট', hint: 'আয়-ব্যয় ও তহবিল হস্তান্তর বিবরণী' },
+                  { cat: 'receipts' as DocCategory, sample: 'বড় ক্রয় ও বিল ভাউচার ফাইল', hint: 'সরঞ্জাম বা অনুষ্ঠানের মূল ভাউচার সংরক্ষণ' },
+                  { cat: 'letters' as DocCategory, sample: 'আনুষ্ঠানিক চিঠিপত্র ও স্মারক', hint: 'স্পন্সরশিপ বা প্রশাসনিক চিঠির কপি' },
+                ] as const
+              ).map((folder) => (
+                <div
+                  key={folder.cat}
+                  className="flex flex-col justify-between gap-2 rounded-2xl border border-[#10231C]/8 bg-[#F8FAF9] p-3.5"
+                >
+                  <div>
+                    <p className="text-xs font-bold text-[#065F46]">{CATEGORY_LABELS[folder.cat]}</p>
+                    <p className="mt-0.5 text-[11px] text-[#47635A]">{folder.hint}</p>
+                  </div>
+                  {isCommittee && (
+                    <button
+                      type="button"
+                      onClick={() => openCreateModal(folder.cat, folder.sample)}
+                      className="tap-scale inline-flex min-h-[36px] items-center justify-center gap-1 rounded-xl border border-[#059669]/25 bg-white px-3 text-xs font-bold text-[#065F46] hover:bg-[#ECFDF5]"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      <span>যুক্ত করুন</span>
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </section>
+        </div>
       ) : (
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
           {visibleDocs.map((item) => {

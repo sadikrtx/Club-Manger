@@ -593,7 +593,7 @@ export function DuesPage({ onToast }: DuesPageProps) {
             className="tap-scale inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-emerald-200 bg-[#ECFDF5] px-3.5 text-xs font-bold text-[#065F46]"
           >
             <ClipboardCopy className="h-3.5 w-3.5" />
-            <span>bKash/Nagad: {bkashNumber}</span>
+            <span>bKash/Nagad: {toBanglaDigits(bkashNumber)}</span>
           </button>
         )}
       </div>
@@ -686,14 +686,74 @@ export function DuesPage({ onToast }: DuesPageProps) {
 
           <section className="space-y-3">
             {filteredDueRows.length === 0 ? (
-              <div className="list-card rounded-[22px] p-8 text-center">
-                <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-500" />
-                <p className="mt-2 text-base font-bold text-[#10231C]">কোনো বকেয়া চাঁদা নেই</p>
-                <p className="mt-1 text-sm text-[#47635A]">
-                  {dueFilter !== 'all'
-                    ? 'এই ফিল্টারে কোনো সদস্য পাওয়া যায়নি।'
-                    : 'সব সদস্যের বকেয়া পরিশোধিত আছে অথবা মাসিক চাঁদা এখনো নির্ধারণ করা হয়নি।'}
-                </p>
+              <div className="space-y-3">
+                <div className="list-card rounded-[22px] p-6 text-center">
+                  <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-500" />
+                  <p className="mt-2 text-base font-bold text-[#10231C]">কোনো বকেয়া চাঁদা নেই</p>
+                  <p className="mt-1 text-sm text-[#47635A]">
+                    {dueFilter !== 'all'
+                      ? 'এই ফিল্টারে কোনো সদস্য পাওয়া যায়নি।'
+                      : 'সব সদস্যের বকেয়া পরিশোধিত আছে অথবা মাসিক চাঁদা এখনো নির্ধারণ করা হয়নি।'}
+                  </p>
+                  {dueFilter !== 'all' && (
+                    <button
+                      type="button"
+                      onClick={() => setDueFilter('all')}
+                      className="tap-scale mt-3 inline-flex min-h-[40px] items-center rounded-xl border border-[#10231C]/12 bg-white px-4 text-xs font-bold text-[#065F46]"
+                    >
+                      সব বকেয়া দেখুন
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="list-card flex flex-col justify-between gap-3 rounded-[20px] p-4">
+                    <div>
+                      <p className="text-sm font-bold text-[#10231C]">
+                        {canManageFinance ? 'মাসিক চাঁদার হার ও হিসাব' : 'আমার চাঁদা ও রসিদ'}
+                      </p>
+                      <p className="mt-1 text-xs leading-relaxed text-[#47635A]">
+                        {canManageFinance
+                          ? 'মাসিক চাঁদার পরিমাণ নির্ধারণ, বকেয়া হিসাব ও সদস্যভিত্তিক আদায় এখান থেকেই পরিচালনা করুন।'
+                          : 'আপনার পরিশোধিত চাঁদার তালিকা ও ডিজিটাল রসিদ যেকোনো সময় দেখতে পারেন।'}
+                      </p>
+                    </div>
+                    <Link
+                      to={canManageFinance ? '/finance/chanda' : '/finance'}
+                      className="tap-scale inline-flex min-h-[42px] items-center justify-center rounded-xl bg-[#ECFDF5] px-3.5 text-xs font-bold text-[#065F46] hover:bg-emerald-100"
+                    >
+                      {canManageFinance ? 'চাঁদা সেটিংস ও আদায় →' : 'আমার হিসাব দেখুন →'}
+                    </Link>
+                  </div>
+
+                  <div className="list-card flex flex-col justify-between gap-3 rounded-[20px] p-4">
+                    <div>
+                      <p className="text-sm font-bold text-[#10231C]">bKash / Nagad পেমেন্ট যাচাই</p>
+                      <p className="mt-1 text-xs leading-relaxed text-[#47635A]">
+                        {bkashNumber
+                          ? `সদস্যরা ${toBanglaDigits(bkashNumber)} নম্বরে চাঁদা পাঠিয়ে TrxID ও স্ক্রিনশট জমা দিতে পারবেন।`
+                          : 'ক্লাবের bKash/Nagad নম্বর সেট করলে সদস্যরা সহজে বকেয়া পাঠাতে পারবেন।'}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setTab('verify')}
+                        className="tap-scale inline-flex min-h-[42px] flex-1 items-center justify-center rounded-xl border border-[#10231C]/12 bg-white px-3 text-xs font-bold text-[#065F46]"
+                      >
+                        যাচাই কিউ দেখুন
+                      </button>
+                      {canManageFinance && !bkashNumber && (
+                        <Link
+                          to="/settings"
+                          className="tap-scale inline-flex min-h-[42px] items-center justify-center rounded-xl bg-[#059669] px-3 text-xs font-bold text-white"
+                        >
+                          নম্বর সেট করুন
+                        </Link>
+                      )}
+                    </div>
+                  </div>
+                </div>
               </div>
             ) : (
               filteredDueRows.map((row) => {
@@ -725,7 +785,7 @@ export function DuesPage({ onToast }: DuesPageProps) {
                             )}
                           </div>
                           <p className="text-xs font-medium text-[#47635A]">
-                            {member.memberNumber}
+                            {toBanglaDigits(member.memberNumber)}
                             {oldest ? ` · পুরোনো বাকি: ${formatMonthLabel(oldest)}` : ''}
                           </p>
                         </div>
@@ -893,12 +953,31 @@ export function DuesPage({ onToast }: DuesPageProps) {
           )}
 
           {proofs.length === 0 ? (
-            <div className="list-card rounded-[22px] p-8 text-center">
-              <ShieldCheck className="mx-auto h-10 w-10 text-emerald-400" />
-              <p className="mt-2 text-base font-bold text-[#10231C]">কোনো পেমেন্ট প্রমাণ জমা নেই</p>
-              <p className="mt-1 text-sm text-[#47635A]">
-                সদস্যরা bKash/Nagad/Bank TrxID ও স্ক্রিনশট জমা দিলে এখানে যাচাইয়ের জন্য দেখাবে।
-              </p>
+            <div className="space-y-3">
+              <div className="list-card rounded-[22px] p-6 text-center">
+                <ShieldCheck className="mx-auto h-10 w-10 text-emerald-400" />
+                <p className="mt-2 text-base font-bold text-[#10231C]">কোনো পেমেন্ট প্রমাণ জমা নেই</p>
+                <p className="mt-1 text-sm text-[#47635A]">
+                  সদস্যরা bKash/Nagad/Bank TrxID ও স্ক্রিনশট জমা দিলে এখানে যাচাইয়ের জন্য দেখাবে।
+                </p>
+              </div>
+              <div className="list-card rounded-[20px] p-4 space-y-2.5">
+                <p className="text-xs font-bold text-[#065F46]">পেমেন্ট যাচাই কীভাবে কাজ করে?</p>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 text-xs text-[#47635A]">
+                  <div className="rounded-xl bg-[#F4F7F6] p-3">
+                    <p className="font-bold text-[#10231C]">১. TrxID ও স্ক্রিনশট জমা</p>
+                    <p className="mt-0.5">সদস্য নিজের বকেয়া থেকে bKash/Nagad নম্বর দেখে টাকা পাঠিয়ে প্রমাণ জমা দেন।</p>
+                  </div>
+                  <div className="rounded-xl bg-[#F4F7F6] p-3">
+                    <p className="font-bold text-[#10231C]">২. কোষাধ্যক্ষ যাচাই</p>
+                    <p className="mt-0.5">মোবাইল মেসেজের TrxID ও টাকার অঙ্ক মিলিয়ে এখানে এক ক্লিকে যাচাই হয়।</p>
+                  </div>
+                  <div className="rounded-xl bg-[#F4F7F6] p-3">
+                    <p className="font-bold text-[#10231C]">৩. স্বয়ংক্রিয় তহবিল এন্ট্রি</p>
+                    <p className="mt-0.5">অনুমোদন দিলেই তহবিলের চাঁদা খাতায় জমা হয় ও রসিদ তৈরি হয়।</p>
+                  </div>
+                </div>
+              </div>
             </div>
           ) : (
             proofs.map((proof) => (
@@ -988,12 +1067,37 @@ export function DuesPage({ onToast }: DuesPageProps) {
               রিমাইন্ডার ইতিহাস শুধু সভাপতি ও কোষাধ্যক্ষ দেখতে পারবেন।
             </div>
           ) : reminders.length === 0 ? (
-            <div className="list-card rounded-[22px] p-8 text-center">
-              <History className="mx-auto h-10 w-10 text-emerald-400" />
-              <p className="mt-2 text-base font-bold text-[#10231C]">এখনো কোনো রিমাইন্ডার পাঠানো হয়নি</p>
-              <p className="mt-1 text-sm text-[#47635A]">
-                WhatsApp বা SMS রিমাইন্ডার পাঠালে তারিখ ও বিবরণ এখানে জমা থাকবে।
-              </p>
+            <div className="space-y-3">
+              <div className="list-card rounded-[22px] p-6 text-center">
+                <History className="mx-auto h-10 w-10 text-emerald-400" />
+                <p className="mt-2 text-base font-bold text-[#10231C]">এখনো কোনো রিমাইন্ডার পাঠানো হয়নি</p>
+                <p className="mt-1 text-sm text-[#47635A]">
+                  WhatsApp বা SMS রিমাইন্ডার পাঠালে তারিখ ও বিবরণ এখানে জমা থাকবে।
+                </p>
+              </div>
+              <div className="list-card flex flex-wrap items-center justify-between gap-3 rounded-[20px] p-4">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-bold text-[#10231C]">বকেয়া তাগাদা পাঠান এক ট্যাপে</p>
+                  <p className="mt-0.5 text-xs text-[#47635A]">
+                    বকেয়া তালিকা থেকে WhatsApp বা SendX SMS পাঠালে প্রতিটি লগ এখানে সংরক্ষিত হবে।
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setTab('list')}
+                    className="tap-scale min-h-[40px] rounded-xl bg-[#ECFDF5] px-3.5 text-xs font-bold text-[#065F46]"
+                  >
+                    বকেয়া তালিকায় যান
+                  </button>
+                  <Link
+                    to="/sms"
+                    className="tap-scale inline-flex min-h-[40px] items-center rounded-xl border border-[#10231C]/12 bg-white px-3.5 text-xs font-bold text-[#10231C]"
+                  >
+                    SMS সেন্টার →
+                  </Link>
+                </div>
+              </div>
             </div>
           ) : (
             reminders.map((log) => (

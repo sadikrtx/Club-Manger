@@ -24,6 +24,7 @@ import { useAuth } from '../context/AuthContext';
 import { useMembers } from '../context/MembersContext';
 import { db, handleFirestoreError } from '../lib/firebase';
 import { getSaveErrorMessage, isValidEmail, normalizeEmail } from '../lib/errors';
+import { toBanglaDigits } from '../lib/format';
 import { ROLE_META, ROLE_ORDER, isClubRole } from '../lib/roles';
 import {
   AccountStatus,
@@ -395,7 +396,7 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
               }`}
             >
               <span className="whitespace-nowrap">{tab.label}</span>
-              <span className="tabular-nums text-xs opacity-75">({tab.count})</span>
+              <span className="tabular-nums text-xs opacity-75">({toBanglaDigits(tab.count)})</span>
             </button>
           ))}
         </div>

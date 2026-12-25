@@ -21,6 +21,7 @@ import { useSms } from '../context/SmsContext';
 import { useSocial } from '../context/SocialContext';
 import { getSaveErrorMessage } from '../lib/errors';
 import { formatDateBnEn, formatMoney } from '../lib/finance';
+import { toBanglaDigits } from '../lib/format';
 import { SmsRecipientGroup, SmsTemplateKey } from '../types/sms';
 import {
   AID_CASE_STATUS_META,
@@ -185,8 +186,8 @@ export function SocialHomePage({ tab }: { tab: SocialTab }) {
             </div>
           </div>
           {activeBloodNeeds.length > 0 && (
-            <span className="rounded-xl bg-rose-500 px-2.5 py-1 text-[11px] font-bold text-white shadow-sm">
-              {activeBloodNeeds.length}টি জরুরি রক্ত
+            <span className="rounded-xl bg-rose-500 px-2.5 py-1 text-[11px] font-bold text-white shadow-sm tabular-nums">
+              {toBanglaDigits(activeBloodNeeds.length)}টি জরুরি রক্ত
             </span>
           )}
         </div>
@@ -194,19 +195,19 @@ export function SocialHomePage({ tab }: { tab: SocialTab }) {
         <div className="mt-4 grid grid-cols-2 gap-2.5 lg:grid-cols-4 lg:gap-3">
           <div className="rounded-2xl bg-white/15 px-3 py-2.5">
             <p className="text-[11px] text-emerald-100">মোট রক্তদাতা</p>
-            <p className="text-[20px] font-bold leading-tight">{activeDonors.length}</p>
+            <p className="text-[20px] font-bold leading-tight tabular-nums">{toBanglaDigits(activeDonors.length)}</p>
           </div>
           <div className="rounded-2xl bg-white/15 px-3 py-2.5">
             <p className="text-[11px] text-emerald-100">এখন দিতে পারবেন</p>
-            <p className="text-[20px] font-bold leading-tight">{eligibleDonorCount}</p>
+            <p className="text-[20px] font-bold leading-tight tabular-nums">{toBanglaDigits(eligibleDonorCount)}</p>
           </div>
           <div className="rounded-2xl bg-white/15 px-3 py-2.5">
             <p className="text-[11px] text-emerald-100">চলমান সাহায্যের কেস</p>
-            <p className="text-[20px] font-bold leading-tight">{openAidCases.length}</p>
+            <p className="text-[20px] font-bold leading-tight tabular-nums">{toBanglaDigits(openAidCases.length)}</p>
           </div>
           <div className="rounded-2xl bg-white/15 px-3 py-2.5">
             <p className="text-[11px] text-emerald-100">এই বছর সামাজিক খরচ</p>
-            <p className="text-[18px] font-bold leading-tight">
+            <p className="text-[18px] font-bold leading-tight tabular-nums">
               {formatMoney(yearlySummary.socialFundSpent)}
             </p>
           </div>
@@ -285,7 +286,7 @@ export function SocialHomePage({ tab }: { tab: SocialTab }) {
             <section className="space-y-2.5">
               <h3 className="flex items-center gap-1.5 px-1 text-[14px] font-bold text-rose-800">
                 <AlertCircle className="h-4 w-4" />
-                <span>জরুরি রক্ত দরকার ({activeBloodNeeds.length})</span>
+                <span className="tabular-nums">জরুরি রক্ত দরকার ({toBanglaDigits(activeBloodNeeds.length)})</span>
               </h3>
               <div className="space-y-2.5 lg:grid lg:grid-cols-2 lg:gap-3 lg:space-y-0">
               {activeBloodNeeds.map((need) => (
@@ -299,8 +300,8 @@ export function SocialHomePage({ tab }: { tab: SocialTab }) {
                     </span>
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <p className="text-[15px] font-bold text-rose-950">
-                          {need.bloodGroup} · {need.bags} ব্যাগ
+                        <p className="text-[15px] font-bold text-rose-950 tabular-nums">
+                          {need.bloodGroup} · {toBanglaDigits(need.bags)} ব্যাগ
                         </p>
                         <span className="rounded-lg bg-rose-600 px-2 py-0.5 text-[10px] font-bold text-white">
                           জরুরি
@@ -339,7 +340,7 @@ export function SocialHomePage({ tab }: { tab: SocialTab }) {
                             group: SmsRecipientGroup.BLOOD_DONORS,
                             bloodGroup: need.bloodGroup,
                             templateKey: SmsTemplateKey.URGENT,
-                            message: `জরুরি রক্তের প্রয়োজন: ${need.bloodGroup} (${need.bags} ব্যাগ), স্থান: ${need.hospital}, তারিখ: ${formatDateBnEn(need.neededDate)}${need.neededTime ? ` ${need.neededTime}` : ''}। যোগাযোগ: ${need.contactPhone}`,
+                            message: `জরুরি রক্তের প্রয়োজন: ${need.bloodGroup} (${toBanglaDigits(need.bags)} ব্যাগ), স্থান: ${need.hospital}, তারিখ: ${formatDateBnEn(need.neededDate)}${need.neededTime ? ` ${need.neededTime}` : ''}। যোগাযোগ: ${need.contactPhone}`,
                             contextLabel: `জরুরি রক্ত (${need.bloodGroup})`,
                           });
                           navigate('/sms');
@@ -447,28 +448,82 @@ export function SocialHomePage({ tab }: { tab: SocialTab }) {
           {loading ? (
             <SkeletonCards count={4} />
           ) : filteredDonors.length === 0 ? (
-            <div className="rounded-[22px] border border-[#10231C]/8 bg-white/95 p-6 text-center shadow-sm">
-              <Droplets className="mx-auto h-10 w-10 text-rose-300" />
-              <p className="mt-3 text-[15px] font-bold text-[#10231C]">
-                {activeDonors.length === 0
-                  ? 'এখনো কোনো রক্তদাতা যুক্ত করা হয়নি'
-                  : 'এই খোঁজে কোনো রক্তদাতা পাওয়া যায়নি'}
-              </p>
-              <p className="mt-1 text-[13px] text-[#5B7068]">
-                {activeDonors.length === 0
-                  ? 'জরুরি মুহূর্তে দ্রুত খুঁজে পেতে রক্তদাতাদের তালিকা তৈরি করুন।'
-                  : 'অন্য রক্তের গ্রুপ বেছে নিন বা খোঁজার লেখা বদলান।'}
-              </p>
-              {activeDonors.length === 0 && canEditSocial && (
-                <button
-                  type="button"
-                  onClick={() => setDonorSheetOpen(true)}
-                  className="mt-4 inline-flex min-h-[48px] items-center gap-1.5 rounded-2xl bg-[#059669] px-5 text-[14px] font-bold text-white hover:bg-[#065F46]"
-                >
-                  <Plus className="h-4 w-4" />
-                  <span>প্রথম রক্তদাতা যুক্ত করুন</span>
-                </button>
-              )}
+            <div className="space-y-3">
+              <div className="rounded-[22px] border border-[#10231C]/8 bg-white/95 p-6 text-center shadow-sm">
+                <Droplets className="mx-auto h-10 w-10 text-rose-300" />
+                <p className="mt-3 text-[15px] font-bold text-[#10231C]">
+                  {activeDonors.length === 0
+                    ? 'এখনো কোনো রক্তদাতা যুক্ত করা হয়নি'
+                    : 'এই খোঁজে কোনো রক্তদাতা পাওয়া যায়নি'}
+                </p>
+                <p className="mt-1 text-[13px] text-[#5B7068]">
+                  {activeDonors.length === 0
+                    ? 'জরুরি মুহূর্তে দ্রুত খুঁজে পেতে রক্তদাতাদের তালিকা তৈরি করুন।'
+                    : 'অন্য রক্তের গ্রুপ বেছে নিন বা খোঁজার লেখা বদলান।'}
+                </p>
+                {activeDonors.length === 0 && canEditSocial && (
+                  <button
+                    type="button"
+                    onClick={() => setDonorSheetOpen(true)}
+                    className="mt-4 inline-flex min-h-[48px] items-center gap-1.5 rounded-2xl bg-[#059669] px-5 text-[14px] font-bold text-white hover:bg-[#065F46]"
+                  >
+                    <Plus className="h-4 w-4" />
+                    <span>প্রথম রক্তদাতা যুক্ত করুন</span>
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="rounded-[20px] border border-[#10231C]/8 bg-white/95 p-4 shadow-sm flex flex-col justify-between gap-2.5">
+                  <div>
+                    <p className="text-sm font-bold text-[#10231C]">রক্তদাতা ডিরেক্টরি শুরু করুন</p>
+                    <p className="mt-1 text-xs leading-relaxed text-[#5B7068]">
+                      ক্লাব সদস্য বা এলাকার স্বেচ্ছাসেবীদের রক্তের গ্রুপ ও উপজেলাসহ তালিকাভুক্ত করলে ৯০ দিনের প্রাপ্যতা স্বয়ংক্রিয়ভাবে দেখাবে।
+                    </p>
+                  </div>
+                  {canEditSocial ? (
+                    <button
+                      type="button"
+                      onClick={() => setDonorSheetOpen(true)}
+                      className="min-h-[40px] rounded-xl bg-[#ECFDF5] px-3 text-xs font-bold text-[#065F46]"
+                    >
+                      + স্বেচ্ছাসেবী রক্তদাতা যুক্ত করুন
+                    </button>
+                  ) : (
+                    <Link
+                      to="/notifications"
+                      className="inline-flex min-h-[40px] items-center justify-center rounded-xl bg-[#ECFDF5] px-3 text-xs font-bold text-[#065F46]"
+                    >
+                      রক্তদানের প্রাপ্যতা আপডেট →
+                    </Link>
+                  )}
+                </div>
+
+                <div className="rounded-[20px] border border-[#10231C]/8 bg-white/95 p-4 shadow-sm flex flex-col justify-between gap-2.5">
+                  <div>
+                    <p className="text-sm font-bold text-[#10231C]">জরুরি রক্তের ডাক ও ব্রডকাস্ট</p>
+                    <p className="mt-1 text-xs leading-relaxed text-[#5B7068]">
+                      রোগীর হাসপাতাল ও ব্যাগ সংখ্যা লিখে পোস্ট করলে নোটিশ, WhatsApp ও SMS-এ দ্রুত জানানো যাবে।
+                    </p>
+                  </div>
+                  {canEditSocial ? (
+                    <button
+                      type="button"
+                      onClick={() => setBloodNeedSheetOpen(true)}
+                      className="min-h-[40px] rounded-xl border border-rose-200 bg-rose-50 px-3 text-xs font-bold text-rose-800"
+                    >
+                      জরুরি রক্তের পোস্ট তৈরি করুন
+                    </button>
+                  ) : (
+                    <Link
+                      to="/social/aid"
+                      className="inline-flex min-h-[40px] items-center justify-center rounded-xl border border-[#10231C]/12 bg-white px-3 text-xs font-bold text-[#10231C]"
+                    >
+                      সাহায্যের কেস দেখুন →
+                    </Link>
+                  )}
+                </div>
+              </div>
             </div>
           ) : (
             <div className="space-y-2.5 lg:grid lg:grid-cols-2 lg:gap-3.5 lg:space-y-0 xl:grid-cols-3">
@@ -617,28 +672,61 @@ export function SocialHomePage({ tab }: { tab: SocialTab }) {
           {loading ? (
             <SkeletonCards count={4} />
           ) : filteredAidCases.length === 0 ? (
-            <div className="rounded-[22px] border border-[#10231C]/8 bg-white/95 p-6 text-center shadow-sm">
-              <HandHeart className="mx-auto h-10 w-10 text-emerald-300" />
-              <p className="mt-3 text-[15px] font-bold text-[#10231C]">
-                {aidCases.length === 0
-                  ? 'এখনো কোনো সাহায্যের কেস নেই'
-                  : 'এই ফিল্টারে কোনো কেস পাওয়া যায়নি'}
-              </p>
-              <p className="mt-1 text-[13px] text-[#5B7068]">
-                {aidCases.length === 0
-                  ? 'অসহায় মানুষের পাশে দাঁড়াতে নতুন সাহায্যের কেস তৈরি করুন।'
-                  : 'অন্য স্ট্যাটাস বা ধরন বেছে দেখুন।'}
-              </p>
-              {aidCases.length === 0 && canEditSocial && (
-                <button
-                  type="button"
-                  onClick={() => setAidSheetOpen(true)}
-                  className="mt-4 inline-flex min-h-[48px] items-center gap-1.5 rounded-2xl bg-[#059669] px-5 text-[14px] font-bold text-white hover:bg-[#065F46]"
-                >
-                  <Plus className="h-4 w-4" />
-                  <span>প্রথম সাহায্যের কেস</span>
-                </button>
-              )}
+            <div className="space-y-3">
+              <div className="rounded-[22px] border border-[#10231C]/8 bg-white/95 p-6 text-center shadow-sm">
+                <HandHeart className="mx-auto h-10 w-10 text-emerald-300" />
+                <p className="mt-3 text-[15px] font-bold text-[#10231C]">
+                  {aidCases.length === 0
+                    ? 'এখনো কোনো সাহায্যের কেস নেই'
+                    : 'এই ফিল্টারে কোনো কেস পাওয়া যায়নি'}
+                </p>
+                <p className="mt-1 text-[13px] text-[#5B7068]">
+                  {aidCases.length === 0
+                    ? 'অসহায় মানুষের পাশে দাঁড়াতে নতুন সাহায্যের কেস তৈরি করুন।'
+                    : 'অন্য স্ট্যাটাস বা ধরন বেছে দেখুন।'}
+                </p>
+                {aidCases.length === 0 && canEditSocial && (
+                  <button
+                    type="button"
+                    onClick={() => setAidSheetOpen(true)}
+                    className="mt-4 inline-flex min-h-[48px] items-center gap-1.5 rounded-2xl bg-[#059669] px-5 text-[14px] font-bold text-white hover:bg-[#065F46]"
+                  >
+                    <Plus className="h-4 w-4" />
+                    <span>প্রথম সাহায্যের কেস</span>
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                {[
+                  { title: 'চিকিৎসা সহায়তা কেস', desc: 'অসুস্থ রোগীর অপারেশন বা ঔষধের জন্য লক্ষ্যভিত্তিক ফান্ড সংগ্রহ।' },
+                  { title: 'মেধাবী শিক্ষা বৃত্তি', desc: 'অসচ্ছল শিক্ষার্থীদের বই, ফরম ফিলাপ বা মাসিক বৃত্তি সহায়তা।' },
+                  { title: 'দুর্যোগ ও খাদ্য ত্রাণ', desc: 'বন্যা, শীত বা জরুরি প্রয়োজনে পরিবারের খাদ্য ও শীতবস্ত্র বিতরণ।' },
+                ].map((tpl) => (
+                  <div key={tpl.title} className="rounded-[20px] border border-[#10231C]/8 bg-white/95 p-4 shadow-sm flex flex-col justify-between gap-2.5">
+                    <div>
+                      <p className="text-sm font-bold text-[#10231C]">{tpl.title}</p>
+                      <p className="mt-1 text-xs leading-relaxed text-[#5B7068]">{tpl.desc}</p>
+                    </div>
+                    {canEditSocial ? (
+                      <button
+                        type="button"
+                        onClick={() => setAidSheetOpen(true)}
+                        className="min-h-[38px] rounded-xl bg-[#ECFDF5] px-3 text-xs font-bold text-[#065F46]"
+                      >
+                        এই ধরনের কেস খুলুন
+                      </button>
+                    ) : (
+                      <Link
+                        to="/fundraising"
+                        className="inline-flex min-h-[38px] items-center justify-center rounded-xl bg-[#ECFDF5] px-3 text-xs font-bold text-[#065F46]"
+                      >
+                        ক্যাম্পেইন দেখুন →
+                      </Link>
+                    )}
+                  </div>
+                ))}
+              </div>
             </div>
           ) : (
             <div className="space-y-3 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0 xl:grid-cols-3">
@@ -731,8 +819,8 @@ export function SocialHomePage({ tab }: { tab: SocialTab }) {
           <section className="rounded-[22px] border border-[#059669]/20 bg-white/95 p-4 shadow-sm">
             <div className="flex items-start justify-between gap-2">
               <div>
-                <h3 className="text-[15px] font-bold text-[#10231C]">
-                  এই বছরের সারসংক্ষেপ ({yearlySummary.year})
+                <h3 className="text-[15px] font-bold text-[#10231C] tabular-nums">
+                  এই বছরের সারসংক্ষেপ ({toBanglaDigits(yearlySummary.year)})
                 </h3>
                 <p className="text-[12px] text-[#5B7068]">রক্তদান, সাহায্য ও কার্যক্রমের হিসাব</p>
               </div>
@@ -748,15 +836,15 @@ export function SocialHomePage({ tab }: { tab: SocialTab }) {
             <div className="mt-3 grid grid-cols-2 gap-2 text-[13px]">
               <div className="rounded-xl bg-rose-50/70 px-3 py-2">
                 <p className="text-[11px] text-[#5B7068]">মোট কার্যক্রম</p>
-                <p className="font-bold text-[#10231C]">{yearlySummary.totalActivities}টি</p>
+                <p className="font-bold text-[#10231C] tabular-nums">{toBanglaDigits(yearlySummary.totalActivities)}টি</p>
               </div>
               <div className="rounded-xl bg-rose-50/70 px-3 py-2">
                 <p className="text-[11px] text-[#5B7068]">মোট রক্তদান</p>
-                <p className="font-bold text-[#10231C]">{yearlySummary.totalDonations} বার</p>
+                <p className="font-bold text-[#10231C] tabular-nums">{toBanglaDigits(yearlySummary.totalDonations)} বার</p>
               </div>
               <div className="rounded-xl bg-emerald-50/80 px-3 py-2">
                 <p className="text-[11px] text-[#5B7068]">সাহায্যের কেস সম্পন্ন</p>
-                <p className="font-bold text-emerald-800">{yearlySummary.completedAidCases}টি</p>
+                <p className="font-bold text-emerald-800 tabular-nums">{toBanglaDigits(yearlySummary.completedAidCases)}টি</p>
               </div>
               <div className="rounded-xl bg-emerald-50/80 px-3 py-2">
                 <p className="text-[11px] text-[#5B7068]">মোট অনুদান সংগ্রহ</p>
@@ -805,28 +893,61 @@ export function SocialHomePage({ tab }: { tab: SocialTab }) {
           {loading ? (
             <SkeletonCards count={4} />
           ) : filteredActivities.length === 0 ? (
-            <div className="rounded-[22px] border border-[#10231C]/8 bg-white/95 p-6 text-center shadow-sm">
-              <Sparkles className="mx-auto h-10 w-10 text-emerald-300" />
-              <p className="mt-3 text-[15px] font-bold text-[#10231C]">
-                {activities.length === 0
-                  ? 'এখনো কোনো সামাজিক কার্যক্রম নেই'
-                  : 'এই ধরনের কোনো কার্যক্রম নেই'}
-              </p>
-              <p className="mt-1 text-[13px] text-[#5B7068]">
-                {activities.length === 0
-                  ? 'গাছ লাগানো, শীতবস্ত্র বিতরণ বা পরিষ্কার-পরিচ্ছন্নতা অভিযান যোগ করুন।'
-                  : 'অন্য ধরন নির্বাচন করে দেখুন।'}
-              </p>
-              {activities.length === 0 && canEditSocial && (
-                <button
-                  type="button"
-                  onClick={() => setActivitySheetOpen(true)}
-                  className="mt-4 inline-flex min-h-[48px] items-center gap-1.5 rounded-2xl bg-[#059669] px-5 text-[14px] font-bold text-white hover:bg-[#065F46]"
-                >
-                  <Plus className="h-4 w-4" />
-                  <span>প্রথম কার্যক্রম যোগ করুন</span>
-                </button>
-              )}
+            <div className="space-y-3">
+              <div className="rounded-[22px] border border-[#10231C]/8 bg-white/95 p-6 text-center shadow-sm">
+                <Sparkles className="mx-auto h-10 w-10 text-emerald-300" />
+                <p className="mt-3 text-[15px] font-bold text-[#10231C]">
+                  {activities.length === 0
+                    ? 'এখনো কোনো সামাজিক কার্যক্রম নেই'
+                    : 'এই ধরনের কোনো কার্যক্রম নেই'}
+                </p>
+                <p className="mt-1 text-[13px] text-[#5B7068]">
+                  {activities.length === 0
+                    ? 'গাছ লাগানো, শীতবস্ত্র বিতরণ বা পরিষ্কার-পরিচ্ছন্নতা অভিযান যোগ করুন।'
+                    : 'অন্য ধরন নির্বাচন করে দেখুন।'}
+                </p>
+                {activities.length === 0 && canEditSocial && (
+                  <button
+                    type="button"
+                    onClick={() => setActivitySheetOpen(true)}
+                    className="mt-4 inline-flex min-h-[48px] items-center gap-1.5 rounded-2xl bg-[#059669] px-5 text-[14px] font-bold text-white hover:bg-[#065F46]"
+                  >
+                    <Plus className="h-4 w-4" />
+                    <span>প্রথম কার্যক্রম যোগ করুন</span>
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                {[
+                  { title: 'বৃক্ষরোপণ ও সবুজায়ন', desc: 'এলাকার স্কুল ও রাস্তার পাশে চারা রোপণ ও স্বেচ্ছাসেবী দল গঠন।' },
+                  { title: 'রক্তের গ্রুপ নির্ণয় ক্যাম্প', desc: 'বিনামূল্যে রক্তের গ্রুপ পরীক্ষা ও নতুন দাতা নিবন্ধন কর্মসূচি।' },
+                  { title: 'শীতবস্ত্র ও ঈদ উপহার', desc: 'সুবিধাভোগী তালিকা ও ছবি গ্যালারিসহ স্বচ্ছ বিতরণ প্রতিবেদন।' },
+                ].map((tpl) => (
+                  <div key={tpl.title} className="rounded-[20px] border border-[#10231C]/8 bg-white/95 p-4 shadow-sm flex flex-col justify-between gap-2.5">
+                    <div>
+                      <p className="text-sm font-bold text-[#10231C]">{tpl.title}</p>
+                      <p className="mt-1 text-xs leading-relaxed text-[#5B7068]">{tpl.desc}</p>
+                    </div>
+                    {canEditSocial ? (
+                      <button
+                        type="button"
+                        onClick={() => setActivitySheetOpen(true)}
+                        className="min-h-[38px] rounded-xl bg-[#ECFDF5] px-3 text-xs font-bold text-[#065F46]"
+                      >
+                        কার্যক্রম শুরু করুন
+                      </button>
+                    ) : (
+                      <Link
+                        to="/volunteers"
+                        className="inline-flex min-h-[38px] items-center justify-center rounded-xl bg-[#ECFDF5] px-3 text-xs font-bold text-[#065F46]"
+                      >
+                        স্বেচ্ছাসেবী তালিকা →
+                      </Link>
+                    )}
+                  </div>
+                ))}
+              </div>
             </div>
           ) : (
             <div className="space-y-3 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0 xl:grid-cols-3">
@@ -873,13 +994,13 @@ export function SocialHomePage({ tab }: { tab: SocialTab }) {
                           )}
                         </p>
                         <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[12px] text-[#10231C]/80">
-                          <span className="inline-flex items-center gap-1">
+                          <span className="inline-flex items-center gap-1 tabular-nums">
                             <Users className="h-3.5 w-3.5 text-rose-600" />
-                            {vols.length} স্বেচ্ছাসেবক
+                            {toBanglaDigits(vols.length)} স্বেচ্ছাসেবক
                           </span>
                           {act.beneficiaryCount > 0 && (
-                            <span>
-                              · {act.beneficiaryCount} {act.beneficiaryLabel}
+                            <span className="tabular-nums">
+                              · {toBanglaDigits(act.beneficiaryCount)} {act.beneficiaryLabel}
                             </span>
                           )}
                         </div>

@@ -135,6 +135,11 @@ interface NoticeMeetingContextValue {
 
   createMeeting: (input: MeetingFormInput) => Promise<string>;
   updateMeeting: (meeting: MeetingRecord, input: MeetingFormInput) => Promise<void>;
+  saveMeetingMinutes: (
+    meeting: MeetingRecord,
+    minutesText: string,
+    minutesStatus: 'draft' | 'finalized',
+  ) => Promise<void>;
   cancelMeeting: (meeting: MeetingRecord, reason: string) => Promise<void>;
   submitRsvp: (meeting: MeetingRecord, choice: RsvpChoice) => Promise<void>;
   getMyRsvp: (meetingId: string) => RsvpChoice | null;
@@ -808,6 +813,33 @@ export function NoticeMeetingProvider({ children }: { children: ReactNode }) {
     [firebaseUser, profile, canManage],
   );
 
+  const saveMeetingMinutes = useCallback(
+    async (
+      meeting: MeetingRecord,
+      minutesText: string,
+      minutesStatus: 'draft' | 'finalized',
+    ): Promise<void> => {
+      if (!firebaseUser || !profile?.role || !canManage) {
+        throw new Error('permission-denied');
+      }
+      const cleanMinutes = minutesText.trim().slice(0, NOTICE_FIELD_LIMITS.MINUTES_MAX);
+      try {
+        await updateDoc(doc(db, 'meetings', meeting.id), {
+          minutesText: cleanMinutes,
+          minutesStatus,
+          minutesUpdatedBy: firebaseUser.uid,
+          minutesUpdatedByName: (profile.name || '').slice(0, 100),
+          minutesUpdatedAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, `meetings/${meeting.id}`);
+        throw error;
+      }
+    },
+    [firebaseUser, profile, canManage],
+  );
+
   const cancelMeeting = useCallback(
     async (meeting: MeetingRecord, reason: string): Promise<void> => {
       if (!firebaseUser || !profile?.role || !canManage) {
@@ -1099,6 +1131,7 @@ export function NoticeMeetingProvider({ children }: { children: ReactNode }) {
       isNoticeReadByMe,
       createMeeting,
       updateMeeting,
+      saveMeetingMinutes,
       cancelMeeting,
       submitRsvp,
       getMyRsvp,
@@ -1140,6 +1173,7 @@ export function NoticeMeetingProvider({ children }: { children: ReactNode }) {
       isNoticeReadByMe,
       createMeeting,
       updateMeeting,
+      saveMeetingMinutes,
       cancelMeeting,
       submitRsvp,
       getMyRsvp,

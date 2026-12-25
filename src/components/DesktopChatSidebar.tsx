@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { BellOff, Lock, MessageCircle, Users } from 'lucide-react';
 import { useChat } from '../context/ChatContext';
 import { formatRoomPreviewTime } from '../lib/chatTime';
+import { toBanglaDigits } from '../lib/format';
 import {
   CHAT_COMMITTEE_ROOM,
   CHAT_GENERAL_ROOM,
@@ -117,7 +118,7 @@ export function DesktopChatSidebar({
                           : 'bg-[#059669] text-white'
                       }`}
                     >
-                      {unread > 99 ? '99+' : unread}
+                      {unread > 99 ? '৯৯+' : toBanglaDigits(unread)}
                     </span>
                   )}
                 </div>

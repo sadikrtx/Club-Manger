@@ -965,7 +965,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <Bell className="h-4 w-4" />
               {totalNotificationCount > 0 && (
                 <span className="absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-bold leading-none text-white tabular-nums">
-                  {totalNotificationCount > 99 ? '99+' : totalNotificationCount}
+                  {totalNotificationCount > 99 ? '৯৯+' : toBanglaDigits(totalNotificationCount)}
                 </span>
               )}
             </Link>
@@ -1015,7 +1015,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                         className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left hover:bg-[#ECFDF5]"
                       >
                         <span className="truncate text-sm font-semibold text-[#10231C]">{m.name}</span>
-                        <span className="ml-2 shrink-0 text-xs text-[#47635A] tabular-nums">{m.memberNumber}</span>
+                        <span className="ml-2 shrink-0 text-xs text-[#47635A] tabular-nums">{toBanglaDigits(m.memberNumber)}</span>
                       </button>
                     ))}
                     {searchResults.notices.map((n) => (
@@ -1146,7 +1146,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                                   {m.name}
                                 </span>
                                 <span className="ml-2 shrink-0 text-xs text-[#47635A] tabular-nums">
-                                  {m.memberNumber}
+                                  {toBanglaDigits(m.memberNumber)}
                                 </span>
                               </button>
                             ))}
@@ -1286,7 +1286,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   <Bell className="h-[18px] w-[18px]" />
                   {totalNotificationCount > 0 && (
                     <span className="absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-bold leading-none text-white tabular-nums">
-                      {totalNotificationCount > 99 ? '99+' : totalNotificationCount}
+                      {totalNotificationCount > 99 ? '৯৯+' : toBanglaDigits(totalNotificationCount)}
                     </span>
                   )}
                 </button>
@@ -1322,7 +1322,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                               অপেক্ষমাণ প্রবেশ অনুরোধ
                             </span>
                             <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold tabular-nums text-amber-800">
-                              {pendingCount}
+                              {toBanglaDigits(pendingCount)}
                             </span>
                           </Link>
                         )}
@@ -1335,7 +1335,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                               নতুন সদস্য আবেদন
                             </span>
                             <span className="rounded-full bg-[#ECFDF5] px-2 py-0.5 text-xs font-bold tabular-nums text-[#065F46]">
-                              {pendingApplicationsCount}
+                              {toBanglaDigits(pendingApplicationsCount)}
                             </span>
                           </Link>
                         )}
@@ -1348,7 +1348,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                               অপঠিত নোটিশ
                             </span>
                             <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold tabular-nums text-emerald-800">
-                              {unreadNoticeCount}
+                              {toBanglaDigits(unreadNoticeCount)}
                             </span>
                           </Link>
                         )}

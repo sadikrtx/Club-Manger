@@ -6,7 +6,11 @@ import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
+  const buildId = process.env.BUILD_ID || Date.now().toString(36);
   return {
+    define: {
+      __APP_BUILD_ID__: JSON.stringify(buildId),
+    },
     plugins: [
       react(),
       tailwindcss(),
@@ -32,8 +36,11 @@ export default defineConfig(() => {
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+          cleanupOutdatedCaches: true,
+          skipWaiting: true,
+          clientsClaim: true,
           navigateFallback: '/index.html',
-          navigateFallbackDenylist: [/^\/api\//, /^\/robots\.txt$/, /^\/sitemap\.xml$/],
+          navigateFallbackDenylist: [/^\/api\//, /^\/robots\.txt$/, /^\/sitemap\.xml$/, /^\/version\.json$/],
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           runtimeCaching: [
             {
@@ -65,6 +72,9 @@ export default defineConfig(() => {
           }
           const distDir = path.resolve(__dirname, 'dist');
           const publicDir = path.resolve(__dirname, 'public');
+          if (fs.existsSync(distDir)) {
+            fs.writeFileSync(path.resolve(distDir, 'version.json'), JSON.stringify({buildId}), 'utf8');
+          }
           for (const staticName of ['robots.txt', 'sitemap.xml']) {
             const srcFile = path.resolve(publicDir, staticName);
             const destFile = path.resolve(distDir, staticName);

@@ -15,11 +15,19 @@ import {
 } from '../types/noticeMeeting';
 import { BanglaDateInput } from './BanglaDateInput';
 
+export interface NoticeFormPreset {
+  title: string;
+  body: string;
+  category: NoticeCategory;
+  pinned?: boolean;
+}
+
 interface NoticeFormSheetProps {
   open: boolean;
   onClose: () => void;
   editingNotice?: NoticeRecord | null;
   initialPhotoUrl?: string | null;
+  initialPreset?: NoticeFormPreset | null;
   onSaved: (message: string, noticeId?: string) => void;
 }
 
@@ -28,6 +36,7 @@ export function NoticeFormSheet({
   onClose,
   editingNotice = null,
   initialPhotoUrl = null,
+  initialPreset = null,
   onSaved,
 }: NoticeFormSheetProps) {
   const { createNotice, updateNotice } = useNoticeMeeting();
@@ -72,6 +81,17 @@ export function NoticeFormSheet({
       setJanazaTime(editingNotice.janazaTime || '');
       setJanazaPlace(editingNotice.janazaPlace || '');
       setPhotoPreview(initialPhotoUrl || null);
+    } else if (initialPreset) {
+      setTitle(initialPreset.title);
+      setBody(initialPreset.body);
+      setCategory(initialPreset.category);
+      setAudience(AudienceScope.ALL);
+      setPinned(Boolean(initialPreset.pinned));
+      setExpiryDate('');
+      setDeceasedName('');
+      setJanazaTime('');
+      setJanazaPlace('');
+      setPhotoPreview(null);
     } else {
       setTitle('');
       setBody('');
@@ -84,7 +104,7 @@ export function NoticeFormSheet({
       setJanazaPlace('');
       setPhotoPreview(null);
     }
-  }, [open, editingNotice, initialPhotoUrl]);
+  }, [open, editingNotice, initialPhotoUrl, initialPreset]);
 
   const handlePhotoPick = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];

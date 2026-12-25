@@ -32,6 +32,7 @@ import { useSettings } from '../context/SettingsContext';
 import { logClubAudit } from '../lib/audit';
 import { resolveEffectiveClubId } from '../lib/clubScope';
 import { buildBloodNeedBroadcastText, buildWhatsAppShareUrl } from '../lib/share';
+import { toBanglaDigits } from '../lib/format';
 import {
   COMMITTEE_ROLES,
   ClubRole,
@@ -194,7 +195,7 @@ export function NotificationsPage({ onToast }: NotificationsPageProps) {
       items.push({
         id: 'pending-apps',
         kind: 'approval',
-        title: `${pendingApplicationsCount}টি নতুন সদস্য আবেদন অপেক্ষমাণ`,
+        title: `${toBanglaDigits(pendingApplicationsCount)}টি নতুন সদস্য আবেদন অপেক্ষমাণ`,
         subtitle: 'যাচাই ও অনুমোদনের জন্য ক্লিক করুন',
         to: '/applications',
         unread: true,
@@ -204,7 +205,7 @@ export function NotificationsPage({ onToast }: NotificationsPageProps) {
       items.push({
         id: 'pending-join',
         kind: 'approval',
-        title: `${pendingCount}টি অ্যাকাউন্ট প্রবেশ অনুরোধ অপেক্ষমাণ`,
+        title: `${toBanglaDigits(pendingCount)}টি অ্যাকাউন্ট প্রবেশ অনুরোধ অপেক্ষমাণ`,
         subtitle: 'অনুমোদন প্যানেলে দেখুন',
         to: '/approvals',
         unread: true,
@@ -296,14 +297,14 @@ export function NotificationsPage({ onToast }: NotificationsPageProps) {
       void logClubAudit({
         action: 'blood_broadcast_shared',
         category: 'notification',
-        summary: `জরুরি রক্তের ডাক (${bloodGroup}) — ${hospital.trim()} (${matchingDonors.length} জন দাতা মিলেছে)`,
+        summary: `জরুরি রক্তের ডাক (${bloodGroup}) — ${hospital.trim()} (${toBanglaDigits(matchingDonors.length)} জন দাতা মিলেছে)`,
         actorUid: firebaseUser.uid,
         actorName: profile.name || 'সদস্য',
         actorRole: profile.role || '',
       });
     }
     window.open(buildWhatsAppShareUrl(text), '_blank', 'noopener,noreferrer');
-    onToast('success', `WhatsApp বার্তা প্রস্তুত হয়েছে (${matchingDonors.length} জন ${bloodGroup} দাতা)।`);
+    onToast('success', `WhatsApp বার্তা প্রস্তুত হয়েছে (${toBanglaDigits(matchingDonors.length)} জন ${bloodGroup} দাতা)।`);
   };
 
   const totalUnread = unreadNoticeCount + unreadClubNotifs.length;
@@ -318,7 +319,7 @@ export function NotificationsPage({ onToast }: NotificationsPageProps) {
           <div>
             <h1 className="text-xl font-bold text-[#10231C]">নোটিফিকেশন সেন্টার</h1>
             <p className="text-xs text-[#47635A]">
-              অপঠিত বিজ্ঞপ্তি: {totalUnread}টি · কাজ, স্বেচ্ছাসেবী, অনুমোদন ও নোটিশ এক ইনবক্সে।
+              অপঠিত বিজ্ঞপ্তি: {toBanglaDigits(totalUnread)}টি · কাজ, স্বেচ্ছাসেবী, অনুমোদন ও নোটিশ এক ইনবক্সে।
             </p>
           </div>
         </div>
@@ -353,7 +354,7 @@ export function NotificationsPage({ onToast }: NotificationsPageProps) {
             <div>
               <h2 className="text-base font-bold text-[#10231C]">জরুরি রক্তের প্রয়োজন (ব্রডকাস্ট)</h2>
               <p className="text-xs text-[#47635A]">
-                নির্বাচিত গ্রুপের সক্রিয় দাতা: {matchingDonors.length} জন
+                নির্বাচিত গ্রুপের সক্রিয় দাতা: {toBanglaDigits(matchingDonors.length)} জন
               </p>
             </div>
           </div>

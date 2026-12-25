@@ -50,6 +50,7 @@ export const NOTICE_FIELD_LIMITS = {
   AGENDA_MAX: 3000,
   CANCEL_REASON_MAX: 300,
   DECISION_TEXT_MAX: 500,
+  MINUTES_MAX: 8000,
 } as const;
 
 export interface NoticeRecord {
@@ -102,6 +103,11 @@ export interface MeetingRecord {
   authorUid: string;
   authorName: string;
   authorRole: ClubRole;
+  minutesText?: string;
+  minutesStatus?: 'draft' | 'finalized';
+  minutesUpdatedBy?: string;
+  minutesUpdatedByName?: string;
+  minutesUpdatedAt?: Timestamp;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
 }

@@ -171,7 +171,7 @@ export function CertificatesIdPage() {
                 <option value="">— কাস্টম নাম লিখুন —</option>
                 {activeMembers.map((m) => (
                   <option key={m.id} value={m.id}>
-                    {m.name} ({m.memberNumber})
+                    {m.name} ({toBanglaDigits(m.memberNumber)})
                   </option>
                 ))}
               </select>
@@ -347,7 +347,7 @@ export function CertificatesIdPage() {
                       <p className="text-[11px] font-semibold text-[#059669]">
                         {ROLE_META[m.role]?.label || 'সদস্য'}
                       </p>
-                      <p className="text-[11px] tabular-nums text-[#47635A]">{m.memberNumber}</p>
+                      <p className="text-[11px] tabular-nums text-[#47635A]">{toBanglaDigits(m.memberNumber)}</p>
                       {m.bloodGroup !== 'unknown' && (
                         <p className="text-[10px] font-bold text-rose-700">রক্ত: {m.bloodGroup}</p>
                       )}

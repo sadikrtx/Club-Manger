@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   ClipboardList,
   Eye,
+  FileText,
   Image as ImageIcon,
   MapPin,
   Megaphone,
@@ -15,8 +16,8 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { MeetingFormSheet } from '../components/MeetingFormSheet';
-import { NoticeFormSheet } from '../components/NoticeFormSheet';
+import { MeetingFormSheet, type MeetingFormPreset } from '../components/MeetingFormSheet';
+import { NoticeFormSheet, type NoticeFormPreset } from '../components/NoticeFormSheet';
 import { SkeletonCards } from '../components/SkeletonCards';
 import {
   type NoticeFilter,
@@ -29,6 +30,7 @@ import {
   getMeetingPhase,
   isNoticeExpired,
 } from '../lib/datetime';
+import { toBanglaDigits } from '../lib/format';
 import { ROLE_META } from '../lib/roles';
 import {
   AUDIENCE_LABEL,
@@ -60,6 +62,7 @@ export function NoticesMeetingsPage({ onToast }: NoticesMeetingsPageProps) {
     readsByNotice,
     readNoticeIds,
     meetings,
+    decisions,
     rsvpsByMeeting,
     pendingDecisions,
     unreadNoticeCount,
@@ -77,16 +80,36 @@ export function NoticesMeetingsPage({ onToast }: NoticesMeetingsPageProps) {
 
   const [searchParams, setSearchParams] = useSearchParams();
   const [noticeSheetOpen, setNoticeSheetOpen] = useState(false);
+  const [noticePreset, setNoticePreset] = useState<NoticeFormPreset | null>(null);
   const [meetingSheetOpen, setMeetingSheetOpen] = useState(false);
+  const [meetingPreset, setMeetingPreset] = useState<MeetingFormPreset | null>(null);
+  const [meetingFilter, setMeetingFilter] = useState<'all' | 'minutes' | 'upcoming'>('all');
 
   useEffect(() => {
+    const segParam = searchParams.get('segment');
+    if (segParam === 'meetings' || segParam === 'notices') {
+      setSegment(segParam);
+      const next = new URLSearchParams(searchParams);
+      next.delete('segment');
+      setSearchParams(next, { replace: true });
+    }
     if (searchParams.get('add') === '1' && canManage) {
+      setNoticePreset(null);
       setNoticeSheetOpen(true);
       const next = new URLSearchParams(searchParams);
       next.delete('add');
       setSearchParams(next, { replace: true });
     }
-  }, [searchParams, setSearchParams, canManage]);
+  }, [searchParams, setSearchParams, setSegment, canManage]);
+
+  const decisionsByMeeting = useMemo(() => {
+    const map: Record<string, typeof decisions> = {};
+    for (const d of decisions) {
+      if (!map[d.meetingId]) map[d.meetingId] = [];
+      map[d.meetingId].push(d);
+    }
+    return map;
+  }, [decisions]);
 
   const visibleNotices = useMemo(() => {
     const base = canManage && showArchive ? archivedNotices : activeNotices;
@@ -105,14 +128,28 @@ export function NoticesMeetingsPage({ onToast }: NoticesMeetingsPageProps) {
 
   const visibleMeetings = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return meetings;
-    return meetings.filter(
-      (m) =>
+    return meetings.filter((m) => {
+      const mDecisions = decisionsByMeeting[m.id] || [];
+      if (meetingFilter === 'minutes') {
+        if (!m.minutesText?.trim() && mDecisions.length === 0) return false;
+      } else if (meetingFilter === 'upcoming') {
+        const p = getMeetingPhase(m);
+        if (p !== 'upcoming' && p !== 'today') return false;
+      }
+      if (!q) return true;
+      return (
         m.title.toLowerCase().includes(q) ||
         m.place.toLowerCase().includes(q) ||
-        m.agenda.toLowerCase().includes(q),
-    );
-  }, [meetings, searchQuery]);
+        m.agenda.toLowerCase().includes(q) ||
+        (m.minutesText || '').toLowerCase().includes(q) ||
+        mDecisions.some(
+          (d) =>
+            d.text.toLowerCase().includes(q) ||
+            (d.responsibleMemberName || '').toLowerCase().includes(q),
+        )
+      );
+    });
+  }, [meetings, decisionsByMeeting, meetingFilter, searchQuery]);
 
   return (
     <div className="space-y-4">
@@ -135,7 +172,7 @@ export function NoticesMeetingsPage({ onToast }: NoticesMeetingsPageProps) {
 
           {unreadNoticeCount > 0 && (
             <span className="shrink-0 whitespace-nowrap rounded-full bg-[#059669] px-3 py-1 text-xs font-bold tabular-nums text-white shadow-sm">
-              {unreadNoticeCount}টি অপঠিত
+              {toBanglaDigits(unreadNoticeCount)}টি অপঠিত
             </span>
           )}
         </div>
@@ -155,7 +192,7 @@ export function NoticesMeetingsPage({ onToast }: NoticesMeetingsPageProps) {
             <span>নোটিশ</span>
             {unreadNoticeCount > 0 && (
               <span className="min-w-[20px] rounded-full bg-[#059669] px-1.5 py-0.5 text-[11px] font-bold leading-none tabular-nums text-white">
-                {unreadNoticeCount > 99 ? '99+' : unreadNoticeCount}
+                {unreadNoticeCount > 99 ? '৯৯+' : toBanglaDigits(unreadNoticeCount)}
               </span>
             )}
           </button>
@@ -170,9 +207,9 @@ export function NoticesMeetingsPage({ onToast }: NoticesMeetingsPageProps) {
             }`}
           >
             <CalendarClock className="h-4 w-4 shrink-0" />
-            <span>সভা</span>
+            <span>সভা ও কার্যবিবরণী</span>
             <span className="text-xs font-semibold tabular-nums text-[#47635A]">
-              ({meetings.length})
+              ({toBanglaDigits(meetings.length)})
             </span>
           </button>
         </div>
@@ -187,7 +224,7 @@ export function NoticesMeetingsPage({ onToast }: NoticesMeetingsPageProps) {
             <span className="whitespace-nowrap">বাকি সিদ্ধান্ত</span>
             {pendingDecisions.length > 0 && (
               <span className="min-w-[22px] rounded-full bg-[#059669] px-1.5 py-0.5 text-center text-[11px] font-bold leading-none tabular-nums text-white">
-                {pendingDecisions.length}
+                {toBanglaDigits(pendingDecisions.length)}
               </span>
             )}
           </Link>
@@ -195,7 +232,10 @@ export function NoticesMeetingsPage({ onToast }: NoticesMeetingsPageProps) {
           {canManage && segment === 'notices' && (
             <button
               type="button"
-              onClick={() => setNoticeSheetOpen(true)}
+              onClick={() => {
+                setNoticePreset(null);
+                setNoticeSheetOpen(true);
+              }}
               className="tap-scale inline-flex min-h-[48px] flex-1 items-center justify-center gap-1.5 rounded-2xl bg-[#059669] px-4 text-sm font-bold text-white shadow-sm hover:bg-[#065F46]"
             >
               <Plus className="h-4 w-4 shrink-0" />
@@ -206,7 +246,10 @@ export function NoticesMeetingsPage({ onToast }: NoticesMeetingsPageProps) {
           {canManage && segment === 'meetings' && (
             <button
               type="button"
-              onClick={() => setMeetingSheetOpen(true)}
+              onClick={() => {
+                setMeetingPreset(null);
+                setMeetingSheetOpen(true);
+              }}
               className="tap-scale inline-flex min-h-[48px] flex-1 items-center justify-center gap-1.5 rounded-2xl bg-[#059669] px-4 text-sm font-bold text-white shadow-sm hover:bg-[#065F46]"
             >
               <Plus className="h-4 w-4 shrink-0" />
@@ -226,7 +269,7 @@ export function NoticesMeetingsPage({ onToast }: NoticesMeetingsPageProps) {
           placeholder={
             segment === 'notices'
               ? 'যেমন: নোটিশের শিরোনাম বা বিষয় খুঁজুন'
-              : 'যেমন: সভার নাম বা স্থান খুঁজুন'
+              : 'সভার নাম, স্থান, কার্যবিবরণী বা সিদ্ধান্ত খুঁজুন'
           }
           className="w-full min-h-[48px] rounded-xl bg-transparent pl-10 pr-10 text-base text-[#10231C] placeholder:text-[#47635A]/70 focus:outline-none"
         />
@@ -282,7 +325,7 @@ export function NoticesMeetingsPage({ onToast }: NoticesMeetingsPageProps) {
                 }`}
               >
                 <Archive className="h-3.5 w-3.5" />
-                <span>আর্কাইভ ({archivedNotices.length})</span>
+                <span className="tabular-nums">আর্কাইভ ({toBanglaDigits(archivedNotices.length)})</span>
               </button>
             )}
           </div>
@@ -290,29 +333,110 @@ export function NoticesMeetingsPage({ onToast }: NoticesMeetingsPageProps) {
           {loading ? (
             <SkeletonCards count={4} />
           ) : visibleNotices.length === 0 ? (
-            <div className="list-card rounded-[22px] p-8 text-center">
-              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-amber-100 text-amber-700">
-                {showArchive ? <Archive className="h-7 w-7" /> : <Megaphone className="h-7 w-7" />}
+            <div className="space-y-3">
+              <div className="list-card rounded-[22px] p-6 text-center">
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-amber-100 text-amber-700">
+                  {showArchive ? <Archive className="h-6 w-6" /> : <Megaphone className="h-6 w-6" />}
+                </div>
+                <h2 className="mt-3 text-lg font-bold text-[#10231C]">
+                  {showArchive ? 'আর্কাইভে কোনো নোটিশ নেই' : 'কোনো নোটিশ পাওয়া যায়নি'}
+                </h2>
+                <p className="mt-1 text-sm text-[#47635A]">
+                  {searchQuery || noticeFilter !== 'all'
+                    ? 'ফিল্টার বা খোঁজার লেখা বদলে আবার চেষ্টা করুন।'
+                    : canManage
+                      ? 'ক্লাবের সদস্যদের জানাতে প্রথম নোটিশ প্রকাশ করুন।'
+                      : 'নতুন কোনো নোটিশ প্রকাশিত হলে এখানে দেখা যাবে।'}
+                </p>
+                {canManage && !showArchive && !searchQuery && noticeFilter === 'all' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNoticePreset(null);
+                      setNoticeSheetOpen(true);
+                    }}
+                    className="tap-scale mt-4 inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-2xl bg-[#059669] px-5 text-sm font-bold text-white shadow-sm hover:bg-[#065F46]"
+                  >
+                    <Plus className="h-4 w-4" />
+                    <span>নতুন নোটিশ প্রকাশ করুন</span>
+                  </button>
+                )}
               </div>
-              <h2 className="mt-3 text-lg font-bold text-[#10231C]">
-                {showArchive ? 'আর্কাইভে কোনো নোটিশ নেই' : 'কোনো নোটিশ পাওয়া যায়নি'}
-              </h2>
-              <p className="mt-1 text-sm text-[#47635A]">
-                {searchQuery || noticeFilter !== 'all'
-                  ? 'ফিল্টার বা খোঁজার লেখা বদলে আবার চেষ্টা করুন।'
-                  : canManage
-                    ? 'ক্লাবের সদস্যদের জানাতে প্রথম নোটিশ প্রকাশ করুন।'
-                    : 'নতুন কোনো নোটিশ প্রকাশিত হলে এখানে দেখা যাবে।'}
-              </p>
-              {canManage && !showArchive && !searchQuery && noticeFilter === 'all' && (
-                <button
-                  type="button"
-                  onClick={() => setNoticeSheetOpen(true)}
-                  className="tap-scale mt-4 inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl bg-[#059669] px-5 text-sm font-bold text-white shadow-sm hover:bg-[#065F46]"
-                >
-                  <Plus className="h-4 w-4" />
-                  <span>নতুন নোটিশ প্রকাশ করুন</span>
-                </button>
+
+              {!showArchive && (
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+                  {(canManage
+                    ? [
+                        {
+                          label: 'মাসিক চাঁদা বিজ্ঞপ্তি',
+                          desc: 'সদস্যদের চলতি মাসের চাঁদা পরিশোধের তাগাদা',
+                          preset: {
+                            title: 'চলতি মাসের চাঁদা পরিশোধ সংক্রান্ত বিজ্ঞপ্তি',
+                            body: 'সকল সম্মানিত সদস্যকে অনুরোধ করা যাচ্ছে, নির্ধারিত সময়ের মধ্যে চলতি মাসের ক্লাব চাঁদা bKash/Nagad অথবা কোষাধ্যক্ষের নিকট পরিশোধ করুন।',
+                            category: NoticeCategory.GENERAL,
+                          },
+                        },
+                        {
+                          label: 'জরুরি ঘোষণা',
+                          desc: 'তাৎক্ষণিক গুরুত্বপূর্ণ বিষয় সবার কাছে পিন করুন',
+                          preset: {
+                            title: 'সদস্যদের জন্য জরুরি বিজ্ঞপ্তি',
+                            body: 'ক্লাবের জরুরি প্রয়োজনে সকল সদস্যকে নির্ধারিত সময়ে উপস্থিত থাকার জন্য বিশেষভাবে অনুরোধ করা হচ্ছে।',
+                            category: NoticeCategory.URGENT,
+                            pinned: true,
+                          },
+                        },
+                        {
+                          label: 'টুর্নামেন্ট / ক্রীড়া খবর',
+                          desc: 'আগামী ম্যাচ ও খেলোয়াড় নির্বাচনের ঘোষণা',
+                          preset: {
+                            title: 'ক্রীড়া ও অনুশীলন কর্মসূচির নোটিশ',
+                            body: 'আসন্ন ম্যাচ ও দলীয় অনুশীলনে অংশগ্রহণের জন্য সকল খেলোয়াড়কে সময়মতো মাঠে উপস্থিত থাকতে অনুরোধ করা হলো।',
+                            category: NoticeCategory.SPORTS,
+                          },
+                        },
+                        {
+                          label: 'শোক ও দোয়া সংবাদ',
+                          desc: 'জানাজার সময় ও স্থানের তথ্যসহ শোক বার্তা',
+                          preset: {
+                            title: 'ইন্না লিল্লাহি ওয়া ইন্না ইলাইহি রাজিউন',
+                            body: 'ক্লাবের পক্ষ থেকে গভীর শোক ও শোকসন্তপ্ত পরিবারের প্রতি আন্তরিক সমবেদনা জানানো হচ্ছে।',
+                            category: NoticeCategory.JANAZA,
+                          },
+                        },
+                      ]
+                    : []
+                  ).map((tpl) => (
+                    <div key={tpl.label} className="list-card flex flex-col justify-between gap-2.5 rounded-[20px] p-4">
+                      <div>
+                        <p className="text-sm font-bold text-[#10231C]">{tpl.label}</p>
+                        <p className="mt-1 text-xs text-[#47635A]">{tpl.desc}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNoticePreset(tpl.preset);
+                          setNoticeSheetOpen(true);
+                        }}
+                        className="tap-scale min-h-[38px] rounded-xl bg-[#ECFDF5] px-3 text-xs font-bold text-[#065F46]"
+                      >
+                        টেমপ্লেট ব্যবহার করুন →
+                      </button>
+                    </div>
+                  ))}
+                  {!canManage && (
+                    <>
+                      <Link to="/calendar" className="list-card rounded-[20px] p-4 hover:bg-white">
+                        <p className="text-sm font-bold text-[#10231C]">ক্লাব ক্যালেন্ডার</p>
+                        <p className="mt-1 text-xs text-[#47635A]">সামনের সভা, অনুষ্ঠান ও খেলার সময়সূচি দেখুন →</p>
+                      </Link>
+                      <Link to="/chat" className="list-card rounded-[20px] p-4 hover:bg-white">
+                        <p className="text-sm font-bold text-[#10231C]">ক্লাব চ্যাট</p>
+                        <p className="mt-1 text-xs text-[#47635A]">সদস্যদের সাথে দলীয় আলোচনায় যোগ দিন →</p>
+                      </Link>
+                    </>
+                  )}
+                </div>
               )}
             </div>
           ) : (
@@ -434,7 +558,7 @@ export function NoticesMeetingsPage({ onToast }: NoticesMeetingsPageProps) {
                         )}
                         <span className="inline-flex items-center gap-1 tabular-nums">
                           <Eye className="h-3.5 w-3.5" />
-                          <span>{readCount}</span>
+                          <span>{toBanglaDigits(readCount)}</span>
                         </span>
                       </div>
                     </div>
@@ -455,33 +579,128 @@ export function NoticesMeetingsPage({ onToast }: NoticesMeetingsPageProps) {
       {/* Meetings Segment */}
       {segment === 'meetings' && (
         <section className="space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            {(
+              [
+                { key: 'all', label: `সব সভা (${toBanglaDigits(meetings.length)})` },
+                { key: 'minutes', label: 'কার্যবিবরণীযুক্ত' },
+                { key: 'upcoming', label: 'আসন্ন ও আজ' },
+              ] as const
+            ).map((chip) => (
+              <button
+                key={chip.key}
+                type="button"
+                onClick={() => setMeetingFilter(chip.key)}
+                className={`tap-scale min-h-[42px] whitespace-nowrap rounded-full px-3.5 text-xs font-bold transition-colors sm:text-sm ${
+                  meetingFilter === chip.key
+                    ? 'bg-[#059669] text-white shadow-sm'
+                    : 'border border-white bg-white/80 text-[#47635A] hover:bg-white'
+                }`}
+              >
+                {chip.label}
+              </button>
+            ))}
+          </div>
+
           {loading ? (
             <SkeletonCards count={4} />
           ) : visibleMeetings.length === 0 ? (
-            <div className="list-card rounded-[22px] p-8 text-center">
-              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
-                <CalendarClock className="h-7 w-7" />
+            <div className="space-y-3">
+              <div className="list-card rounded-[22px] p-6 text-center">
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+                  <CalendarClock className="h-6 w-6" />
+                </div>
+                <h2 className="mt-3 text-lg font-bold text-[#10231C]">
+                  কোনো সভা নির্ধারিত নেই
+                </h2>
+                <p className="mt-1 text-sm text-[#47635A]">
+                  {searchQuery || meetingFilter !== 'all'
+                    ? 'ফিল্টার বা খোঁজার লেখা বদলে আবার চেষ্টা করুন।'
+                    : canManage
+                      ? 'ক্লাবের আলোচনার জন্য প্রথম সভা নির্ধারণ করুন এবং কার্যবিবরণী সংরক্ষণ করুন।'
+                      : 'নতুন কোনো সভা ঘোষণা হলে এখানে দেখা যাবে।'}
+                </p>
+                {canManage && !searchQuery && meetingFilter === 'all' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMeetingPreset(null);
+                      setMeetingSheetOpen(true);
+                    }}
+                    className="tap-scale mt-4 inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-2xl bg-[#059669] px-5 text-sm font-bold text-white shadow-sm hover:bg-[#065F46]"
+                  >
+                    <Plus className="h-4 w-4" />
+                    <span>নতুন সভা নির্ধারণ করুন</span>
+                  </button>
+                )}
               </div>
-              <h2 className="mt-3 text-lg font-bold text-[#10231C]">
-                কোনো সভা নির্ধারিত নেই
-              </h2>
-              <p className="mt-1 text-sm text-[#47635A]">
-                {searchQuery
-                  ? 'খোঁজার লেখা বদলে আবার চেষ্টা করুন।'
-                  : canManage
-                    ? 'ক্লাবের আলোচনার জন্য প্রথম সভা নির্ধারণ করুন।'
-                    : 'নতুন কোনো সভা ঘোষণা হলে এখানে দেখা যাবে।'}
-              </p>
-              {canManage && !searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setMeetingSheetOpen(true)}
-                  className="tap-scale mt-4 inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl bg-[#059669] px-5 text-sm font-bold text-white shadow-sm hover:bg-[#065F46]"
-                >
-                  <Plus className="h-4 w-4" />
-                  <span>নতুন সভা নির্ধারণ করুন</span>
-                </button>
-              )}
+
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                {(canManage
+                  ? [
+                      {
+                        label: 'মাসিক কার্যনির্বাহী সভা',
+                        desc: 'চাঁদা আদায়, খরচ অনুমোদন ও চলমান কাজের অগ্রগতি পর্যালোচনা',
+                        preset: {
+                          title: 'মাসিক কার্যনির্বাহী কমিটির সভা',
+                          place: 'ক্লাব কার্যালয়',
+                          agenda: '১. বিগত সভার কার্যবিবরণী পাঠ ও অনুমোদন\n২. মাসিক তহবিল ও চাঁদা পর্যালোচনা\n৩. আসন্ন সামাজিক ও ক্রীড়া কর্মসূচি',
+                          audience: AudienceScope.COMMITTEE,
+                        },
+                      },
+                      {
+                        label: 'সাধারণ সভা (সব সদস্য)',
+                        desc: 'সদস্যদের মতামত, নতুন উদ্যোগ ও দায়িত্ব বণ্টনের আলোচনা',
+                        preset: {
+                          title: 'সকল সদস্যের সাধারণ সভা',
+                          place: 'ক্লাব প্রাঙ্গণ',
+                          agenda: '১. ক্লাবের সাম্প্রতিক কার্যক্রম উপস্থাপন\n২. সদস্যদের পরামর্শ গ্রহণ\n৩. নতুন সিদ্ধান্ত ও দায়িত্ব বণ্টন',
+                          audience: AudienceScope.ALL,
+                        },
+                      },
+                      {
+                        label: 'অনুষ্ঠান / টুর্নামেন্ট প্রস্তুতি',
+                        desc: 'বাজেট, স্বেচ্ছাসেবী দল ও মাঠ/স্থান ব্যবস্থাপনা চূড়ান্তকরণ',
+                        preset: {
+                          title: 'আসন্ন অনুষ্ঠান ও ক্রীড়া প্রস্তুতি সভা',
+                          place: 'ক্লাব কার্যালয়',
+                          agenda: '১. বাজেট ও স্পন্সরশিপ পরিকল্পনা\n২. স্বেচ্ছাসেবী দায়িত্ব বণ্টন\n৩. তারিখ ও অতিথি তালিকা চূড়ান্তকরণ',
+                          audience: AudienceScope.ALL,
+                        },
+                      },
+                    ]
+                  : []
+                ).map((tpl) => (
+                  <div key={tpl.label} className="list-card flex flex-col justify-between gap-2.5 rounded-[20px] p-4">
+                    <div>
+                      <p className="text-sm font-bold text-[#10231C]">{tpl.label}</p>
+                      <p className="mt-1 text-xs text-[#47635A]">{tpl.desc}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMeetingPreset(tpl.preset);
+                        setMeetingSheetOpen(true);
+                      }}
+                      className="tap-scale min-h-[38px] rounded-xl bg-[#ECFDF5] px-3 text-xs font-bold text-[#065F46]"
+                    >
+                      এই সভা তৈরি করুন →
+                    </button>
+                  </div>
+                ))}
+                {!canManage && (
+                  <>
+                    <Link to="/notices/decisions" className="list-card rounded-[20px] p-4 hover:bg-white sm:col-span-2">
+                      <p className="text-sm font-bold text-[#10231C]">বাকি সিদ্ধান্ত ও দায়িত্ব</p>
+                      <p className="mt-1 text-xs text-[#47635A]">সভার গৃহীত সব সিদ্ধান্ত ও দায়িত্বপ্রাপ্ত তালিকা দেখুন →</p>
+                    </Link>
+                    <Link to="/vault" className="list-card rounded-[20px] p-4 hover:bg-white">
+                      <p className="text-sm font-bold text-[#10231C]">নথি ও আর্কাইভ</p>
+                      <p className="mt-1 text-xs text-[#47635A]">সভার পুরোনো নথি ও গঠনতন্ত্র দেখুন →</p>
+                    </Link>
+                  </>
+                )}
+              </div>
             </div>
           ) : (
             <div className="space-y-3 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0 xl:grid-cols-3">
@@ -491,6 +710,8 @@ export function NoticesMeetingsPage({ onToast }: NoticesMeetingsPageProps) {
                 const meetingRsvps = rsvpsByMeeting[meeting.id] || [];
                 const yesCount = meetingRsvps.filter((r) => r.response === RsvpChoice.YES).length;
                 const noCount = meetingRsvps.filter((r) => r.response === RsvpChoice.NO).length;
+                const meetingDecisions = decisionsByMeeting[meeting.id] || [];
+                const hasMinutes = Boolean(meeting.minutesText?.trim());
 
                 return (
                   <Link
@@ -498,7 +719,7 @@ export function NoticesMeetingsPage({ onToast }: NoticesMeetingsPageProps) {
                     to={`/meetings/${meeting.id}`}
                     className="glass-surface card-hover tap-scale flex h-full flex-col overflow-hidden rounded-[22px] hover:bg-white/85"
                   >
-                    {/* Solid violet-to-indigo gradient header strip */}
+                    {/* Solid header strip */}
                     <div className="bg-gradient-to-r from-emerald-600 to-emerald-600 px-4 py-3 text-white">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="inline-flex items-center gap-1.5 text-sm font-bold tabular-nums">
@@ -531,6 +752,25 @@ export function NoticesMeetingsPage({ onToast }: NoticesMeetingsPageProps) {
                         <span className="break-words">{meeting.place}</span>
                       </p>
 
+                      {(hasMinutes || meetingDecisions.length > 0) && (
+                        <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                          {hasMinutes && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-[#ECFDF5] px-2.5 py-0.5 text-[11px] font-bold text-[#065F46]">
+                              <FileText className="h-3 w-3" />
+                              <span>
+                                কার্যবিবরণী ({meeting.minutesStatus === 'finalized' ? 'চূড়ান্ত' : 'খসড়া'})
+                              </span>
+                            </span>
+                          )}
+                          {meetingDecisions.length > 0 && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold tabular-nums text-amber-800">
+                              <ClipboardList className="h-3 w-3" />
+                              <span>সিদ্ধান্ত: {toBanglaDigits(meetingDecisions.length)}টি</span>
+                            </span>
+                          )}
+                        </div>
+                      )}
+
                       {meeting.cancelReason && phase === 'cancelled' && (
                         <p className="mt-2 rounded-xl bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-800">
                           বাতিলের কারণ: {meeting.cancelReason}
@@ -540,11 +780,11 @@ export function NoticesMeetingsPage({ onToast }: NoticesMeetingsPageProps) {
                       <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-[#10231C]/8 pt-2.5 text-xs font-semibold text-[#47635A]">
                         <span className="inline-flex items-center gap-1 text-emerald-700 tabular-nums">
                           <CheckCircle2 className="h-3.5 w-3.5" />
-                          <span>আসব: {yesCount}</span>
+                          <span>আসব: {toBanglaDigits(yesCount)}</span>
                         </span>
                         <span className="inline-flex items-center gap-1 text-rose-700 tabular-nums">
                           <Users className="h-3.5 w-3.5" />
-                          <span>আসতে পারব না: {noCount}</span>
+                          <span>আসতে পারব না: {toBanglaDigits(noCount)}</span>
                         </span>
                       </div>
                     </div>
@@ -562,6 +802,7 @@ export function NoticesMeetingsPage({ onToast }: NoticesMeetingsPageProps) {
           <NoticeFormSheet
             open={noticeSheetOpen}
             onClose={() => setNoticeSheetOpen(false)}
+            initialPreset={noticePreset}
             onSaved={(msg, newId) => {
               onToast('success', msg);
               if (newId) navigate(`/notices/${newId}`);
@@ -570,6 +811,7 @@ export function NoticesMeetingsPage({ onToast }: NoticesMeetingsPageProps) {
           <MeetingFormSheet
             open={meetingSheetOpen}
             onClose={() => setMeetingSheetOpen(false)}
+            initialPreset={meetingPreset}
             onSaved={(msg, newId) => {
               onToast('success', msg);
               if (newId) navigate(`/meetings/${newId}`);

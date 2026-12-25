@@ -29,6 +29,7 @@ import { useSms } from '../context/SmsContext';
 import { useSocial } from '../context/SocialContext';
 import { formatMeetingDateTimeBnEn, getTodayLocalDate } from '../lib/datetime';
 import { formatMonthLabel } from '../lib/finance';
+import { toBanglaDigits } from '../lib/format';
 import { COMMITTEE_ROLES, ClubRole, MemberStatus } from '../types/club';
 import { MoneyEntryType } from '../types/finance';
 import {
@@ -825,7 +826,7 @@ export function SmsPage({
               {isManager && pendingDrafts.length > 0 && (
                 <section className="list-card rounded-[22px] p-4 space-y-2">
                   <h2 className="text-sm font-bold text-emerald-900">
-                    অনুমোদনের অপেক্ষায় খসড়া ({pendingDrafts.length})
+                    অনুমোদনের অপেক্ষায় খসড়া ({toBanglaDigits(pendingDrafts.length)})
                   </h2>
                   {pendingDrafts.map((d) => (
                     <div

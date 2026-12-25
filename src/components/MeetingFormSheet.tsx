@@ -11,10 +11,18 @@ import {
 } from '../types/noticeMeeting';
 import { BanglaDateInput } from './BanglaDateInput';
 
+export interface MeetingFormPreset {
+  title: string;
+  place: string;
+  agenda: string;
+  audience?: AudienceScope;
+}
+
 interface MeetingFormSheetProps {
   open: boolean;
   onClose: () => void;
   editingMeeting?: MeetingRecord | null;
+  initialPreset?: MeetingFormPreset | null;
   onSaved: (message: string, meetingId?: string) => void;
 }
 
@@ -22,6 +30,7 @@ export function MeetingFormSheet({
   open,
   onClose,
   editingMeeting = null,
+  initialPreset = null,
   onSaved,
 }: MeetingFormSheetProps) {
   const { createMeeting, updateMeeting } = useNoticeMeeting();
@@ -49,6 +58,14 @@ export function MeetingFormSheet({
       setPlace(editingMeeting.place);
       setAgenda(editingMeeting.agenda || '');
       setAudience(editingMeeting.audience);
+    } else if (initialPreset) {
+      const def = getDefaultFutureDateTime(16);
+      setTitle(initialPreset.title);
+      setDate(def.date);
+      setTime(def.time);
+      setPlace(initialPreset.place);
+      setAgenda(initialPreset.agenda);
+      setAudience(initialPreset.audience ?? AudienceScope.ALL);
     } else {
       const def = getDefaultFutureDateTime(16);
       setTitle('');
@@ -58,7 +75,7 @@ export function MeetingFormSheet({
       setAgenda('');
       setAudience(AudienceScope.ALL);
     }
-  }, [open, editingMeeting]);
+  }, [open, editingMeeting, initialPreset]);
 
   const handleSubmit = async () => {
     const cleanTitle = title.trim();

@@ -4,6 +4,7 @@ import { Building2, Check, ChevronDown, Plus } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { usePlatform } from '../context/PlatformContext';
 import { ROLE_META, isClubRole } from '../lib/roles';
+import { toBanglaDigits } from '../lib/format';
 import { AccountStatus, ClubRole, OFFICIAL_CLUB_NAME_BN } from '../types/club';
 import { OWNER_CLUB_ID } from '../types/platform';
 
@@ -72,7 +73,7 @@ export function ClubSwitcher({ compact = false }: ClubSwitcherProps) {
           />
           <div className="absolute left-0 right-0 top-full z-50 mt-1.5 overflow-hidden rounded-2xl border border-[#065F46]/15 bg-white p-1.5 shadow-xl">
             <p className="px-2.5 py-1 text-[11px] font-bold text-[#47635A]">
-              আমার ক্লাবসমূহ ({items.length})
+              আমার ক্লাবসমূহ ({toBanglaDigits(items.length)})
             </p>
             <div className="max-h-56 space-y-0.5 overflow-y-auto">
               {items.map((club) => {
