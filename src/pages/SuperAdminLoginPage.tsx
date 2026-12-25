@@ -5,16 +5,23 @@ import {
   CheckCircle2,
   LogIn,
   LogOut,
+  Mail,
   ShieldCheck,
+  User,
   UserPlus,
 } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
 import {
   AuthCardSkeletonBody,
   AuthDesktopShell,
+  AuthDivider,
+  AuthErrorAlert,
   AuthGateCard,
   AuthGateHeader,
+  AuthGoogleButton,
   AuthLoginSwitcher,
+  AuthPrimaryButton,
+  IconInputField,
   PasswordField,
 } from '../components/AuthDesktopShell';
 import { PendingGoogleLinkPrompt } from '../components/PendingGoogleLinkPrompt';
@@ -57,6 +64,7 @@ export function SuperAdminLoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [loginSuccess, setLoginSuccess] = useState(false);
   const [googleSubmitting, setGoogleSubmitting] = useState(false);
   const [verifyBusy, setVerifyBusy] = useState(false);
 
@@ -113,6 +121,7 @@ export function SuperAdminLoginPage() {
         resolvedEmail = data.email;
       }
       await loginWithEmail(resolvedEmail, password, 'committee');
+      setLoginSuccess(true);
     } catch (err) {
       setError(getAuthErrorMessage(err));
     } finally {
@@ -176,6 +185,7 @@ export function SuperAdminLoginPage() {
     setGoogleSubmitting(true);
     try {
       await loginWithGoogle('committee');
+      setLoginSuccess(true);
     } catch (err) {
       const code =
         typeof err === 'object' && err !== null && 'code' in err
@@ -200,6 +210,7 @@ export function SuperAdminLoginPage() {
     setSubmitting(true);
     try {
       await completeSuperAdminFirstSetup(confirmName.trim() || undefined);
+      setLoginSuccess(true);
     } catch (err) {
       setError(err instanceof Error && !('code' in err) ? err.message : getSaveErrorMessage(err));
     } finally {
@@ -238,48 +249,32 @@ export function SuperAdminLoginPage() {
           <AuthCardSkeletonBody />
         ) : (
           <>
-            <AuthGateHeader
-              role="admin"
-              title={title}
-              subtitle={subtitle}
-              brandName={platformSettings.appName}
-              logoUrl={platformLogoUrl}
-            />
+            <AuthGateHeader role="admin" title={title} subtitle={subtitle} />
 
             {awaitingSetupConfirm && firebaseUser ? (
               <form onSubmit={handleConfirmFirstSetup} className="mt-5 space-y-4" noValidate>
-                {error && (
-                  <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-3 text-sm text-rose-800">
-                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
-                    <span>{error}</span>
-                  </div>
-                )}
+                {error && <AuthErrorAlert message={error} />}
 
-                <div className="rounded-xl border border-[#10231C]/12 bg-slate-50 p-3.5">
-                  <p className="text-xs text-[#47635A]">নির্বাচিত অ্যাকাউন্ট</p>
-                  <p className="mt-0.5 break-all text-sm font-bold text-[#10231C]">{firebaseUser.email}</p>
-                  <p className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-[#065F46]">
-                    <CheckCircle2 className="h-3.5 w-3.5" />
+                <div className="rounded-2xl border border-[#10231C]/12 bg-slate-50/90 p-3.5 dark:border-white/12 dark:bg-white/5">
+                  <p className="text-xs text-[#47635A] dark:text-slate-300">নির্বাচিত অ্যাকাউন্ট</p>
+                  <p className="mt-0.5 break-all text-sm font-bold text-[#10231C] dark:text-white">{firebaseUser.email}</p>
+                  <p className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-[#065F46] dark:text-emerald-300">
+                    <CheckCircle2 className="auth-check-pop h-3.5 w-3.5" />
                     <span>{firebaseUser.emailVerified ? 'যাচাইকৃত' : 'ইমেইল + পাসওয়ার্ড'}</span>
                   </p>
                 </div>
 
-                <div>
-                  <label htmlFor="setup-admin-name" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
-                    অ্যাডমিনের নাম
-                  </label>
-                  <input
-                    id="setup-admin-name"
-                    type="text"
-                    maxLength={100}
-                    value={confirmName}
-                    onChange={(e) => setConfirmName(e.target.value)}
-                    placeholder="আপনার নাম লিখুন"
-                    className="min-h-[48px] w-full rounded-xl border border-[#10231C]/15 bg-white px-4 text-sm text-[#10231C]"
-                  />
-                </div>
+                <IconInputField
+                  id="setup-admin-name"
+                  label="অ্যাডমিনের নাম"
+                  icon={User}
+                  maxLength={100}
+                  value={confirmName}
+                  onChange={setConfirmName}
+                  placeholder="আপনার নাম লিখুন"
+                />
 
-                <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-[#10231C]/12 bg-white p-3 text-xs leading-relaxed text-[#10231C]">
+                <label className="flex cursor-pointer items-start gap-2.5 rounded-2xl border border-[#10231C]/12 bg-white/80 p-3 text-xs leading-relaxed text-[#10231C] dark:border-white/12 dark:bg-white/5 dark:text-slate-100">
                   <input
                     type="checkbox"
                     checked={confirmedCheck}
@@ -292,14 +287,14 @@ export function SuperAdminLoginPage() {
                   <span>আমি স্থায়ী সুপার অ্যাডমিন হিসেবে সেটআপ নিশ্চিত করছি।</span>
                 </label>
 
-                <button
+                <AuthPrimaryButton
                   type="submit"
-                  disabled={submitting}
-                  className="tap-scale flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#059669] px-5 text-sm font-semibold text-white hover:bg-[#065F46] disabled:opacity-60"
-                >
-                  <ShieldCheck className="h-4 w-4" />
-                  <span>{submitting ? 'সম্পন্ন হচ্ছে…' : 'নিশ্চিত করুন'}</span>
-                </button>
+                  loading={submitting}
+                  success={loginSuccess}
+                  icon={ShieldCheck}
+                  label="নিশ্চিত করুন"
+                  loadingLabel="সম্পন্ন হচ্ছে…"
+                />
 
                 <button
                   type="button"
@@ -310,7 +305,7 @@ export function SuperAdminLoginPage() {
                     setInfoMsg(null);
                     void logout();
                   }}
-                  className="tap-scale flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-[#10231C]/15 bg-white text-xs font-semibold text-[#47635A] hover:bg-slate-50"
+                  className="tap-scale flex min-h-[46px] w-full items-center justify-center gap-1.5 rounded-2xl border border-[#10231C]/15 bg-white text-xs font-semibold text-[#47635A] hover:bg-slate-50 dark:border-white/15 dark:bg-white/6 dark:text-slate-200"
                 >
                   <LogOut className="h-3.5 w-3.5" />
                   <span>অন্য অ্যাকাউন্ট ব্যবহার করুন</span>
@@ -318,7 +313,7 @@ export function SuperAdminLoginPage() {
               </form>
             ) : isFirstSetupOpen && !firebaseUser ? (
               <div className="mt-5">
-                <div className="mb-4 grid grid-cols-2 gap-1 rounded-xl bg-[#F3F6F5] p-1">
+                <div className="mb-4 grid grid-cols-2 gap-1 rounded-2xl bg-[#F3F6F5] p-1 dark:bg-white/6">
                   <button
                     type="button"
                     onClick={() => {
@@ -326,10 +321,10 @@ export function SuperAdminLoginPage() {
                       setError(null);
                       setInfoMsg(null);
                     }}
-                    className={`min-h-[40px] rounded-lg px-3 text-xs font-semibold transition ${
+                    className={`min-h-[40px] rounded-xl px-3 text-xs font-semibold transition ${
                       setupMode === 'signup'
-                        ? 'bg-slate-900 text-white shadow-sm'
-                        : 'text-[#47635A] hover:text-[#10231C]'
+                        ? 'bg-slate-900 text-white shadow-sm dark:bg-amber-500 dark:text-slate-950'
+                        : 'text-[#47635A] hover:text-[#10231C] dark:text-slate-300'
                     }`}
                   >
                     নতুন অ্যাকাউন্ট
@@ -341,10 +336,10 @@ export function SuperAdminLoginPage() {
                       setError(null);
                       setInfoMsg(null);
                     }}
-                    className={`min-h-[40px] rounded-lg px-3 text-xs font-semibold transition ${
+                    className={`min-h-[40px] rounded-xl px-3 text-xs font-semibold transition ${
                       setupMode === 'login'
-                        ? 'bg-slate-900 text-white shadow-sm'
-                        : 'text-[#47635A] hover:text-[#10231C]'
+                        ? 'bg-slate-900 text-white shadow-sm dark:bg-amber-500 dark:text-slate-950'
+                        : 'text-[#47635A] hover:text-[#10231C] dark:text-slate-300'
                     }`}
                   >
                     লগইন করুন
@@ -354,48 +349,38 @@ export function SuperAdminLoginPage() {
                 <PendingGoogleLinkPrompt />
 
                 {infoMsg && (
-                  <p className="mb-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-[#065F46]">
+                  <p className="mb-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-[#065F46] dark:border-emerald-500/30 dark:bg-emerald-950/50 dark:text-emerald-200">
                     {infoMsg}
                   </p>
                 )}
 
                 {error && !pendingGoogleLink && (
-                  <div className="mb-3 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-3 text-sm text-rose-800">
-                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
-                    <span>{error}</span>
+                  <div className="mb-3">
+                    <AuthErrorAlert message={error} />
                   </div>
                 )}
 
                 {setupMode === 'signup' ? (
                   <form onSubmit={handleSetupSignupSubmit} className="space-y-3.5" noValidate>
-                    <div>
-                      <label htmlFor="admin-setup-name" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
-                        পূর্ণ নাম
-                      </label>
-                      <input
-                        id="admin-setup-name"
-                        type="text"
-                        maxLength={100}
-                        value={name}
-                        onChange={(e) => setName(e.target.value)}
-                        placeholder="আপনার নাম লিখুন"
-                        className="min-h-[48px] w-full rounded-xl border border-[#10231C]/15 bg-white px-4 text-sm text-[#10231C]"
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="admin-setup-email" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
-                        ইমেইল
-                      </label>
-                      <input
-                        id="admin-setup-email"
-                        type="email"
-                        autoComplete="email"
-                        value={identifier}
-                        onChange={(e) => setIdentifier(e.target.value)}
-                        placeholder="owner@gmail.com"
-                        className="min-h-[48px] w-full rounded-xl border border-[#10231C]/15 bg-white px-4 text-sm text-[#10231C]"
-                      />
-                    </div>
+                    <IconInputField
+                      id="admin-setup-name"
+                      label="পূর্ণ নাম"
+                      icon={User}
+                      maxLength={100}
+                      value={name}
+                      onChange={setName}
+                      placeholder="আপনার নাম লিখুন"
+                    />
+                    <IconInputField
+                      id="admin-setup-email"
+                      label="ইমেইল"
+                      icon={Mail}
+                      type="email"
+                      autoComplete="email"
+                      value={identifier}
+                      onChange={setIdentifier}
+                      placeholder="owner@gmail.com"
+                    />
                     <PasswordField
                       id="admin-setup-pass"
                       label="পাসওয়ার্ড"
@@ -412,31 +397,26 @@ export function SuperAdminLoginPage() {
                       placeholder="একই পাসওয়ার্ড আবার লিখুন"
                       autoComplete="new-password"
                     />
-                    <button
+                    <AuthPrimaryButton
                       type="submit"
-                      disabled={submitting || googleSubmitting}
-                      className="tap-scale flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#059669] px-5 text-sm font-semibold text-white hover:bg-[#065F46] disabled:opacity-60"
-                    >
-                      <UserPlus className="h-4 w-4" />
-                      <span>{submitting ? 'তৈরি হচ্ছে…' : 'এগিয়ে যান'}</span>
-                    </button>
+                      disabled={googleSubmitting}
+                      loading={submitting}
+                      icon={UserPlus}
+                      label="এগিয়ে যান"
+                      loadingLabel="তৈরি হচ্ছে…"
+                    />
                   </form>
                 ) : (
                   <form onSubmit={handleLoginSubmit} className="space-y-4" noValidate>
-                    <div>
-                      <label htmlFor="admin-login-identifier" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
-                        ইমেইল বা মোবাইল
-                      </label>
-                      <input
-                        id="admin-login-identifier"
-                        type="text"
-                        autoComplete="username"
-                        value={identifier}
-                        onChange={(e) => setIdentifier(e.target.value)}
-                        placeholder="name@example.com বা 017XXXXXXXX"
-                        className="min-h-[48px] w-full rounded-xl border border-[#10231C]/15 bg-white px-4 text-sm text-[#10231C]"
-                      />
-                    </div>
+                    <IconInputField
+                      id="admin-login-identifier"
+                      label="ইমেইল বা মোবাইল"
+                      icon={Mail}
+                      autoComplete="username"
+                      value={identifier}
+                      onChange={setIdentifier}
+                      placeholder="name@example.com বা 017XXXXXXXX"
+                    />
                     <PasswordField
                       id="admin-login-pass"
                       label="পাসওয়ার্ড"
@@ -445,68 +425,62 @@ export function SuperAdminLoginPage() {
                       rightAction={
                         <Link
                           to="/forgot-password?gate=admin"
-                          className="text-xs font-semibold text-[#059669] hover:underline"
+                          className="text-xs font-semibold text-[#059669] hover:underline dark:text-emerald-400"
                         >
                           ভুলে গেছেন?
                         </Link>
                       }
                     />
-                    <button
+                    <AuthPrimaryButton
                       type="submit"
-                      disabled={submitting || googleSubmitting}
-                      className="tap-scale flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#059669] px-5 text-sm font-semibold text-white hover:bg-[#065F46] disabled:opacity-60"
-                    >
-                      <LogIn className="h-4 w-4" />
-                      <span>{submitting ? 'যাচাই হচ্ছে…' : 'লগইন করুন'}</span>
-                    </button>
+                      disabled={googleSubmitting}
+                      loading={submitting}
+                      success={loginSuccess}
+                      icon={LogIn}
+                      label={loginSuccess ? 'প্রবেশ হচ্ছে…' : 'লগইন করুন'}
+                      loadingLabel="যাচাই হচ্ছে…"
+                    />
                   </form>
                 )}
 
-                <div className="my-4 flex items-center gap-3">
-                  <div className="h-px flex-1 bg-[#10231C]/10" />
-                  <span className="text-xs text-[#47635A]">অথবা</span>
-                  <div className="h-px flex-1 bg-[#10231C]/10" />
-                </div>
+                <AuthDivider />
 
-                <button
-                  type="button"
+                <AuthGoogleButton
                   onClick={() => void handleGoogle()}
-                  disabled={submitting || googleSubmitting}
-                  className="tap-scale flex min-h-[48px] w-full items-center justify-center gap-2.5 rounded-xl border border-[#10231C]/15 bg-white px-4 text-sm font-semibold text-[#10231C] hover:bg-[#F3F6F5] disabled:opacity-60"
-                >
-                  <span>{googleSubmitting ? 'অপেক্ষা করুন…' : 'Google দিয়ে চালিয়ে যান'}</span>
-                </button>
+                  disabled={submitting}
+                  loading={googleSubmitting}
+                />
               </div>
             ) : refusedNonAdmin ? (
               <div className="mt-5 space-y-4">
-                <div className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-sm text-rose-900">
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+                <div className="auth-shake flex items-start gap-2.5 rounded-2xl border border-rose-200 bg-rose-50 p-3.5 text-sm text-rose-900 dark:border-rose-500/30 dark:bg-rose-950/50 dark:text-rose-200">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" />
                   <div>
                     <p className="font-bold">সুপার অ্যাডমিন অনুমতি নেই</p>
-                    <p className="mt-1 text-xs text-rose-800">
+                    <p className="mt-1 text-xs text-rose-800 dark:text-rose-300">
                       {firebaseUser?.email} অ্যাকাউন্টটি তালিকাভুক্ত নয়।
                     </p>
                   </div>
                 </div>
 
                 {!firebaseUser?.emailVerified && (
-                  <div className="space-y-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-950">
+                  <div className="space-y-2.5 rounded-2xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-950 dark:border-amber-500/30 dark:bg-amber-950/40 dark:text-amber-200">
                     <p className="font-semibold">ইমেইল যাচাই বাকি রয়েছে।</p>
-                    {infoMsg && <p className="font-semibold text-[#065F46]">{infoMsg}</p>}
-                    {error && <p className="font-semibold text-rose-700">{error}</p>}
+                    {infoMsg && <p className="font-semibold text-[#065F46] dark:text-emerald-300">{infoMsg}</p>}
+                    {error && <p className="font-semibold text-rose-700 dark:text-rose-400">{error}</p>}
                     <div className="grid grid-cols-2 gap-2">
                       <button
                         type="button"
                         disabled={verifyBusy}
                         onClick={() => void handleSendVerify()}
-                        className="min-h-[40px] rounded-lg bg-amber-600 px-3 text-xs font-semibold text-white"
+                        className="min-h-[42px] rounded-xl bg-amber-600 px-3 text-xs font-semibold text-white"
                       >
                         {verifyBusy ? 'পাঠানো হচ্ছে…' : 'লিংক পাঠান'}
                       </button>
                       <button
                         type="button"
                         onClick={() => void reloadAuthUser()}
-                        className="min-h-[40px] rounded-lg border border-amber-300 bg-white px-3 text-xs font-semibold text-amber-950"
+                        className="min-h-[42px] rounded-xl border border-amber-300 bg-white px-3 text-xs font-semibold text-amber-950 dark:border-amber-400/40 dark:bg-white/10 dark:text-amber-100"
                       >
                         অবস্থা যাচাই
                       </button>
@@ -517,14 +491,14 @@ export function SuperAdminLoginPage() {
                 <div className="grid grid-cols-2 gap-2.5">
                   <Link
                     to="/home"
-                    className="tap-scale flex min-h-[46px] items-center justify-center rounded-xl border border-[#10231C]/15 bg-white text-xs font-semibold text-[#10231C]"
+                    className="tap-scale flex min-h-[46px] items-center justify-center rounded-2xl border border-[#10231C]/15 bg-white text-xs font-semibold text-[#10231C] dark:border-white/15 dark:bg-white/6 dark:text-white"
                   >
                     ক্লাবে ফিরুন
                   </Link>
                   <button
                     type="button"
                     onClick={() => void logout()}
-                    className="tap-scale flex min-h-[46px] items-center justify-center rounded-xl bg-rose-600 text-xs font-semibold text-white"
+                    className="tap-scale flex min-h-[46px] items-center justify-center rounded-2xl bg-rose-600 text-xs font-semibold text-white"
                   >
                     লগআউট
                   </button>
@@ -534,34 +508,21 @@ export function SuperAdminLoginPage() {
               <div className="mt-5">
                 <PendingGoogleLinkPrompt />
                 <form onSubmit={handleLoginSubmit} className="space-y-4" noValidate>
-                  {error && !pendingGoogleLink && (
-                    <div
-                      role="alert"
-                      className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-3 text-sm text-rose-800"
-                    >
-                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
-                      <span>{error}</span>
-                    </div>
-                  )}
+                  {error && !pendingGoogleLink && <AuthErrorAlert message={error} />}
 
-                  <div>
-                    <label htmlFor="admin-email" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
-                      ইমেইল বা মোবাইল
-                    </label>
-                    <input
-                      id="admin-email"
-                      type="text"
-                      autoComplete="username"
-                      value={identifier}
-                      onChange={(e) => {
-                        setIdentifier(e.target.value);
-                        if (error) setError(null);
-                      }}
-                      placeholder="name@example.com বা 017XXXXXXXX"
-                      disabled={submitting || googleSubmitting}
-                      className="min-h-[48px] w-full rounded-xl border border-[#10231C]/15 bg-white px-4 text-sm text-[#10231C] placeholder:text-[#47635A]/55 focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/15"
-                    />
-                  </div>
+                  <IconInputField
+                    id="admin-email"
+                    label="ইমেইল বা মোবাইল"
+                    icon={Mail}
+                    autoComplete="username"
+                    value={identifier}
+                    onChange={(val) => {
+                      setIdentifier(val);
+                      if (error) setError(null);
+                    }}
+                    placeholder="name@example.com বা 017XXXXXXXX"
+                    disabled={submitting || googleSubmitting}
+                  />
 
                   <PasswordField
                     id="admin-password"
@@ -575,51 +536,31 @@ export function SuperAdminLoginPage() {
                     rightAction={
                       <Link
                         to="/forgot-password?gate=admin"
-                        className="text-xs font-semibold text-[#059669] hover:underline"
+                        className="text-xs font-semibold text-[#059669] hover:underline dark:text-emerald-400"
                       >
                         ভুলে গেছেন?
                       </Link>
                     }
                   />
 
-                  <button
+                  <AuthPrimaryButton
                     type="submit"
-                    disabled={submitting || googleSubmitting}
-                    className="tap-scale flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#059669] px-5 text-sm font-semibold text-white hover:bg-[#065F46] disabled:opacity-60"
-                  >
-                    {submitting ? (
-                      <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
-                    ) : (
-                      <LogIn className="h-4 w-4" />
-                    )}
-                    <span>{submitting ? 'যাচাই হচ্ছে…' : 'লগইন করুন'}</span>
-                  </button>
+                    disabled={googleSubmitting}
+                    loading={submitting}
+                    success={loginSuccess}
+                    icon={LogIn}
+                    label={loginSuccess ? 'প্রবেশ হচ্ছে…' : 'লগইন করুন'}
+                    loadingLabel="যাচাই হচ্ছে…"
+                  />
                 </form>
 
-                <div className="my-4 flex items-center gap-3">
-                  <div className="h-px flex-1 bg-[#10231C]/10" />
-                  <span className="text-xs text-[#47635A]">অথবা</span>
-                  <div className="h-px flex-1 bg-[#10231C]/10" />
-                </div>
+                <AuthDivider />
 
-                <button
-                  type="button"
+                <AuthGoogleButton
                   onClick={() => void handleGoogle()}
-                  disabled={submitting || googleSubmitting}
-                  className="tap-scale flex min-h-[48px] w-full items-center justify-center gap-2.5 rounded-xl border border-[#10231C]/15 bg-white px-4 text-sm font-semibold text-[#10231C] hover:bg-[#F3F6F5] disabled:opacity-60"
-                >
-                  {googleSubmitting ? (
-                    <span className="h-4 w-4 animate-spin rounded-full border-2 border-emerald-200 border-t-[#059669]" />
-                  ) : (
-                    <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-                      <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z" />
-                      <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z" />
-                      <path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z" />
-                      <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z" />
-                    </svg>
-                  )}
-                  <span>Google দিয়ে চালিয়ে যান</span>
-                </button>
+                  disabled={submitting}
+                  loading={googleSubmitting}
+                />
               </div>
             )}
 

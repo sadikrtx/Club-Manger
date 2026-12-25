@@ -1,10 +1,13 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { AlertCircle, Building2 } from 'lucide-react';
+import { Building2, Link2, Phone } from 'lucide-react';
 import {
   AuthDesktopShell,
+  AuthErrorAlert,
   AuthGateCard,
   AuthGateHeader,
+  AuthPrimaryButton,
+  IconInputField,
 } from '../components/AuthDesktopShell';
 import { useAuth } from '../context/AuthContext';
 import { usePlatform } from '../context/PlatformContext';
@@ -53,16 +56,16 @@ export function CreateClubPage() {
   const previewSlug = slugifyClubName(customSlug || nameEn || 'my-club');
 
   const packageBar = selectedPlan ? (
-    <div className="mt-4 flex items-center justify-between gap-2 rounded-xl border border-[#10231C]/10 bg-[#F8FAF9] px-3.5 py-2.5 text-xs">
+    <div className="mt-4 flex items-center justify-between gap-2 rounded-2xl border border-[#10231C]/10 bg-[#F4F8F6] px-3.5 py-2.5 text-xs dark:border-emerald-200/12 dark:bg-white/6">
       <div className="min-w-0">
-        <p className="font-semibold text-[#10231C] tabular-nums">
+        <p className="font-semibold text-[#10231C] tabular-nums dark:text-white">
           {selectedPlan.name} · ৳{toBanglaDigits(selectedPrice)}/{billingParam === 'yearly' ? 'বছর' : 'মাস'}
         </p>
-        <p className="text-[11px] text-[#47635A] tabular-nums">
+        <p className="text-[11px] text-[#47635A] tabular-nums dark:text-emerald-100/70">
           {toBanglaDigits(selectedPlan.memberLimit)} সদস্য · ৭ দিন ফ্রি ট্রায়াল
         </p>
       </div>
-      <Link to="/pricing" className="shrink-0 font-semibold text-[#059669] hover:underline">
+      <Link to="/pricing" className="shrink-0 font-semibold text-[#059669] hover:underline dark:text-emerald-400">
         পরিবর্তন
       </Link>
     </div>
@@ -129,60 +132,42 @@ export function CreateClubPage() {
           <div className="mt-5 space-y-2.5">
             <Link
               to={`/signup?next=${encodeURIComponent(returnPath)}`}
-              className="tap-scale flex min-h-[48px] w-full items-center justify-center rounded-xl bg-[#059669] px-5 text-sm font-semibold text-white hover:bg-[#065F46]"
+              className="flex min-h-[50px] w-full items-center justify-center rounded-2xl bg-gradient-to-r from-[#059669] to-[#047857] px-5 text-sm font-semibold text-white shadow-lg shadow-[#059669]/25 transition-all hover:-translate-y-0.5"
             >
               নতুন অ্যাকাউন্ট করে শুরু করুন
             </Link>
             <Link
               to={`/login?next=${encodeURIComponent(returnPath)}`}
-              className="tap-scale flex min-h-[48px] w-full items-center justify-center rounded-xl border border-[#10231C]/15 bg-white px-5 text-sm font-semibold text-[#10231C] hover:bg-[#F3F6F5]"
+              className="flex min-h-[50px] w-full items-center justify-center rounded-2xl border border-[#10231C]/12 bg-white/95 px-5 text-sm font-semibold text-[#10231C] transition-colors hover:bg-[#F3F6F5] dark:border-emerald-200/15 dark:bg-white/6 dark:text-emerald-50 dark:hover:bg-white/10"
             >
               আগে অ্যাকাউন্ট থাকলে লগইন করুন
             </Link>
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="mt-5 space-y-3.5" noValidate>
-            {error && (
-              <div
-                role="alert"
-                className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-3 text-sm text-rose-800"
-              >
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
-                <span>{error}</span>
-              </div>
-            )}
+            {error && <AuthErrorAlert message={error} />}
 
-            <div>
-              <label htmlFor="club-name-bn" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
-                ক্লাবের নাম (বাংলা)
-              </label>
-              <input
-                id="club-name-bn"
-                type="text"
-                value={nameBn}
-                onChange={(e) => setNameBn(e.target.value)}
-                placeholder="যেমন: সবুজ সংঘ ক্লাব"
-                className="min-h-[46px] w-full rounded-xl border border-[#10231C]/15 bg-white px-4 text-sm text-[#10231C] focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/15"
-              />
-            </div>
+            <IconInputField
+              id="club-name-bn"
+              label="ক্লাবের নাম (বাংলা)"
+              icon={Building2}
+              value={nameBn}
+              onChange={setNameBn}
+              placeholder="যেমন: সবুজ সংঘ ক্লাব"
+            />
 
-            <div>
-              <label htmlFor="club-name-en" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
-                ক্লাবের নাম (ইংরেজি)
-              </label>
-              <input
-                id="club-name-en"
-                type="text"
-                value={nameEn}
-                onChange={(e) => setNameEn(e.target.value)}
-                placeholder="যেমন: Sobuj Songo Club"
-                className="min-h-[46px] w-full rounded-xl border border-[#10231C]/15 bg-white px-4 text-sm text-[#10231C] focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/15"
-              />
-            </div>
+            <IconInputField
+              id="club-name-en"
+              label="ক্লাবের নাম (ইংরেজি)"
+              icon={Building2}
+              value={nameEn}
+              onChange={setNameEn}
+              placeholder="যেমন: Sobuj Songo Club"
+            />
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
-                <label htmlFor="club-district" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
+                <label htmlFor="club-district" className="mb-1.5 block text-sm font-semibold text-[#10231C] dark:text-emerald-50">
                   জেলা
                 </label>
                 <select
@@ -190,7 +175,7 @@ export function CreateClubPage() {
                   required
                   value={district}
                   onChange={(e) => setDistrict(e.target.value)}
-                  className="min-h-[46px] w-full rounded-xl border border-[#10231C]/15 bg-white px-3 text-sm text-[#10231C] focus:border-[#059669] focus:outline-none"
+                  className="min-h-[50px] w-full rounded-2xl border border-[#10231C]/12 bg-white/95 px-3 text-sm text-[#10231C] transition-shadow focus:border-[#059669] focus:outline-none focus:ring-4 focus:ring-[#059669]/15 dark:border-emerald-200/18 dark:bg-[#081712]/90 dark:text-emerald-50 dark:focus:border-emerald-400"
                 >
                   <option value="">জেলা বাছুন</option>
                   {Object.entries(BD_DIVISIONS_DISTRICTS).map(([division, districts]) => (
@@ -205,24 +190,23 @@ export function CreateClubPage() {
                 </select>
               </div>
 
-              <div>
-                <label htmlFor="club-mobile" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
-                  মোবাইল নম্বর
-                </label>
-                <input
-                  id="club-mobile"
-                  type="tel"
-                  inputMode="tel"
-                  value={mobile}
-                  onChange={(e) => setMobile(e.target.value)}
-                  placeholder="017XXXXXXXX"
-                  className="min-h-[46px] w-full rounded-xl border border-[#10231C]/15 bg-white px-3.5 text-sm text-[#10231C] tabular-nums focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/15"
-                />
-              </div>
+              <IconInputField
+                id="club-mobile"
+                label="মোবাইল নম্বর"
+                icon={Phone}
+                type="tel"
+                inputMode="tel"
+                value={mobile}
+                onChange={setMobile}
+                placeholder="017XXXXXXXX"
+                inputClassName="tabular-nums"
+              />
             </div>
 
             <div>
-              <span className="mb-1.5 block text-sm font-semibold text-[#10231C]">ক্লাবের ধরন</span>
+              <span className="mb-1.5 block text-sm font-semibold text-[#10231C] dark:text-emerald-50">
+                ক্লাবের ধরন
+              </span>
               <div className="grid grid-cols-4 gap-1.5">
                 {CLUB_TYPES.map((type) => {
                   const active = clubType === type;
@@ -231,10 +215,10 @@ export function CreateClubPage() {
                       key={type}
                       type="button"
                       onClick={() => setClubType(type)}
-                      className={`min-h-[40px] rounded-xl border px-2 text-xs font-semibold transition-colors ${
+                      className={`min-h-[42px] rounded-xl border px-2 text-xs font-semibold transition-all ${
                         active
-                          ? 'border-[#059669] bg-emerald-50 text-[#065F46]'
-                          : 'border-[#10231C]/12 bg-white text-[#47635A] hover:bg-[#F3F6F5]'
+                          ? 'border-[#059669] bg-emerald-50 text-[#065F46] shadow-xs dark:border-emerald-400/50 dark:bg-emerald-500/20 dark:text-emerald-200'
+                          : 'border-[#10231C]/12 bg-white/95 text-[#47635A] hover:bg-[#F3F6F5] dark:border-emerald-200/15 dark:bg-white/6 dark:text-emerald-100/75 dark:hover:bg-white/10'
                       }`}
                     >
                       {CLUB_TYPE_LABELS[type]}
@@ -245,34 +229,31 @@ export function CreateClubPage() {
             </div>
 
             <div>
-              <label htmlFor="club-slug" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
-                ক্লাব লিংক (ঐচ্ছিক)
-              </label>
-              <input
+              <IconInputField
                 id="club-slug"
-                type="text"
+                label="ক্লাব লিংক (ঐচ্ছিক)"
+                icon={Link2}
                 value={customSlug}
-                onChange={(e) => setCustomSlug(e.target.value)}
+                onChange={setCustomSlug}
                 placeholder="sobuj-songo"
-                className="min-h-[46px] w-full rounded-xl border border-[#10231C]/15 bg-white px-4 text-sm text-[#10231C] focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/15"
               />
-              <p className="mt-1 truncate text-xs text-[#47635A]">/c/{previewSlug}</p>
+              <p className="mt-1 truncate text-xs text-[#47635A] dark:text-emerald-100/65">
+                /c/{previewSlug}
+              </p>
             </div>
 
-            <button
-              type="submit"
-              disabled={submitting}
-              className="tap-scale flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#059669] px-5 text-sm font-semibold text-white hover:bg-[#065F46] disabled:opacity-60"
-            >
-              <Building2 className="h-4 w-4" />
-              <span>{submitting ? 'তৈরি হচ্ছে…' : 'ক্লাব তৈরি করুন'}</span>
-            </button>
+            <AuthPrimaryButton
+              loading={submitting}
+              icon={Building2}
+              label="ক্লাব তৈরি করুন"
+              loadingLabel="তৈরি হচ্ছে…"
+            />
           </form>
         )}
 
-        <div className="mt-6 border-t border-[#10231C]/10 pt-4 text-center text-xs text-[#47635A]">
+        <div className="mt-6 border-t border-[#10231C]/10 pt-4 text-center text-xs text-[#47635A] dark:border-emerald-200/12 dark:text-emerald-100/70">
           অন্য ক্লাবে যোগ দেবেন?{' '}
-          <Link to="/join" className="font-semibold text-[#059669] hover:underline">
+          <Link to="/join" className="font-semibold text-[#059669] hover:underline dark:text-emerald-400">
             ক্লাব খুঁজুন
           </Link>
         </div>

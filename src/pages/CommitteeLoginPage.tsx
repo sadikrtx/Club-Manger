@@ -1,12 +1,17 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { AlertCircle, LogIn } from 'lucide-react';
+import { LogIn, Mail } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
 import {
   AuthDesktopShell,
+  AuthDivider,
+  AuthErrorAlert,
   AuthGateCard,
   AuthGateHeader,
+  AuthGoogleButton,
   AuthLoginSwitcher,
+  AuthPrimaryButton,
+  IconInputField,
   PasswordField,
 } from '../components/AuthDesktopShell';
 import { PendingGoogleLinkPrompt } from '../components/PendingGoogleLinkPrompt';
@@ -46,6 +51,7 @@ export function CommitteeLoginPage() {
   const [fieldErrors, setFieldErrors] = useState<{ identifier?: string; password?: string }>({});
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [loginSuccess, setLoginSuccess] = useState(false);
   const [googleSubmitting, setGoogleSubmitting] = useState(false);
 
   const handleSubmit = async (e: FormEvent) => {
@@ -90,6 +96,7 @@ export function CommitteeLoginPage() {
         resolvedEmail = data.email;
       }
       await loginWithEmail(resolvedEmail, password, 'committee');
+      setLoginSuccess(true);
       if (nextPath && nextPath.startsWith('/')) {
         navigate(nextPath, { replace: true });
       }
@@ -105,6 +112,7 @@ export function CommitteeLoginPage() {
     setGoogleSubmitting(true);
     try {
       await loginWithGoogle('committee');
+      setLoginSuccess(true);
       if (nextPath && nextPath.startsWith('/')) {
         navigate(nextPath, { replace: true });
       }
@@ -135,13 +143,10 @@ export function CommitteeLoginPage() {
           role="committee"
           title="কমিটি লগইন"
           subtitle="কমিটি দায়িত্বশীলদের জন্য প্রবেশ"
-          brandName={brand.nameBn}
-          logoUrl={logoUrl}
-          monogram={monogram}
         />
 
         {noticeMessage && (
-          <p className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-semibold text-amber-900">
+          <p className="mt-4 rounded-2xl border border-amber-200 bg-amber-50/90 px-3.5 py-2.5 text-xs font-semibold text-amber-900 dark:border-amber-500/30 dark:bg-amber-950/50 dark:text-amber-200">
             {noticeMessage}
           </p>
         )}
@@ -149,42 +154,23 @@ export function CommitteeLoginPage() {
         <PendingGoogleLinkPrompt />
 
         <form onSubmit={handleSubmit} className="mt-5 space-y-4" noValidate>
-          {error && !pendingGoogleLink && (
-            <div
-              role="alert"
-              className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-3 text-sm text-rose-800"
-            >
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
-              <span>{error}</span>
-            </div>
-          )}
+          {error && !pendingGoogleLink && <AuthErrorAlert message={error} />}
 
-          <div>
-            <label htmlFor="committee-identifier" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
-              ইমেইল বা মোবাইল
-            </label>
-            <input
-              id="committee-identifier"
-              type="text"
-              autoComplete="username"
-              value={identifier}
-              onChange={(e) => {
-                setIdentifier(e.target.value);
-                if (fieldErrors.identifier) setFieldErrors((p) => ({ ...p, identifier: undefined }));
-                if (error) setError(null);
-              }}
-              placeholder="name@example.com বা 017XXXXXXXX"
-              disabled={submitting || googleSubmitting}
-              className={`min-h-[48px] w-full rounded-xl border bg-white px-4 text-sm text-[#10231C] placeholder:text-[#47635A]/55 focus:outline-none focus:ring-2 ${
-                fieldErrors.identifier
-                  ? 'border-rose-500 focus:ring-rose-200'
-                  : 'border-[#10231C]/15 focus:border-[#059669] focus:ring-[#059669]/15'
-              }`}
-            />
-            {fieldErrors.identifier && (
-              <p className="mt-1 text-xs font-medium text-rose-700">{fieldErrors.identifier}</p>
-            )}
-          </div>
+          <IconInputField
+            id="committee-identifier"
+            label="ইমেইল বা মোবাইল"
+            icon={Mail}
+            autoComplete="username"
+            value={identifier}
+            onChange={(val) => {
+              setIdentifier(val);
+              if (fieldErrors.identifier) setFieldErrors((p) => ({ ...p, identifier: undefined }));
+              if (error) setError(null);
+            }}
+            placeholder="name@example.com বা 017XXXXXXXX"
+            disabled={submitting || googleSubmitting}
+            error={fieldErrors.identifier}
+          />
 
           <PasswordField
             id="committee-password"
@@ -200,51 +186,31 @@ export function CommitteeLoginPage() {
             rightAction={
               <Link
                 to={`${basePrefix}/forgot-password?gate=committee`}
-                className="text-xs font-semibold text-[#059669] hover:underline"
+                className="text-xs font-semibold text-[#059669] hover:underline dark:text-emerald-400"
               >
                 ভুলে গেছেন?
               </Link>
             }
           />
 
-          <button
+          <AuthPrimaryButton
             type="submit"
-            disabled={submitting || googleSubmitting}
-            className="tap-scale flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#059669] px-5 text-sm font-semibold text-white hover:bg-[#065F46] disabled:opacity-60"
-          >
-            {submitting ? (
-              <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
-            ) : (
-              <LogIn className="h-4 w-4" />
-            )}
-            <span>{submitting ? 'যাচাই হচ্ছে…' : 'লগইন করুন'}</span>
-          </button>
+            disabled={googleSubmitting}
+            loading={submitting}
+            success={loginSuccess}
+            icon={LogIn}
+            label={loginSuccess ? 'প্রবেশ হচ্ছে…' : 'লগইন করুন'}
+            loadingLabel="যাচাই হচ্ছে…"
+          />
         </form>
 
-        <div className="my-4 flex items-center gap-3">
-          <div className="h-px flex-1 bg-[#10231C]/10" />
-          <span className="text-xs text-[#47635A]">অথবা</span>
-          <div className="h-px flex-1 bg-[#10231C]/10" />
-        </div>
+        <AuthDivider />
 
-        <button
-          type="button"
+        <AuthGoogleButton
           onClick={() => void handleGoogle()}
-          disabled={submitting || googleSubmitting}
-          className="tap-scale flex min-h-[48px] w-full items-center justify-center gap-2.5 rounded-xl border border-[#10231C]/15 bg-white px-4 text-sm font-semibold text-[#10231C] hover:bg-[#F3F6F5] disabled:opacity-60"
-        >
-          {googleSubmitting ? (
-            <span className="h-4 w-4 animate-spin rounded-full border-2 border-emerald-200 border-t-[#059669]" />
-          ) : (
-            <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-              <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z" />
-              <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z" />
-              <path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z" />
-              <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z" />
-            </svg>
-          )}
-          <span>Google দিয়ে চালিয়ে যান</span>
-        </button>
+          disabled={submitting}
+          loading={googleSubmitting}
+        />
 
         <AuthLoginSwitcher
           currentGate="committee"

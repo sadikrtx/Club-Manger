@@ -1,22 +1,29 @@
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  AlertCircle,
   BadgeCheck,
   Building2,
+  CheckCircle2,
   ChevronDown,
   Compass,
   Eye,
   EyeOff,
   KeyRound,
+  Lock,
   Shield,
+  ShieldCheck,
   UserPlus,
   Users,
+  Zap,
+  type LucideIcon,
 } from 'lucide-react';
 import { BrandMark } from './BrandMark';
 import { DEFAULT_PLATFORM_SETTINGS } from '../types/platform';
 import heroClubImg from '../assets/images/club_hero_community_1798129671060.jpg';
 
 export type AuthShellVariant = 'default' | 'committee' | 'admin' | 'signup' | 'join' | 'create';
+export type GateRoleType = 'member' | 'committee' | 'admin' | 'signup' | 'join' | 'create' | 'forgot';
 
 interface AuthDesktopShellProps {
   children: ReactNode;
@@ -28,68 +35,144 @@ interface AuthDesktopShellProps {
   wideForm?: boolean;
   bottomSlot?: ReactNode;
   variant?: AuthShellVariant;
+  mobileRole?: GateRoleType;
 }
 
 const VARIANT_RAIL: Record<
   AuthShellVariant,
   {
+    meshGradient: string;
+    mobileHeaderGradient: string;
     scrim: string;
-    bg: string;
+    orbPrimary: string;
+    orbSecondary: string;
     headline: string;
     roleLabel: string;
-    badgeCls: string;
-    Icon: typeof Users;
+    pillCls: string;
+    Icon: LucideIcon;
+    defaultRole: GateRoleType;
   }
 > = {
   default: {
-    scrim: 'from-[#022C22]/94 via-[#064E3B]/72 to-[#022C22]/62',
-    bg: 'bg-[#022C22]',
+    meshGradient: 'from-[#022C22] via-[#064E3B] to-[#047857]',
+    mobileHeaderGradient: 'from-[#022C22] via-[#065F46] to-[#059669]',
+    scrim: 'from-[#022C22]/96 via-[#064E3B]/72 to-[#022C22]/80',
+    orbPrimary: 'bg-emerald-400/25',
+    orbSecondary: 'bg-teal-300/15',
     headline: 'সদস্যদের সহজ ডিজিটাল পোর্টাল',
-    roleLabel: 'সদস্য পোর্টাল',
-    badgeCls: 'border-emerald-200/35 bg-[#022C22]/60 text-emerald-100',
+    roleLabel: 'সদস্য',
+    pillCls: 'border-emerald-200/35 bg-white/12 text-emerald-50',
+    Icon: Users,
+    defaultRole: 'member',
+  },
+  committee: {
+    meshGradient: 'from-[#072623] via-[#0F4C45] to-[#115E59]',
+    mobileHeaderGradient: 'from-[#0A2E2A] via-[#0F4C45] to-[#B45309]/85',
+    scrim: 'from-[#072623]/96 via-[#0F4C45]/75 to-[#072623]/82',
+    orbPrimary: 'bg-amber-400/22',
+    orbSecondary: 'bg-emerald-400/16',
+    headline: 'কমিটি পরিচালনা প্যানেল',
+    roleLabel: 'কমিটি',
+    pillCls: 'border-amber-300/45 bg-amber-500/20 text-amber-50',
+    Icon: BadgeCheck,
+    defaultRole: 'committee',
+  },
+  admin: {
+    meshGradient: 'from-[#070B19] via-[#0F172A] to-[#172554]',
+    mobileHeaderGradient: 'from-[#070B19] via-[#0F172A] to-[#1E3A8A]',
+    scrim: 'from-[#070B19]/97 via-[#0F172A]/86 to-[#070B19]/88',
+    orbPrimary: 'bg-amber-400/18',
+    orbSecondary: 'bg-blue-500/18',
+    headline: 'সুপার অ্যাডমিন নিয়ন্ত্রণ কক্ষ',
+    roleLabel: 'সুপার অ্যাডমিন',
+    pillCls: 'border-amber-400/45 bg-amber-500/15 text-amber-100',
+    Icon: Shield,
+    defaultRole: 'admin',
+  },
+  signup: {
+    meshGradient: 'from-[#022C22] via-[#065F46] to-[#059669]',
+    mobileHeaderGradient: 'from-[#022C22] via-[#065F46] to-[#059669]',
+    scrim: 'from-[#022C22]/96 via-[#064E3B]/72 to-[#022C22]/80',
+    orbPrimary: 'bg-emerald-400/25',
+    orbSecondary: 'bg-sky-400/15',
+    headline: 'সহজে শুরু করুন নতুন অ্যাকাউন্ট',
+    roleLabel: 'নিবন্ধন',
+    pillCls: 'border-emerald-200/35 bg-white/12 text-emerald-50',
+    Icon: UserPlus,
+    defaultRole: 'signup',
+  },
+  join: {
+    meshGradient: 'from-[#042F2E] via-[#0F766E] to-[#065F46]',
+    mobileHeaderGradient: 'from-[#042F2E] via-[#0F766E] to-[#059669]',
+    scrim: 'from-[#042F2E]/96 via-[#0F766E]/72 to-[#042F2E]/82',
+    orbPrimary: 'bg-teal-300/25',
+    orbSecondary: 'bg-emerald-400/18',
+    headline: 'আপনার পছন্দের ক্লাব খুঁজে নিন',
+    roleLabel: 'ক্লাবে যোগ',
+    pillCls: 'border-teal-200/40 bg-white/12 text-teal-50',
+    Icon: Compass,
+    defaultRole: 'join',
+  },
+  create: {
+    meshGradient: 'from-[#022C22] via-[#064E3B] to-[#047857]',
+    mobileHeaderGradient: 'from-[#022C22] via-[#065F46] to-[#059669]',
+    scrim: 'from-[#022C22]/96 via-[#064E3B]/72 to-[#022C22]/80',
+    orbPrimary: 'bg-emerald-400/25',
+    orbSecondary: 'bg-amber-300/15',
+    headline: 'নিজের ক্লাবের জন্য আলাদা স্পেস',
+    roleLabel: 'নতুন ক্লাব',
+    pillCls: 'border-emerald-200/35 bg-white/12 text-emerald-50',
+    Icon: Building2,
+    defaultRole: 'create',
+  },
+};
+
+const ROLE_PILLS: Record<
+  GateRoleType,
+  { label: string; cls: string; Icon: LucideIcon }
+> = {
+  member: {
+    label: 'সদস্য',
+    cls: 'border-emerald-500/25 bg-gradient-to-r from-emerald-500/15 to-teal-500/15 text-[#065F46] dark:border-emerald-400/30 dark:from-emerald-500/25 dark:to-teal-500/20 dark:text-emerald-200',
     Icon: Users,
   },
   committee: {
-    scrim: 'from-[#0A2E2A]/95 via-[#0F4C45]/78 to-[#072220]/68',
-    bg: 'bg-[#0A2E2A]',
-    headline: 'কমিটি পরিচালনা প্যানেল',
-    roleLabel: 'কমিটি প্যানেল',
-    badgeCls: 'border-amber-200/40 bg-amber-950/45 text-amber-100',
+    label: 'কমিটি',
+    cls: 'border-amber-500/30 bg-gradient-to-r from-amber-500/18 to-orange-500/12 text-amber-900 dark:border-amber-400/35 dark:from-amber-500/25 dark:to-orange-500/15 dark:text-amber-200',
     Icon: BadgeCheck,
   },
   admin: {
-    scrim: 'from-[#090E17]/97 via-[#0F172A]/88 to-[#090E17]/82',
-    bg: 'bg-[#090E17]',
-    headline: 'সুপার অ্যাডমিন নিয়ন্ত্রণ কক্ষ',
-    roleLabel: 'সুপার অ্যাডমিন',
-    badgeCls: 'border-slate-500/45 bg-slate-950/75 text-slate-100',
+    label: 'সুপার অ্যাডমিন',
+    cls: 'border-amber-400/45 bg-gradient-to-r from-slate-900 via-[#0F172A] to-[#1E3A8A] text-amber-100 shadow-xs dark:border-amber-400/50',
     Icon: Shield,
   },
   signup: {
-    scrim: 'from-[#022C22]/94 via-[#064E3B]/72 to-[#022C22]/62',
-    bg: 'bg-[#022C22]',
-    headline: 'সহজে শুরু করুন নতুন অ্যাকাউন্ট',
-    roleLabel: 'নতুন নিবন্ধন',
-    badgeCls: 'border-emerald-200/35 bg-[#022C22]/60 text-emerald-100',
+    label: 'নিবন্ধন',
+    cls: 'border-emerald-500/25 bg-gradient-to-r from-emerald-500/15 to-teal-500/15 text-[#065F46] dark:border-emerald-400/30 dark:from-emerald-500/25 dark:to-teal-500/20 dark:text-emerald-200',
     Icon: UserPlus,
   },
   join: {
-    scrim: 'from-[#042F2E]/94 via-[#0F766E]/72 to-[#042F2E]/62',
-    bg: 'bg-[#042F2E]',
-    headline: 'আপনার পছন্দের ক্লাব খুঁজে নিন',
-    roleLabel: 'ক্লাবে যোগ দিন',
-    badgeCls: 'border-teal-200/35 bg-teal-950/60 text-teal-100',
+    label: 'ক্লাবে যোগ',
+    cls: 'border-teal-500/25 bg-gradient-to-r from-teal-500/15 to-emerald-500/15 text-teal-900 dark:border-teal-400/30 dark:from-teal-500/25 dark:to-emerald-500/20 dark:text-teal-200',
     Icon: Compass,
   },
   create: {
-    scrim: 'from-[#022C22]/94 via-[#064E3B]/72 to-[#022C22]/62',
-    bg: 'bg-[#022C22]',
-    headline: 'নিজের ক্লাবের জন্য আলাদা স্পেস',
-    roleLabel: 'নতুন ক্লাব',
-    badgeCls: 'border-emerald-200/35 bg-[#022C22]/60 text-emerald-100',
+    label: 'নতুন ক্লাব',
+    cls: 'border-emerald-500/25 bg-gradient-to-r from-emerald-500/15 to-teal-500/15 text-[#065F46] dark:border-emerald-400/30 dark:from-emerald-500/25 dark:to-teal-500/20 dark:text-emerald-200',
     Icon: Building2,
   },
+  forgot: {
+    label: 'পাসওয়ার্ড রিসেট',
+    cls: 'border-slate-500/25 bg-gradient-to-r from-slate-500/15 to-emerald-500/12 text-slate-800 dark:border-slate-400/30 dark:from-slate-600/30 dark:to-emerald-600/20 dark:text-slate-100',
+    Icon: KeyRound,
+  },
 };
+
+const TRUST_POINTS = [
+  { Icon: ShieldCheck, text: 'নিরাপদ এনক্রিপ্টেড ডেটা' },
+  { Icon: Zap, text: 'তাৎক্ষণিক হিসাব ও অনুমোদন' },
+  { Icon: CheckCircle2, text: 'স্বচ্ছ ক্লাব পরিচালনা' },
+];
 
 export function AuthDesktopShell({
   children,
@@ -100,107 +183,130 @@ export function AuthDesktopShell({
   wideForm = false,
   bottomSlot,
   variant = 'default',
+  mobileRole,
 }: AuthDesktopShellProps) {
   const rail = VARIANT_RAIL[variant] ?? VARIANT_RAIL.default;
-  const RailIcon = rail.Icon;
+  const activeRole = mobileRole ?? rail.defaultRole;
+  const activeRoleMeta = ROLE_PILLS[activeRole];
+  const MobileRoleIcon = activeRoleMeta.Icon;
 
   return (
-    <div className="relative z-10 min-h-dvh bg-[#F4F7F6] lg:flex">
-      {/* Desktop Left Photo + Brand Rail (strictly <= 40% width, hidden on mobile) */}
+    <div className="relative z-10 min-h-dvh bg-[#F3F7F5] dark:bg-[#06130F] lg:flex">
+      {/* Desktop Left Mesh + Glow Orbs + Real Photo Overlay Rail (<= 40% width) */}
       <aside
-        className={`relative hidden shrink-0 overflow-hidden text-white lg:flex lg:w-[38%] xl:w-[40%] lg:flex-col lg:justify-between ${rail.bg}`}
+        className={`relative hidden shrink-0 overflow-hidden bg-gradient-to-br text-white lg:flex lg:w-[38%] xl:w-[40%] lg:flex-col lg:justify-between ${rail.meshGradient}`}
       >
         <img
           src={heroClubImg}
           alt={clubNameBn}
           referrerPolicy="no-referrer"
-          className="absolute inset-0 h-full w-full object-cover object-center"
+          className="absolute inset-0 h-full w-full object-cover object-center opacity-55 mix-blend-luminosity"
         />
         <div
           aria-hidden="true"
           className={`absolute inset-0 bg-gradient-to-t ${rail.scrim}`}
         />
+        <div aria-hidden="true" className="auth-dot-pattern absolute inset-0 opacity-45" />
+        <div
+          aria-hidden="true"
+          className={`pointer-events-none absolute -left-20 -top-20 h-72 w-72 rounded-full blur-3xl ${rail.orbPrimary}`}
+        />
+        <div
+          aria-hidden="true"
+          className={`pointer-events-none absolute -bottom-16 -right-16 h-80 w-80 rounded-full blur-3xl ${rail.orbSecondary}`}
+        />
 
-        <div className="relative flex items-center gap-3 p-9 xl:p-12">
-          <div className="rounded-2xl bg-white p-1.5 shadow-sm">
-            <BrandMark logoUrl={logoUrl} monogram={monogram} size="sm" alt={clubNameBn} />
+        {/* Top Logo Glass Chip */}
+        <div className="relative p-9 xl:p-11">
+          <div className="inline-flex max-w-full items-center gap-3 rounded-2xl border border-white/20 bg-white/12 px-3.5 py-2 shadow-lg backdrop-blur-md">
+            <div className="rounded-xl bg-white p-1 shadow-xs">
+              <BrandMark logoUrl={logoUrl} monogram={monogram} size="sm" className="!h-8 !w-8" alt={clubNameBn} />
+            </div>
+            <span className="truncate text-base font-bold tracking-tight text-white">{clubNameBn}</span>
           </div>
-          <span className="truncate text-lg font-bold tracking-tight text-white">{clubNameBn}</span>
         </div>
 
-        <div className="relative mt-auto p-9 xl:p-12">
-          <div
-            className={`mb-3.5 inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-semibold backdrop-blur-sm ${rail.badgeCls}`}
-          >
-            <RailIcon className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{rail.roleLabel}</span>
+        {/* Bottom Big Bangla Headline + 3 Mini Trust Points */}
+        <div className="relative mt-auto space-y-6 p-9 xl:p-11">
+          <div>
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold backdrop-blur-sm ${rail.pillCls}`}
+            >
+              <MobileRoleIcon className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{activeRoleMeta.label}</span>
+            </span>
+            <h2 className="mt-4 max-w-md text-3xl font-bold leading-snug text-white [text-wrap:balance] xl:text-[38px]">
+              {rail.headline}
+            </h2>
+            <p className="mt-2.5 max-w-md text-sm leading-relaxed text-white/85">
+              {tagline}
+            </p>
           </div>
-          <h2 className="max-w-md text-3xl font-bold leading-snug text-white [text-wrap:balance] xl:text-4xl">
-            {rail.headline}
-          </h2>
-          <p className="mt-3 max-w-md text-sm leading-relaxed text-white/85">
-            {tagline}
-          </p>
+
+          <ul className="space-y-2 border-t border-white/15 pt-4 text-xs font-medium text-white/90">
+            {TRUST_POINTS.map(({ Icon, text }) => (
+              <li key={text} className="flex items-center gap-2.5">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-white/12 text-emerald-200 backdrop-blur-xs">
+                  <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                </span>
+                <span>{text}</span>
+              </li>
+            ))}
+          </ul>
         </div>
       </aside>
 
-      {/* Right Centered Auth Card Container */}
-      <main className="flex min-h-dvh flex-1 flex-col justify-center px-4 py-6 sm:items-center sm:py-10 lg:px-10">
-        <div
-          className={`mx-auto w-full ${
-            wideForm ? 'max-w-[540px] lg:max-w-[600px]' : 'max-w-[424px] sm:max-w-[440px]'
+      {/* Right Column (Mobile Top Gradient Header + Overlapping Card + Desktop Centered Glass Card) */}
+      <div className="flex min-h-dvh flex-1 flex-col">
+        {!wideForm && (
+          <header
+            className={`relative overflow-hidden bg-gradient-to-br px-4 pb-11 pt-5 text-white lg:hidden ${rail.mobileHeaderGradient}`}
+          >
+            <div aria-hidden="true" className="auth-dot-pattern absolute inset-0 opacity-35" />
+            <div
+              aria-hidden="true"
+              className={`pointer-events-none absolute -right-10 -top-10 h-36 w-36 rounded-full blur-2xl ${rail.orbPrimary}`}
+            />
+            <div className="relative mx-auto flex max-w-[440px] items-center justify-between gap-3">
+              <div className="inline-flex min-w-0 items-center gap-2.5 rounded-2xl border border-white/20 bg-white/12 px-3 py-1.5 backdrop-blur-md">
+                <div className="rounded-lg bg-white p-0.5 shadow-xs">
+                  <BrandMark logoUrl={logoUrl} monogram={monogram} size="sm" className="!h-7 !w-7" alt={clubNameBn} />
+                </div>
+                <span className="truncate text-sm font-bold text-white">{clubNameBn}</span>
+              </div>
+              <span
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold backdrop-blur-md ${rail.pillCls}`}
+              >
+                <MobileRoleIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{activeRoleMeta.label}</span>
+              </span>
+            </div>
+          </header>
+        )}
+
+        <main
+          className={`flex flex-1 flex-col justify-between px-4 pb-6 lg:justify-center lg:px-10 lg:py-10 ${
+            wideForm ? 'pt-6 sm:py-10' : '-mt-6 pt-0 lg:mt-0'
           }`}
         >
-          {children}
-        </div>
-        {bottomSlot}
-      </main>
+          <div
+            className={`mx-auto my-auto w-full ${
+              wideForm ? 'max-w-[540px] lg:max-w-[600px]' : 'max-w-[424px] sm:max-w-[440px]'
+            }`}
+          >
+            {children}
+            {!wideForm && (
+              <p className="mt-5 text-center text-[11px] font-medium text-[#47635A]/80 dark:text-emerald-100/50">
+                © ২০২৬ {DEFAULT_PLATFORM_SETTINGS.appName} · নিরাপদ ডিজিটাল ক্লাব প্ল্যাটফর্ম
+              </p>
+            )}
+          </div>
+          {bottomSlot}
+        </main>
+      </div>
     </div>
   );
 }
-
-export type GateRoleType = 'member' | 'committee' | 'admin' | 'signup' | 'join' | 'create' | 'forgot';
-
-const ROLE_PILLS: Record<
-  GateRoleType,
-  { label: string; cls: string; Icon: typeof Users }
-> = {
-  member: {
-    label: 'সদস্য',
-    cls: 'border-emerald-200 bg-emerald-50 text-[#065F46]',
-    Icon: Users,
-  },
-  committee: {
-    label: 'কমিটি',
-    cls: 'border-amber-200 bg-amber-50 text-amber-900',
-    Icon: BadgeCheck,
-  },
-  admin: {
-    label: 'সুপার অ্যাডমিন',
-    cls: 'border-slate-800 bg-slate-900 text-white',
-    Icon: Shield,
-  },
-  signup: {
-    label: 'নিবন্ধন',
-    cls: 'border-emerald-200 bg-emerald-50 text-[#065F46]',
-    Icon: UserPlus,
-  },
-  join: {
-    label: 'ক্লাবে যোগ',
-    cls: 'border-teal-200 bg-teal-50 text-teal-900',
-    Icon: Compass,
-  },
-  create: {
-    label: 'নতুন ক্লাব',
-    cls: 'border-emerald-200 bg-emerald-50 text-[#065F46]',
-    Icon: Building2,
-  },
-  forgot: {
-    label: 'পাসওয়ার্ড রিসেট',
-    cls: 'border-slate-200 bg-slate-100 text-slate-800',
-    Icon: KeyRound,
-  },
-};
 
 export function AuthGateCard({
   children,
@@ -212,8 +318,10 @@ export function AuthGateCard({
   const isAdmin = variant === 'admin';
   return (
     <div
-      className={`mx-auto w-full max-w-[440px] rounded-[24px] border bg-white p-6 shadow-sm sm:p-8 ${
-        isAdmin ? 'border-slate-900/20 shadow-md ring-1 ring-slate-900/5' : 'border-[#10231C]/10'
+      className={`auth-card-enter mx-auto w-full max-w-[440px] rounded-[28px] border bg-white/94 p-6 backdrop-blur-xl sm:rounded-3xl sm:p-8 ${
+        isAdmin
+          ? 'border-slate-900/15 shadow-[0_20px_50px_-16px_rgba(15,23,42,0.28)] ring-1 ring-slate-900/5 dark:border-amber-400/20 dark:bg-[#0B1222]/94 dark:shadow-[0_24px_60px_-16px_rgba(0,0,0,0.75)]'
+          : 'border-white/85 shadow-[0_20px_50px_-16px_rgba(6,95,70,0.2)] dark:border-emerald-200/12 dark:bg-[#0C2119]/94 dark:shadow-[0_24px_60px_-16px_rgba(0,0,0,0.7)]'
       }`}
     >
       {children}
@@ -225,9 +333,6 @@ export function AuthGateHeader({
   role,
   title,
   subtitle,
-  brandName = DEFAULT_PLATFORM_SETTINGS.appName,
-  logoUrl = null,
-  monogram,
 }: {
   role: GateRoleType;
   title: string;
@@ -240,21 +345,94 @@ export function AuthGateHeader({
   const PillIcon = pill.Icon;
   return (
     <div className="flex flex-col items-start">
-      {/* Mobile-only logo (desktop displays ONE logo in the left rail) */}
-      <div className="mb-4 flex items-center gap-2.5 lg:hidden">
-        <BrandMark logoUrl={logoUrl} monogram={monogram} size="sm" alt={brandName} />
-        <span className="truncate text-sm font-bold text-[#10231C]">{brandName}</span>
-      </div>
-
       <span
-        className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${pill.cls}`}
+        className={`hidden items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold lg:inline-flex ${pill.cls}`}
       >
         <PillIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         <span>{pill.label}</span>
       </span>
 
-      <h1 className="mt-3 text-2xl font-bold tracking-tight text-[#10231C]">{title}</h1>
-      <p className="mt-1 text-sm text-[#47635A]">{subtitle}</p>
+      <h1 className="text-2xl font-bold tracking-tight text-[#10231C] dark:text-white lg:mt-3">
+        {title}
+      </h1>
+      <p className="mt-1 text-sm text-[#47635A] dark:text-emerald-100/75">{subtitle}</p>
+    </div>
+  );
+}
+
+export function AuthErrorAlert({ message }: { message: string }) {
+  return (
+    <div
+      key={message}
+      role="alert"
+      className="auth-shake flex items-start gap-2.5 rounded-2xl border border-rose-200 bg-rose-50/95 px-3.5 py-3 text-sm text-rose-800 dark:border-rose-500/30 dark:bg-rose-950/55 dark:text-rose-200"
+    >
+      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" />
+      <span>{message}</span>
+    </div>
+  );
+}
+
+export function IconInputField({
+  id,
+  label,
+  icon: Icon,
+  type = 'text',
+  inputMode,
+  autoComplete,
+  maxLength,
+  value,
+  onChange,
+  onBlur,
+  placeholder,
+  disabled = false,
+  error,
+  inputClassName = '',
+}: {
+  id: string;
+  label: string;
+  icon: LucideIcon;
+  type?: string;
+  inputMode?: 'text' | 'email' | 'tel' | 'url';
+  autoComplete?: string;
+  maxLength?: number;
+  value: string;
+  onChange: (value: string) => void;
+  onBlur?: (value: string) => void;
+  placeholder?: string;
+  disabled?: boolean;
+  error?: string;
+  inputClassName?: string;
+}) {
+  return (
+    <div>
+      <label htmlFor={id} className="mb-1.5 block text-sm font-semibold text-[#10231C] dark:text-emerald-50">
+        {label}
+      </label>
+      <div className="relative">
+        <Icon
+          className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#47635A]/80 dark:text-emerald-200/60"
+          aria-hidden="true"
+        />
+        <input
+          id={id}
+          type={type}
+          inputMode={inputMode}
+          autoComplete={autoComplete}
+          maxLength={maxLength}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          onBlur={onBlur ? (e) => onBlur(e.target.value) : undefined}
+          placeholder={placeholder}
+          disabled={disabled}
+          className={`min-h-[50px] w-full rounded-2xl border bg-white/95 pl-10 pr-4 text-sm text-[#10231C] transition-shadow placeholder:text-[#47635A]/55 focus:outline-none focus:ring-4 dark:bg-[#081712]/90 dark:text-emerald-50 dark:placeholder:text-emerald-100/40 ${
+            error
+              ? 'border-rose-500 focus:border-rose-500 focus:ring-rose-500/20'
+              : 'border-[#10231C]/12 focus:border-[#059669] focus:ring-[#059669]/15 dark:border-emerald-200/18 dark:focus:border-emerald-400 dark:focus:ring-emerald-400/20'
+          } ${inputClassName}`}
+        />
+      </div>
+      {error && <p className="mt-1 text-xs font-medium text-rose-700 dark:text-rose-400">{error}</p>}
     </div>
   );
 }
@@ -287,12 +465,16 @@ export function PasswordField({
   return (
     <div>
       <div className="mb-1.5 flex items-center justify-between gap-2">
-        <label htmlFor={id} className="block text-sm font-semibold text-[#10231C]">
+        <label htmlFor={id} className="block text-sm font-semibold text-[#10231C] dark:text-emerald-50">
           {label}
         </label>
         {rightAction}
       </div>
       <div className="relative">
+        <Lock
+          className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#47635A]/80 dark:text-emerald-200/60"
+          aria-hidden="true"
+        />
         <input
           id={id}
           type={visible ? 'text' : 'password'}
@@ -302,22 +484,103 @@ export function PasswordField({
           onBlur={onBlur ? (e) => onBlur(e.target.value) : undefined}
           placeholder={placeholder}
           disabled={disabled}
-          className={`min-h-[48px] w-full rounded-xl border bg-white pl-4 pr-12 text-sm text-[#10231C] placeholder:text-[#47635A]/55 focus:outline-none focus:ring-2 ${
+          className={`min-h-[50px] w-full rounded-2xl border bg-white/95 pl-10 pr-12 text-sm text-[#10231C] transition-shadow placeholder:text-[#47635A]/55 focus:outline-none focus:ring-4 dark:bg-[#081712]/90 dark:text-emerald-50 dark:placeholder:text-emerald-100/40 ${
             error
-              ? 'border-rose-500 focus:ring-rose-200'
-              : 'border-[#10231C]/15 focus:border-[#059669] focus:ring-[#059669]/15'
+              ? 'border-rose-500 focus:border-rose-500 focus:ring-rose-500/20'
+              : 'border-[#10231C]/12 focus:border-[#059669] focus:ring-[#059669]/15 dark:border-emerald-200/18 dark:focus:border-emerald-400 dark:focus:ring-emerald-400/20'
           }`}
         />
         <button
           type="button"
           onClick={() => setVisible((v) => !v)}
           aria-label={visible ? 'পাসওয়ার্ড লুকান' : 'পাসওয়ার্ড দেখুন'}
-          className="absolute right-0.5 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-lg text-[#47635A] hover:bg-[#F3F6F5]"
+          className="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-xl text-[#47635A] transition-all duration-150 hover:bg-[#F3F6F5] active:scale-90 dark:text-emerald-200/75 dark:hover:bg-white/10"
         >
           {visible ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
         </button>
       </div>
-      {error && <p className="mt-1 text-xs font-medium text-rose-700">{error}</p>}
+      {error && <p className="mt-1 text-xs font-medium text-rose-700 dark:text-rose-400">{error}</p>}
+    </div>
+  );
+}
+
+export function AuthPrimaryButton({
+  type = 'submit',
+  onClick,
+  disabled = false,
+  loading = false,
+  success = false,
+  icon: Icon,
+  label,
+  loadingLabel,
+}: {
+  type?: 'submit' | 'button';
+  onClick?: () => void;
+  disabled?: boolean;
+  loading?: boolean;
+  success?: boolean;
+  icon?: LucideIcon;
+  label: string;
+  loadingLabel?: string;
+}) {
+  return (
+    <button
+      type={type}
+      onClick={onClick}
+      disabled={disabled || loading}
+      className="flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#059669] to-[#047857] px-5 text-sm font-semibold text-white shadow-lg shadow-[#059669]/25 transition-all duration-200 hover:-translate-y-0.5 hover:from-[#047857] hover:to-[#065F46] hover:shadow-xl hover:shadow-[#059669]/30 active:translate-y-0 active:scale-[0.99] disabled:opacity-60 disabled:hover:translate-y-0"
+    >
+      {success ? (
+        <CheckCircle2 className="auth-check-pop h-4.5 w-4.5" aria-hidden="true" />
+      ) : loading ? (
+        <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/35 border-t-white" />
+      ) : Icon ? (
+        <Icon className="h-4 w-4" aria-hidden="true" />
+      ) : null}
+      <span>{loading && loadingLabel ? loadingLabel : label}</span>
+    </button>
+  );
+}
+
+export function AuthGoogleButton({
+  onClick,
+  disabled = false,
+  loading = false,
+  label = 'Google দিয়ে চালিয়ে যান',
+}: {
+  onClick: () => void;
+  disabled?: boolean;
+  loading?: boolean;
+  label?: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled || loading}
+      className="flex min-h-[50px] w-full items-center justify-center gap-2.5 rounded-2xl border border-[#10231C]/12 bg-white/95 px-4 text-sm font-semibold text-[#10231C] shadow-xs transition-all duration-150 hover:border-[#10231C]/20 hover:bg-[#F8FAF9] active:scale-[0.99] disabled:opacity-60 dark:border-emerald-200/15 dark:bg-white/6 dark:text-emerald-50 dark:hover:bg-white/10"
+    >
+      {loading ? (
+        <span className="h-4 w-4 animate-spin rounded-full border-2 border-emerald-200 border-t-[#059669]" />
+      ) : (
+        <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+          <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z" />
+          <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z" />
+          <path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z" />
+          <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z" />
+        </svg>
+      )}
+      <span>{label}</span>
+    </button>
+  );
+}
+
+export function AuthDivider() {
+  return (
+    <div className="my-4 flex items-center gap-3">
+      <div className="h-px flex-1 bg-[#10231C]/10 dark:bg-emerald-200/12" />
+      <span className="text-xs font-medium text-[#47635A] dark:text-emerald-200/60">অথবা</span>
+      <div className="h-px flex-1 bg-[#10231C]/10 dark:bg-emerald-200/12" />
     </div>
   );
 }
@@ -352,15 +615,15 @@ export function AuthLoginSwitcher({
   ].filter((item): item is { to: string; label: string } => Boolean(item));
 
   return (
-    <div className="mt-6 border-t border-[#10231C]/10 pt-4 text-center">
+    <div className="mt-6 border-t border-[#10231C]/10 pt-4 text-center dark:border-emerald-200/12">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        className="inline-flex min-h-[40px] items-center justify-center gap-1 rounded-xl px-3 text-xs font-semibold text-[#47635A] hover:bg-[#F3F6F5] hover:text-[#065F46]"
+        className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold text-[#47635A] transition-colors hover:bg-[#F3F6F5] hover:text-[#065F46] dark:text-emerald-200/75 dark:hover:bg-white/6 dark:hover:text-emerald-200"
       >
         <span>অন্য লগইন?</span>
-        <ChevronDown className={`h-3.5 w-3.5 transition-transform ${open ? 'rotate-180' : ''}`} />
+        <ChevronDown className={`h-3.5 w-3.5 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
       </button>
 
       {open && (
@@ -369,7 +632,7 @@ export function AuthLoginSwitcher({
             <Link
               key={opt.to}
               to={opt.to}
-              className="inline-flex min-h-[36px] items-center rounded-lg border border-[#10231C]/12 bg-[#F8FAF9] px-3 text-xs font-semibold text-[#10231C] hover:border-[#059669]/35 hover:bg-emerald-50 hover:text-[#065F46]"
+              className="inline-flex min-h-[38px] items-center rounded-xl border border-[#10231C]/12 bg-[#F8FAF9] px-3 text-xs font-semibold text-[#10231C] transition-colors hover:border-[#059669]/35 hover:bg-emerald-50 hover:text-[#065F46] dark:border-emerald-200/15 dark:bg-white/6 dark:text-emerald-100 dark:hover:bg-emerald-500/20"
             >
               {opt.label}
             </Link>
@@ -384,20 +647,20 @@ export function AuthCardSkeletonBody() {
   return (
     <div className="space-y-4 py-1" aria-hidden="true">
       <div className="space-y-2">
-        <div className="h-6 w-24 animate-pulse rounded-full bg-slate-200" />
-        <div className="h-7 w-44 animate-pulse rounded-lg bg-slate-200" />
-        <div className="h-4 w-56 animate-pulse rounded-lg bg-slate-100" />
+        <div className="h-6 w-24 animate-pulse rounded-full bg-slate-200 dark:bg-white/10" />
+        <div className="h-7 w-44 animate-pulse rounded-lg bg-slate-200 dark:bg-white/10" />
+        <div className="h-4 w-56 animate-pulse rounded-lg bg-slate-100 dark:bg-white/5" />
       </div>
       <div className="space-y-3 pt-2">
         <div className="space-y-1.5">
-          <div className="h-4 w-28 animate-pulse rounded bg-slate-200" />
-          <div className="h-12 w-full animate-pulse rounded-xl bg-slate-100" />
+          <div className="h-4 w-28 animate-pulse rounded bg-slate-200 dark:bg-white/10" />
+          <div className="h-12 w-full animate-pulse rounded-2xl bg-slate-100 dark:bg-white/5" />
         </div>
         <div className="space-y-1.5">
-          <div className="h-4 w-24 animate-pulse rounded bg-slate-200" />
-          <div className="h-12 w-full animate-pulse rounded-xl bg-slate-100" />
+          <div className="h-4 w-24 animate-pulse rounded bg-slate-200 dark:bg-white/10" />
+          <div className="h-12 w-full animate-pulse rounded-2xl bg-slate-100 dark:bg-white/5" />
         </div>
-        <div className="h-12 w-full animate-pulse rounded-xl bg-emerald-100/80" />
+        <div className="h-12 w-full animate-pulse rounded-2xl bg-emerald-100/80 dark:bg-emerald-500/20" />
       </div>
     </div>
   );
