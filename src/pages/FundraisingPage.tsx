@@ -27,6 +27,7 @@ import { BottomSheet } from '../components/BottomSheet';
 import { EmptyState } from '../components/DesignSystem';
 import { db } from '../lib/firebase';
 import { useAuth } from '../context/AuthContext';
+import { useRoleView } from '../context/RoleViewContext';
 import { useFinance } from '../context/FinanceContext';
 import { useMembers } from '../context/MembersContext';
 import { usePlatform } from '../context/PlatformContext';
@@ -116,13 +117,14 @@ interface FundraisingPageProps {
 
 export function FundraisingPage({ onToast }: FundraisingPageProps) {
   const { firebaseUser, profile } = useAuth();
+  const { effectiveRole } = useRoleView();
   const [searchParams, setSearchParams] = useSearchParams();
   const { activeClubId } = usePlatform();
   const effectiveClubId = resolveEffectiveClubId(activeClubId);
   const { funds } = useFinance();
   const { members } = useMembers();
 
-  const role = profile?.role as ClubRole | undefined;
+  const role = effectiveRole;
   const canManage = role === ClubRole.PRESIDENT || role === ClubRole.CASHIER;
   const isCommittee =
     canManage ||

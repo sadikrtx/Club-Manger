@@ -14,6 +14,7 @@ import {
   MiniSparkline,
 } from '../components/Charts';
 import { useAuth } from '../context/AuthContext';
+import { useRoleView } from '../context/RoleViewContext';
 import { useFinance } from '../context/FinanceContext';
 import { useMembers } from '../context/MembersContext';
 import { useNoticeMeeting } from '../context/NoticeMeetingContext';
@@ -24,17 +25,17 @@ import { MoneyEntryStatus, MoneyEntryType } from '../types/finance';
 import { AttendanceStatus } from '../types/noticeMeeting';
 
 function deltaPct(curr: number, prev: number): number | null {
-  if (prev <= 0) return curr > 0 ? 100 : null;
+  if (prev <= 0) return null;
   return Math.round(((curr - prev) / prev) * 100);
 }
 
 export function InsightsAnalyticsPage() {
-  const { profile } = useAuth();
+  const { effectiveRole } = useRoleView();
   const { members } = useMembers();
   const { entries, chandaSettings } = useFinance();
   const { meetings, attendanceByMeeting } = useNoticeMeeting();
 
-  const isPresident = profile?.role === ClubRole.PRESIDENT;
+  const isPresident = effectiveRole === ClubRole.PRESIDENT;
 
   // Last 6 months timeline
   const months6 = useMemo(() => {

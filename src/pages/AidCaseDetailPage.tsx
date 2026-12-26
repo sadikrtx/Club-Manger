@@ -17,6 +17,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useRoleView } from '../context/RoleViewContext';
 import { useFinance } from '../context/FinanceContext';
 import { useSocial } from '../context/SocialContext';
 import { formatDateBnEn, formatMoney } from '../lib/finance';
@@ -51,6 +52,7 @@ import { Toast, type ToastMessage } from '../components/Toast';
 export function AidCaseDetailPage() {
   const { caseId } = useParams<{ caseId: string }>();
   const { profile } = useAuth();
+  const { effectiveRole } = useRoleView();
   const { canManageFinance, isPresident, getFundName } = useFinance();
   const {
     aidCases,
@@ -108,7 +110,7 @@ export function AidCaseDetailPage() {
   const priv = isCommittee ? aidCasePrivateMap[aidCase.id] : null;
   const photoUrl = aidCase.hasPhoto ? aidCasePhotoMap[aidCase.id] || null : null;
   const canDirectFinance = canManageFinance || isPresident;
-  const role = profile?.role as ClubRole | undefined;
+  const role = effectiveRole;
   const canLaunchCampaign = role === ClubRole.PRESIDENT || role === ClubRole.CASHIER;
   const campaignUrl = `/fundraising?fromAidCase=${aidCase.id}&title=${encodeURIComponent(
     aidCase.publicTitle,

@@ -13,6 +13,7 @@ import { BottomSheet } from '../components/BottomSheet';
 import { NoticeFormSheet } from '../components/NoticeFormSheet';
 import { db } from '../lib/firebase';
 import { useAuth } from '../context/AuthContext';
+import { useRoleView } from '../context/RoleViewContext';
 import { logClubAudit } from '../lib/audit';
 import { getSaveErrorMessage } from '../lib/errors';
 import { ClubRole } from '../types/club';
@@ -37,7 +38,8 @@ interface CommitteeHistoryPageProps {
 
 export function CommitteeHistoryPage({ onToast }: CommitteeHistoryPageProps) {
   const { profile, firebaseUser, clubProfile } = useAuth();
-  const isPresident = profile?.role === ClubRole.PRESIDENT;
+  const { effectiveRole } = useRoleView();
+  const isPresident = effectiveRole === ClubRole.PRESIDENT;
 
   const [history, setHistory] = useState<CommitteeHistoryEntry[]>([]);
   const [formOpen, setFormOpen] = useState(false);

@@ -14,6 +14,7 @@ import {
 import { BottomSheet } from '../components/BottomSheet';
 import { BrandMark } from '../components/BrandMark';
 import { DEFAULT_CLUB_PROFILE, useAuth } from '../context/AuthContext';
+import { useRoleView } from '../context/RoleViewContext';
 import { useCardApplication } from '../context/CardApplicationContext';
 import { useMembers } from '../context/MembersContext';
 import { db, handleFirestoreError } from '../lib/firebase';
@@ -34,10 +35,11 @@ interface ClubProfilePageProps {
 
 export function ClubProfilePage({ onToast }: ClubProfilePageProps) {
   const { firebaseUser, profile, clubProfile, clubLogoUrl } = useAuth();
+  const { effectiveRole } = useRoleView();
   const { syncPublicClubInfo } = useCardApplication();
   const { members } = useMembers();
   const activeMemberCount = members.filter((m) => m.status === MemberStatus.ACTIVE).length;
-  const isPresident = profile?.role === ClubRole.PRESIDENT;
+  const isPresident = effectiveRole === ClubRole.PRESIDENT;
 
   const saved = clubProfile || DEFAULT_CLUB_PROFILE;
 

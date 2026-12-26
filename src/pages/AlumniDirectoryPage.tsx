@@ -24,6 +24,7 @@ import { BottomSheet } from '../components/BottomSheet';
 import { EmptyState } from '../components/DesignSystem';
 import { db } from '../lib/firebase';
 import { useAuth } from '../context/AuthContext';
+import { useRoleView } from '../context/RoleViewContext';
 import { usePlatform } from '../context/PlatformContext';
 import { resolveEffectiveClubId } from '../lib/clubScope';
 import { getSaveErrorMessage } from '../lib/errors';
@@ -53,11 +54,12 @@ interface AlumniDirectoryPageProps {
 
 export function AlumniDirectoryPage({ onToast }: AlumniDirectoryPageProps) {
   const { firebaseUser, profile } = useAuth();
+  const { effectiveRole } = useRoleView();
   const { activeClubId } = usePlatform();
   const effectiveClubId = resolveEffectiveClubId(activeClubId);
 
-  const role = profile?.role as ClubRole | undefined;
-  const isCommittee = Boolean(role && COMMITTEE_ROLES.includes(role));
+  const role = effectiveRole;
+  const isCommittee = COMMITTEE_ROLES.includes(role);
   const isPresident = role === ClubRole.PRESIDENT;
 
   const [alumni, setAlumni] = useState<AlumniRecord[]>([]);

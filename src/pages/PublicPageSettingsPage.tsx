@@ -23,6 +23,7 @@ import { BrandMark } from '../components/BrandMark';
 import { ClubInviteTools } from '../components/ClubInviteTools';
 import { db } from '../lib/firebase';
 import { useAuth } from '../context/AuthContext';
+import { useRoleView } from '../context/RoleViewContext';
 import { useEvents } from '../context/EventsContext';
 import { useGallery } from '../context/GalleryContext';
 import { useMembers } from '../context/MembersContext';
@@ -49,6 +50,7 @@ interface PublicPageSettingsPageProps {
 
 export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps) {
   const { firebaseUser, profile, clubProfile, clubLogoUrl } = useAuth();
+  const { effectiveRole } = useRoleView();
   const { activeClub } = usePlatform();
   const effectiveClubId = resolveEffectiveClubId(activeClub?.id);
   const { members, photoMap } = useMembers();
@@ -56,8 +58,8 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
   const { awards, photos } = useGallery();
 
   const isManager =
-    profile?.role === ClubRole.PRESIDENT ||
-    profile?.role === ClubRole.GENERAL_SECRETARY;
+    effectiveRole === ClubRole.PRESIDENT ||
+    effectiveRole === ClubRole.GENERAL_SECRETARY;
 
   const slug = (activeClub?.slug || OWNER_CLUB_SLUG).toLowerCase();
   const [about, setAbout] = useState(
@@ -191,6 +193,7 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
   // Strictly sanitized public-only snapshot (ZERO mobile, email, address, money, chat, notes)
   const publicCommittee = members
     .filter((m) => m.status === MemberStatus.ACTIVE && COMMITTEE_ROLES.includes(m.role))
+    .sort((a, b) => COMMITTEE_ROLES.indexOf(a.role) - COMMITTEE_ROLES.indexOf(b.role))
     .map((m) => ({
       name: m.name,
       roleLabel: ROLE_META[m.role]?.label || 'কমিটি',
@@ -471,7 +474,7 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
                     কমিটি ({toBanglaDigits(publicCommittee.length)})
                   </p>
                   <div className="flex flex-wrap gap-1.5">
-                    {publicCommittee.slice(0, 4).map((m, i) => (
+                    {publicCommittee.map((m, i) => (
                       <span key={i} className="rounded-lg bg-[#F3F6F5] px-2 py-1 text-[11px]">
                         {m.name} ({m.roleLabel})
                       </span>

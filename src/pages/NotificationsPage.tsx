@@ -24,6 +24,7 @@ import {
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { useAuth } from '../context/AuthContext';
+import { useRoleView } from '../context/RoleViewContext';
 import { useCardApplication } from '../context/CardApplicationContext';
 import { useMembers } from '../context/MembersContext';
 import { useNoticeMeeting } from '../context/NoticeMeetingContext';
@@ -63,6 +64,7 @@ interface NotificationsPageProps {
 
 export function NotificationsPage({ onToast }: NotificationsPageProps) {
   const { firebaseUser, profile, clubProfile, pendingCount } = useAuth();
+  const { effectiveRole } = useRoleView();
   const { activeClubId } = usePlatform();
   const effectiveClubId = resolveEffectiveClubId(activeClubId);
   const { members } = useMembers();
@@ -71,8 +73,8 @@ export function NotificationsPage({ onToast }: NotificationsPageProps) {
   const { pendingApplicationsCount, isManager } = useCardApplication();
   const { notifPrefs } = useSettings();
 
-  const role = profile?.role as ClubRole | undefined;
-  const isCommittee = Boolean(role && COMMITTEE_ROLES.includes(role));
+  const role = effectiveRole;
+  const isCommittee = COMMITTEE_ROLES.includes(role);
   const uid = firebaseUser?.uid || '';
 
   const [allNotifs, setAllNotifs] = useState<ClubNotificationDoc[]>([]);

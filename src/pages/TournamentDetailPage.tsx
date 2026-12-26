@@ -34,6 +34,7 @@ import {
   TournamentFormSheet,
 } from '../components/TournamentFormSheets';
 import { useAuth } from '../context/AuthContext';
+import { useRoleView } from '../context/RoleViewContext';
 import { useFinance } from '../context/FinanceContext';
 import { useGallery } from '../context/GalleryContext';
 import { useSports } from '../context/SportsContext';
@@ -82,6 +83,7 @@ export function TournamentDetailPage({
 }) {
   const { tournamentId } = useParams<{ tournamentId: string }>();
   const { profile } = useAuth();
+  const { effectiveRole } = useRoleView();
   const { activeTeams: clubSportsTeams } = useSports();
   const {
     entries,
@@ -116,7 +118,7 @@ export function TournamentDetailPage({
   const teams = tournament ? getTeamsForTournament(tournament.id) : [];
   const fixtures = tournament ? getFixturesForTournament(tournament.id) : [];
 
-  const isSportsSec = profile?.role === ClubRole.SPORTS_SECRETARY;
+  const isSportsSec = effectiveRole === ClubRole.SPORTS_SECRETARY;
   const canRequestTournamentExpense = isSportsSec && canRequestExpense;
 
   // Sheet states

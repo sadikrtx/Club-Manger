@@ -14,6 +14,7 @@ import {
 import { ReturnIssueSheet } from '../components/InventoryFormSheets';
 import { SkeletonCards } from '../components/SkeletonCards';
 import { useAuth } from '../context/AuthContext';
+import { useRoleView } from '../context/RoleViewContext';
 import { useInventory } from '../context/InventoryContext';
 import { formatDateBnEn } from '../lib/finance';
 import { ClubRole } from '../types/club';
@@ -37,20 +38,18 @@ interface PersonGroup {
 
 export function InventoryIssuesPage({ onToast }: InventoryIssuesPageProps) {
   const { profile } = useAuth();
+  const { effectiveRole } = useRoleView();
   const { openIssues, loading, canEditInventory } = useInventory();
   const [expandedMemberId, setExpandedMemberId] = useState<string | null>(null);
   const [returningIssue, setReturningIssue] = useState<InventoryIssueRecord | null>(null);
 
-  const isCommittee =
-    profile?.role !== undefined &&
-    profile.role !== '' &&
-    [
-      ClubRole.PRESIDENT,
-      ClubRole.GENERAL_SECRETARY,
-      ClubRole.CASHIER,
-      ClubRole.SPORTS_SECRETARY,
-      ClubRole.SOCIAL_WELFARE_SECRETARY,
-    ].includes(profile.role);
+  const isCommittee = [
+    ClubRole.PRESIDENT,
+    ClubRole.GENERAL_SECRETARY,
+    ClubRole.CASHIER,
+    ClubRole.SPORTS_SECRETARY,
+    ClubRole.SOCIAL_WELFARE_SECRETARY,
+  ].includes(effectiveRole);
 
   const groups = useMemo<PersonGroup[]>(() => {
     const map = new Map<string, PersonGroup>();

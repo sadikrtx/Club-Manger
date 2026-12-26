@@ -10,6 +10,7 @@ import {
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { useAuth } from '../context/AuthContext';
+import { useRoleView } from '../context/RoleViewContext';
 import { useFinance } from '../context/FinanceContext';
 import { formatTimestampBnEn } from '../lib/finance';
 import { ROLE_META } from '../lib/roles';
@@ -41,9 +42,10 @@ const CAT_LABELS: Record<string, string> = {
 
 export function AuditLogPage() {
   const { profile } = useAuth();
+  const { effectiveRole } = useRoleView();
   const { audits: financeAudits } = useFinance();
-  const role = profile?.role as ClubRole | undefined;
-  const isCommittee = Boolean(role && COMMITTEE_ROLES.includes(role));
+  const role = effectiveRole;
+  const isCommittee = COMMITTEE_ROLES.includes(role);
 
   const [clubLogs, setClubLogs] = useState<AuditRow[]>([]);
   const [search, setSearch] = useState('');

@@ -28,6 +28,7 @@ import { BottomSheet } from '../components/BottomSheet';
 import { EmptyState } from '../components/DesignSystem';
 import { db } from '../lib/firebase';
 import { useAuth } from '../context/AuthContext';
+import { useRoleView } from '../context/RoleViewContext';
 import { useMembers } from '../context/MembersContext';
 import { usePlatform } from '../context/PlatformContext';
 import { logClubAudit } from '../lib/audit';
@@ -77,11 +78,12 @@ export function TasksPage({
 }) {
   const [searchParams] = useSearchParams();
   const { firebaseUser, profile } = useAuth();
+  const { effectiveRole } = useRoleView();
   const { members } = useMembers();
   const { activeClubId } = usePlatform();
   const clubId = resolveEffectiveClubId(activeClubId);
 
-  const role = profile?.role as ClubRole | undefined;
+  const role = effectiveRole;
   const isPresident = role === ClubRole.PRESIDENT;
   const isCommittee = Boolean(role && COMMITTEE_ROLES.includes(role));
 

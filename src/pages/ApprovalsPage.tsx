@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { BottomSheet } from '../components/BottomSheet';
 import { useAuth } from '../context/AuthContext';
+import { useRoleView } from '../context/RoleViewContext';
 import { useMembers } from '../context/MembersContext';
 import { db, handleFirestoreError } from '../lib/firebase';
 import { getSaveErrorMessage, isValidEmail, normalizeEmail } from '../lib/errors';
@@ -51,6 +52,7 @@ const ROLE_GUIDE: Array<{ role: ClubRole; perms: string }> = [
 
 export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
   const { firebaseUser, profile, allUsers, preApprovedList, bootstrapState } = useAuth();
+  const { effectiveRole } = useRoleView();
   const { members } = useMembers();
   const [activeTab, setActiveTab] = useState<TabKey>('pending');
   const [roleSelections, setRoleSelections] = useState<Record<string, ClubRole>>({});
@@ -85,7 +87,7 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
     return Math.max(fromUsers, bootstrapState?.presidentCount ?? 1);
   }, [approvedUsers, bootstrapState?.presidentCount]);
 
-  if (!firebaseUser || profile?.role !== ClubRole.PRESIDENT) {
+  if (!firebaseUser || !profile || effectiveRole !== ClubRole.PRESIDENT) {
     return null;
   }
 

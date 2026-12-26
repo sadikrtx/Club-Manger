@@ -72,6 +72,7 @@ export function PresidentDashboard({
     dueMemberCount,
     pendingRequestCount,
     approvedUnpaidCount,
+    chandaLedgers,
     chandaSettings,
   } = useFinance();
   const {
@@ -96,10 +97,17 @@ export function PresidentDashboard({
     [members],
   );
   const paidMemberPercent = useMemo(() => {
-    if (activeMembers.length === 0) return null;
+    const ledgerCount = Object.keys(chandaLedgers).length;
+    if (
+      activeMembers.length === 0 ||
+      !(chandaSettings && chandaSettings.amount > 0) ||
+      ledgerCount === 0
+    ) {
+      return null;
+    }
     const paid = Math.max(0, activeMembers.length - dueMemberCount);
     return Math.round((paid / activeMembers.length) * 100);
-  }, [activeMembers.length, dueMemberCount]);
+  }, [activeMembers.length, dueMemberCount, chandaSettings, chandaLedgers]);
 
   // 6-month real income vs expense trend
   const sixMonthData = useMemo<GroupedDatum[]>(() => {

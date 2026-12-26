@@ -347,7 +347,11 @@ export function PublicApplicationPage() {
           <BrandMark logoUrl={logoUrl} monogram={brand.isOwnerClub ? 'BGSC' : (clubNameBn || 'ক').trim().slice(0, 2)} size="sm" className="!h-9 !w-9 shrink-0" />
           <div className="min-w-0 flex-1">
             <p className="font-bold truncate">আবেদন যাচ্ছে: {clubNameBn}</p>
-            <p className="text-[11px] text-[#47635A]">অনুমোদন করবেন: ক্লাবের সভাপতি / কমিটি</p>
+            <p className="text-[11px] text-[#47635A]">
+              {inviteId
+                ? `আমন্ত্রণ লিংক সক্রিয়${searchParams.get('token') ? ` · কোড: ${searchParams.get('token')}` : ''}`
+                : 'অনুমোদন করবেন: ক্লাবের সভাপতি / কমিটি'}
+            </p>
           </div>
         </div>
 

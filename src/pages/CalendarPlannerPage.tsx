@@ -17,6 +17,7 @@ import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { EmptyState, SectionBar } from '../components/DesignSystem';
 import { db } from '../lib/firebase';
 import { useAuth } from '../context/AuthContext';
+import { useRoleView } from '../context/RoleViewContext';
 import { useElection } from '../context/ElectionContext';
 import { useEvents } from '../context/EventsContext';
 import { useFinance } from '../context/FinanceContext';
@@ -146,6 +147,7 @@ export function CalendarPlannerPage({
 }) {
   const navigate = useNavigate();
   const { profile } = useAuth();
+  const { effectiveRole } = useRoleView();
   const { activeClubId } = usePlatform();
   const clubId = resolveEffectiveClubId(activeClubId);
 
@@ -156,8 +158,8 @@ export function CalendarPlannerPage({
   const { members } = useMembers();
   const { elections, polls } = useElection();
 
-  const role = profile?.role as ClubRole | undefined;
-  const isCommittee = Boolean(role && COMMITTEE_ROLES.includes(role));
+  const role = effectiveRole;
+  const isCommittee = COMMITTEE_ROLES.includes(role);
 
   const todayIso = useMemo(() => getLocalTodayIso(), []);
   const [cursorDate, setCursorDate] = useState(() => {
@@ -507,6 +509,22 @@ export function CalendarPlannerPage({
         ))}
       </div>
 
+      {/* Color Dot Legend */}
+      <div
+        className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-2xl border border-[#10231C]/8 bg-white/75 px-3.5 py-2 text-[11px] font-semibold text-[#47635A] dark:border-emerald-200/10 dark:bg-[#0D221B]/60 dark:text-emerald-100/80"
+        aria-label="ক্যালেন্ডার রঙের নির্দেশিকা"
+      >
+        {(Object.keys(KIND_META) as CalendarItemKind[]).map((kind) => (
+          <span key={kind} className="inline-flex items-center gap-1.5">
+            <span
+              className={`h-2 w-2 rounded-full ${KIND_META[kind].dotClass}`}
+              aria-hidden="true"
+            />
+            <span>{KIND_META[kind].label}</span>
+          </span>
+        ))}
+      </div>
+
       {/* Main Split Grid: Calendar Grid + Selected Day Agenda */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
         <section className="list-card rounded-[22px] p-4 lg:col-span-7 xl:col-span-8">
@@ -541,6 +559,16 @@ export function CalendarPlannerPage({
                     key={cell.date}
                     type="button"
                     onClick={() => setSelectedDay(cell.date)}
+                    aria-label={
+                      dayItems.length > 0
+                        ? `${formatDateBnEn(cell.date)} — ${dayItems.map((it) => `${KIND_META[it.kind].label}: ${it.title}`).join(', ')}`
+                        : formatDateBnEn(cell.date)
+                    }
+                    title={
+                      dayItems.length > 0
+                        ? dayItems.map((it) => `${KIND_META[it.kind].label}: ${it.title}`).join(' · ')
+                        : formatDateBnEn(cell.date)
+                    }
                     className={`tap-scale flex min-h-[54px] flex-col items-center justify-between rounded-xl border p-1.5 text-left transition-colors sm:min-h-[72px] sm:items-start sm:p-2 ${
                       isSelected
                         ? 'border-[#059669] bg-[#ECFDF5] ring-1 ring-[#059669]/30'
@@ -562,11 +590,13 @@ export function CalendarPlannerPage({
                     </span>
 
                     {dayItems.length > 0 && (
-                      <div className="mt-1 flex w-full flex-wrap items-center justify-center gap-0.5 sm:justify-start">
+                      <div className="mt-1 flex w-full flex-wrap items-center justify-center gap-1 sm:justify-start">
                         {dayItems.slice(0, 3).map((it) => (
                           <span
                             key={it.id}
-                            className={`h-1.5 w-1.5 rounded-full ${KIND_META[it.kind].dotClass}`}
+                            title={`${KIND_META[it.kind].label}: ${it.title}`}
+                            aria-label={`${KIND_META[it.kind].label}: ${it.title}`}
+                            className={`h-2 w-2 rounded-full ${KIND_META[it.kind].dotClass}`}
                           />
                         ))}
                         {dayItems.length > 3 && (

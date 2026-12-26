@@ -16,6 +16,7 @@ import {
 import { BottomSheet } from '../components/BottomSheet';
 import { EmptyState } from '../components/DesignSystem';
 import { useAuth } from '../context/AuthContext';
+import { useRoleView } from '../context/RoleViewContext';
 import { usePlatform } from '../context/PlatformContext';
 import { useFinance } from '../context/FinanceContext';
 import { db } from '../lib/firebase';
@@ -37,8 +38,9 @@ interface Props {
 
 export function SponsorCrmPage({ onToast }: Props) {
   const { firebaseUser, profile } = useAuth();
+  const { effectiveRole } = useRoleView();
   const { activeClubId } = usePlatform();
-  const isPresident = profile?.role === ClubRole.PRESIDENT;
+  const isPresident = effectiveRole === ClubRole.PRESIDENT;
   const { funds, canManageFinance } = useFinance();
 
   const [items, setItems] = useState<SponsorRecord[]>([]);

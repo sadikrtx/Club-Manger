@@ -124,34 +124,56 @@ export function DashboardProfileHeader({
             </p>
 
             {/* Role switcher (separate from multi-club switcher) */}
-            {showRoleSwitcher && (
-              <div
-                className="mt-3 inline-flex flex-wrap items-center gap-1 rounded-xl bg-[#F4F7F6] p-1 dark:bg-emerald-950/60"
-                role="tablist"
-                aria-label="ড্যাশবোর্ড ভূমিকা পরিবর্তন"
-              >
-                {availableRoles.map((r) => {
-                  const active = r === effectiveRole;
-                  const meta = ROLE_META[r];
-                  return (
-                    <button
-                      key={r}
-                      type="button"
-                      role="tab"
-                      aria-selected={active}
-                      onClick={() => setRoleView(r)}
-                      className={`tap-scale min-h-[30px] rounded-lg px-2.5 text-xs font-semibold transition-colors ${
-                        active
-                          ? 'bg-white text-[#065F46] shadow-sm dark:bg-[#059669] dark:text-white'
-                          : 'text-[#47635A] hover:text-[#10231C] dark:text-emerald-100/70'
-                      }`}
-                    >
-                      {meta.label}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
+            {showRoleSwitcher &&
+              (availableRoles.length > 3 ? (
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <label
+                    htmlFor="header-role-preview"
+                    className="text-[11px] font-bold text-[#47635A] dark:text-emerald-200/80"
+                  >
+                    ভূমিকা প্রিভিউ:
+                  </label>
+                  <select
+                    id="header-role-preview"
+                    value={effectiveRole}
+                    onChange={(e) => setRoleView(e.target.value as typeof effectiveRole)}
+                    className="min-h-[34px] rounded-xl border border-[#059669]/25 bg-[#F4F7F6] px-3 text-xs font-bold text-[#065F46] focus:border-[#059669] focus:outline-none dark:border-emerald-300/25 dark:bg-emerald-950/70 dark:text-emerald-100"
+                  >
+                    {availableRoles.map((r) => (
+                      <option key={r} value={r}>
+                        {ROLE_META[r].label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : (
+                <div
+                  className="mt-3 inline-flex flex-wrap items-center gap-1 rounded-xl bg-[#F4F7F6] p-1 dark:bg-emerald-950/60"
+                  role="tablist"
+                  aria-label="ড্যাশবোর্ড ভূমিকা পরিবর্তন"
+                >
+                  {availableRoles.map((r) => {
+                    const active = r === effectiveRole;
+                    const meta = ROLE_META[r];
+                    return (
+                      <button
+                        key={r}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => setRoleView(r)}
+                        className={`tap-scale min-h-[30px] rounded-lg px-2.5 text-xs font-semibold transition-colors ${
+                          active
+                            ? 'bg-white text-[#065F46] shadow-sm dark:bg-[#059669] dark:text-white'
+                            : 'text-[#47635A] hover:text-[#10231C] dark:text-emerald-100/70'
+                        }`}
+                      >
+                        {meta.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              ))}
           </div>
         </div>
 

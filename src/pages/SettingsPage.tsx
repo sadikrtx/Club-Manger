@@ -4,9 +4,10 @@ import { Bell, CheckCircle2, ChevronRight, CreditCard, DatabaseBackup, Globe, Mo
 import { useSettings, type NotificationPrefs } from '../context/SettingsContext';
 import { useAuth } from '../context/AuthContext';
 import { usePlatform } from '../context/PlatformContext';
+import { useRoleView } from '../context/RoleViewContext';
 import { logClubAudit } from '../lib/audit';
 import { formatMemberLimitBn, getPlanNameBn, toBanglaDigits } from '../lib/format';
-import { ClubRole } from '../types/club';
+import { isPresidentOnly } from '../lib/rolePermissions';
 import { getDaysRemaining, getEffectiveClubStatus, SUBSCRIPTION_STATUS_LABELS } from '../types/platform';
 
 interface SettingsPageProps {
@@ -26,8 +27,9 @@ export function SettingsPage({ onToast }: SettingsPageProps) {
     t,
   } = useSettings();
   const { profile, firebaseUser } = useAuth();
+  const { effectiveRole } = useRoleView();
   const { activeClub } = usePlatform();
-  const isPresident = profile?.role === ClubRole.PRESIDENT;
+  const isPresident = isPresidentOnly(effectiveRole);
   const effectiveStatus = activeClub ? getEffectiveClubStatus(activeClub) : null;
   const daysLeft = activeClub ? getDaysRemaining(activeClub) : null;
   const [pushLoading, setPushLoading] = useState(false);
@@ -100,7 +102,9 @@ export function SettingsPage({ onToast }: SettingsPageProps) {
               { id: 'all', bn: 'সব সেটিংস', en: 'All' },
               { id: 'appearance', bn: 'ভাষা ও থিম', en: 'Language & Theme' },
               { id: 'notifications', bn: 'বিজ্ঞপ্তি', en: 'Notifications' },
-              { id: 'billing', bn: 'প্ল্যান ও ব্যাকআপ', en: 'Plan & Backup' },
+              ...(isPresident
+                ? [{ id: 'billing' as const, bn: 'প্ল্যান ও ব্যাকআপ', en: 'Plan & Backup' }]
+                : []),
             ] as const
           ).map((item) => (
             <button
@@ -282,8 +286,8 @@ export function SettingsPage({ onToast }: SettingsPageProps) {
       </section>
       )}
 
-      {/* Club Plan / Billing Summary & Data Export */}
-      {(section === 'all' || section === 'billing') && (
+      {/* Club Plan / Billing Summary & Data Export — President only */}
+      {isPresident && (section === 'all' || section === 'billing') && (
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         {activeClub && effectiveStatus && (
           <section className="list-card rounded-[22px] p-5 space-y-3">

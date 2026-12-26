@@ -96,11 +96,10 @@ export function SportsSecretaryDashboard({
 
   const gearReturnRatePct = useMemo(() => {
     const totalIssued = openIssues.length;
-    if (totalIssued === 0 && activeItems.length === 0) return null;
-    if (totalIssued === 0) return 100;
+    if (totalIssued === 0) return null;
     const onTime = totalIssued - overdueIssues.length;
     return Math.round((Math.max(0, onTime) / totalIssued) * 100);
-  }, [openIssues.length, overdueIssues.length, activeItems.length]);
+  }, [openIssues.length, overdueIssues.length]);
 
   const featuredMatch = nextUpcomingMatch ?? completedMatches[0] ?? null;
 

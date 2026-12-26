@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useRoleView } from '../../context/RoleViewContext';
 import { useSocial } from '../../context/SocialContext';
 import { formatMoney } from '../../lib/finance';
 import { formatPercentBn, toBanglaDigits } from '../../lib/format';
@@ -57,6 +58,7 @@ export function SocialAidTab({
   onOpenHelpDonate,
 }: SocialAidTabProps) {
   const { profile } = useAuth();
+  const { effectiveRole } = useRoleView();
   const {
     aidCases,
     aidCasePhotoMap,
@@ -69,7 +71,7 @@ export function SocialAidTab({
 
   const [search, setSearch] = useState('');
 
-  const role = profile?.role as ClubRole | undefined;
+  const role = effectiveRole;
   const canLaunchCampaign = role === ClubRole.PRESIDENT || role === ClubRole.CASHIER;
 
   const countsByStatus = useMemo(() => {

@@ -27,6 +27,7 @@ import { MemberAvatar } from '../components/MemberAvatar';
 import { db } from '../lib/firebase';
 import { toBanglaDigits } from '../lib/format';
 import { useAuth } from '../context/AuthContext';
+import { useRoleView } from '../context/RoleViewContext';
 import { useFinance } from '../context/FinanceContext';
 import { useGallery } from '../context/GalleryContext';
 import { useMembers } from '../context/MembersContext';
@@ -68,6 +69,7 @@ interface AchievementsLeaderboardPageProps {
 
 export function AchievementsLeaderboardPage({ onToast }: AchievementsLeaderboardPageProps) {
   const { firebaseUser, profile } = useAuth();
+  const { effectiveRole } = useRoleView();
   const { activeClubId } = usePlatform();
   const effectiveClubId = resolveEffectiveClubId(activeClubId);
   const { members, photoMap } = useMembers();
@@ -75,8 +77,8 @@ export function AchievementsLeaderboardPage({ onToast }: AchievementsLeaderboard
   const { attendanceByMeeting } = useNoticeMeeting();
   const { entries } = useFinance();
 
-  const role = profile?.role as ClubRole | undefined;
-  const isCommittee = Boolean(role && COMMITTEE_ROLES.includes(role));
+  const role = effectiveRole;
+  const isCommittee = COMMITTEE_ROLES.includes(role);
   const isPresident = role === ClubRole.PRESIDENT;
 
   const [tab, setTab] = useState<'honors' | 'leaderboard' | 'awards'>('honors');

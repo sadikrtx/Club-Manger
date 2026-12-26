@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -29,10 +29,13 @@ import { MemberAvatar } from '../components/MemberAvatar';
 import { MemberFormSheet } from '../components/MemberFormSheet';
 import { MemberImportSheet } from '../components/MemberImportSheet';
 import { SkeletonCards } from '../components/SkeletonCards';
+import { AccessDeniedPage } from '../components/AccessDeniedPage';
 import { downloadCsv } from '../lib/export';
 import { useAuth } from '../context/AuthContext';
+import { useRoleView } from '../context/RoleViewContext';
 import { useFinance } from '../context/FinanceContext';
 import { usePlatform } from '../context/PlatformContext';
+import { isCommitteeRole } from '../lib/rolePermissions';
 import {
   type MemberFilter,
   useMembers,
@@ -71,6 +74,7 @@ const FILTER_OPTIONS: Array<{ key: MemberFilter; label: string }> = [
 
 export function MembersPage({ onToast }: MembersPageProps) {
   const { profile } = useAuth();
+  const { effectiveRole } = useRoleView();
   const {
     members,
     photoMap,
@@ -116,6 +120,26 @@ export function MembersPage({ onToast }: MembersPageProps) {
   const [repairBusy, setRepairBusy] = useState(false);
   const [repairErr, setRepairErr] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [menuOpen]);
+
   const currentMonth = getCurrentMonth();
   const monthlyFee = chandaSettings?.amount ?? 0;
 
@@ -280,6 +304,10 @@ export function MembersPage({ onToast }: MembersPageProps) {
     }
   };
 
+  if (!isCommitteeRole(effectiveRole)) {
+    return <AccessDeniedPage pathname="/members" />;
+  }
+
   return (
     <div className="space-y-4">
       {/* Clean Summary & Actions Header (one primary CTA + ⋯ menu) */}
@@ -318,17 +346,22 @@ export function MembersPage({ onToast }: MembersPageProps) {
                   এই মাসে নতুন: <strong className="tabular-nums text-[#10231C]">{toBanglaDigits(newThisMonthCount)}</strong>
                 </span>
               )}
-              <div className="relative">
+              <div ref={menuRef} className="relative">
                 <button
                   type="button"
                   onClick={() => setMenuOpen((v) => !v)}
-                  aria-label="আরও অপশন"
+                  aria-label="সদস্য তালিকা অপশন"
+                  aria-expanded={menuOpen}
+                  aria-haspopup="menu"
                   className="tap-scale flex h-10 w-10 items-center justify-center rounded-xl border border-[#10231C]/12 bg-white text-[#47635A] hover:bg-[#F3F6F5] hover:text-[#10231C]"
                 >
                   <MoreHorizontal className="h-5 w-5" />
                 </button>
                 {menuOpen && (
-                  <div className="absolute right-0 top-12 z-30 w-52 overflow-hidden rounded-2xl border border-[#10231C]/10 bg-white p-1.5 shadow-lg">
+                  <div
+                    role="menu"
+                    className="absolute right-0 top-12 z-40 w-52 overflow-hidden rounded-2xl border border-[#10231C]/10 bg-white p-1.5 shadow-xl"
+                  >
                     <button
                       type="button"
                       onClick={() => {

@@ -13,6 +13,7 @@ import {
   ChevronDown,
   ClipboardCheck,
   CreditCard,
+  Eye,
   FileCheck2,
   FolderOpen,
   Globe,
@@ -29,6 +30,7 @@ import {
   MoreHorizontal,
   Package,
   Plus,
+  RotateCcw,
   Search,
   Settings,
   ShieldCheck,
@@ -40,6 +42,7 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react';
+import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { BrandMark } from './BrandMark';
 import { ClubSwitcher } from './ClubSwitcher';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -56,6 +59,8 @@ import { useMembers } from '../context/MembersContext';
 import { useNoticeMeeting } from '../context/NoticeMeetingContext';
 import { useSettings } from '../context/SettingsContext';
 import { useSports } from '../context/SportsContext';
+import { resolveEffectiveClubId } from '../lib/clubScope';
+import { db } from '../lib/firebase';
 import { formatDateBnEn } from '../lib/finance';
 import { getLocalTodayIso, toBanglaDigits } from '../lib/format';
 import {
@@ -176,9 +181,9 @@ function getBadgeToneClasses(tone: NavItem['badgeTone'], active: boolean): strin
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { profile, avatarUrl, clubProfile, clubLogoUrl, pendingCount, logout } = useAuth();
-  const { effectiveRole, availableRoles, setRoleView } = useRoleView();
-  const { visibleBroadcasts, dismissBroadcast, memberships } = usePlatform();
+  const { profile, avatarUrl, clubProfile, clubLogoUrl, pendingCount, logout, firebaseUser } = useAuth();
+  const { actualRole, effectiveRole, availableRoles, isViewingAsAlternate, setRoleView, resetRoleView } = useRoleView();
+  const { visibleBroadcasts, dismissBroadcast, memberships, activeClubId } = usePlatform();
   const { members } = useMembers();
   const { notices, unreadNoticeCount, readNoticeIds, markNoticeRead } = useNoticeMeeting();
   const { events } = useEvents();
@@ -300,21 +305,85 @@ export function AppShell({ children }: { children: ReactNode }) {
   const isManager = checkManagerRole(role);
   const isCommittee = checkCommitteeRole(role);
   const myMemberId = myMemberRecord?.id ?? null;
+  const uid = firebaseUser?.uid || '';
+  const effectiveClubId = resolveEffectiveClubId(activeClubId);
+
+  const [unreadAllIds, setUnreadAllIds] = useState<string[]>([]);
+  const [unreadCommitteeIds, setUnreadCommitteeIds] = useState<string[]>([]);
+  const [unreadPersonalIds, setUnreadPersonalIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (!uid) {
+      setUnreadAllIds([]);
+      setUnreadCommitteeIds([]);
+      setUnreadPersonalIds([]);
+      return;
+    }
+    const extractUnread = (docs: Array<{ id: string; readByUids?: string[] }>) =>
+      docs
+        .filter((d) => !Array.isArray(d.readByUids) || !d.readByUids.includes(uid))
+        .map((d) => d.id);
+
+    const unsubAll = onSnapshot(
+      query(
+        collection(db, 'clubNotifications'),
+        where('clubId', '==', effectiveClubId),
+        where('audience', '==', 'all'),
+      ),
+      (snap) => {
+        setUnreadAllIds(extractUnread(snap.docs.map((d) => ({ id: d.id, ...(d.data() as { readByUids?: string[] }) }))));
+      },
+      () => setUnreadAllIds([]),
+    );
+    const unsubCommittee = isCommittee
+      ? onSnapshot(
+          query(
+            collection(db, 'clubNotifications'),
+            where('clubId', '==', effectiveClubId),
+            where('audience', '==', 'committee'),
+          ),
+          (snap) => {
+            setUnreadCommitteeIds(extractUnread(snap.docs.map((d) => ({ id: d.id, ...(d.data() as { readByUids?: string[] }) }))));
+          },
+          () => setUnreadCommitteeIds([]),
+        )
+      : () => {
+          setUnreadCommitteeIds([]);
+        };
+    const unsubUser = onSnapshot(
+      query(
+        collection(db, 'clubNotifications'),
+        where('clubId', '==', effectiveClubId),
+        where('audience', '==', 'user'),
+        where('recipientUid', '==', uid),
+      ),
+      (snap) => {
+        setUnreadPersonalIds(extractUnread(snap.docs.map((d) => ({ id: d.id, ...(d.data() as { readByUids?: string[] }) }))));
+      },
+      () => setUnreadPersonalIds([]),
+    );
+    return () => {
+      unsubAll();
+      unsubCommittee();
+      unsubUser();
+    };
+  }, [uid, effectiveClubId, isCommittee]);
+
+  const unreadClubNotifCount = useMemo(() => {
+    const uniq = new Set([...unreadAllIds, ...unreadCommitteeIds, ...unreadPersonalIds]);
+    return uniq.size;
+  }, [unreadAllIds, unreadCommitteeIds, unreadPersonalIds]);
+
   const galleryBadgeCount =
     (isCommittee ? pendingPhotos.length : 0) +
     (isManager
       ? complaints.filter((c) => c.status === ComplaintStatus.NEW).length
       : 0);
 
-  const moreBadgeCount =
-    (isPresident ? pendingCount : 0) +
-    (isManager ? pendingApplicationsCount : 0) +
-    unreadNoticeCount;
-
-  const totalNotificationCount =
-    (isPresident ? pendingCount : 0) +
-    (isManager ? pendingApplicationsCount : 0) +
-    unreadNoticeCount;
+  // Unread-only notification badge count (matches NotificationsPage inbox)
+  const totalUnreadNotifCount = unreadNoticeCount + unreadClubNotifCount;
+  const moreBadgeCount = totalUnreadNotifCount;
+  const totalNotificationCount = totalUnreadNotifCount;
 
   const isChatRoute =
     location.pathname === '/chat' || location.pathname.startsWith('/chat/');
@@ -923,15 +992,16 @@ export function AppShell({ children }: { children: ReactNode }) {
           </nav>
 
           {sidebarHasMore && (
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 bottom-0 flex h-9 items-end justify-center bg-gradient-to-t from-white via-white/90 to-transparent pb-1 dark:from-[#0A1B15] dark:via-[#0A1B15]/90"
+            <button
+              type="button"
+              onClick={() => {
+                sidebarNavRef.current?.scrollBy({ top: 180, behavior: 'smooth' });
+              }}
+              className="mt-1 flex w-full shrink-0 items-center justify-center gap-1 rounded-xl border border-[#059669]/15 bg-[#ECFDF5] py-1.5 text-[10.5px] font-bold text-[#065F46] transition-colors hover:bg-emerald-100 dark:border-emerald-300/20 dark:bg-emerald-950/70 dark:text-emerald-200"
             >
-              <span className="inline-flex items-center gap-1 rounded-full bg-[#ECFDF5] px-2 py-0.5 text-[10px] font-bold text-[#065F46] shadow-xs">
-                <span>নিচে আরও মেনু</span>
-                <ChevronDown className="h-2.5 w-2.5" />
-              </span>
-            </div>
+              <span>নিচে আরও মেনু</span>
+              <ChevronDown className="h-3 w-3" />
+            </button>
           )}
         </div>
 
@@ -955,27 +1025,49 @@ export function AppShell({ children }: { children: ReactNode }) {
               <p className="truncate text-[10.5px] text-[#47635A]">{roleMeta.label}</p>
             </div>
           </Link>
-          {availableRoles.length > 1 && (
-            <div className="flex items-center gap-1 rounded-xl bg-[#F4F7F6] p-0.5">
-              {availableRoles.map((r) => {
-                const active = r === role;
-                return (
-                  <button
-                    key={r}
-                    type="button"
-                    onClick={() => setRoleView(r)}
-                    className={`min-h-[26px] flex-1 truncate rounded-lg px-2 text-[11px] font-semibold transition-colors ${
-                      active
-                        ? 'bg-white text-[#065F46] shadow-sm'
-                        : 'text-[#47635A] hover:text-[#10231C]'
-                    }`}
-                  >
-                    {ROLE_META[r].label}
-                  </button>
-                );
-              })}
-            </div>
-          )}
+          {availableRoles.length > 1 &&
+            (availableRoles.length > 2 ? (
+              <div className="space-y-1">
+                <label
+                  htmlFor="sidebar-role-preview"
+                  className="block px-1 text-[10px] font-bold uppercase tracking-wide text-[#47635A]"
+                >
+                  {t('ভূমিকা প্রিভিউ', 'Preview Role')}
+                </label>
+                <select
+                  id="sidebar-role-preview"
+                  value={role}
+                  onChange={(e) => setRoleView(e.target.value as typeof role)}
+                  className="min-h-[34px] w-full rounded-xl border border-[#059669]/25 bg-[#F4F7F6] px-2.5 text-xs font-bold text-[#065F46] focus:border-[#059669] focus:outline-none dark:border-emerald-300/20 dark:bg-emerald-950/70 dark:text-emerald-100"
+                >
+                  {availableRoles.map((r) => (
+                    <option key={r} value={r}>
+                      {ROLE_META[r].label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : (
+              <div className="flex items-center gap-1 rounded-xl bg-[#F4F7F6] p-0.5">
+                {availableRoles.map((r) => {
+                  const active = r === role;
+                  return (
+                    <button
+                      key={r}
+                      type="button"
+                      onClick={() => setRoleView(r)}
+                      className={`min-h-[26px] flex-1 truncate rounded-lg px-2 text-[11px] font-semibold transition-colors ${
+                        active
+                          ? 'bg-white text-[#065F46] shadow-sm'
+                          : 'text-[#47635A] hover:text-[#10231C]'
+                      }`}
+                    >
+                      {ROLE_META[r].label}
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
           <PWAInstallButton compact className="w-full" />
           <button
             type="button"
@@ -1364,35 +1456,24 @@ export function AppShell({ children }: { children: ReactNode }) {
                         </button>
                       )}
                     </div>
-                    {totalNotificationCount === 0 ? (
+                    {totalNotificationCount === 0 &&
+                    !(isPresident && pendingCount > 0) &&
+                    !(isManager && pendingApplicationsCount > 0) ? (
                       <p className="px-3 py-5 text-center text-sm text-[#47635A]">
-                        নতুন কোনো বিজ্ঞপ্তি নেই
+                        নতুন কোনো অপঠিত বিজ্ঞপ্তি নেই
                       </p>
                     ) : (
                       <div className="mt-1 space-y-1">
-                        {isPresident && pendingCount > 0 && (
+                        {unreadClubNotifCount > 0 && (
                           <Link
-                            to="/approvals"
-                            className="flex min-h-[48px] items-center justify-between rounded-xl px-3 py-2 text-sm hover:bg-emerald-50"
+                            to="/notifications"
+                            className="flex min-h-[48px] items-center justify-between rounded-xl px-3 py-2 text-sm hover:bg-[#ECFDF5]"
                           >
                             <span className="font-semibold text-[#10231C]">
-                              অপেক্ষমাণ প্রবেশ অনুরোধ
+                              অপঠিত বিজ্ঞপ্তি
                             </span>
                             <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold tabular-nums text-amber-800">
-                              {toBanglaDigits(pendingCount)}
-                            </span>
-                          </Link>
-                        )}
-                        {isManager && pendingApplicationsCount > 0 && (
-                          <Link
-                            to="/applications"
-                            className="flex min-h-[48px] items-center justify-between rounded-xl px-3 py-2 text-sm hover:bg-emerald-50"
-                          >
-                            <span className="font-semibold text-[#10231C]">
-                              নতুন সদস্য আবেদন
-                            </span>
-                            <span className="rounded-full bg-[#ECFDF5] px-2 py-0.5 text-xs font-bold tabular-nums text-[#065F46]">
-                              {toBanglaDigits(pendingApplicationsCount)}
+                              {toBanglaDigits(unreadClubNotifCount)}
                             </span>
                           </Link>
                         )}
@@ -1406,6 +1487,32 @@ export function AppShell({ children }: { children: ReactNode }) {
                             </span>
                             <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold tabular-nums text-emerald-800">
                               {toBanglaDigits(unreadNoticeCount)}
+                            </span>
+                          </Link>
+                        )}
+                        {isPresident && pendingCount > 0 && (
+                          <Link
+                            to="/approvals"
+                            className="flex min-h-[48px] items-center justify-between rounded-xl px-3 py-2 text-sm hover:bg-emerald-50"
+                          >
+                            <span className="font-semibold text-[#10231C]">
+                              অপেক্ষমাণ প্রবেশ অনুরোধ
+                            </span>
+                            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-bold tabular-nums text-slate-700">
+                              {toBanglaDigits(pendingCount)}
+                            </span>
+                          </Link>
+                        )}
+                        {isManager && pendingApplicationsCount > 0 && (
+                          <Link
+                            to="/applications"
+                            className="flex min-h-[48px] items-center justify-between rounded-xl px-3 py-2 text-sm hover:bg-emerald-50"
+                          >
+                            <span className="font-semibold text-[#10231C]">
+                              নতুন সদস্য আবেদন
+                            </span>
+                            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-bold tabular-nums text-slate-700">
+                              {toBanglaDigits(pendingApplicationsCount)}
                             </span>
                           </Link>
                         )}
@@ -1460,6 +1567,27 @@ export function AppShell({ children }: { children: ReactNode }) {
           }
         >
           <div className="mx-auto w-full max-w-4xl lg:max-w-[1440px]">
+            {isViewingAsAlternate && (
+              <div
+                role="status"
+                className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-300/70 bg-amber-50 px-4 py-2.5 text-xs text-amber-950 shadow-xs dark:border-amber-400/30 dark:bg-amber-950/50 dark:text-amber-100 print:hidden"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <Eye className="h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" aria-hidden="true" />
+                  <p className="font-semibold leading-snug">
+                    প্রিভিউ মোড: আপনি এখন <strong>{ROLE_META[effectiveRole].label}</strong> ভিউ দেখছেন (আপনার মূল পদ: {ROLE_META[actualRole].label})
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={resetRoleView}
+                  className="tap-scale inline-flex min-h-[32px] shrink-0 items-center gap-1.5 rounded-xl bg-amber-700 px-3 text-[11px] font-bold text-white hover:bg-amber-800 dark:bg-amber-500 dark:text-amber-950 dark:hover:bg-amber-400"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{ROLE_META[actualRole].label} ভিউতে ফিরুন</span>
+                </button>
+              </div>
+            )}
             {visibleBroadcasts.length > 0 && (
               <div className="mb-4 space-y-2">
                 {visibleBroadcasts.slice(0, 2).map((bc) => (

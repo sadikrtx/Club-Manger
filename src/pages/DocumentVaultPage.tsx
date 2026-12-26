@@ -27,6 +27,7 @@ import { BottomSheet } from '../components/BottomSheet';
 import { EmptyState } from '../components/DesignSystem';
 import { db } from '../lib/firebase';
 import { useAuth } from '../context/AuthContext';
+import { useRoleView } from '../context/RoleViewContext';
 import { usePlatform } from '../context/PlatformContext';
 import { logClubAudit } from '../lib/audit';
 import { resolveEffectiveClubId } from '../lib/clubScope';
@@ -78,10 +79,11 @@ interface DocumentVaultPageProps {
 
 export function DocumentVaultPage({ onToast }: DocumentVaultPageProps) {
   const { profile, firebaseUser } = useAuth();
+  const { effectiveRole } = useRoleView();
   const { activeClubId } = usePlatform();
   const effectiveClubId = resolveEffectiveClubId(activeClubId);
-  const role = profile?.role as ClubRole | undefined;
-  const isCommittee = Boolean(role && COMMITTEE_ROLES.includes(role));
+  const role = effectiveRole;
+  const isCommittee = COMMITTEE_ROLES.includes(role);
 
   const [docs, setDocs] = useState<ClubDocumentRecord[]>([]);
   const [search, setSearch] = useState('');

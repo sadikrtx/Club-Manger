@@ -22,6 +22,7 @@ import { BottomSheet } from '../components/BottomSheet';
 import { EmptyState } from '../components/DesignSystem';
 import { db } from '../lib/firebase';
 import { useAuth } from '../context/AuthContext';
+import { useRoleView } from '../context/RoleViewContext';
 import { useMembers } from '../context/MembersContext';
 import { usePlatform } from '../context/PlatformContext';
 import { logClubAudit } from '../lib/audit';
@@ -92,12 +93,13 @@ interface ClubAssetsPageProps {
 
 export function ClubAssetsPage({ onToast }: ClubAssetsPageProps) {
   const { firebaseUser, profile } = useAuth();
+  const { effectiveRole } = useRoleView();
   const { activeClubId } = usePlatform();
   const effectiveClubId = resolveEffectiveClubId(activeClubId);
   const { members } = useMembers();
 
-  const role = profile?.role as ClubRole | undefined;
-  const isCommittee = Boolean(role && COMMITTEE_ROLES.includes(role));
+  const role = effectiveRole;
+  const isCommittee = COMMITTEE_ROLES.includes(role);
 
   const [assets, setAssets] = useState<ClubAssetItem[]>([]);
   const [issues, setIssues] = useState<ClubAssetIssue[]>([]);

@@ -131,8 +131,15 @@ export function getAvailableRoleViews(
       }
     }
   }
-  // Every committee member also gets a clean personal Member view toggle
-  if (primary !== ClubRole.MEMBER) {
+  // President can faithfully preview every core committee role & personal Member view
+  if (primary === ClubRole.PRESIDENT) {
+    set.add(ClubRole.GENERAL_SECRETARY);
+    set.add(ClubRole.CASHIER);
+    set.add(ClubRole.SPORTS_SECRETARY);
+    set.add(ClubRole.SOCIAL_WELFARE_SECRETARY);
+    set.add(ClubRole.MEMBER);
+  } else if (primary !== ClubRole.MEMBER) {
+    // Every other committee member also gets a clean personal Member view toggle
     set.add(ClubRole.MEMBER);
   }
   return Array.from(set);

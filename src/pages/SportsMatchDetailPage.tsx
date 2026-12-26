@@ -28,6 +28,7 @@ import {
 } from '../components/ExpenseRequestModals';
 import { MatchFormSheet } from '../components/SportsFormSheets';
 import { useAuth } from '../context/AuthContext';
+import { useRoleView } from '../context/RoleViewContext';
 import { useFinance } from '../context/FinanceContext';
 import { useSms } from '../context/SmsContext';
 import { useSports } from '../context/SportsContext';
@@ -92,6 +93,7 @@ export function SportsMatchDetailPage({ onToast }: SportsMatchDetailPageProps) {
   const { matchId } = useParams<{ matchId: string }>();
   const navigate = useNavigate();
   const { profile } = useAuth();
+  const { effectiveRole } = useRoleView();
   const { canSendDirect, canDraftOnly, applyQuickSend } = useSms();
   const {
     activePlayers,
@@ -112,7 +114,7 @@ export function SportsMatchDetailPage({ onToast }: SportsMatchDetailPageProps) {
   } = useFinance();
 
   const match = matchId ? getMatchById(matchId) : undefined;
-  const role = profile?.role;
+  const role = effectiveRole;
   const isSportsSec = role === ClubRole.SPORTS_SECRETARY;
   const canTagMoney = canManageFinance || (isSportsSec && canRequestExpense);
 

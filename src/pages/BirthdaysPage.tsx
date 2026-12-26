@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Bell, Cake, CheckCircle2, MessageCircle, MessageSquareText, Phone } from 'lucide-react';
 import { collection, doc, limit, onSnapshot, query, serverTimestamp, setDoc, where } from 'firebase/firestore';
 import { useAuth } from '../context/AuthContext';
+import { useRoleView } from '../context/RoleViewContext';
 import { useCardApplication } from '../context/CardApplicationContext';
 import { usePlatform } from '../context/PlatformContext';
 import { useMembers } from '../context/MembersContext';
@@ -18,8 +19,9 @@ import { SmsRecipientGroup, SmsTemplateKey } from '../types/sms';
 export function BirthdaysPage() {
   const navigate = useNavigate();
   const { firebaseUser, profile, clubProfile } = useAuth();
+  const { effectiveRole } = useRoleView();
   const { activeClubId } = usePlatform();
-  const isCommittee = Boolean(profile?.role && COMMITTEE_ROLES.includes(profile.role as ClubRole));
+  const isCommittee = COMMITTEE_ROLES.includes(effectiveRole);
   const { upcomingBirthdays } = useCardApplication();
   const { photoMap } = useMembers();
   const { canSendDirect, applyQuickSend } = useSms();

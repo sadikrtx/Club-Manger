@@ -14,6 +14,7 @@ import {
 import { BottomSheet } from '../components/BottomSheet';
 import { EmptyState } from '../components/DesignSystem';
 import { useAuth } from '../context/AuthContext';
+import { useRoleView } from '../context/RoleViewContext';
 import { usePlatform } from '../context/PlatformContext';
 import { useFinance } from '../context/FinanceContext';
 import { db } from '../lib/firebase';
@@ -28,8 +29,9 @@ interface Props {
 
 export function ReliefCoordinationPage({ onToast }: Props) {
   const { firebaseUser, profile } = useAuth();
+  const { effectiveRole } = useRoleView();
   const { activeClubId } = usePlatform();
-  const isCommittee = Boolean(profile?.role && COMMITTEE_ROLES.includes(profile.role as ClubRole));
+  const isCommittee = COMMITTEE_ROLES.includes(effectiveRole);
   const { funds } = useFinance();
 
   const [drives, setDrives] = useState<ReliefDistribution[]>([]);

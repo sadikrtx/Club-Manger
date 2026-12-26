@@ -41,6 +41,28 @@ const INVITE_ROLES: ClubRole[] = [
   ClubRole.GENERAL_SECRETARY,
 ];
 
+function generateInviteToken(): string {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const bytes = new Uint8Array(8);
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i += 1) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  const part = (start: number) =>
+    Array.from(bytes.slice(start, start + 4))
+      .map((b) => alphabet[b % alphabet.length])
+      .join('');
+  return `INV-${part(0)}-${part(4)}`;
+}
+
+interface InviteWithToken extends ClubInviteRecord {
+  inviteToken?: string;
+  expiresAtIso?: string;
+}
+
 interface ClubInviteToolsProps {
   clubId: string;
   clubSlug: string;
@@ -67,12 +89,21 @@ export function ClubInviteTools({
   const [copied, setCopied] = useState<'page' | 'apply' | 'code' | null>(null);
 
   // Committee invite by mobile/email with preselected role
-  const [invites, setInvites] = useState<ClubInviteRecord[]>([]);
+  const [invites, setInvites] = useState<InviteWithToken[]>([]);
   const [targetName, setTargetName] = useState('');
   const [targetMobile, setTargetMobile] = useState('');
   const [targetEmail, setTargetEmail] = useState('');
   const [targetRole, setTargetRole] = useState<ClubRole>(ClubRole.MEMBER);
   const [inviteBusy, setInviteBusy] = useState(false);
+  const [createdInvite, setCreatedInvite] = useState<{
+    id: string;
+    name: string;
+    role: ClubRole;
+    token: string;
+    url: string;
+    expiresLabel: string;
+  } | null>(null);
+  const [copiedTokenId, setCopiedTokenId] = useState<string | null>(null);
 
   useEffect(() => {
     setClubCode(initialClubCode);
@@ -242,6 +273,14 @@ export function ClubInviteTools({
     setInviteBusy(true);
     try {
       const ref = doc(collection(db, 'clubInvites'));
+      const inviteToken = generateInviteToken();
+      const expiresDate = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+      const expiresAtIso = expiresDate.toISOString();
+      const expiresLabel = expiresDate.toLocaleDateString('bn-BD', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      });
       await setDoc(ref, {
         id: ref.id,
         clubId,
@@ -251,6 +290,8 @@ export function ClubInviteTools({
         targetName: targetName.trim().slice(0, 100),
         targetEmail: cleanEmail.slice(0, 128),
         targetMobile: cleanMobile.slice(0, 30),
+        inviteToken,
+        expiresAtIso,
         status: 'pending',
         invitedByUid: firebaseUser.uid,
         invitedByName: (profile?.name || firebaseUser.displayName || 'কমিটি').slice(0, 100),
@@ -258,10 +299,19 @@ export function ClubInviteTools({
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
+      const invUrl = `${clubApplyUrl}?invite=${encodeURIComponent(ref.id)}&token=${encodeURIComponent(inviteToken)}`;
+      setCreatedInvite({
+        id: ref.id,
+        name: targetName.trim() || cleanMobile || cleanEmail,
+        role: targetRole,
+        token: inviteToken,
+        url: invUrl,
+        expiresLabel,
+      });
       setTargetName('');
       setTargetMobile('');
       setTargetEmail('');
-      notify('success', 'কমিটি আমন্ত্রণ লিংক তৈরি হয়েছে। নিচে থেকে WhatsApp বা কপি করুন।');
+      notify('success', 'এককালীন আমন্ত্রণ কোড ও লিংক তৈরি হয়েছে। নিচে থেকে কপি বা WhatsApp করুন।');
     } catch {
       notify('error', 'আমন্ত্রণ তৈরি করা যায়নি।');
     } finally {
@@ -391,16 +441,24 @@ export function ClubInviteTools({
             </p>
           </div>
 
-          <form onSubmit={handleCreateInvite} className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
+          <form
+            onSubmit={handleCreateInvite}
+            autoComplete="off"
+            className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-5"
+          >
             <input
               type="text"
+              name="cm-invite-recipient-name"
+              autoComplete="off"
               value={targetName}
               onChange={(e) => setTargetName(e.target.value)}
-              placeholder="নাম (ঐচ্ছিক)"
+              placeholder="সদস্যের নাম (ঐচ্ছিক)"
               className="min-h-[44px] rounded-xl border border-[#065F46]/15 bg-white px-3 text-sm"
             />
             <input
               type="tel"
+              name="cm-invite-recipient-phone"
+              autoComplete="new-password"
               value={targetMobile}
               onChange={(e) => setTargetMobile(e.target.value)}
               placeholder="মোবাইল (017...)"
@@ -408,12 +466,15 @@ export function ClubInviteTools({
             />
             <input
               type="email"
+              name="cm-invite-recipient-email"
+              autoComplete="new-password"
               value={targetEmail}
               onChange={(e) => setTargetEmail(e.target.value)}
               placeholder="ইমেইল (ঐচ্ছিক)"
               className="min-h-[44px] rounded-xl border border-[#065F46]/15 bg-white px-3 text-sm"
             />
             <select
+              name="cm-invite-recipient-role"
               value={targetRole}
               onChange={(e) => setTargetRole(e.target.value as ClubRole)}
               className="min-h-[44px] rounded-xl border border-[#065F46]/15 bg-white px-3 text-sm"
@@ -434,12 +495,65 @@ export function ClubInviteTools({
             </button>
           </form>
 
+          {createdInvite && (
+            <div className="rounded-2xl border border-emerald-200 bg-emerald-50/90 p-4 space-y-2.5 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-bold text-[#065F46]">
+                  আমন্ত্রণ তৈরি হয়েছে — {createdInvite.name} ({ROLE_META[createdInvite.role]?.label || createdInvite.role})
+                </p>
+                <span className="text-[11px] text-[#47635A]">মেয়াদ: {createdInvite.expiresLabel} পর্যন্ত</span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 rounded-xl bg-white px-3 py-2 border border-emerald-200/80">
+                <span className="font-semibold text-[#47635A]">এককালীন কোড:</span>
+                <code className="font-mono text-sm font-extrabold tracking-wider text-[#065F46]">
+                  {createdInvite.token}
+                </code>
+                <button
+                  type="button"
+                  onClick={() => void copyText(createdInvite.token, 'code', 'আমন্ত্রণ কোড কপি হয়েছে।')}
+                  className="ml-auto inline-flex min-h-[30px] items-center gap-1 rounded-lg border border-[#059669]/25 bg-emerald-50 px-2.5 text-[11px] font-bold text-[#065F46]"
+                >
+                  <Copy className="h-3 w-3" />
+                  <span>কোড কপি</span>
+                </button>
+              </div>
+              <p className="text-[11px] text-[#47635A] leading-relaxed">
+                নিরাপত্তার জন্য প্লেইনটেক্সট পাসওয়ার্ড সংরক্ষণ করা হয় না। আমন্ত্রিত সদস্যকে এই লিংক ও এককালীন কোড পাঠান; তিনি নিজের অ্যাকাউন্টে সাইন-আপ/লগইন করে <strong>{ROLE_META[createdInvite.role]?.label || createdInvite.role}</strong> হিসেবে যুক্ত হতে পারবেন।
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => void copyText(createdInvite.url, 'apply', 'আমন্ত্রণ লিংক কপি হয়েছে।')}
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[#10231C]/12 bg-white px-3 font-bold text-[#065F46]"
+                >
+                  <Copy className="h-3.5 w-3.5" />
+                  <span>লিংক কপি</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleWhatsAppShare(
+                      createdInvite.url,
+                      `\nনির্ধারিত পদবি: ${ROLE_META[createdInvite.role]?.label || createdInvite.role}\nএককালীন আমন্ত্রণ কোড: ${createdInvite.token}\nমেয়াদ: ${createdInvite.expiresLabel} পর্যন্ত`,
+                    )
+                  }
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-[#059669] px-3 font-bold text-white"
+                >
+                  <MessageCircle className="h-3.5 w-3.5" />
+                  <span>WhatsApp পাঠান</span>
+                </button>
+              </div>
+            </div>
+          )}
+
           {invites.length > 0 && (
             <div className="space-y-2 border-t border-[#10231C]/8 pt-3">
               <p className="text-xs font-bold text-[#47635A]">সাম্প্রতিক আমন্ত্রণসমূহ</p>
               <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
                 {invites.slice(0, 8).map((inv) => {
-                  const invUrl = `${clubPageUrl}?invite=${encodeURIComponent(inv.id)}`;
+                  const invUrl = inv.inviteToken
+                    ? `${clubApplyUrl}?invite=${encodeURIComponent(inv.id)}&token=${encodeURIComponent(inv.inviteToken)}`
+                    : `${clubPageUrl}?invite=${encodeURIComponent(inv.id)}`;
                   return (
                     <div
                       key={inv.id}
@@ -452,23 +566,42 @@ export function ClubInviteTools({
                         <p className="truncate text-[11px] text-[#47635A]">
                           {ROLE_META[inv.role]?.label || inv.role} ·{' '}
                           {inv.status === 'accepted' ? 'গৃহীত' : inv.status === 'revoked' ? 'বাতিল' : 'অপেক্ষমাণ'}
+                          {inv.inviteToken ? ` · ${inv.inviteToken}` : ''}
                         </p>
                       </div>
                       {inv.status === 'pending' && (
                         <div className="flex shrink-0 gap-1.5">
+                          {inv.inviteToken && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                void navigator.clipboard
+                                  .writeText(inv.inviteToken || '')
+                                  .then(() => {
+                                    setCopiedTokenId(inv.id);
+                                    notify('success', 'আমন্ত্রণ কোড কপি হয়েছে।');
+                                    window.setTimeout(() => setCopiedTokenId((p) => (p === inv.id ? null : p)), 1800);
+                                  })
+                                  .catch(() => notify('error', 'কপি করা যায়নি।'));
+                              }}
+                              className="inline-flex min-h-[32px] items-center rounded-lg border border-[#059669]/25 bg-emerald-50 px-2 text-[11px] font-bold text-[#065F46]"
+                            >
+                              {copiedTokenId === inv.id ? 'কপি' : 'কোড'}
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => void copyText(invUrl, 'apply', 'আমন্ত্রণ লিংক কপি হয়েছে।')}
                             className="inline-flex min-h-[32px] items-center rounded-lg border border-[#10231C]/12 bg-white px-2 text-[11px] font-bold text-[#065F46]"
                           >
-                            কপি
+                            লিংক
                           </button>
                           <button
                             type="button"
                             onClick={() =>
                               handleWhatsAppShare(
                                 invUrl,
-                                `\nনির্ধারিত পদবি: ${ROLE_META[inv.role]?.label || inv.role}`,
+                                `\nনির্ধারিত পদবি: ${ROLE_META[inv.role]?.label || inv.role}${inv.inviteToken ? `\nএককালীন কোড: ${inv.inviteToken}` : ''}`,
                               )
                             }
                             className="inline-flex min-h-[32px] items-center rounded-lg bg-[#059669] px-2 text-[11px] font-bold text-white"

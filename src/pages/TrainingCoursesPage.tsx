@@ -14,6 +14,7 @@ import {
 import { BottomSheet } from '../components/BottomSheet';
 import { EmptyState } from '../components/DesignSystem';
 import { useAuth } from '../context/AuthContext';
+import { useRoleView } from '../context/RoleViewContext';
 import { usePlatform } from '../context/PlatformContext';
 import { db } from '../lib/firebase';
 import { getSaveErrorMessage } from '../lib/errors';
@@ -27,8 +28,9 @@ interface Props {
 
 export function TrainingCoursesPage({ onToast }: Props) {
   const { firebaseUser, profile } = useAuth();
+  const { effectiveRole } = useRoleView();
   const { activeClubId } = usePlatform();
-  const isCommittee = Boolean(profile?.role && COMMITTEE_ROLES.includes(profile.role as ClubRole));
+  const isCommittee = COMMITTEE_ROLES.includes(effectiveRole);
 
   const [courses, setCourses] = useState<TrainingCourse[]>([]);
   const [sheetOpen, setSheetOpen] = useState(false);

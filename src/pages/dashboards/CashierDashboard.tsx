@@ -60,6 +60,7 @@ export function CashierDashboard({
     entries,
     totals,
     chandaLedgers,
+    chandaSettings,
     totalDueAmount,
     dueMemberCount,
     expenseRequests,
@@ -79,10 +80,17 @@ export function CashierDashboard({
     [members],
   );
   const collectionRate = useMemo(() => {
-    if (activeMembers.length === 0) return null;
+    const ledgerCount = Object.keys(chandaLedgers).length;
+    if (
+      activeMembers.length === 0 ||
+      !(chandaSettings && chandaSettings.amount > 0) ||
+      ledgerCount === 0
+    ) {
+      return null;
+    }
     const paid = Math.max(0, activeMembers.length - dueMemberCount);
     return Math.round((paid / activeMembers.length) * 100);
-  }, [activeMembers.length, dueMemberCount]);
+  }, [activeMembers.length, dueMemberCount, chandaSettings, chandaLedgers]);
 
   // Top defaulters from real chandaLedgers
   const topDefaulters = useMemo(() => {

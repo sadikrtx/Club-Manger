@@ -1061,8 +1061,15 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
     firebaseUser &&
       (superAdminRecord?.active || (firebaseUser.emailVerified && superAdminEmailEntry?.active)),
   );
+  const [platformReadyTimeout, setPlatformReadyTimeout] = useState(false);
+  useEffect(() => {
+    const id = window.setTimeout(() => setPlatformReadyTimeout(true), 2500);
+    return () => window.clearTimeout(id);
+  }, []);
+
   const platformReady =
-    superAdminBootstrapReady && (!firebaseUser || (membershipsLoaded && superAdminReady));
+    platformReadyTimeout ||
+    (superAdminBootstrapReady && (!firebaseUser || (membershipsLoaded && superAdminReady)));
 
   const value = useMemo<PlatformContextValue>(
     () => ({

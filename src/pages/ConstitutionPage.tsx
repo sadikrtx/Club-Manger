@@ -12,6 +12,7 @@ import {
 } from 'firebase/firestore';
 import { EmptyState } from '../components/DesignSystem';
 import { useAuth } from '../context/AuthContext';
+import { useRoleView } from '../context/RoleViewContext';
 import { usePlatform } from '../context/PlatformContext';
 import { useMembers } from '../context/MembersContext';
 import { db } from '../lib/firebase';
@@ -26,8 +27,9 @@ interface Props {
 
 export function ConstitutionPage({ onToast }: Props) {
   const { firebaseUser, profile } = useAuth();
+  const { effectiveRole } = useRoleView();
   const { activeClubId } = usePlatform();
-  const isCommittee = Boolean(profile?.role && COMMITTEE_ROLES.includes(profile.role as ClubRole));
+  const isCommittee = COMMITTEE_ROLES.includes(effectiveRole);
   const { members } = useMembers();
 
   const [docData, setDocData] = useState<ConstitutionDoc | null>(null);

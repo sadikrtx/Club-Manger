@@ -25,6 +25,7 @@ import {
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { useAuth } from '../context/AuthContext';
+import { useRoleView } from '../context/RoleViewContext';
 import { useEvents } from '../context/EventsContext';
 import { useMembers } from '../context/MembersContext';
 import { useNoticeMeeting } from '../context/NoticeMeetingContext';
@@ -70,14 +71,15 @@ interface AttendanceCheckInPageProps {
 export function AttendanceCheckInPage({ onToast }: AttendanceCheckInPageProps) {
   const [searchParams] = useSearchParams();
   const { profile, firebaseUser } = useAuth();
+  const { effectiveRole } = useRoleView();
   const { activeClubId } = usePlatform();
   const effectiveClubId = resolveEffectiveClubId(activeClubId);
   const { members } = useMembers();
   const { meetings, attendanceByMeeting, setAttendanceStatus } = useNoticeMeeting();
   const { events } = useEvents();
 
-  const role = profile?.role as ClubRole | undefined;
-  const isCommittee = Boolean(role && COMMITTEE_ROLES.includes(role));
+  const role = effectiveRole;
+  const isCommittee = COMMITTEE_ROLES.includes(role);
 
   const [sessionType, setSessionType] = useState<SessionType>(() => {
     const param = searchParams.get('type');

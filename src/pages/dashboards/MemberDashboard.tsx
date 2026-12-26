@@ -78,7 +78,7 @@ export function MemberDashboard({
   const myDuesPaidPct = useMemo(() => {
     if (!myLedger) return null;
     const total = myPaidThisYear + myDueAmount;
-    if (total <= 0) return myDueAmount === 0 ? 100 : 0;
+    if (total <= 0) return null;
     return Math.round((myPaidThisYear / total) * 100);
   }, [myLedger, myPaidThisYear, myDueAmount]);
 

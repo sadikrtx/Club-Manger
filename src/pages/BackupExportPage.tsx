@@ -3,6 +3,7 @@ import { DatabaseBackup, Download, FileSpreadsheet, ShieldAlert } from 'lucide-r
 import { collection, getDocs } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { useAuth } from '../context/AuthContext';
+import { useRoleView } from '../context/RoleViewContext';
 import { useEvents } from '../context/EventsContext';
 import { useFinance } from '../context/FinanceContext';
 import { useInventory } from '../context/InventoryContext';
@@ -10,7 +11,7 @@ import { useMembers } from '../context/MembersContext';
 import { useNoticeMeeting } from '../context/NoticeMeetingContext';
 import { logClubAudit } from '../lib/audit';
 import { downloadCsv, downloadJson } from '../lib/export';
-import { ClubRole } from '../types/club';
+import { isPresidentOnly } from '../lib/rolePermissions';
 
 interface BackupExportPageProps {
   onToast: (type: 'success' | 'error', text: string) => void;
@@ -18,6 +19,7 @@ interface BackupExportPageProps {
 
 export function BackupExportPage({ onToast }: BackupExportPageProps) {
   const { profile, firebaseUser, clubProfile } = useAuth();
+  const { effectiveRole } = useRoleView();
   const { members } = useMembers();
   const { entries, funds } = useFinance();
   const { notices, meetings, decisions } = useNoticeMeeting();
@@ -25,7 +27,7 @@ export function BackupExportPage({ onToast }: BackupExportPageProps) {
   const { items: inventoryItems, issues: inventoryIssues } = useInventory();
   const [busy, setBusy] = useState(false);
 
-  const isPresident = profile?.role === ClubRole.PRESIDENT;
+  const isPresident = isPresidentOnly(effectiveRole);
 
   if (!isPresident) {
     return (
