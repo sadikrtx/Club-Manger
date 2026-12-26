@@ -1722,13 +1722,52 @@ async function startServer() {
 
   // Mount Vite middleware in development; serve static dist/ in production
   if (process.env.NODE_ENV !== 'production') {
+    const disableHmr =
+      process.env.DISABLE_HMR === 'true' ||
+      Boolean(process.env.K_SERVICE) ||
+      (process.env.APP_URL || '').toLowerCase().includes('ais-dev-');
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
-        hmr: process.env.DISABLE_HMR === 'true' ? false : { server: httpServer },
+        hmr: disableHmr ? false : true,
+        ws: disableHmr ? false : { server: httpServer },
+        watch: disableHmr ? null : {},
       },
       appType: 'spa',
     });
+    // Vite 8 injects /@vite/client unconditionally and calls transport.connect()
+    // even when server.hmr/server.ws are false, which triggers failing WebSocket
+    // errors behind the AI Studio Cloud Run proxy. Serve the real client module
+    // with the WebSocket connect call stripped so CSS/HMR helper exports stay intact.
+    if (disableHmr) {
+      app.get('/@vite/client', async (_req: Request, res: Response, next) => {
+        try {
+          const result = await vite.transformRequest('/@vite/client');
+          if (!result?.code) {
+            next();
+            return;
+          }
+          const patched = result.code
+            .replace(/transport\.connect\(createHMRHandler\(handleMessage\)\);?/, '')
+            .replace('ws.send(JSON.stringify(data));', 'ws?.send(JSON.stringify(data));')
+            .replace(
+              'else throw new SendBeforeConnectError("send was called before connect");',
+              'else return;',
+            )
+            .replace(
+              'else throw new SendBeforeConnectError("invoke was called before connect");',
+              'else return;',
+            );
+          res
+            .status(200)
+            .setHeader('Content-Type', 'application/javascript; charset=utf-8')
+            .setHeader('Cache-Control', 'no-store')
+            .end(patched);
+        } catch (err) {
+          next(err);
+        }
+      });
+    }
     // Inject live SEO meta tags into HTML document requests even in dev mode
     app.get('*', async (req: Request, res: Response, next) => {
       const accept = String(req.headers.accept || '');
