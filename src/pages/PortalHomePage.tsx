@@ -35,9 +35,9 @@ export function PortalHomePage() {
 
   const handleLogout = async () => {
     setLoggingOut(true);
+    navigate('/login', { replace: true });
     try {
       await logout();
-      navigate('/login', { replace: true });
     } finally {
       setLoggingOut(false);
     }

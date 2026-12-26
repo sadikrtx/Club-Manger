@@ -14,7 +14,7 @@ import { toBanglaDigits } from '../../lib/format';
 
 // Deployed Firestore security rules budget & size
 const RULES_LIMIT_BYTES = 256 * 1024;
-const ESTIMATED_RULES_BYTES = 111769;
+const ESTIMATED_RULES_BYTES = 113855;
 
 interface RuntimeErrorEntry {
   id: string;

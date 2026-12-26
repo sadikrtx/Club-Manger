@@ -191,7 +191,15 @@ export function LandingLivePreviewPane({ draft, logoUrl, heroBannerUrl }: Props)
               © ২০২৬ {draft.appName || 'Club Manager'}
               {draft.supportMobile ? ` · ${toBanglaDigits(draft.supportMobile)}` : ''}
             </span>
-            <span className="font-bold text-[#064E3B]">তৈরি ও পরিচালনায় XADIK</span>
+            <span className="font-semibold text-[#064E3B]">
+              Developed by{' '}
+              <span className="font-bold">
+                <span className="bg-gradient-to-r from-[#059669] via-[#10B981] to-[#0D9488] bg-clip-text font-extrabold text-transparent">
+                  X
+                </span>
+                ADIK
+              </span>
+            </span>
           </div>
         </div>
       </div>

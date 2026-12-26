@@ -1018,7 +1018,7 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
       </div>
 
       {/* Floating Glass Input Bar above Bottom Navigation */}
-      <div className="z-20 mx-3 mb-[calc(4.6rem+max(0.5rem,env(safe-area-inset-bottom)))] mt-1 shrink-0 md:mx-0 md:mb-0">
+      <div className="z-20 mx-3 mb-[calc(5rem+env(safe-area-inset-bottom))] mt-1 shrink-0 md:mx-0 md:mb-0">
         {/* Reply / Edit preview strip */}
         {(replyDraft || editingMessage || selectedFilePreview) && (
           <div className="glass-surface mb-1.5 rounded-[18px] px-3 py-2">

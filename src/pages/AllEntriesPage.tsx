@@ -328,7 +328,7 @@ export function AllEntriesPage({ onToast }: AllEntriesPageProps) {
             setFormOpen(true);
           }}
           aria-label="নতুন লেনদেন যোগ করুন"
-          className="tap-scale fixed bottom-[82px] right-4 z-30 flex h-14 w-14 items-center justify-center rounded-full border border-white bg-[#059669] text-white shadow-xl shadow-[#059669]/35 hover:bg-[#065F46] md:bottom-8 md:right-8 lg:hidden"
+          className="tap-scale fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] right-4 z-30 flex h-14 w-14 items-center justify-center rounded-full border border-white bg-[#059669] text-white shadow-xl shadow-[#059669]/35 hover:bg-[#065F46] md:bottom-8 md:right-8 lg:hidden"
         >
           <Plus className="h-7 w-7" />
         </button>

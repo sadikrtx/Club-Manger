@@ -254,7 +254,20 @@ export function LandingPage({ initialSection }: LandingPageProps) {
               সদস্য কার্ড যাচাই
             </Link>
             <span aria-hidden="true">·</span>
-            <span>XADIK</span>
+            <a
+              href="https://xadik-bd.web.app"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-[#47635A] transition-colors hover:text-[#059669] dark:text-emerald-100/75"
+            >
+              Developed by{' '}
+              <span className="font-bold">
+                <span className="bg-gradient-to-r from-[#059669] via-[#10B981] to-[#0D9488] bg-clip-text font-extrabold text-transparent">
+                  X
+                </span>
+                ADIK
+              </span>
+            </a>
           </div>
         </div>
       </div>
@@ -294,7 +307,21 @@ export function LandingPage({ initialSection }: LandingPageProps) {
             </Link>
           </div>
           <p className="mt-6 text-xs text-[#47635A] dark:text-emerald-100/60">
-            © ২০২৬ {appName} · তৈরি ও পরিচালনায় XADIK
+            © ২০২৬ {appName} ·{' '}
+            <a
+              href="https://xadik-bd.web.app"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-medium hover:text-[#059669]"
+            >
+              Developed by{' '}
+              <span className="font-bold text-[#065F46] dark:text-emerald-400">
+                <span className="bg-gradient-to-r from-[#059669] via-[#10B981] to-[#0D9488] bg-clip-text font-extrabold text-transparent">
+                  X
+                </span>
+                ADIK
+              </span>
+            </a>
           </p>
         </div>
       </div>
@@ -1033,7 +1060,18 @@ export function LandingPage({ initialSection }: LandingPageProps) {
         <div className="mt-6 flex flex-col items-center justify-between gap-2 border-t border-[#10231C]/6 pb-4 pt-5 text-xs text-[#47635A] sm:flex-row dark:border-white/8 dark:text-emerald-100/60">
           <p>© ২০২৬ {appName} · সর্বস্বত্ব সংরক্ষিত</p>
           <p className="font-medium tracking-wide">
-            তৈরি ও পরিচালনায় <span className="font-bold text-[#065F46] dark:text-emerald-400">XADIK</span>
+            Developed by{' '}
+            <a
+              href="https://xadik-bd.web.app"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-bold text-[#065F46] transition-opacity hover:opacity-85 dark:text-emerald-300"
+            >
+              <span className="bg-gradient-to-r from-[#059669] via-[#10B981] to-[#0D9488] bg-clip-text font-extrabold text-transparent">
+                X
+              </span>
+              ADIK
+            </a>
           </p>
         </div>
       </footer>

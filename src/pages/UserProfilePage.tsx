@@ -75,9 +75,9 @@ export function UserProfilePage({ onToast }: UserProfilePageProps) {
 
   const handleLogoutClick = async () => {
     setLogoutBusy(true);
+    navigate('/login', { replace: true });
     try {
       await logout();
-      navigate('/login', { replace: true });
     } catch (err) {
       onToast('error', getSaveErrorMessage(err));
       setLogoutBusy(false);

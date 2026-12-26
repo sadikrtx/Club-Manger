@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   Activity,
   AlertCircle,
@@ -271,6 +271,7 @@ interface LoadingFlags {
 }
 
 export function SuperAdminDashboardPage() {
+  const navigate = useNavigate();
   const { firebaseUser, sendVerificationEmail, reloadAuthUser, logout } = useAuth();
   const {
     platformSettings,
@@ -1152,7 +1153,10 @@ export function SuperAdminDashboardPage() {
       <AdminRefusalScreen
         signedIn={Boolean(firebaseUser)}
         email={firebaseUser?.email}
-        onLogout={() => void logout()}
+        onLogout={() => {
+          navigate('/admin-login', { replace: true });
+          void logout();
+        }}
       />
     );
   }
@@ -2265,7 +2269,10 @@ export function SuperAdminDashboardPage() {
         <button
           type="button"
           title={collapsed ? 'লগআউট' : undefined}
-          onClick={() => void logout()}
+          onClick={() => {
+            navigate('/admin-login', { replace: true });
+            void logout();
+          }}
           className="flex min-h-[34px] w-full items-center justify-center gap-1.5 rounded-xl border border-rose-400/20 bg-rose-500/15 px-2 text-xs font-bold text-rose-200 transition hover:bg-rose-500/25"
         >
           <LogOut className="h-3.5 w-3.5 shrink-0" />

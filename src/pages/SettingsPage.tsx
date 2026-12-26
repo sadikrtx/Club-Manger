@@ -345,7 +345,7 @@ export function SettingsPage({ onToast }: SettingsPageProps) {
 
       {/* Sticky auto-save confirmation bar */}
       <div
-        className={`fixed bottom-[78px] left-1/2 z-40 -translate-x-1/2 transition-all duration-200 md:bottom-6 ${
+        className={`fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] left-1/2 z-40 -translate-x-1/2 transition-all duration-200 md:bottom-6 ${
           savedNotice
             ? 'translate-y-0 opacity-100'
             : 'pointer-events-none translate-y-3 opacity-0'

@@ -1114,7 +1114,10 @@ export function AppShell({ children }: { children: ReactNode }) {
           <PWAInstallButton compact className="w-full" />
           <button
             type="button"
-            onClick={() => void logout()}
+            onClick={() => {
+              navigate('/login', { replace: true });
+              void logout();
+            }}
             aria-label="লগআউট"
             className="tap-scale flex min-h-[36px] w-full items-center justify-center gap-2 rounded-xl border border-[#10231C]/12 bg-white px-3 text-xs font-semibold text-[#47635A] transition-colors hover:bg-[#F3F6F5] hover:text-[#10231C]"
           >
@@ -1606,7 +1609,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           className={
             isChatRoute
               ? 'mx-auto w-full px-0 pb-0 pt-0 md:px-5 md:py-5 lg:px-6 lg:pb-6 lg:pt-4 xl:px-8'
-              : 'mx-auto w-full px-4 pb-24 pt-4 md:px-5 md:pb-10 md:pt-5 lg:px-6 lg:pb-10 lg:pt-5 xl:px-8'
+              : 'mx-auto w-full px-4 pb-28 pt-4 md:px-5 md:pb-10 md:pt-5 lg:px-6 lg:pb-10 lg:pt-5 xl:px-8'
           }
         >
           <div className="mx-auto w-full max-w-4xl lg:max-w-[1440px]">

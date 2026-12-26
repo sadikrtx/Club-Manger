@@ -53,6 +53,7 @@ import { usePlatform } from '../context/PlatformContext';
 import { db } from '../lib/firebase';
 import { deriveClubMonogram, deriveMemberPrefix } from '../lib/clubBranding';
 import { getCurrentMonth } from '../lib/finance';
+import { toBanglaDigits } from '../lib/format';
 import { getTodayIso } from '../lib/members';
 import { syncPublicClubSnapshot } from '../lib/publicClubSync';
 import { isCommitteeRole } from '../lib/rolePermissions';
@@ -496,7 +497,7 @@ export function TenantClubWorkspacePage() {
       return;
     }
     if (limitReached) {
-      showNotice('error', `আপনার প্ল্যানের সর্বোচ্চ ${memberLimit} জন সদস্যের সীমা পূর্ণ হয়েছে। নতুন সদস্য যোগ করতে প্ল্যান আপগ্রেড করুন।`);
+      showNotice('error', `আপনার প্ল্যানের সর্বোচ্চ ${toBanglaDigits(memberLimit)} জন সদস্যের সীমা পূর্ণ হয়েছে। নতুন সদস্য যোগ করতে প্ল্যান আপগ্রেড করুন।`);
       return;
     }
     if (!memName.trim() || memMobile.replace(/[^0-9]/g, '').length < 10) {
@@ -570,7 +571,7 @@ export function TenantClubWorkspacePage() {
       showNotice(
         'error',
         limitReached
-          ? `সদস্য সীমা (${memberLimit}) পূর্ণ। আপগ্রেড করে অনুমোদন করুন।`
+          ? `সদস্য সীমা (${toBanglaDigits(memberLimit)}) পূর্ণ। আপগ্রেড করে অনুমোদন করুন।`
           : 'এই অবস্থায় অনুমোদন করা যাবে না।',
       );
       return;
@@ -624,7 +625,7 @@ export function TenantClubWorkspacePage() {
   const handleJoinDecision = async (req: ClubMembership, decision: 'active' | 'rejected') => {
     if (!canManageMembers || isReadOnly) return;
     if (decision === 'active' && limitReached) {
-      showNotice('error', `সদস্য সীমা (${memberLimit}) পূর্ণ। আপগ্রেড করে অনুমোদন করুন।`);
+      showNotice('error', `সদস্য সীমা (${toBanglaDigits(memberLimit)}) পূর্ণ। আপগ্রেড করে অনুমোদন করুন।`);
       return;
     }
     const chosenRole = joinRoleSelections[req.id] || getJoinDefaultRole(req);
@@ -971,7 +972,7 @@ export function TenantClubWorkspacePage() {
     : 'সক্রিয়';
 
   return (
-    <div className="relative z-10 min-h-dvh pb-24 lg:pb-8 lg:pl-[260px]">
+    <div className="relative z-10 min-h-dvh pb-[calc(6.25rem+env(safe-area-inset-bottom))] lg:pb-8 lg:pl-[260px]">
       {/* Desktop Sidebar */}
       <aside className="glass-surface fixed bottom-3 left-3 top-3 z-30 hidden w-[236px] flex-col rounded-[24px] p-4 lg:flex">
         <div className="flex items-center gap-2.5">
@@ -1022,7 +1023,10 @@ export function TenantClubWorkspacePage() {
           </Link>
           <button
             type="button"
-            onClick={() => void logout().then(() => navigate('/login', { replace: true }))}
+            onClick={() => {
+              navigate('/login', { replace: true });
+              void logout();
+            }}
             className="tap-scale flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl bg-rose-50 text-xs font-bold text-rose-700 hover:bg-rose-100"
           >
             <LogOut className="h-4 w-4" />
@@ -1171,7 +1175,7 @@ export function TenantClubWorkspacePage() {
                     >
                       {statusLabel}
                       {activeClubStatus === 'trial' && activeDaysRemaining !== null
-                        ? ` · ${Math.max(0, activeDaysRemaining)} দিন বাকি`
+                        ? ` · ${toBanglaDigits(Math.max(0, activeDaysRemaining))} দিন বাকি`
                         : ''}
                     </span>
                   </div>
@@ -1241,7 +1245,7 @@ export function TenantClubWorkspacePage() {
                       <>
                         {hitMembers.length > 0 && (
                           <div className="space-y-1">
-                            <p className="font-bold text-[#065F46]">সদস্য ({hitMembers.length})</p>
+                            <p className="font-bold text-[#065F46]">সদস্য ({toBanglaDigits(hitMembers.length)})</p>
                             {hitMembers.slice(0, 4).map((m) => (
                               <button
                                 key={m.id}
@@ -1257,7 +1261,7 @@ export function TenantClubWorkspacePage() {
                         )}
                         {hitNotices.length > 0 && (
                           <div className="space-y-1 border-t border-[#10231C]/8 pt-2">
-                            <p className="font-bold text-[#065F46]">নোটিশ ({hitNotices.length})</p>
+                            <p className="font-bold text-[#065F46]">নোটিশ ({toBanglaDigits(hitNotices.length)})</p>
                             {hitNotices.slice(0, 3).map((n) => (
                               <button
                                 key={n.id}
@@ -1272,7 +1276,7 @@ export function TenantClubWorkspacePage() {
                         )}
                         {hitEntries.length > 0 && (
                           <div className="space-y-1 border-t border-[#10231C]/8 pt-2">
-                            <p className="font-bold text-[#065F46]">লেনদেন ({hitEntries.length})</p>
+                            <p className="font-bold text-[#065F46]">লেনদেন ({toBanglaDigits(hitEntries.length)})</p>
                             {hitEntries.slice(0, 3).map((en) => (
                               <button
                                 key={en.id}
@@ -1281,7 +1285,7 @@ export function TenantClubWorkspacePage() {
                                 className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left hover:bg-emerald-50"
                               >
                                 <span className="truncate font-medium text-[#10231C]">{en.note || en.category}</span>
-                                <span className="shrink-0 font-bold text-[#065F46]">৳{en.amount}</span>
+                                <span className="shrink-0 font-bold text-[#065F46]">৳{toBanglaDigits(en.amount)}</span>
                               </button>
                             ))}
                           </div>
@@ -1359,26 +1363,26 @@ export function TenantClubWorkspacePage() {
                   <article className="list-card rounded-[22px] p-4">
                     <p className="text-xs font-semibold text-[#47635A]">মোট সদস্য</p>
                     <p className="mt-1 text-2xl font-extrabold tabular-nums text-[#065F46]">
-                      {activeMembersCount}
-                      <span className="ml-1 text-xs font-medium text-[#47635A]">/ {memberLimit}</span>
+                      {toBanglaDigits(activeMembersCount)}
+                      <span className="ml-1 text-xs font-medium text-[#47635A]">/ {toBanglaDigits(memberLimit)}</span>
                     </p>
                   </article>
                   <article className="list-card rounded-[22px] p-4">
                     <p className="text-xs font-semibold text-[#47635A]">তহবিল ব্যালেন্স</p>
                     <p className="mt-1 text-2xl font-extrabold tabular-nums text-teal-800">
-                      ৳{totalBalance}
+                      ৳{toBanglaDigits(totalBalance)}
                     </p>
                   </article>
                   <article className="list-card rounded-[22px] p-4">
                     <p className="text-xs font-semibold text-[#47635A]">অপেক্ষমাণ আবেদন</p>
                     <p className="mt-1 text-2xl font-extrabold tabular-nums text-amber-700">
-                      {pendingApps.length + pendingJoins.length}
+                      {toBanglaDigits(pendingApps.length + pendingJoins.length)}
                     </p>
                   </article>
                   <article className="list-card rounded-[22px] p-4">
                     <p className="text-xs font-semibold text-[#47635A]">নোটিশ</p>
                     <p className="mt-1 text-2xl font-extrabold tabular-nums text-emerald-700">
-                      {notices.length}
+                      {toBanglaDigits(notices.length)}
                     </p>
                   </article>
                 </section>
@@ -1425,26 +1429,26 @@ export function TenantClubWorkspacePage() {
                   <article className="list-card rounded-[22px] p-4">
                     <p className="text-xs font-semibold text-[#47635A]">মোট সদস্য</p>
                     <p className="mt-1 text-2xl font-extrabold tabular-nums text-[#065F46]">
-                      {activeMembersCount}
-                      <span className="ml-1 text-xs font-medium text-[#47635A]">/ {memberLimit}</span>
+                      {toBanglaDigits(activeMembersCount)}
+                      <span className="ml-1 text-xs font-medium text-[#47635A]">/ {toBanglaDigits(memberLimit)}</span>
                     </p>
                   </article>
                   <article className="list-card rounded-[22px] p-4">
                     <p className="text-xs font-semibold text-[#47635A]">যাচাই বাকি আবেদন</p>
                     <p className="mt-1 text-2xl font-extrabold tabular-nums text-amber-700">
-                      {pendingApps.length + pendingJoins.length}
+                      {toBanglaDigits(pendingApps.length + pendingJoins.length)}
                     </p>
                   </article>
                   <article className="list-card rounded-[22px] p-4">
                     <p className="text-xs font-semibold text-[#47635A]">মোট নোটিশ</p>
                     <p className="mt-1 text-2xl font-extrabold tabular-nums text-emerald-700">
-                      {notices.length}
+                      {toBanglaDigits(notices.length)}
                     </p>
                   </article>
                   <article className="list-card rounded-[22px] p-4">
                     <p className="text-xs font-semibold text-[#47635A]">চ্যাট বার্তা</p>
                     <p className="mt-1 text-2xl font-extrabold tabular-nums text-teal-800">
-                      {messages.length}
+                      {toBanglaDigits(messages.length)}
                     </p>
                   </article>
                 </section>
@@ -1486,32 +1490,32 @@ export function TenantClubWorkspacePage() {
                   <article className="list-card rounded-[22px] p-4">
                     <p className="text-xs font-semibold text-[#47635A]">মোট তহবিল ব্যালেন্স</p>
                     <p className="mt-1 text-2xl font-extrabold tabular-nums text-[#065F46]">
-                      ৳{totalBalance}
+                      ৳{toBanglaDigits(totalBalance)}
                     </p>
                   </article>
                   <article className="list-card rounded-[22px] p-4">
                     <p className="text-xs font-semibold text-[#47635A]">মোট আয়</p>
                     <p className="mt-1 text-2xl font-extrabold tabular-nums text-emerald-700">
-                      +৳{totalIncome}
+                      +৳{toBanglaDigits(totalIncome)}
                     </p>
                   </article>
                   <article className="list-card rounded-[22px] p-4">
                     <p className="text-xs font-semibold text-[#47635A]">মোট ব্যয়</p>
                     <p className="mt-1 text-2xl font-extrabold tabular-nums text-rose-700">
-                      -৳{totalExpense}
+                      -৳{toBanglaDigits(totalExpense)}
                     </p>
                   </article>
                   <article className="list-card rounded-[22px] p-4">
                     <p className="text-xs font-semibold text-[#47635A]">নির্ধারিত চাঁদা</p>
                     <p className="mt-1 text-2xl font-extrabold tabular-nums text-teal-800">
-                      ৳{activeClub.chandaAmount || 0}
+                      ৳{toBanglaDigits(activeClub.chandaAmount || 0)}
                     </p>
                   </article>
                 </section>
                 <section className="glass-surface flex flex-wrap items-center justify-between gap-3 rounded-[22px] p-4">
                   <div>
                     <p className="text-sm font-bold text-[#10231C]">আর্থিক লেনদেন পরিচালনা</p>
-                    <p className="text-xs text-[#47635A]">মোট {entries.length} টি লেনদেন নথিভুক্ত আছে</p>
+                    <p className="text-xs text-[#47635A]">মোট {toBanglaDigits(entries.length)} টি লেনদেন নথিভুক্ত আছে</p>
                   </div>
                   <button
                     type="button"
@@ -1531,13 +1535,13 @@ export function TenantClubWorkspacePage() {
                   <article className="list-card rounded-[22px] p-4">
                     <p className="text-xs font-semibold text-[#47635A]">সক্রিয় খেলোয়াড় ও সদস্য</p>
                     <p className="mt-1 text-2xl font-extrabold tabular-nums text-[#065F46]">
-                      {activeMembersCount} জন
+                      {toBanglaDigits(activeMembersCount)} জন
                     </p>
                   </article>
                   <article className="list-card rounded-[22px] p-4">
                     <p className="text-xs font-semibold text-[#47635A]">ক্রীড়া ও ক্লাব নোটিশ</p>
                     <p className="mt-1 text-2xl font-extrabold tabular-nums text-teal-800">
-                      {notices.length} টি
+                      {toBanglaDigits(notices.length)} টি
                     </p>
                   </article>
                   <article className="list-card col-span-2 rounded-[22px] p-4 lg:col-span-1">
@@ -1581,19 +1585,19 @@ export function TenantClubWorkspacePage() {
                   <article className="list-card rounded-[22px] p-4">
                     <p className="text-xs font-semibold text-[#47635A]">নিবন্ধিত রক্তদাতা</p>
                     <p className="mt-1 text-2xl font-extrabold tabular-nums text-rose-700">
-                      {members.filter((m) => m.bloodGroup && m.bloodGroup !== 'unknown').length} জন
+                      {toBanglaDigits(members.filter((m) => m.bloodGroup && m.bloodGroup !== 'unknown').length)} জন
                     </p>
                   </article>
                   <article className="list-card rounded-[22px] p-4">
                     <p className="text-xs font-semibold text-[#47635A]">মোট সক্রিয় সদস্য</p>
                     <p className="mt-1 text-2xl font-extrabold tabular-nums text-[#065F46]">
-                      {activeMembersCount} জন
+                      {toBanglaDigits(activeMembersCount)} জন
                     </p>
                   </article>
                   <article className="list-card col-span-2 rounded-[22px] p-4 lg:col-span-1">
                     <p className="text-xs font-semibold text-[#47635A]">সামাজিক ও মানবিক নোটিশ</p>
                     <p className="mt-1 text-2xl font-extrabold tabular-nums text-teal-800">
-                      {notices.length} টি
+                      {toBanglaDigits(notices.length)} টি
                     </p>
                   </article>
                 </section>
@@ -1642,7 +1646,7 @@ export function TenantClubWorkspacePage() {
                     <article className="list-card rounded-[22px] p-4">
                       <p className="text-xs font-semibold text-[#47635A]">মাসিক চাঁদার হার</p>
                       <p className="mt-1 text-xl font-extrabold tabular-nums text-teal-800">
-                        ৳{activeClub.chandaAmount || 0}
+                        ৳{toBanglaDigits(activeClub.chandaAmount || 0)}
                       </p>
                     </article>
                     <article className="list-card rounded-[22px] p-4">
@@ -1659,7 +1663,7 @@ export function TenantClubWorkspacePage() {
                     <article className="list-card rounded-[22px] p-4">
                       <p className="text-xs font-semibold text-[#47635A]">ক্লাব নোটিশ</p>
                       <p className="mt-1 text-xl font-extrabold tabular-nums text-emerald-700">
-                        {notices.length} টি
+                        {toBanglaDigits(notices.length)} টি
                       </p>
                     </article>
                   </section>
@@ -1766,7 +1770,7 @@ export function TenantClubWorkspacePage() {
                 {limitReached && canManageMembers && (
                   <div className="flex flex-col gap-2 rounded-2xl border border-amber-300 bg-amber-50 p-4 sm:flex-row sm:items-center sm:justify-between">
                     <p className="text-sm font-semibold text-amber-950">
-                      সদস্য সীমা ({memberLimit} জন) পূর্ণ হয়েছে। নতুন সদস্য যোগ করতে প্ল্যান আপগ্রেড করুন।
+                      সদস্য সীমা ({toBanglaDigits(memberLimit)} জন) পূর্ণ হয়েছে। নতুন সদস্য যোগ করতে প্ল্যান আপগ্রেড করুন।
                     </p>
                     {isPresident && (
                       <button
@@ -1820,7 +1824,7 @@ export function TenantClubWorkspacePage() {
                 {pendingApps.length > 0 && canManageMembers && (
                   <section className="glass-surface rounded-[24px] p-4">
                     <h2 className="text-sm font-bold text-[#065F46]">
-                      নতুন সদস্য আবেদন ({pendingApps.length})
+                      নতুন সদস্য আবেদন ({toBanglaDigits(pendingApps.length)})
                     </h2>
                     <div className="mt-3 grid grid-cols-1 gap-2.5 md:grid-cols-2">
                       {pendingApps.map((app) => {
@@ -1877,7 +1881,7 @@ export function TenantClubWorkspacePage() {
                 {pendingJoins.length > 0 && canManageMembers && (
                   <section className="glass-surface rounded-[24px] p-4">
                     <h2 className="text-sm font-bold text-[#065F46]">
-                      অ্যাকাউন্ট যোগদানের অনুরোধ ({pendingJoins.length})
+                      অ্যাকাউন্ট যোগদানের অনুরোধ ({toBanglaDigits(pendingJoins.length)})
                     </h2>
                     <div className="mt-3 grid grid-cols-1 gap-2.5 md:grid-cols-2">
                       {pendingJoins.map((req) => {
@@ -1979,7 +1983,7 @@ export function TenantClubWorkspacePage() {
                 <section className="glass-surface rounded-[24px] p-5">
                   <p className="text-xs font-semibold text-[#47635A]">আমার মাসিক চাঁদা</p>
                   <p className="mt-1 text-3xl font-extrabold tabular-nums text-[#064E3B]">
-                    ৳{activeClub.chandaAmount || 0}
+                    ৳{toBanglaDigits(activeClub.chandaAmount || 0)}
                   </p>
                   <p className="mt-1 text-xs text-[#47635A]">
                     সদস্য নম্বর: {myTenantMember?.memberNumber || activeMembership?.memberNumber || 'সক্রিয়'} · কমিটির ক্যাশিয়ার বা সভাপতি আপনার চাঁদা এন্ট্রি নথিভুক্ত করবেন।
@@ -2006,11 +2010,11 @@ export function TenantClubWorkspacePage() {
                         <div className="min-w-0">
                           <p className="text-sm font-bold text-[#10231C]">{entry.category}</p>
                           <p className="truncate text-xs text-[#47635A]">
-                            {entry.date} {entry.note ? `· ${entry.note}` : ''}
+                            {toBanglaDigits(entry.date)} {entry.note ? `· ${entry.note}` : ''}
                           </p>
                         </div>
                         <span className="shrink-0 text-base font-extrabold tabular-nums text-[#059669]">
-                          ৳{entry.amount}
+                          ৳{toBanglaDigits(entry.amount)}
                         </span>
                       </article>
                     ));
@@ -2022,7 +2026,7 @@ export function TenantClubWorkspacePage() {
                 <section className="glass-surface rounded-[24px] p-5">
                   <p className="text-xs font-semibold text-[#47635A]">মোট ক্লাব ব্যালেন্স</p>
                   <p className="mt-1 text-3xl font-extrabold tabular-nums text-[#064E3B]">
-                    ৳{totalBalance}
+                    ৳{toBanglaDigits(totalBalance)}
                   </p>
                 </section>
 
@@ -2085,7 +2089,7 @@ export function TenantClubWorkspacePage() {
                         <div className="min-w-0">
                           <p className="text-sm font-bold text-[#10231C]">{entry.category}</p>
                           <p className="truncate text-xs text-[#47635A]">
-                            {entry.date} {entry.note ? `· ${entry.note}` : ''}
+                            {toBanglaDigits(entry.date)} {entry.note ? `· ${entry.note}` : ''}
                           </p>
                         </div>
                         <span
@@ -2093,7 +2097,7 @@ export function TenantClubWorkspacePage() {
                             entry.type === 'income' ? 'text-[#059669]' : 'text-rose-600'
                           }`}
                         >
-                          {entry.type === 'income' ? '+' : '-'}৳{entry.amount}
+                          {entry.type === 'income' ? '+' : '-'}৳{toBanglaDigits(entry.amount)}
                         </span>
                       </article>
                     ))
@@ -2150,7 +2154,7 @@ export function TenantClubWorkspacePage() {
 
         {/* CHAT TAB */}
         {tab === 'chat' && (
-          <section className="glass-surface flex h-[70dvh] flex-col rounded-[24px] p-4">
+          <section className="glass-surface flex h-[calc(100dvh-14.5rem)] min-h-[380px] flex-col rounded-[24px] p-4 lg:h-[72dvh]">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#065F46]/10 pb-2.5">
               <h2 className="text-sm font-bold text-[#065F46]">
                 {chatRoom === 'committee' && isCommitteeView
@@ -2338,13 +2342,13 @@ export function TenantClubWorkspacePage() {
                             )}
                           </div>
                           <p className="mt-2 text-2xl font-extrabold text-[#064E3B]">
-                            ৳{price}
+                            ৳{toBanglaDigits(price)}
                             <span className="ml-1 text-xs font-medium text-[#47635A]">
                               /{billingCycle === 'yearly' ? 'বছর' : 'মাস'}
                             </span>
                           </p>
                           <p className="mt-1 text-xs text-[#47635A]">
-                            সর্বোচ্চ {plan.memberLimit} সদস্য
+                            সর্বোচ্চ {toBanglaDigits(plan.memberLimit)} সদস্য
                           </p>
                           {!activeClub.lifetimeFree && (
                             <button
@@ -2458,7 +2462,7 @@ export function TenantClubWorkspacePage() {
                 <section className="glass-surface rounded-[24px] p-5">
                   <h2 className="text-base font-bold text-[#10231C]">{activeClub.nameBn}</h2>
                   <p className="mt-1 text-xs text-[#47635A]">
-                    ক্লাবে আপনার নির্ধারিত পদ: <strong className="text-[#065F46]">{ROLE_META[effectiveRole].label}</strong> · মাসিক চাঁদার হার: <strong>৳{activeClub.chandaAmount || 0}</strong>
+                    ক্লাবে আপনার নির্ধারিত পদ: <strong className="text-[#065F46]">{ROLE_META[effectiveRole].label}</strong> · মাসিক চাঁদার হার: <strong>৳{toBanglaDigits(activeClub.chandaAmount || 0)}</strong>
                   </p>
                 </section>
                 <div className="glass-surface flex items-center justify-between gap-3 rounded-2xl p-4">
@@ -2475,12 +2479,36 @@ export function TenantClubWorkspacePage() {
                 </div>
               </div>
             )}
+
+            {/* Mobile Account Profile & Clean Logout Action */}
+            <div className="glass-surface flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4 lg:hidden">
+              <Link
+                to="/profile"
+                className="min-w-0 flex-1 text-left"
+              >
+                <p className="truncate text-sm font-bold text-[#10231C]">
+                  {profile?.name || firebaseUser.displayName || 'প্রোফাইল'}
+                </p>
+                <p className="text-xs text-[#059669]">আমার প্রোফাইল ও নিরাপত্তা →</p>
+              </Link>
+              <button
+                type="button"
+                onClick={() => {
+                  navigate('/login', { replace: true });
+                  void logout();
+                }}
+                className="tap-scale inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl bg-rose-50 px-4 text-xs font-bold text-rose-700 hover:bg-rose-100"
+              >
+                <LogOut className="h-4 w-4" />
+                <span>লগআউট</span>
+              </button>
+            </div>
           </div>
         )}
       </main>
 
       {/* Mobile Floating Glass Bottom Navigation */}
-      <nav className="glass-surface fixed bottom-3 left-3 right-3 z-30 flex items-center justify-around rounded-full px-2 py-1.5 shadow-xl lg:hidden">
+      <nav className="glass-surface fixed bottom-[max(0.5rem,env(safe-area-inset-bottom))] left-3 right-3 z-30 flex items-center justify-around gap-0.5 rounded-full px-1.5 py-1.5 shadow-xl lg:hidden">
         {navItems.slice(0, 5).map((item) => {
           const Icon = item.icon;
           const active = tab === item.id;
@@ -2489,24 +2517,24 @@ export function TenantClubWorkspacePage() {
               key={item.id}
               type="button"
               onClick={() => setTab(item.id)}
-              className={`tap-scale flex min-h-[44px] flex-1 flex-col items-center justify-center rounded-full text-[10px] font-bold ${
+              className={`tap-scale flex min-h-[44px] min-w-0 flex-1 flex-col items-center justify-center rounded-full px-0.5 text-[10px] font-bold ${
                 active ? 'bg-[#059669] text-white' : 'text-[#47635A]'
               }`}
             >
-              <Icon className="h-4.5 w-4.5" />
-              <span className="mt-0.5">{item.label}</span>
+              <Icon className="h-4 w-4 shrink-0" />
+              <span className="mt-0.5 max-w-full truncate leading-tight">{item.label}</span>
             </button>
           );
         })}
         <button
           type="button"
           onClick={() => setTab('settings')}
-          className={`tap-scale flex min-h-[44px] flex-1 flex-col items-center justify-center rounded-full text-[10px] font-bold ${
+          className={`tap-scale flex min-h-[44px] min-w-0 flex-1 flex-col items-center justify-center rounded-full px-0.5 text-[10px] font-bold ${
             tab === 'settings' ? 'bg-[#059669] text-white' : 'text-[#47635A]'
           }`}
         >
-          <Settings className="h-4.5 w-4.5" />
-          <span className="mt-0.5">সেটিংস</span>
+          <Settings className="h-4 w-4 shrink-0" />
+          <span className="mt-0.5 max-w-full truncate leading-tight">সেটিংস</span>
         </button>
       </nav>
     </div>

@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { AlertCircle, Crown, LogOut, ShieldCheck } from 'lucide-react';
 import { BrandMark } from '../components/BrandMark';
 import { useAuth } from '../context/AuthContext';
@@ -10,6 +11,7 @@ import { FIELD_LIMITS } from '../types/club';
 import { DEFAULT_PLATFORM_SETTINGS } from '../types/platform';
 
 export function FirstSetupPage() {
+  const navigate = useNavigate();
   const { firebaseUser, setupDraft, completeFirstSetup, logout } = useAuth();
   const { platformSettings, platformLogoUrl } = usePlatform();
   const appName = platformSettings.appName || DEFAULT_PLATFORM_SETTINGS.appName;
@@ -197,7 +199,10 @@ export function FirstSetupPage() {
 
         <button
           type="button"
-          onClick={() => void logout()}
+          onClick={() => {
+            navigate('/login', { replace: true });
+            void logout();
+          }}
           disabled={submitting}
           className="tap-scale mt-4 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl border border-[#10231C]/12 bg-white/75 px-4 text-sm font-semibold text-[#47635A] hover:bg-white hover:text-[#10231C]"
         >

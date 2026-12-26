@@ -29,6 +29,7 @@ import { auth, db } from '../lib/firebase';
 import { normalizeEmail } from '../lib/errors';
 import { getCurrentMonth } from '../lib/finance';
 import { getTodayIso } from '../lib/members';
+import { syncPublicClubSnapshot } from '../lib/publicClubSync';
 import { useAuth } from './AuthContext';
 import { AccountStatus, ClubRole, OFFICIAL_CLUB_NAME_BN, OFFICIAL_CLUB_NAME_EN } from '../types/club';
 import {
@@ -934,6 +935,23 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       });
 
       await batch.commit();
+      void syncPublicClubSnapshot({
+        slug,
+        clubId,
+        clubNameBn: nameBn.slice(0, 140),
+        clubNameEn: nameEn.slice(0, 120),
+        district: district.slice(0, 120),
+        members: [
+          {
+            id: memberRef.id,
+            name: presidentName.slice(0, 100),
+            role: ClubRole.PRESIDENT,
+            status: 'active',
+          },
+        ],
+        updatedBy: firebaseUser.uid,
+        createIfMissing: true,
+      });
       switchClub(clubId);
 
       return {

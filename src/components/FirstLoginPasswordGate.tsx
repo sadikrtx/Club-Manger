@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { AlertCircle, CheckCircle2, Clock, KeyRound, Lock, LogOut, Mail } from 'lucide-react';
 import { updatePassword } from 'firebase/auth';
 import { doc, serverTimestamp, updateDoc } from 'firebase/firestore';
@@ -25,6 +26,7 @@ export function FirstLoginPasswordGate({
   membership,
   onComplete,
 }: FirstLoginPasswordGateProps) {
+  const navigate = useNavigate();
   const { firebaseUser, resetPassword, logout } = useAuth();
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -182,7 +184,10 @@ export function FirstLoginPasswordGate({
 
         <button
           type="button"
-          onClick={() => void logout()}
+          onClick={() => {
+            navigate('/login', { replace: true });
+            void logout();
+          }}
           className="tap-scale flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-xl border border-[#10231C]/12 bg-white/80 text-xs font-semibold text-rose-700 hover:bg-rose-50 dark:border-white/10 dark:bg-white/5 dark:text-rose-200"
         >
           <LogOut className="h-3.5 w-3.5" />

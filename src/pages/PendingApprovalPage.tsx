@@ -37,11 +37,11 @@ export function PendingApprovalPage() {
 
   const handleLogout = async () => {
     setLoggingOut(true);
+    navigate('/login', { replace: true });
     try {
       await logout();
-      navigate('/login', { replace: true });
     } catch {
-      navigate('/login', { replace: true });
+      // already navigated to /login
     } finally {
       setLoggingOut(false);
     }

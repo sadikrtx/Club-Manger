@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { AlertCircle, LogOut, ShieldOff, X } from 'lucide-react';
 import { AccessDeniedPage } from './components/AccessDeniedPage';
 import { AppLoading } from './components/AppLoading';
@@ -221,6 +221,20 @@ function getRedirectTarget(search: string): string | null {
 function AuthGateFallback() {
   const location = useLocation();
   const path = location.pathname;
+  let wasCleanLogout = false;
+  try {
+    wasCleanLogout = sessionStorage.getItem('cm_clean_logout') === '1';
+    if (wasCleanLogout) {
+      sessionStorage.removeItem('cm_clean_logout');
+    }
+  } catch {
+    // ignore storage errors
+  }
+
+  if (wasCleanLogout) {
+    return <Navigate to="/login" replace />;
+  }
+
   const isProtected = KNOWN_PROTECTED_PREFIXES.some(
     (prefix) => path === prefix || path.startsWith(`${prefix}/`),
   );
@@ -279,6 +293,7 @@ function getAuthGateSkeletonVariant(path: string): AuthShellVariant | null {
 
 function AppRoutes() {
   const location = useLocation();
+  const navigate = useNavigate();
   const { firebaseUser, profile, authReady, needsFirstSetup, gateNotice, clearGateNotice, logout } = useAuth();
   const { memberships, pendingMemberships, activeClubId, isOwnerClubActive, platformReady } = usePlatform();
   const [toast, setToast] = useState<ToastMessage | null>(null);
@@ -444,7 +459,10 @@ function AppRoutes() {
           </p>
           <button
             type="button"
-            onClick={() => void logout()}
+            onClick={() => {
+              navigate('/login', { replace: true });
+              void logout();
+            }}
             className="tap-scale inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-[#064E3B] px-5 text-sm font-bold text-white hover:bg-[#065F46]"
           >
             <LogOut className="h-4 w-4" />

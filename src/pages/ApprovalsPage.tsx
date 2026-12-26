@@ -118,11 +118,37 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
     }
     setBusyUid(target.uid);
     try {
-      await updateDoc(doc(db, 'users', target.uid), {
+      const targetEmail = normalizeEmail(target.email || '');
+      const matchedMember = targetEmail
+        ? members.find((m) => m.email && normalizeEmail(m.email) === targetEmail)
+        : undefined;
+      const batch = writeBatch(db);
+      batch.update(doc(db, 'users', target.uid), {
         status: AccountStatus.APPROVED,
         role: chosenRole,
         updatedAt: serverTimestamp(),
       });
+      if (matchedMember && matchedMember.role !== chosenRole) {
+        batch.update(doc(db, 'members', matchedMember.id), {
+          role: chosenRole,
+          updatedBy: firebaseUser.uid,
+          updatedAt: serverTimestamp(),
+        });
+      }
+      await batch.commit();
+
+      const updatedMembers = matchedMember
+        ? members.map((m) => (m.id === matchedMember.id ? { ...m, role: chosenRole } : m))
+        : members;
+      void syncPublicClubSnapshot({
+        slug: activeClub?.slug || OWNER_CLUB_SLUG,
+        clubId: resolveEffectiveClubId(activeClub?.id),
+        members: updatedMembers,
+        photoMap,
+        updatedBy: firebaseUser.uid,
+        createIfMissing: true,
+      });
+
       onToast('success', `${target.name}-কে ${ROLE_META[chosenRole].label} হিসেবে অনুমোদন করা হয়েছে।`);
     } catch (err) {
       onToast('error', getSaveErrorMessage(err));
@@ -206,12 +232,23 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
 
     setBusyUid(target.uid);
     try {
+      const targetEmail = normalizeEmail(target.email || '');
+      const matchedMember = targetEmail
+        ? members.find((m) => m.email && normalizeEmail(m.email) === targetEmail)
+        : undefined;
       const batch = writeBatch(db);
       batch.update(doc(db, 'users', target.uid), {
         role: nextRole,
         status: AccountStatus.APPROVED,
         updatedAt: serverTimestamp(),
       });
+      if (matchedMember && matchedMember.role !== nextRole) {
+        batch.update(doc(db, 'members', matchedMember.id), {
+          role: nextRole,
+          updatedBy: firebaseUser.uid,
+          updatedAt: serverTimestamp(),
+        });
+      }
 
       if (currentRole === ClubRole.PRESIDENT && nextRole !== ClubRole.PRESIDENT) {
         batch.update(doc(db, 'system', 'bootstrap'), {
@@ -221,6 +258,17 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
       }
 
       await batch.commit();
+      const updatedMembers = matchedMember
+        ? members.map((m) => (m.id === matchedMember.id ? { ...m, role: nextRole } : m))
+        : members;
+      void syncPublicClubSnapshot({
+        slug: activeClub?.slug || OWNER_CLUB_SLUG,
+        clubId: resolveEffectiveClubId(activeClub?.id),
+        members: updatedMembers,
+        photoMap,
+        updatedBy: firebaseUser.uid,
+        createIfMissing: true,
+      });
       onToast('success', `${target.name}-এর নতুন ভূমিকা: ${ROLE_META[nextRole].label}`);
     } catch (err) {
       onToast('error', getSaveErrorMessage(err));

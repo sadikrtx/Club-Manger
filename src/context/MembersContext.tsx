@@ -11,6 +11,7 @@ import {
 import {
   collection,
   doc,
+  getDoc,
   limit,
   onSnapshot,
   query,
@@ -25,7 +26,7 @@ import { resolveEffectiveClubId } from '../lib/clubScope';
 import { normalizeEmail } from '../lib/errors';
 import { getCurrentMonth } from '../lib/finance';
 import { formatMemberNumber, getTodayIso, normalizeMobile } from '../lib/members';
-import { syncPublicClubSnapshot } from '../lib/publicClubSync';
+import { buildPublicCommitteeList, syncPublicClubSnapshot } from '../lib/publicClubSync';
 import { useAuth } from './AuthContext';
 import { usePlatform } from './PlatformContext';
 import { OWNER_CLUB_SLUG } from '../types/platform';
@@ -116,6 +117,7 @@ export function MembersProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [membersLoadedOnce, setMembersLoadedOnce] = useState(false);
   const repairAttemptedRef = useRef<string | null>(null);
+  const publicAutoSyncRef = useRef<string | null>(null);
 
   const [searchQuery, setSearchQueryState] = useState(() => loadUiState().search);
   const [filter, setFilterState] = useState<MemberFilter>(() => loadUiState().filter);
@@ -264,6 +266,52 @@ export function MembersProvider({ children }: { children: ReactNode }) {
       console.warn('President member auto-repair failed:', err);
     });
   }, [firebaseUser, presidentMemberMissing, profile, repairPresidentMember]);
+
+  // Automatic zero-click sync of public club committee & count whenever a manager opens the club
+  useEffect(() => {
+    if (!canManage || !firebaseUser || !membersLoadedOnce || loading || members.length === 0) return;
+    const slug = (activeClub?.slug || OWNER_CLUB_SLUG).trim().toLowerCase();
+    const clubId = resolveEffectiveClubId(activeClub?.id);
+    const desiredCommittee = buildPublicCommitteeList(members, photoMap);
+    const desiredCount = members.filter((m) => m.status === MemberStatus.ACTIVE).length;
+    const syncSignature = `${slug}:${desiredCount}:${desiredCommittee.map((c) => `${c.name}|${c.roleLabel}`).join(';')}`;
+    if (publicAutoSyncRef.current === syncSignature) return;
+    publicAutoSyncRef.current = syncSignature;
+
+    let cancelled = false;
+    void getDoc(doc(db, 'publicClubPages', slug))
+      .then((snap) => {
+        if (cancelled) return;
+        const data = snap.exists()
+          ? (snap.data() as {
+              memberCount?: number;
+              committee?: Array<{ name?: string; roleLabel?: string }>;
+            })
+          : null;
+        const existingCommitteeSig = Array.isArray(data?.committee)
+          ? data.committee.map((c) => `${c.name || ''}|${c.roleLabel || ''}`).join(';')
+          : '';
+        const desiredCommitteeSig = desiredCommittee.map((c) => `${c.name}|${c.roleLabel}`).join(';');
+        if (!snap.exists() || data?.memberCount !== desiredCount || existingCommitteeSig !== desiredCommitteeSig) {
+          void syncPublicClubSnapshot({
+            slug,
+            clubId,
+            clubNameBn: activeClub?.nameBn,
+            clubNameEn: activeClub?.nameEn,
+            district: activeClub?.district,
+            members,
+            photoMap,
+            updatedBy: firebaseUser.uid,
+            createIfMissing: true,
+          });
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [canManage, firebaseUser, membersLoadedOnce, loading, members, photoMap, activeClub]);
 
   // Subscribe to member photos (approved users only)
   useEffect(() => {
