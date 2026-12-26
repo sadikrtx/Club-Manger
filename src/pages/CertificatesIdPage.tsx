@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Award, CheckSquare, IdCard, Printer, Square } from 'lucide-react';
 import QRCode from 'qrcode';
+import { AccessDeniedPage } from '../components/AccessDeniedPage';
 import { useAuth } from '../context/AuthContext';
 import { useMembers } from '../context/MembersContext';
+import { useRoleView } from '../context/RoleViewContext';
 import { formatDateUnified, getLocalTodayIso, toBanglaDigits } from '../lib/format';
+import { canAccessRoute } from '../lib/rolePermissions';
 import { ROLE_META } from '../lib/roles';
 import { MemberStatus, OFFICIAL_CLUB_NAME_BN, OFFICIAL_CLUB_NAME_EN } from '../types/club';
 
@@ -42,7 +45,9 @@ const CERT_TEMPLATES: Record<CertTemplateKey, { label: string; title: string; su
 
 export function CertificatesIdPage() {
   const { clubProfile } = useAuth();
+  const { effectiveRole } = useRoleView();
   const { members, photoMap } = useMembers();
+  const canViewCertificates = canAccessRoute(effectiveRole, '/certificates');
   const activeMembers = useMemo(
     () => members.filter((m) => m.status === MemberStatus.ACTIVE),
     [members],
@@ -101,6 +106,10 @@ export function CertificatesIdPage() {
     if (selectedIds.length === 0) return activeMembers.slice(0, 60);
     return activeMembers.filter((m) => selectedIds.includes(m.id)).slice(0, 60);
   }, [activeMembers, selectedIds]);
+
+  if (!canViewCertificates) {
+    return <AccessDeniedPage pathname="/certificates" />;
+  }
 
   return (
     <div className="space-y-4 pb-10">

@@ -20,6 +20,7 @@ import { useMembers } from '../context/MembersContext';
 import { db, handleFirestoreError } from '../lib/firebase';
 import { getSaveErrorMessage } from '../lib/errors';
 import { compressImageToDataUrl } from '../lib/image';
+import { deriveClubMonogram } from '../lib/clubBranding';
 import {
   ClubRole,
   FIELD_LIMITS,
@@ -257,7 +258,7 @@ export function ClubProfilePage({ onToast }: ClubProfilePageProps) {
       <section className="glass-surface overflow-hidden rounded-[24px] lg:sticky lg:top-20">
         <div className="bg-gradient-to-br from-[#065F46] to-[#059669] px-5 pb-6 pt-7 text-center text-white sm:px-6">
           <div className="flex flex-col items-center">
-            <BrandMark logoUrl={clubLogoUrl} monogram="BGSC" size="xl" />
+            <BrandMark logoUrl={clubLogoUrl} monogram={deriveClubMonogram(saved.nameEn, saved.nameBn)} size="xl" />
             <h1 className="mt-4 text-2xl font-bold leading-snug break-words">
               {saved.nameBn || OFFICIAL_CLUB_NAME_BN}
             </h1>
@@ -420,7 +421,7 @@ export function ClubProfilePage({ onToast }: ClubProfilePageProps) {
           <div className="flex items-center gap-4 rounded-2xl border border-[#065F46]/12 bg-white/85 p-3.5">
             <BrandMark
               logoUrl={logoRemoved ? null : draftLogoUrl}
-              monogram="BGSC"
+              monogram={deriveClubMonogram(nameEn || saved.nameEn, nameBn || saved.nameBn)}
               size="md"
             />
             <div className="min-w-0 flex-1">
@@ -482,7 +483,7 @@ export function ClubProfilePage({ onToast }: ClubProfilePageProps) {
                 maxLength={FIELD_LIMITS.CLUB_NAME_EN_MAX}
                 value={nameEn}
                 onChange={(e) => setNameEn(e.target.value)}
-                placeholder="যেমন: Banbaria Genius Student Club"
+                placeholder="যেমন: Your Club Name"
                 className="min-h-[50px] w-full rounded-2xl border border-[#065F46]/15 bg-white px-4 text-base text-[#10231C] placeholder:text-[#47635A]/60 focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
               />
             </div>
@@ -497,7 +498,7 @@ export function ClubProfilePage({ onToast }: ClubProfilePageProps) {
                 maxLength={FIELD_LIMITS.CLUB_NAME_BN_MAX}
                 value={nameBn}
                 onChange={(e) => setNameBn(e.target.value)}
-                placeholder="যেমন: বানবাড়িয়া জিনিয়াস স্টুডেন্ট ক্লাব"
+                placeholder="যেমন: আপনার ক্লাবের বাংলা নাম"
                 className="min-h-[50px] w-full rounded-2xl border border-[#065F46]/15 bg-white px-4 text-base text-[#10231C] placeholder:text-[#47635A]/60 focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
               />
             </div>
@@ -512,7 +513,7 @@ export function ClubProfilePage({ onToast }: ClubProfilePageProps) {
                 maxLength={FIELD_LIMITS.ADDRESS_MAX}
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
-                placeholder="যেমন: বানবাড়িয়া বাজার, উপজেলা, জেলা"
+                placeholder="যেমন: এলাকা/বাজার, উপজেলা, জেলা"
                 className="min-h-[50px] w-full rounded-2xl border border-[#065F46]/15 bg-white px-4 text-base text-[#10231C] placeholder:text-[#47635A]/60 focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
               />
             </div>

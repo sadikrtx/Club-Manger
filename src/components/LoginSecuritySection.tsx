@@ -114,9 +114,13 @@ export function LoginSecuritySection({ onToast }: LoginSecuritySectionProps) {
 
   const isPresident = profile?.role === ClubRole.PRESIDENT;
   const currentEmail = normalizeEmail(firebaseUser.email || profile?.email || '');
+  const profileEmailNorm = normalizeEmail(profile?.email || '');
   const googleEmailNorm = normalizeEmail(loginProviders.googleEmail);
-  const hasGoogleMismatch =
+  const hasGoogleEmailMismatch =
     loginProviders.hasGoogle && Boolean(googleEmailNorm) && googleEmailNorm !== currentEmail;
+  const hasProfileEmailMismatch =
+    Boolean(profileEmailNorm) && Boolean(currentEmail) && profileEmailNorm !== currentEmail;
+  const hasGoogleMismatch = hasGoogleEmailMismatch || hasProfileEmailMismatch;
 
   const handleSendVerification = async () => {
     setVerifyBusy(true);
@@ -370,30 +374,51 @@ export function LoginSecuritySection({ onToast }: LoginSecuritySectionProps) {
         </div>
       )}
 
-      {/* Post-transfer Google mismatch banner */}
+      {/* Post-transfer / Email-mismatch Google warning banner */}
       {hasGoogleMismatch && (
         <div className="mt-3 rounded-2xl border border-amber-300 bg-amber-50 p-3.5 dark:border-amber-500/30 dark:bg-amber-500/10">
           <div className="flex items-start gap-2.5">
             <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700 dark:text-amber-300" />
             <div className="min-w-0 flex-1">
               <p className="text-sm font-bold text-amber-950 dark:text-amber-100">
-                Google সংযোগ নতুন ইমেইলে হালনাগাদ করুন
+                সতর্কতা: Google ইমেইল মিলছে না (Mismatch)
               </p>
-              <p className="mt-0.5 break-all text-xs leading-relaxed text-amber-900 dark:text-amber-200/90">
-                আপনার অ্যাকাউন্ট ইমেইল এখন <strong>{currentEmail}</strong>, কিন্তু যুক্ত Google অ্যাকাউন্টটি <strong>{loginProviders.googleEmail}</strong>। নতুন Gmail-এর Google যুক্ত করতে নিচের বাটনে ট্যাপ করুন।
+              <div className="mt-1.5 grid grid-cols-1 gap-1.5 rounded-xl bg-white/80 p-2.5 text-xs text-amber-950 sm:grid-cols-2 dark:bg-black/20 dark:text-amber-100">
+                <p className="break-all">
+                  <span className="font-semibold">লগইন ইমেইল:</span> {currentEmail}
+                </p>
+                <p className="break-all">
+                  <span className="font-semibold">
+                    {hasGoogleEmailMismatch ? 'যুক্ত Google:' : 'প্রোফাইল ইমেইল:'}
+                  </span>{' '}
+                  {hasGoogleEmailMismatch ? loginProviders.googleEmail : profileEmailNorm}
+                </p>
+              </div>
+              <p className="mt-1.5 text-xs leading-relaxed text-amber-900 dark:text-amber-200/90">
+                দুটি ইমেইল আলাদা থাকায় Google লগইন ও প্রোফাইল সিঙ্কে সমস্যা হতে পারে। সঠিক <strong>{currentEmail}</strong>-এর Google যুক্ত করুন অথবা নতুন Gmail-এ অ্যাকাউন্ট স্থানান্তর করুন।
               </p>
-              <button
-                type="button"
-                onClick={() => {
-                  setRelinkErr(null);
-                  setRelinkPw('');
-                  setRelinkOpen(true);
-                }}
-                className="tap-scale mt-2.5 inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-amber-700 px-3.5 text-xs font-bold text-white hover:bg-amber-800"
-              >
-                <Link2 className="h-3.5 w-3.5" />
-                <span>নতুন Gmail Google যুক্ত করুন</span>
-              </button>
+              <div className="mt-2.5 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRelinkErr(null);
+                    setRelinkPw('');
+                    setRelinkOpen(true);
+                  }}
+                  className="tap-scale inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-amber-700 px-3.5 text-xs font-bold text-white hover:bg-amber-800"
+                >
+                  <Link2 className="h-3.5 w-3.5" />
+                  <span>সঠিক Gmail Google যুক্ত করুন</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleOpenTransfer}
+                  className="tap-scale inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-amber-400 bg-white px-3.5 text-xs font-bold text-amber-900 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-white/10 dark:text-amber-100"
+                >
+                  <ArrowRightLeft className="h-3.5 w-3.5" />
+                  <span>অন্য Gmail-এ স্থানান্তর</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -466,7 +491,7 @@ export function LoginSecuritySection({ onToast }: LoginSecuritySectionProps) {
             <p className="mt-2 break-all text-xs text-[#47635A] dark:text-slate-400">
               {loginProviders.hasGoogle
                 ? loginProviders.googleEmail || currentEmail
-                : 'এক ক্লিকে লগইনের জন্য একই ইমেইলের Google অ্যাকাউন্ট যুক্ত করুন।'}
+                : `সতর্কতা: শুধু এই ইমেইলের (${currentEmail}) Google অ্যাকাউন্ট যুক্ত করা যাবে — অন্য Gmail নয়।`}
             </p>
           </div>
           {loginProviders.hasGoogle ? (
@@ -597,15 +622,37 @@ export function LoginSecuritySection({ onToast }: LoginSecuritySectionProps) {
       >
         <div className="space-y-3.5 text-sm">
           {linkGoogleErr && (
-            <div className="flex items-start gap-2 rounded-2xl border border-rose-200 bg-rose-50 p-3.5 text-rose-800">
-              <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-rose-600" />
-              <span>{linkGoogleErr}</span>
+            <div className="rounded-2xl border border-rose-300 bg-rose-50 p-3.5 text-rose-900">
+              <div className="flex items-start gap-2">
+                <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-rose-600" />
+                <span className="text-xs font-semibold leading-relaxed">{linkGoogleErr}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setLinkGoogleOpen(false);
+                  handleOpenTransfer();
+                }}
+                className="tap-scale mt-2.5 inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-rose-300 bg-white px-3 text-xs font-bold text-rose-800 hover:bg-rose-100"
+              >
+                <ArrowRightLeft className="h-3.5 w-3.5" />
+                <span>অন্য Gmail-এ অ্যাকাউন্ট স্থানান্তর করুন</span>
+              </button>
             </div>
           )}
+          <div className="rounded-2xl border border-amber-300 bg-amber-50 p-3.5 leading-relaxed text-amber-950">
+            <p className="flex items-center gap-1.5 text-xs font-bold text-amber-900">
+              <AlertCircle className="h-4 w-4 shrink-0 text-amber-700" />
+              <span>ইমেইল মিল থাকা বাধ্যতামূলক সতর্কতা</span>
+            </p>
+            <p className="mt-1 text-xs leading-relaxed">
+              Google পপ-আপে অবশ্যই <strong className="break-all">{currentEmail}</strong> নির্বাচন করুন। ভিন্ন কোনো Gmail বেছে নিলে সংযোগ স্বয়ংক্রিয়ভাবে বাতিল হয়ে যাবে।
+            </p>
+          </div>
           <div className="rounded-2xl border border-emerald-200 bg-emerald-50/75 p-3.5 leading-relaxed text-[#10231C]">
             <p className="font-bold text-[#065F46]">কী পরিবর্তন হবে:</p>
             <p className="mt-1 text-xs">
-              আপনার বর্তমান অ্যাকাউন্টে Google লগইন পদ্ধতি যুক্ত হবে। শুধু <strong className="break-all">{currentEmail}</strong> Gmail-টিই যুক্ত করা যাবে।
+              আপনার বর্তমান অ্যাকাউন্টে Google লগইন পদ্ধতি যুক্ত হবে। ভিন্ন Gmail ব্যবহার করতে চাইলে নিচের স্থানান্তর সুবিধা ব্যবহার করুন।
             </p>
           </div>
           <div className="rounded-2xl border border-[#10231C]/10 bg-white p-3.5 leading-relaxed text-[#10231C]">
@@ -652,9 +699,9 @@ export function LoginSecuritySection({ onToast }: LoginSecuritySectionProps) {
               {relinkErr}
             </div>
           )}
-          <p className="text-xs leading-relaxed text-[#47635A]">
-            পরবর্তী ধাপে <strong className="break-all">{currentEmail}</strong> ইমেইলের Google অ্যাকাউন্ট নির্বাচন করুন। আপনার কোনো ডেটা পরিবর্তন হবে না।
-          </p>
+          <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-950">
+            সতর্কতা: পরবর্তী ধাপে অবশ্যই <strong className="break-all">{currentEmail}</strong> ইমেইলের Google অ্যাকাউন্ট নির্বাচন করুন, নতুবা ইমেইল mismatch সতর্কতা দেখাবে। আপনার কোনো ডেটা পরিবর্তন হবে না।
+          </div>
           {loginProviders.hasPassword && (
             <div>
               <label htmlFor="relink-pw" className="mb-1.5 block text-sm font-semibold text-[#10231C]">

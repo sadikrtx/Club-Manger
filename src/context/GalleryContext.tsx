@@ -172,7 +172,7 @@ function makeReplyId(): string {
 }
 
 export function GalleryProvider({ children }: { children: ReactNode }) {
-  const { firebaseUser, profile } = useAuth();
+  const { firebaseUser, profile, clubProfile } = useAuth();
   const { members } = useMembers();
   const { photosByEvent } = useEvents();
   const { matches } = useSports();
@@ -1082,9 +1082,15 @@ export function GalleryProvider({ children }: { children: ReactNode }) {
   const clubSummaryStats = useMemo(() => {
     const totalMembers = members.filter((m) => m.status === MemberStatus.ACTIVE).length;
     const matchesWon = matches.filter((m) => m.result?.outcome === MatchOutcome.WIN).length;
-    const tournamentsWon = tournaments.filter((t) =>
-      Boolean(t.awards?.championName && t.awards.championName.includes('বানবাড়িয়া')),
-    ).length;
+    const clubTokens = [clubProfile?.nameBn, clubProfile?.nameEn]
+      .filter(Boolean)
+      .map((s) => (s || '').trim().toLowerCase())
+      .filter((s) => s.length >= 3);
+    const tournamentsWon = tournaments.filter((t) => {
+      const champ = (t.awards?.championName || '').trim().toLowerCase();
+      if (!champ || clubTokens.length === 0) return false;
+      return clubTokens.some((tok) => champ.includes(tok) || tok.includes(champ));
+    }).length;
     const socialCount = activities.length;
     return {
       totalMembers,
@@ -1093,7 +1099,7 @@ export function GalleryProvider({ children }: { children: ReactNode }) {
       socialCount,
       awardsCount: awards.length,
     };
-  }, [activities.length, awards.length, matches, members, tournaments]);
+  }, [activities.length, awards.length, clubProfile?.nameBn, clubProfile?.nameEn, matches, members, tournaments]);
 
   const value = useMemo<GalleryContextValue>(
     () => ({

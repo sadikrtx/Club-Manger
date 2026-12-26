@@ -14,11 +14,12 @@ import {
   Trash2,
   User as UserIcon,
 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { formatDateUnified } from '../lib/format';
 import { BottomSheet } from '../components/BottomSheet';
 import { LoginSecuritySection } from '../components/LoginSecuritySection';
 import { useAuth } from '../context/AuthContext';
-import { useMembers } from '../context/MembersContext';
+import { useOptionalMembers } from '../context/MembersContext';
 import { db, handleFirestoreError } from '../lib/firebase';
 import { getSaveErrorMessage, normalizeEmail } from '../lib/errors';
 import { compressImageToDataUrl } from '../lib/image';
@@ -38,8 +39,10 @@ interface UserProfilePageProps {
 }
 
 export function UserProfilePage({ onToast }: UserProfilePageProps) {
+  const navigate = useNavigate();
   const { firebaseUser, profile, avatarUrl, logout } = useAuth();
-  const { members } = useMembers();
+  const membersCtx = useOptionalMembers();
+  const members = membersCtx?.members ?? [];
   const [editOpen, setEditOpen] = useState(false);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
@@ -74,6 +77,7 @@ export function UserProfilePage({ onToast }: UserProfilePageProps) {
     setLogoutBusy(true);
     try {
       await logout();
+      navigate('/login', { replace: true });
     } catch (err) {
       onToast('error', getSaveErrorMessage(err));
       setLogoutBusy(false);

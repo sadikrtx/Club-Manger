@@ -90,7 +90,7 @@ export function MembersPage({ onToast }: MembersPageProps) {
     setFilter,
     setViewMode,
   } = useMembers();
-  const { activeClub } = usePlatform();
+  const { activeClub, isOwnerClubActive } = usePlatform();
 
   const { chandaLedgers, chandaSettings } = useFinance();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -242,11 +242,15 @@ export function MembersPage({ onToast }: MembersPageProps) {
     }
   };
 
-  const clubSlug = activeClub?.slug || OWNER_CLUB_SLUG;
+  const clubSlug = activeClub?.slug || (isOwnerClubActive ? OWNER_CLUB_SLUG : '');
   const inviteUrl =
-    typeof window !== 'undefined'
-      ? `${window.location.origin}/c/${clubSlug}/login`
-      : `/c/${clubSlug}/login`;
+    clubSlug
+      ? typeof window !== 'undefined'
+        ? `${window.location.origin}/c/${clubSlug}/login`
+        : `/c/${clubSlug}/login`
+      : typeof window !== 'undefined'
+        ? `${window.location.origin}/join`
+        : '/join';
 
   const assignCandidates = useMemo(() => {
     const q = assignSearch.trim().toLowerCase();

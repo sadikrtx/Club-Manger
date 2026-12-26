@@ -34,7 +34,7 @@ export async function logClubAudit(input: ClubAuditInput): Promise<void> {
       actorUid: input.actorUid,
       actorName: (input.actorName || '').slice(0, 120),
       actorRole: (input.actorRole || '').slice(0, 60),
-      clubId: (input.clubId || 'banbaria-genius-student-club').slice(0, 80),
+      clubId: (input.clubId || '').trim().slice(0, 80),
       createdAt: serverTimestamp(),
     });
   } catch {

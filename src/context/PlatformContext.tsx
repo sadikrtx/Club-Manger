@@ -69,6 +69,7 @@ export interface CreateClubInput {
 interface PlatformContextValue {
   platformSettings: PlatformSettings;
   platformLogoUrl: string | null;
+  platformHeroBannerUrl: string | null;
   platformOgImageUrl: string | null;
   platformFaviconUrl: string | null;
   plans: SubscriptionPlan[];
@@ -158,6 +159,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
     DEFAULT_PLATFORM_SETTINGS,
   );
   const [platformLogoUrl, setPlatformLogoUrl] = useState<string | null>(null);
+  const [platformHeroBannerUrl, setPlatformHeroBannerUrl] = useState<string | null>(null);
   const [platformOgImageUrl, setPlatformOgImageUrl] = useState<string | null>(null);
   const [platformFaviconUrl, setPlatformFaviconUrl] = useState<string | null>(null);
   const [plans, setPlans] = useState<SubscriptionPlan[]>(makeFallbackPlans);
@@ -222,6 +224,22 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
     );
     return unsub;
   }, [platformSettings.hasLogo]);
+
+  // Public platform hero banner listener
+  useEffect(() => {
+    if (!platformSettings.hasHeroBanner) {
+      setPlatformHeroBannerUrl(null);
+      return;
+    }
+    const unsub = onSnapshot(
+      doc(db, 'platformSettings', 'heroBanner'),
+      (snap) => {
+        setPlatformHeroBannerUrl(snap.exists() ? ((snap.data() as { dataUrl?: string }).dataUrl || null) : null);
+      },
+      () => setPlatformHeroBannerUrl(null),
+    );
+    return unsub;
+  }, [platformSettings.hasHeroBanner]);
 
   // Public platform OG image listener
   useEffect(() => {
@@ -1075,6 +1093,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
     () => ({
       platformSettings,
       platformLogoUrl,
+      platformHeroBannerUrl,
       platformOgImageUrl,
       platformFaviconUrl,
       plans,
@@ -1107,6 +1126,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
     [
       platformSettings,
       platformLogoUrl,
+      platformHeroBannerUrl,
       platformOgImageUrl,
       platformFaviconUrl,
       plans,

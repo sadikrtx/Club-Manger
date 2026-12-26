@@ -348,7 +348,7 @@ export function NoticeFormSheet({
                 value={janazaPlace}
                 onChange={(e) => setJanazaPlace(e.target.value)}
                 maxLength={NOTICE_FIELD_LIMITS.JANAZA_PLACE_MAX}
-                placeholder="যেমন: বানবাড়িয়া কেন্দ্রীয় ঈদগাহ মাঠ"
+                placeholder="যেমন: কেন্দ্রীয় মাঠ / ক্লাব অফিস"
                 className="w-full min-h-[48px] rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-[#10231C] focus:border-slate-500 focus:outline-none"
               />
             </div>

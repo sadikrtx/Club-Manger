@@ -2,17 +2,17 @@ import { useState, type FormEvent } from 'react';
 import { AlertCircle, Crown, LogOut, ShieldCheck } from 'lucide-react';
 import { BrandMark } from '../components/BrandMark';
 import { useAuth } from '../context/AuthContext';
+import { usePlatform } from '../context/PlatformContext';
 import { getSaveErrorMessage } from '../lib/errors';
 import { getCurrentMonth } from '../lib/finance';
 import { normalizeMobile, toEnglishDigits } from '../lib/members';
-import {
-  FIELD_LIMITS,
-  OFFICIAL_CLUB_NAME_BN,
-  OFFICIAL_CLUB_NAME_EN,
-} from '../types/club';
+import { FIELD_LIMITS } from '../types/club';
+import { DEFAULT_PLATFORM_SETTINGS } from '../types/platform';
 
 export function FirstSetupPage() {
   const { firebaseUser, setupDraft, completeFirstSetup, logout } = useAuth();
+  const { platformSettings, platformLogoUrl } = usePlatform();
+  const appName = platformSettings.appName || DEFAULT_PLATFORM_SETTINGS.appName;
   const [name, setName] = useState(
     setupDraft.name || firebaseUser?.displayName || '',
   );
@@ -67,16 +67,16 @@ export function FirstSetupPage() {
     <div className="relative z-10 min-h-dvh overflow-y-auto px-4 py-6 sm:flex sm:items-center sm:justify-center">
       <div className="glass-surface mx-auto w-full max-w-md rounded-[24px] p-5 sm:p-8">
         <div className="flex flex-col items-center text-center">
-          <BrandMark size="lg" />
+          <BrandMark logoUrl={platformLogoUrl} size="lg" />
           <div className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-emerald-100/90 px-3.5 py-1 text-xs font-semibold text-emerald-800">
             <Crown className="h-3.5 w-3.5" />
             <span>প্রথম সেটআপ</span>
           </div>
           <h1 className="mt-3 text-balance text-xl font-bold leading-snug text-[#065F46] sm:text-2xl">
-            {OFFICIAL_CLUB_NAME_BN}
+            {appName}
           </h1>
           <p className="mt-0.5 text-xs font-medium text-[#47635A] sm:text-sm">
-            {OFFICIAL_CLUB_NAME_EN}
+            {platformSettings.tagline || 'ক্লাব ও সংগঠন ব্যবস্থাপনা পোর্টাল'}
           </p>
         </div>
 

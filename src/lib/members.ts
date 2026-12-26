@@ -38,8 +38,9 @@ export function isValidBdMobile(mobile: string): boolean {
   return /^01[3-9]\d{8}$/.test(norm);
 }
 
-export function formatMemberNumber(seq: number): string {
-  return `BGSC-${String(seq).padStart(3, '0')}`;
+export function formatMemberNumber(seq: number, prefix = 'MEM'): string {
+  const clean = prefix.replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 6) || 'MEM';
+  return `${clean}-${String(seq).padStart(3, '0')}`;
 }
 
 export function getTodayIso(): string {

@@ -300,8 +300,8 @@ export function MorePage() {
       items: [
         {
           to: '/help',
-          title: 'সাহায্য ও সেটআপ',
-          subtitle: '৭-ধাপের সেটআপ চেকলিস্ট ও বাংলা নির্দেশিকা',
+          title: isManager ? 'সাহায্য ও সেটআপ' : 'সাহায্য ও নির্দেশিকা',
+          subtitle: isManager ? '৭-ধাপের সেটআপ চেকলিস্ট ও বাংলা নির্দেশিকা' : 'সদস্যদের ব্যবহার ও অ্যাপ নির্দেশিকা',
           icon: HelpCircle,
         },
         {

@@ -2,10 +2,13 @@ import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, QrCode, Search, ShieldCheck } from 'lucide-react';
 import { BrandMark } from '../components/BrandMark';
-import { OFFICIAL_CLUB_NAME_BN, OFFICIAL_CLUB_NAME_EN } from '../types/club';
+import { usePlatform } from '../context/PlatformContext';
+import { DEFAULT_PLATFORM_SETTINGS } from '../types/platform';
 
 export function PublicVerifyIndexPage() {
   const navigate = useNavigate();
+  const { platformSettings, platformLogoUrl } = usePlatform();
+  const appName = platformSettings.appName || DEFAULT_PLATFORM_SETTINGS.appName;
   const [input, setInput] = useState('');
   const [error, setError] = useState<string | null>(null);
 
@@ -33,13 +36,13 @@ export function PublicVerifyIndexPage() {
       <div className="w-full max-w-md space-y-5">
         <div className="text-center">
           <div className="flex justify-center">
-            <BrandMark logoUrl={null} monogram="BGSC" size="lg" />
+            <BrandMark logoUrl={platformLogoUrl} size="lg" />
           </div>
           <h1 className="mt-4 text-2xl font-bold leading-snug text-[#065F46]">
-            {OFFICIAL_CLUB_NAME_BN}
+            {appName}
           </h1>
           <p className="mt-0.5 text-xs font-medium text-[#47635A]">
-            {OFFICIAL_CLUB_NAME_EN}
+            সব ক্লাবের সদস্য কার্ড যাচাই পোর্টাল
           </p>
         </div>
 

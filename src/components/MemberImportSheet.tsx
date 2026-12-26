@@ -50,8 +50,8 @@ export function MemberImportSheet({ open, onClose, onToast }: MemberImportSheetP
       'club-members-sample.csv',
       ['name', 'mobile', 'email', 'bloodGroup', 'address'],
       [
-        ['রাশেদ আহমেদ', '01712345678', 'rashed@example.com', 'B+', 'বানবাড়িয়া'],
-        ['সুমাইয়া আক্তার', '01812345678', '', 'O+', 'বানবাড়িয়া বাজার'],
+        ['রাশেদ আহমেদ', '01712345678', 'rashed@example.com', 'B+', 'মিরপুর, ঢাকা'],
+        ['সুমাইয়া আক্তার', '01812345678', '', 'O+', 'ধানমন্ডি, ঢাকা'],
       ],
     );
   };

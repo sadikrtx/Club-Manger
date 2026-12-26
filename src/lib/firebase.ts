@@ -1,11 +1,15 @@
-import { initializeApp } from 'firebase/app';
+import { getApps, initializeApp } from 'firebase/app';
 import {
   browserSessionPersistence,
+  createUserWithEmailAndPassword,
   getAuth,
   GoogleAuthProvider,
+  inMemoryPersistence,
   setPersistence,
+  signOut,
+  updateProfile,
 } from 'firebase/auth';
-import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
+import { doc, getDocFromServer, getFirestore, serverTimestamp, setDoc } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { type FirestoreErrorInfo, OperationType } from '../types/club';
 
@@ -24,6 +28,58 @@ export const authPersistenceReady = setPersistence(auth, browserSessionPersisten
 );
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
+
+/**
+ * Creates a real Firebase Auth account using an isolated in-memory secondary app
+ * so the president's primary session is NEVER switched or interrupted.
+ * Writes only the minimal pending users/{uid} profile as the new user, then signs out immediately.
+ */
+export async function createSecondaryInvitedAuthUser(params: {
+  email: string;
+  tempPassword: string;
+  name: string;
+  phone?: string;
+}): Promise<{ uid: string; email: string }> {
+  const secondaryName = 'invite-account-creator';
+  const existing = getApps().find((a) => a.name === secondaryName);
+  const secondaryApp = existing ?? initializeApp(firebaseConfig, secondaryName);
+  const secondaryAuth = getAuth(secondaryApp);
+  const secondaryDb =
+    firebaseConfig.firestoreDatabaseId &&
+    firebaseConfig.firestoreDatabaseId !== '(default)'
+      ? getFirestore(secondaryApp, firebaseConfig.firestoreDatabaseId)
+      : getFirestore(secondaryApp);
+
+  await setPersistence(secondaryAuth, inMemoryPersistence);
+  const cleanEmail = params.email.trim().toLowerCase();
+  const cleanName = (params.name || cleanEmail.split('@')[0] || 'সদস্য').trim().slice(0, 100);
+  const cleanPhone = (params.phone || '').trim().slice(0, 30);
+
+  try {
+    const cred = await createUserWithEmailAndPassword(
+      secondaryAuth,
+      cleanEmail,
+      params.tempPassword,
+    );
+    await updateProfile(cred.user, { displayName: cleanName }).catch(() => {});
+    await setDoc(doc(secondaryDb, 'users', cred.user.uid), {
+      uid: cred.user.uid,
+      name: cleanName,
+      email: cleanEmail,
+      phone: cleanPhone,
+      bloodGroup: '',
+      address: '',
+      role: '',
+      status: 'pending',
+      hasPhoto: false,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return { uid: cred.user.uid, email: cleanEmail };
+  } finally {
+    await signOut(secondaryAuth).catch(() => {});
+  }
+}
 
 export function handleFirestoreError(
   error: unknown,

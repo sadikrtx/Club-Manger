@@ -1,4 +1,4 @@
-import { useEffect, useState, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import {
   Award,
   CalendarHeart,
@@ -30,9 +30,11 @@ import { useMembers } from '../context/MembersContext';
 import { usePlatform } from '../context/PlatformContext';
 import { logClubAudit } from '../lib/audit';
 import { resolveEffectiveClubId } from '../lib/clubScope';
+import { deriveClubMonogram } from '../lib/clubBranding';
 import { getSaveErrorMessage } from '../lib/errors';
 import { getLocalTodayIso, toBanglaDigits } from '../lib/format';
 import { compressImageToDataUrl } from '../lib/image';
+import { syncPublicClubSnapshot } from '../lib/publicClubSync';
 import { ROLE_META } from '../lib/roles';
 import {
   COMMITTEE_ROLES,
@@ -51,7 +53,7 @@ interface PublicPageSettingsPageProps {
 export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps) {
   const { firebaseUser, profile, clubProfile, clubLogoUrl } = useAuth();
   const { effectiveRole } = useRoleView();
-  const { activeClub } = usePlatform();
+  const { activeClub, isOwnerClubActive } = usePlatform();
   const effectiveClubId = resolveEffectiveClubId(activeClub?.id);
   const { members, photoMap } = useMembers();
   const { events } = useEvents();
@@ -61,7 +63,7 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
     effectiveRole === ClubRole.PRESIDENT ||
     effectiveRole === ClubRole.GENERAL_SECRETARY;
 
-  const slug = (activeClub?.slug || OWNER_CLUB_SLUG).toLowerCase();
+  const slug = (activeClub?.slug || (isOwnerClubActive ? OWNER_CLUB_SLUG : '')).toLowerCase();
   const [about, setAbout] = useState(
     (clubProfile as { description?: string } | null)?.description || '',
   );
@@ -70,6 +72,13 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
   const [busy, setBusy] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState('');
   const [copiedLink, setCopiedLink] = useState(false);
+  const [publishedMeta, setPublishedMeta] = useState<{
+    loaded: boolean;
+    committeeCount: number;
+    committeeSig: string;
+    memberCount: number;
+  }>({ loaded: false, committeeCount: 0, committeeSig: '', memberCount: 0 });
+  const autoSyncSigRef = useRef<string>('');
 
   const publicUrl =
     typeof window !== 'undefined'
@@ -148,9 +157,25 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
     getDoc(doc(db, 'publicClubPages', slug))
       .then((snap) => {
         if (!active || !snap.exists()) return;
-        const data = snap.data() as { about?: string; coverUrl?: string };
+        const data = snap.data() as {
+          about?: string;
+          coverUrl?: string;
+          committee?: Array<{ name: string; roleLabel: string }>;
+          memberCount?: number;
+        };
         if (data.about && !about) setAbout(data.about);
         if (data.coverUrl) setCoverUrl(data.coverUrl);
+        const pubList = Array.isArray(data.committee) ? data.committee : [];
+        const sig = pubList
+          .map((m) => `${(m.name || '').trim()}|${(m.roleLabel || '').trim()}`)
+          .sort()
+          .join('||');
+        setPublishedMeta({
+          loaded: true,
+          committeeCount: pubList.length,
+          committeeSig: sig,
+          memberCount: Number(data.memberCount || 0),
+        });
       })
       .catch(() => {});
 
@@ -178,6 +203,60 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
       active = false;
     };
   }, [slug, effectiveClubId]);
+
+  useEffect(() => {
+    if (!isManager || !publishedMeta.loaded || !firebaseUser?.uid || !slug) return;
+    const currentCommittee = members
+      .filter((m) => m.status === MemberStatus.ACTIVE && COMMITTEE_ROLES.includes(m.role))
+      .sort((a, b) => COMMITTEE_ROLES.indexOf(a.role) - COMMITTEE_ROLES.indexOf(b.role))
+      .map((m) => ({
+        name: m.name,
+        roleLabel: ROLE_META[m.role]?.label || 'কমিটি',
+      }));
+    const currentSig = currentCommittee
+      .map((m) => `${(m.name || '').trim()}|${(m.roleLabel || '').trim()}`)
+      .sort()
+      .join('||');
+    const currentActiveCount = members.filter((m) => m.status === MemberStatus.ACTIVE).length;
+    const needsSync =
+      publishedMeta.committeeCount !== currentCommittee.length ||
+      publishedMeta.committeeSig !== currentSig ||
+      publishedMeta.memberCount !== currentActiveCount;
+    const syncKey = `${slug}:${currentCommittee.length}:${currentActiveCount}:${currentSig}`;
+    if (!needsSync || autoSyncSigRef.current === syncKey) return;
+    autoSyncSigRef.current = syncKey;
+    void syncPublicClubSnapshot({
+      slug,
+      clubId: effectiveClubId,
+      clubNameBn: clubProfile?.nameBn || OFFICIAL_CLUB_NAME_BN,
+      clubNameEn: clubProfile?.nameEn || OFFICIAL_CLUB_NAME_EN,
+      district: activeClub?.district || '',
+      members,
+      photoMap,
+      updatedBy: firebaseUser.uid,
+    }).then(() => {
+      setPublishedMeta({
+        loaded: true,
+        committeeCount: currentCommittee.length,
+        committeeSig: currentSig,
+        memberCount: currentActiveCount,
+      });
+    });
+  }, [
+    isManager,
+    publishedMeta.loaded,
+    publishedMeta.committeeCount,
+    publishedMeta.committeeSig,
+    publishedMeta.memberCount,
+    firebaseUser?.uid,
+    slug,
+    effectiveClubId,
+    clubProfile?.nameBn,
+    clubProfile?.nameEn,
+    activeClub?.district,
+    members,
+    photoMap,
+  ]);
 
   if (!isManager) {
     return (
@@ -286,6 +365,15 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
         actorName: profile.name || 'কমিটি',
         actorRole: profile.role || '',
       });
+      setPublishedMeta({
+        loaded: true,
+        committeeCount: publicCommittee.length,
+        committeeSig: publicCommittee
+          .map((m) => `${(m.name || '').trim()}|${(m.roleLabel || '').trim()}`)
+          .sort()
+          .join('||'),
+        memberCount: members.filter((m) => m.status === MemberStatus.ACTIVE).length,
+      });
       onToast('success', 'পাবলিক ক্লাব পেজ সফলভাবে প্রকাশিত হয়েছে!');
     } catch (err) {
       onToast('error', getSaveErrorMessage(err));
@@ -295,6 +383,16 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
   };
 
   const clubNameBn = clubProfile?.nameBn || OFFICIAL_CLUB_NAME_BN;
+  const activeMemberCount = members.filter((m) => m.status === MemberStatus.ACTIVE).length;
+  const liveCommitteeSig = publicCommittee
+    .map((m) => `${(m.name || '').trim()}|${(m.roleLabel || '').trim()}`)
+    .sort()
+    .join('||');
+  const hasUnpublishedCommitteeDiff =
+    publishedMeta.loaded &&
+    (publishedMeta.committeeCount !== publicCommittee.length ||
+      publishedMeta.committeeSig !== liveCommitteeSig ||
+      publishedMeta.memberCount !== activeMemberCount);
 
   return (
     <div className="space-y-4 pb-8">
@@ -390,6 +488,14 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
             </p>
           </div>
 
+          {hasUnpublishedCommitteeDiff && (
+            <div className="rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-950">
+              পাবলিক পেজে প্রকাশিত তথ্য বর্তমান প্রিভিউয়ের সাথে মিলছে না (প্রকাশিত কমিটি:{' '}
+              {toBanglaDigits(publishedMeta.committeeCount)} জন · বর্তমান প্রিভিউ:{' '}
+              {toBanglaDigits(publicCommittee.length)} জন)। লাইভ পেজ সিঙ্ক করতে নিচের বোতামে চাপুন।
+            </div>
+          )}
+
           <button
             type="button"
             disabled={busy}
@@ -455,7 +561,11 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
             )}
             <div className="p-4 text-center space-y-2 bg-white">
               <div className="flex justify-center">
-                <BrandMark logoUrl={clubLogoUrl} monogram="BGSC" size="sm" />
+                <BrandMark
+                  logoUrl={clubLogoUrl}
+                  monogram={deriveClubMonogram(clubProfile?.nameEn, clubNameBn)}
+                  size="sm"
+                />
               </div>
               <h2 className="text-lg font-bold text-[#065F46]">{clubNameBn}</h2>
               <p className="text-xs leading-relaxed text-[#47635A]">

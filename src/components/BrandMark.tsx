@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Layers } from 'lucide-react';
+import defaultEmblem from '../assets/images/club_manager_emblem_1798298562063.jpg';
 
 interface BrandMarkProps {
   logoUrl?: string | null;
   size?: 'sm' | 'md' | 'lg' | 'xl';
   className?: string;
-  /** Optional explicit monogram (e.g. 'BGSC' inside owner club, or club initials). When omitted, shows Club Manager icon mark. */
+  /** Optional explicit monogram (e.g. club initials). When omitted, shows the platform emblem. */
   monogram?: string;
   alt?: string;
 }
@@ -25,6 +26,7 @@ export function BrandMark({
   alt = 'Club Manager লোগো',
 }: BrandMarkProps) {
   const [broken, setBroken] = useState(false);
+  const [emblemBroken, setEmblemBroken] = useState(false);
   useEffect(() => {
     setBroken(false);
   }, [logoUrl]);
@@ -33,13 +35,29 @@ export function BrandMark({
   if (logoUrl && !broken) {
     return (
       <div
-        className={`${box} ${className} shrink-0 overflow-hidden rounded-full border-2 border-white bg-white shadow-md`}
+        className={`${box} ${className} shrink-0 overflow-hidden rounded-full border border-[#10231C]/10 bg-white shadow-sm dark:border-white/15`}
       >
         <img
           src={logoUrl}
           alt={alt}
           referrerPolicy="no-referrer"
           onError={() => setBroken(true)}
+          className="h-full w-full object-cover"
+        />
+      </div>
+    );
+  }
+
+  if (!monogram && !emblemBroken) {
+    return (
+      <div
+        className={`${box} ${className} shrink-0 overflow-hidden rounded-full border border-[#10231C]/10 bg-white shadow-sm dark:border-white/15`}
+      >
+        <img
+          src={defaultEmblem}
+          alt={alt}
+          referrerPolicy="no-referrer"
+          onError={() => setEmblemBroken(true)}
           className="h-full w-full object-cover"
         />
       </div>

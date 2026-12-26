@@ -31,6 +31,7 @@ import {
   resolveReportPeriod,
 } from '../lib/reports';
 import { OFFICIAL_CLUB_NAME_BN, OFFICIAL_CLUB_NAME_EN } from '../types/club';
+import { deriveDownloadSlug } from '../lib/clubBranding';
 import { type ReportPeriodPreset } from '../types/finance';
 import { BanglaDateInput } from '../components/BanglaDateInput';
 import {
@@ -166,7 +167,7 @@ export function ReportsPage({ onToast }: ReportsPageProps) {
   }, [report.expenseCategories]);
 
   const handleCopySummary = async () => {
-    const text = buildShareSummaryText(report, clubNameEn);
+    const text = buildShareSummaryText(report, clubNameEn, clubProfile?.nameBn);
     try {
       await navigator.clipboard.writeText(text);
       onToast('success', 'রিপোর্টের সারসংক্ষেপ কপি করা হয়েছে।');
@@ -196,7 +197,7 @@ export function ReportsPage({ onToast }: ReportsPageProps) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `bgsc-report-${period.from}-to-${period.to}.csv`;
+    a.download = `${deriveDownloadSlug(clubProfile?.nameEn, clubProfile?.nameBn)}-report-${period.from}-to-${period.to}.csv`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);

@@ -35,6 +35,10 @@ import { resolveEffectiveClubId } from '../lib/clubScope';
 import { buildBloodNeedBroadcastText, buildWhatsAppShareUrl } from '../lib/share';
 import { toBanglaDigits } from '../lib/format';
 import {
+  isManagerRole as checkManagerRole,
+  isPresidentOnly,
+} from '../lib/rolePermissions';
+import {
   COMMITTEE_ROLES,
   ClubRole,
   MEMBER_BLOOD_GROUPS,
@@ -70,10 +74,12 @@ export function NotificationsPage({ onToast }: NotificationsPageProps) {
   const { members } = useMembers();
   const { notices, meetings, unreadNoticeCount, readNoticeIds, markNoticeRead } =
     useNoticeMeeting();
-  const { pendingApplicationsCount, isManager } = useCardApplication();
+  const { pendingApplicationsCount, isManager: isActualManager } = useCardApplication();
   const { notifPrefs } = useSettings();
 
   const role = effectiveRole;
+  const isPresident = isPresidentOnly(role);
+  const isManager = checkManagerRole(role) && isActualManager;
   const isCommittee = COMMITTEE_ROLES.includes(role);
   const uid = firebaseUser?.uid || '';
 
@@ -146,13 +152,25 @@ export function NotificationsPage({ onToast }: NotificationsPageProps) {
   const mergedClubNotifs = useMemo(() => {
     const map = new Map<string, ClubNotificationDoc>();
     [...personalNotifs, ...committeeNotifs, ...allNotifs].forEach((n) => {
+      const link = n.linkTo || '';
+      if (!isPresident && (link === '/approvals' || link.startsWith('/approvals/'))) {
+        return;
+      }
+      if (
+        !isManager &&
+        (n.type === 'approval' ||
+          link === '/applications' ||
+          link.startsWith('/applications/'))
+      ) {
+        return;
+      }
       map.set(n.id, n);
     });
     return Array.from(map.values()).sort(
       (a, b) =>
         (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0),
     );
-  }, [allNotifs, committeeNotifs, personalNotifs]);
+  }, [allNotifs, committeeNotifs, personalNotifs, isPresident, isManager]);
 
   const unreadClubNotifs = useMemo(
     () => mergedClubNotifs.filter((n) => !uid || !n.readByUids?.includes(uid)),
@@ -203,7 +221,7 @@ export function NotificationsPage({ onToast }: NotificationsPageProps) {
         unread: true,
       });
     }
-    if (notifPrefs.approvals && pendingCount > 0) {
+    if (notifPrefs.approvals && isPresident && pendingCount > 0) {
       items.push({
         id: 'pending-join',
         kind: 'approval',
@@ -255,6 +273,7 @@ export function NotificationsPage({ onToast }: NotificationsPageProps) {
     return items;
   }, [
     notifPrefs,
+    isPresident,
     isManager,
     pendingApplicationsCount,
     pendingCount,
@@ -310,6 +329,9 @@ export function NotificationsPage({ onToast }: NotificationsPageProps) {
   };
 
   const totalUnread = unreadNoticeCount + unreadClubNotifs.length;
+  const pendingApprovalCount =
+    (notifPrefs.approvals && isPresident ? pendingCount : 0) +
+    (notifPrefs.approvals && isManager ? pendingApplicationsCount : 0);
 
   return (
     <div className="space-y-5 pb-8">
@@ -321,7 +343,14 @@ export function NotificationsPage({ onToast }: NotificationsPageProps) {
           <div>
             <h1 className="text-xl font-bold text-[#10231C]">নোটিফিকেশন সেন্টার</h1>
             <p className="text-xs text-[#47635A]">
-              অপঠিত বিজ্ঞপ্তি: {toBanglaDigits(totalUnread)}টি · কাজ, স্বেচ্ছাসেবী, অনুমোদন ও নোটিশ এক ইনবক্সে।
+              অপঠিত বিজ্ঞপ্তি: {toBanglaDigits(totalUnread)}টি
+              {pendingApprovalCount > 0
+                ? ` · অপেক্ষমাণ অনুমোদন: ${toBanglaDigits(pendingApprovalCount)}টি`
+                : ''}
+              {' · '}
+              {isCommittee
+                ? 'কাজ, স্বেচ্ছাসেবী, অনুমোদন ও নোটিশ এক ইনবক্সে।'
+                : 'কাজ, স্বেচ্ছাসেবী ও নোটিশ এক ইনবক্সে।'}
             </p>
           </div>
         </div>

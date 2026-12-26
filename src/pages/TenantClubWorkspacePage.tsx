@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import QRCode from 'qrcode';
 import {
   AlertCircle,
   ArrowUpRight,
@@ -7,17 +8,24 @@ import {
   Check,
   Copy,
   CreditCard,
+  Droplet,
+  Eye,
+  HeartHandshake,
   Home,
+  IdCard,
   KeyRound,
   Lock,
   LogOut,
   Megaphone,
   MessageCircle,
   Plus,
+  QrCode,
+  Search,
   Send,
   Settings,
   ShieldCheck,
   Sparkles,
+  Trophy,
   UserCheck,
   Users,
   Wallet,
@@ -29,6 +37,7 @@ import {
   increment,
   limit,
   onSnapshot,
+  orderBy,
   query,
   serverTimestamp,
   setDoc,
@@ -42,9 +51,12 @@ import { ClubSwitcher } from '../components/ClubSwitcher';
 import { useAuth } from '../context/AuthContext';
 import { usePlatform } from '../context/PlatformContext';
 import { db } from '../lib/firebase';
+import { deriveClubMonogram, deriveMemberPrefix } from '../lib/clubBranding';
 import { getCurrentMonth } from '../lib/finance';
 import { getTodayIso } from '../lib/members';
-import { ROLE_META } from '../lib/roles';
+import { syncPublicClubSnapshot } from '../lib/publicClubSync';
+import { isCommitteeRole } from '../lib/rolePermissions';
+import { ROLE_META, ROLE_ORDER, isClubRole } from '../lib/roles';
 import { ClubRole } from '../types/club';
 import {
   CLUB_TYPE_LABELS,
@@ -87,6 +99,14 @@ export function TenantClubWorkspacePage() {
   const [entries, setEntries] = useState<TenantEntry[]>([]);
   const [notices, setNotices] = useState<TenantNotice[]>([]);
   const [messages, setMessages] = useState<TenantChatMessage[]>([]);
+  const [committeeMessages, setCommitteeMessages] = useState<TenantChatMessage[]>([]);
+  const [chatRoom, setChatRoom] = useState<'general' | 'committee'>('general');
+  const chatEndRef = useRef<HTMLDivElement | null>(null);
+  const [myQrDataUrl, setMyQrDataUrl] = useState('');
+  const [clubSearchQuery, setClubSearchQuery] = useState('');
+  const [previewRole, setPreviewRole] = useState<ClubRole | null>(null);
+  const [appRoleSelections, setAppRoleSelections] = useState<Record<string, ClubRole>>({});
+  const [joinRoleSelections, setJoinRoleSelections] = useState<Record<string, ClubRole>>({});
 
   // Member form
   const [memName, setMemName] = useState('');
@@ -139,8 +159,21 @@ export function TenantClubWorkspacePage() {
     setThresholdInput(String(activeClub.approvalThreshold ?? 500));
   }, [activeClub]);
 
-  // Live tenant-scoped listeners
+  // Live tenant-scoped listeners — reset immediately when activeClubId changes to prevent cross-club flash
   useEffect(() => {
+    setMembers([]);
+    setApplications([]);
+    setPendingJoins([]);
+    setFunds([]);
+    setEntries([]);
+    setNotices([]);
+    setMessages([]);
+    setCommitteeMessages([]);
+    setChatRoom('general');
+    setClubSearchQuery('');
+    setPreviewRole(null);
+    setAppRoleSelections({});
+    setJoinRoleSelections({});
     if (!firebaseUser || !activeClubId) return;
     const clubPath = `clubs/${activeClubId}`;
 
@@ -150,6 +183,7 @@ export function TenantClubWorkspacePage() {
         setMembers(
           snap.docs
             .map((d) => ({ id: d.id, ...(d.data() as Omit<TenantMember, 'id'>) }))
+            .filter((x) => !x.clubId || x.clubId === activeClubId)
             .sort((a, b) => (a.seqNumber || 0) - (b.seqNumber || 0)),
         );
       },
@@ -162,6 +196,7 @@ export function TenantClubWorkspacePage() {
         setApplications(
           snap.docs
             .map((d) => ({ id: d.id, ...(d.data() as Omit<TenantApplication, 'id'>) }))
+            .filter((x) => !x.clubId || x.clubId === activeClubId)
             .sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0)),
         );
       },
@@ -171,7 +206,11 @@ export function TenantClubWorkspacePage() {
     const uFunds = onSnapshot(
       query(collection(db, clubPath, 'funds'), limit(30)),
       (snap) => {
-        setFunds(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<TenantFund, 'id'>) })));
+        setFunds(
+          snap.docs
+            .map((d) => ({ id: d.id, ...(d.data() as Omit<TenantFund, 'id'>) }))
+            .filter((x) => !x.clubId || x.clubId === activeClubId),
+        );
       },
       () => setFunds([]),
     );
@@ -182,6 +221,7 @@ export function TenantClubWorkspacePage() {
         setEntries(
           snap.docs
             .map((d) => ({ id: d.id, ...(d.data() as Omit<TenantEntry, 'id'>) }))
+            .filter((x) => !x.clubId || x.clubId === activeClubId)
             .sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0)),
         );
       },
@@ -194,6 +234,7 @@ export function TenantClubWorkspacePage() {
         setNotices(
           snap.docs
             .map((d) => ({ id: d.id, ...(d.data() as Omit<TenantNotice, 'id'>) }))
+            .filter((x) => !x.clubId || x.clubId === activeClubId)
             .sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0)),
         );
       },
@@ -201,15 +242,28 @@ export function TenantClubWorkspacePage() {
     );
 
     const uChat = onSnapshot(
-      query(collection(db, clubPath, 'chatMessages'), limit(120)),
+      query(
+        collection(db, clubPath, 'chatMessages'),
+        orderBy('createdAt', 'desc'),
+        limit(120),
+      ),
       (snap) => {
         setMessages(
           snap.docs
             .map((d) => ({ id: d.id, ...(d.data() as Omit<TenantChatMessage, 'id'>) }))
-            .sort((a, b) => (a.createdAt?.toMillis?.() ?? 0) - (b.createdAt?.toMillis?.() ?? 0)),
+            .filter((x) => !x.clubId || x.clubId === activeClubId)
+            .sort((a, b) => {
+              const am = a.createdAt?.toMillis?.() ?? Number.MAX_SAFE_INTEGER;
+              const bm = b.createdAt?.toMillis?.() ?? Number.MAX_SAFE_INTEGER;
+              if (am !== bm) return am - bm;
+              return a.id.localeCompare(b.id);
+            }),
         );
       },
-      () => setMessages([]),
+      (err) => {
+        console.warn('Tenant general chat listener error:', err);
+        setMessages([]);
+      },
     );
 
     const uJoins = onSnapshot(
@@ -220,7 +274,11 @@ export function TenantClubWorkspacePage() {
         limit(50),
       ),
       (snap) => {
-        setPendingJoins(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ClubMembership, 'id'>) })));
+        setPendingJoins(
+          snap.docs
+            .map((d) => ({ id: d.id, ...(d.data() as Omit<ClubMembership, 'id'>) }))
+            .filter((x) => x.clubId === activeClubId),
+        );
       },
       () => setPendingJoins([]),
     );
@@ -236,11 +294,96 @@ export function TenantClubWorkspacePage() {
     };
   }, [firebaseUser, activeClubId]);
 
-  const isPresident = activeMembership?.role === ClubRole.PRESIDENT;
+  const actualRole: ClubRole = isClubRole(activeMembership?.role)
+    ? activeMembership.role
+    : ClubRole.MEMBER;
+  const isRealPresident = actualRole === ClubRole.PRESIDENT;
+  const effectiveRole: ClubRole = isRealPresident && previewRole ? previewRole : actualRole;
+  const isPresident = effectiveRole === ClubRole.PRESIDENT;
+  const isActualCommittee = isCommitteeRole(actualRole);
+  const isCommitteeView = isCommitteeRole(effectiveRole);
+  const canManageMembers =
+    effectiveRole === ClubRole.PRESIDENT || effectiveRole === ClubRole.GENERAL_SECRETARY;
+  const canManageFinance =
+    effectiveRole === ClubRole.PRESIDENT || effectiveRole === ClubRole.CASHIER;
+  const canViewClubFinance =
+    effectiveRole === ClubRole.PRESIDENT ||
+    effectiveRole === ClubRole.CASHIER ||
+    effectiveRole === ClubRole.GENERAL_SECRETARY ||
+    effectiveRole === ClubRole.VICE_PRESIDENT;
+  const canPostNotices =
+    effectiveRole === ClubRole.PRESIDENT ||
+    effectiveRole === ClubRole.GENERAL_SECRETARY ||
+    effectiveRole === ClubRole.SPORTS_SECRETARY ||
+    effectiveRole === ClubRole.SOCIAL_WELFARE_SECRETARY;
 
-  // Load masked secret statuses (president only)
+  // Strictly committee-only chat listener for tenant club
   useEffect(() => {
-    if (!firebaseUser || !activeClubId || !isPresident) return;
+    if (!firebaseUser || !activeClubId || !isActualCommittee || !isCommitteeView) {
+      setCommitteeMessages([]);
+      setChatRoom('general');
+      return;
+    }
+    const q = query(
+      collection(db, 'clubs', activeClubId, 'committeeChatMessages'),
+      orderBy('createdAt', 'desc'),
+      limit(120),
+    );
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        setCommitteeMessages(
+          snap.docs
+            .map((d) => ({ id: d.id, ...(d.data() as Omit<TenantChatMessage, 'id'>) }))
+            .filter((x) => !x.clubId || x.clubId === activeClubId)
+            .sort((a, b) => {
+              const am = a.createdAt?.toMillis?.() ?? Number.MAX_SAFE_INTEGER;
+              const bm = b.createdAt?.toMillis?.() ?? Number.MAX_SAFE_INTEGER;
+              if (am !== bm) return am - bm;
+              return a.id.localeCompare(b.id);
+            }),
+        );
+      },
+      (err) => {
+        console.warn('Tenant committee chat listener error:', err);
+        setCommitteeMessages([]);
+      },
+    );
+    return () => unsub();
+  }, [firebaseUser, activeClubId, isActualCommittee, isCommitteeView]);
+
+  const activeChatMessages =
+    chatRoom === 'committee' && isCommitteeView ? committeeMessages : messages;
+
+  useEffect(() => {
+    if (tab !== 'chat') return;
+    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [tab, chatRoom, activeChatMessages.length]);
+
+  useEffect(() => {
+    if (!activeClub?.slug) {
+      setMyQrDataUrl('');
+      return;
+    }
+    let alive = true;
+    const url = `${window.location.origin}/c/${activeClub.slug}`;
+    QRCode.toDataURL(url, {
+      width: 320,
+      margin: 1,
+      color: { dark: '#065F46', light: '#FFFFFF' },
+    })
+      .then((res) => {
+        if (alive) setMyQrDataUrl(res);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [activeClub?.slug]);
+
+  // Load masked secret statuses (real president only)
+  useEffect(() => {
+    if (!firebaseUser || !activeClubId || !isRealPresident) return;
     let active = true;
     void (async () => {
       try {
@@ -270,16 +413,37 @@ export function TenantClubWorkspacePage() {
     return () => {
       active = false;
     };
-  }, [firebaseUser, activeClubId, isPresident]);
+  }, [firebaseUser, activeClubId, isRealPresident]);
 
-  const totalBalance = useMemo(
+  const myTenantMember = useMemo(() => {
+    const uid = firebaseUser?.uid || '';
+    const emailLower = (firebaseUser?.email || profile?.email || '').trim().toLowerCase();
+    return (
+      members.find(
+        (m) =>
+          (uid && m.uid === uid) ||
+          (emailLower && (m.email || '').trim().toLowerCase() === emailLower),
+      ) || null
+    );
+  }, [members, firebaseUser?.uid, firebaseUser?.email, profile?.email]);
+
+  const totalIncome = useMemo(
     () =>
-      entries.reduce(
-        (sum, e) => (e.type === 'income' ? sum + Number(e.amount || 0) : sum - Number(e.amount || 0)),
-        0,
-      ),
+      entries
+        .filter((e) => e.type === 'income')
+        .reduce((sum, e) => sum + Number(e.amount || 0), 0),
     [entries],
   );
+
+  const totalExpense = useMemo(
+    () =>
+      entries
+        .filter((e) => e.type === 'expense')
+        .reduce((sum, e) => sum + Number(e.amount || 0), 0),
+    [entries],
+  );
+
+  const totalBalance = totalIncome - totalExpense;
 
   if (!activeClub || !firebaseUser) {
     return (
@@ -344,10 +508,11 @@ export function TenantClubWorkspacePage() {
       const nextSeq = members.reduce((m, x) => Math.max(m, x.seqNumber || 0), 0) + 1;
       const memberRef = doc(collection(db, 'clubs', activeClub.id, 'members'));
       const batch = writeBatch(db);
-      batch.set(memberRef, {
+      const memberNumber = `${deriveMemberPrefix(activeClub.nameEn, activeClub.slug)}-${String(nextSeq).padStart(3, '0')}`;
+      const newMemberRecord = {
         id: memberRef.id,
         clubId: activeClub.id,
-        memberNumber: `CLB-${String(nextSeq).padStart(3, '0')}`,
+        memberNumber,
         seqNumber: nextSeq,
         name: memName.trim().slice(0, 100),
         mobile: memMobile.trim().slice(0, 30),
@@ -359,13 +524,23 @@ export function TenantClubWorkspacePage() {
         joinedDate: getTodayIso(),
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
-      });
+      };
+      batch.set(memberRef, newMemberRecord);
       batch.update(doc(db, 'clubs', activeClub.id), {
         memberCount: increment(1),
         lastActiveAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
       await batch.commit();
+      void syncPublicClubSnapshot({
+        slug: activeClub.slug,
+        clubId: activeClub.id,
+        clubNameBn: activeClub.nameBn,
+        clubNameEn: activeClub.nameEn,
+        district: activeClub.district,
+        members: [...members, { id: memberRef.id, name: newMemberRecord.name, role: ClubRole.MEMBER, status: 'active' }],
+        updatedBy: firebaseUser.uid,
+      });
       setMemName('');
       setMemMobile('');
       setMemEmail('');
@@ -378,16 +553,29 @@ export function TenantClubWorkspacePage() {
     }
   };
 
+  const getAppDefaultRole = (app: TenantApplication): ClubRole =>
+    isClubRole(app.requestedRole) && app.requestedRole !== ClubRole.PRESIDENT
+      ? app.requestedRole
+      : ClubRole.MEMBER;
+
+  const getJoinDefaultRole = (req: ClubMembership): ClubRole => {
+    const candidate = req.appliedRole || req.role;
+    return isClubRole(candidate) && candidate !== ClubRole.PRESIDENT
+      ? candidate
+      : ClubRole.MEMBER;
+  };
+
   const handleApproveApp = async (app: TenantApplication) => {
-    if (isReadOnly || limitReached) {
+    if (!canManageMembers || isReadOnly || limitReached) {
       showNotice(
         'error',
         limitReached
           ? `সদস্য সীমা (${memberLimit}) পূর্ণ। আপগ্রেড করে অনুমোদন করুন।`
-          : 'রিড-অনলি অবস্থায় অনুমোদন করা যাবে না।',
+          : 'এই অবস্থায় অনুমোদন করা যাবে না।',
       );
       return;
     }
+    const chosenRole = appRoleSelections[app.id] || getAppDefaultRole(app);
     try {
       const nextSeq = members.reduce((m, x) => Math.max(m, x.seqNumber || 0), 0) + 1;
       const memberRef = doc(collection(db, 'clubs', activeClub.id, 'members'));
@@ -395,13 +583,13 @@ export function TenantClubWorkspacePage() {
       batch.set(memberRef, {
         id: memberRef.id,
         clubId: activeClub.id,
-        memberNumber: `CLB-${String(nextSeq).padStart(3, '0')}`,
+        memberNumber: `${deriveMemberPrefix(activeClub.nameEn, activeClub.slug)}-${String(nextSeq).padStart(3, '0')}`,
         seqNumber: nextSeq,
         name: app.name,
         mobile: app.mobile,
         email: app.email,
         bloodGroup: app.bloodGroup || 'unknown',
-        role: ClubRole.MEMBER,
+        role: chosenRole,
         status: 'active',
         chandaStartMonth: getCurrentMonth(),
         joinedDate: getTodayIso(),
@@ -418,24 +606,117 @@ export function TenantClubWorkspacePage() {
         updatedAt: serverTimestamp(),
       });
       await batch.commit();
-      showNotice('success', `${app.name} সদস্য হিসেবে অনুমোদিত হয়েছেন।`);
+      void syncPublicClubSnapshot({
+        slug: activeClub.slug,
+        clubId: activeClub.id,
+        clubNameBn: activeClub.nameBn,
+        clubNameEn: activeClub.nameEn,
+        district: activeClub.district,
+        members: [...members, { id: memberRef.id, name: app.name, role: chosenRole, status: 'active' }],
+        updatedBy: firebaseUser.uid,
+      });
+      showNotice('success', `${app.name} (${ROLE_META[chosenRole].label}) হিসেবে অনুমোদিত হয়েছেন।`);
     } catch {
       showNotice('error', 'আবেদন অনুমোদন করা যায়নি।');
     }
   };
 
   const handleJoinDecision = async (req: ClubMembership, decision: 'active' | 'rejected') => {
-    if (!isPresident || isReadOnly) return;
+    if (!canManageMembers || isReadOnly) return;
+    if (decision === 'active' && limitReached) {
+      showNotice('error', `সদস্য সীমা (${memberLimit}) পূর্ণ। আপগ্রেড করে অনুমোদন করুন।`);
+      return;
+    }
+    const chosenRole = joinRoleSelections[req.id] || getJoinDefaultRole(req);
     try {
-      await updateDoc(doc(db, 'clubMemberships', req.id), {
-        status: decision,
+      if (decision === 'rejected') {
+        await updateDoc(doc(db, 'clubMemberships', req.id), {
+          status: 'rejected',
+          updatedAt: serverTimestamp(),
+        });
+        showNotice('success', 'যোগদানের অনুরোধ প্রত্যাখ্যান করা হয়েছে।');
+        return;
+      }
+
+      const existingMember = members.find(
+        (m) =>
+          (req.uid && m.uid === req.uid) ||
+          (req.userEmail && (m.email || '').trim().toLowerCase() === req.userEmail.trim().toLowerCase()),
+      );
+      const batch = writeBatch(db);
+      let finalMemberId = existingMember?.id || '';
+      let finalMemberNumber = existingMember?.memberNumber || '';
+      let updatedList = members.map((m) => ({
+        id: m.id,
+        name: m.name,
+        role: m.role,
+        status: m.status,
+      }));
+
+      if (!existingMember) {
+        const nextSeq = members.reduce((m, x) => Math.max(m, x.seqNumber || 0), 0) + 1;
+        const memberRef = doc(collection(db, 'clubs', activeClub.id, 'members'));
+        finalMemberId = memberRef.id;
+        finalMemberNumber = `${deriveMemberPrefix(activeClub.nameEn, activeClub.slug)}-${String(nextSeq).padStart(3, '0')}`;
+        const cleanName = (req.userName || req.userEmail || 'নতুন সদস্য').slice(0, 100);
+        batch.set(memberRef, {
+          id: memberRef.id,
+          clubId: activeClub.id,
+          memberNumber: finalMemberNumber,
+          seqNumber: nextSeq,
+          name: cleanName,
+          mobile: '',
+          email: (req.userEmail || '').trim().toLowerCase().slice(0, 128),
+          bloodGroup: 'unknown',
+          role: chosenRole,
+          status: 'active',
+          chandaStartMonth: getCurrentMonth(),
+          joinedDate: getTodayIso(),
+          uid: req.uid,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        batch.update(doc(db, 'clubs', activeClub.id), {
+          memberCount: increment(1),
+          lastActiveAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        updatedList = [
+          ...updatedList,
+          { id: memberRef.id, name: cleanName, role: chosenRole, status: 'active' },
+        ];
+      } else {
+        batch.update(doc(db, 'clubs', activeClub.id, 'members', existingMember.id), {
+          role: chosenRole,
+          status: 'active',
+          uid: req.uid,
+          updatedAt: serverTimestamp(),
+        });
+        updatedList = updatedList.map((m) =>
+          m.id === existingMember.id ? { ...m, role: chosenRole, status: 'active' } : m,
+        );
+      }
+
+      batch.update(doc(db, 'clubMemberships', req.id), {
+        status: 'active',
+        role: chosenRole,
+        memberId: finalMemberId,
+        memberNumber: finalMemberNumber,
         updatedAt: serverTimestamp(),
+      });
+      await batch.commit();
+      void syncPublicClubSnapshot({
+        slug: activeClub.slug,
+        clubId: activeClub.id,
+        clubNameBn: activeClub.nameBn,
+        clubNameEn: activeClub.nameEn,
+        district: activeClub.district,
+        members: updatedList,
+        updatedBy: firebaseUser.uid,
       });
       showNotice(
         'success',
-        decision === 'active'
-          ? 'সদস্যকে ক্লাবে অনুমোদন করা হয়েছে।'
-          : 'যোগদানের অনুরোধ প্রত্যাখ্যান করা হয়েছে।',
+        `${req.userName || 'সদস্য'}-কে ${ROLE_META[chosenRole].label} পদে ক্লাবে অনুমোদন করা হয়েছে।`,
       );
     } catch {
       showNotice('error', 'অনুরোধ হালনাগাদ করা যায়নি।');
@@ -522,21 +803,26 @@ export function TenantClubWorkspacePage() {
   const handleSendChat = async (e: FormEvent) => {
     e.preventDefault();
     if (isReadOnly || !chatText.trim()) return;
+    if (chatRoom === 'committee' && (!isActualCommittee || !isCommitteeView)) return;
+    const targetCol =
+      chatRoom === 'committee' && isCommitteeView ? 'committeeChatMessages' : 'chatMessages';
+    const textToSend = chatText.trim().slice(0, 1000);
     setChatBusy(true);
     try {
-      const ref = doc(collection(db, 'clubs', activeClub.id, 'chatMessages'));
+      const ref = doc(collection(db, 'clubs', activeClub.id, targetCol));
       await setDoc(ref, {
         id: ref.id,
         clubId: activeClub.id,
-        text: chatText.trim().slice(0, 1000),
+        text: textToSend,
         senderUid: firebaseUser.uid,
         senderName: profile?.name || firebaseUser.displayName || 'সদস্য',
-        senderRole: activeMembership?.role || ClubRole.MEMBER,
+        senderRole: actualRole,
         createdAt: serverTimestamp(),
       });
       setChatText('');
-    } catch {
-      showNotice('error', 'বার্তা পাঠানো যায়নি।');
+    } catch (err) {
+      console.warn('Tenant send chat failed:', err);
+      showNotice('error', 'বার্তা পাঠানো যায়নি। ইন্টারনেট ও অনুমতি যাচাই করুন।');
     } finally {
       setChatBusy(false);
     }
@@ -669,8 +955,12 @@ export function TenantClubWorkspacePage() {
 
   const navItems: Array<{ id: TenantTab; label: string; icon: typeof Home }> = [
     { id: 'home', label: 'হোম', icon: Home },
-    { id: 'members', label: 'সদস্য', icon: Users },
-    { id: 'finance', label: 'হিসাব', icon: Wallet },
+    {
+      id: 'members',
+      label: isCommitteeView ? 'সদস্য' : 'আমার কার্ড',
+      icon: isCommitteeView ? Users : IdCard,
+    },
+    { id: 'finance', label: isCommitteeView ? 'হিসাব' : 'আমার চাঁদা', icon: Wallet },
     { id: 'notices', label: 'নোটিশ', icon: Megaphone },
     { id: 'chat', label: 'চ্যাট', icon: MessageCircle },
     { id: 'settings', label: 'সেটিংস', icon: Settings },
@@ -685,7 +975,7 @@ export function TenantClubWorkspacePage() {
       {/* Desktop Sidebar */}
       <aside className="glass-surface fixed bottom-3 left-3 top-3 z-30 hidden w-[236px] flex-col rounded-[24px] p-4 lg:flex">
         <div className="flex items-center gap-2.5">
-          <BrandMark monogram={(activeClub.nameBn || 'ক').trim().slice(0, 2)} size="sm" />
+          <BrandMark monogram={deriveClubMonogram(activeClub.nameEn, activeClub.nameBn)} size="sm" />
           <div className="min-w-0">
             <p className="truncate text-sm font-bold text-[#065F46]">{activeClub.nameBn}</p>
             <p className="truncate text-[11px] text-[#47635A]">
@@ -727,12 +1017,12 @@ export function TenantClubWorkspacePage() {
           >
             <span className="truncate">{profile?.name || firebaseUser.displayName || 'প্রোফাইল'}</span>
             <span className="text-[10px] text-[#059669]">
-              {ROLE_META[activeMembership?.role || ClubRole.MEMBER]?.label}
+              {ROLE_META[effectiveRole]?.label}
             </span>
           </Link>
           <button
             type="button"
-            onClick={() => void logout()}
+            onClick={() => void logout().then(() => navigate('/login', { replace: true }))}
             className="tap-scale flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl bg-rose-50 text-xs font-bold text-rose-700 hover:bg-rose-100"
           >
             <LogOut className="h-4 w-4" />
@@ -745,7 +1035,7 @@ export function TenantClubWorkspacePage() {
       <header className="glass-surface sticky top-0 z-30 flex flex-col gap-2 rounded-b-[18px] px-4 py-2.5 lg:hidden">
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
-            <BrandMark monogram={(activeClub.nameBn || 'ক').trim().slice(0, 2)} size="sm" className="!h-8 !w-8" />
+            <BrandMark monogram={deriveClubMonogram(activeClub.nameEn, activeClub.nameBn)} size="sm" className="!h-8 !w-8" />
             <span className="truncate text-sm font-bold text-[#065F46]">
               {activeClub.nameBn}
             </span>
@@ -898,282 +1188,926 @@ export function TenantClubWorkspacePage() {
                   <span>আবেদন লিংক কপি করুন</span>
                 </button>
               </div>
+
+              {/* Club-scoped instant search (strictly searches activeClub records only) */}
+              <div className="relative mt-4">
+                <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#47635A]" />
+                <input
+                  type="search"
+                  value={clubSearchQuery}
+                  onChange={(e) => setClubSearchQuery(e.target.value)}
+                  placeholder={`${activeClub.nameBn}-এ সদস্য, নোটিশ বা লেনদেন খুঁজুন…`}
+                  className="min-h-[44px] w-full rounded-xl border border-[#065F46]/15 bg-white/95 pl-10 pr-9 text-sm text-[#10231C] placeholder:text-[#47635A]/70 focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
+                />
+                {clubSearchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setClubSearchQuery('')}
+                    aria-label="খোঁজা মুছুন"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1 text-[#47635A] hover:bg-emerald-50"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
+              {clubSearchQuery.trim() && (() => {
+                const q = clubSearchQuery.trim().toLowerCase();
+                const hitMembers = isCommitteeView
+                  ? members.filter(
+                      (m) =>
+                        m.name.toLowerCase().includes(q) ||
+                        (m.mobile || '').includes(q) ||
+                        (m.memberNumber || '').toLowerCase().includes(q),
+                    )
+                  : [];
+                const hitNotices = notices.filter(
+                  (n) =>
+                    (n.title || '').toLowerCase().includes(q) ||
+                    (n.body || '').toLowerCase().includes(q),
+                );
+                const hitEntries = canViewClubFinance
+                  ? entries.filter(
+                      (en) =>
+                        (en.category || '').toLowerCase().includes(q) ||
+                        (en.note || '').toLowerCase().includes(q),
+                    )
+                  : [];
+                const totalHits = hitMembers.length + hitNotices.length + hitEntries.length;
+                return (
+                  <div className="mt-2.5 rounded-2xl border border-emerald-200 bg-white/95 p-3.5 text-xs space-y-2.5 shadow-sm">
+                    {totalHits === 0 ? (
+                      <p className="text-[#47635A]">"{clubSearchQuery.trim()}"-এর সাথে {activeClub.nameBn}-এ কোনো তথ্য মেলেনি।</p>
+                    ) : (
+                      <>
+                        {hitMembers.length > 0 && (
+                          <div className="space-y-1">
+                            <p className="font-bold text-[#065F46]">সদস্য ({hitMembers.length})</p>
+                            {hitMembers.slice(0, 4).map((m) => (
+                              <button
+                                key={m.id}
+                                type="button"
+                                onClick={() => setTab('members')}
+                                className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left hover:bg-emerald-50"
+                              >
+                                <span className="font-semibold text-[#10231C]">{m.name}</span>
+                                <span className="text-[11px] text-[#47635A]">{m.memberNumber}</span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                        {hitNotices.length > 0 && (
+                          <div className="space-y-1 border-t border-[#10231C]/8 pt-2">
+                            <p className="font-bold text-[#065F46]">নোটিশ ({hitNotices.length})</p>
+                            {hitNotices.slice(0, 3).map((n) => (
+                              <button
+                                key={n.id}
+                                type="button"
+                                onClick={() => setTab('notices')}
+                                className="block w-full truncate rounded-lg px-2 py-1.5 text-left font-medium text-[#10231C] hover:bg-emerald-50"
+                              >
+                                {n.title}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                        {hitEntries.length > 0 && (
+                          <div className="space-y-1 border-t border-[#10231C]/8 pt-2">
+                            <p className="font-bold text-[#065F46]">লেনদেন ({hitEntries.length})</p>
+                            {hitEntries.slice(0, 3).map((en) => (
+                              <button
+                                key={en.id}
+                                type="button"
+                                onClick={() => setTab('finance')}
+                                className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left hover:bg-emerald-50"
+                              >
+                                <span className="truncate font-medium text-[#10231C]">{en.note || en.category}</span>
+                                <span className="shrink-0 font-bold text-[#065F46]">৳{en.amount}</span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </div>
+                );
+              })()}
             </section>
 
-            <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-              <article className="list-card rounded-[22px] p-4">
-                <p className="text-xs font-semibold text-[#47635A]">মোট সদস্য</p>
-                <p className="mt-1 text-2xl font-extrabold tabular-nums text-[#065F46]">
-                  {activeMembersCount}
-                  <span className="ml-1 text-xs font-medium text-[#47635A]">/ {memberLimit}</span>
-                </p>
-              </article>
-              <article className="list-card rounded-[22px] p-4">
-                <p className="text-xs font-semibold text-[#47635A]">তহবিল ব্যালেন্স</p>
-                <p className="mt-1 text-2xl font-extrabold tabular-nums text-teal-800">
-                  ৳{totalBalance}
-                </p>
-              </article>
-              <article className="list-card rounded-[22px] p-4">
-                <p className="text-xs font-semibold text-[#47635A]">অপেক্ষমাণ আবেদন</p>
-                <p className="mt-1 text-2xl font-extrabold tabular-nums text-amber-700">
-                  {pendingApps.length}
-                </p>
-              </article>
-              <article className="list-card rounded-[22px] p-4">
-                <p className="text-xs font-semibold text-[#47635A]">নোটিশ</p>
-                <p className="mt-1 text-2xl font-extrabold tabular-nums text-emerald-700">
-                  {notices.length}
-                </p>
-              </article>
+            {/* President Role Preview Switcher (test any role dashboard inside tenant club) */}
+            {isRealPresident && (
+              <section className="glass-surface flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-3">
+                <div className="flex items-center gap-2 text-xs font-bold text-[#065F46]">
+                  <Eye className="h-4 w-4 shrink-0" />
+                  <span>ভূমিকা প্রিভিউ:</span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    { role: ClubRole.PRESIDENT, label: 'সভাপতি (নিজস্ব)' },
+                    { role: ClubRole.GENERAL_SECRETARY, label: 'সাধারণ সম্পাদক' },
+                    { role: ClubRole.CASHIER, label: 'ক্যাশিয়ার' },
+                    { role: ClubRole.SPORTS_SECRETARY, label: 'ক্রীড়া সম্পাদক' },
+                    { role: ClubRole.SOCIAL_WELFARE_SECRETARY, label: 'সমাজকল্যাণ' },
+                    { role: ClubRole.MEMBER, label: 'সদস্য' },
+                  ].map((item) => {
+                    const selected =
+                      (item.role === ClubRole.PRESIDENT && !previewRole) ||
+                      previewRole === item.role;
+                    return (
+                      <button
+                        key={item.role}
+                        type="button"
+                        onClick={() =>
+                          setPreviewRole(item.role === ClubRole.PRESIDENT ? null : item.role)
+                        }
+                        className={`rounded-xl px-2.5 py-1.5 text-[11px] font-bold transition ${
+                          selected
+                            ? 'bg-[#059669] text-white shadow-xs'
+                            : 'bg-white/90 text-[#47635A] hover:bg-emerald-50 hover:text-[#065F46]'
+                        }`}
+                      >
+                        {item.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+
+            {/* Active Role Welcome Header */}
+            <section className="rounded-2xl border border-[#065F46]/12 bg-white/90 px-4 py-3.5 shadow-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-bold text-[#065F46]">
+                    {ROLE_META[effectiveRole].dashboardTitle}
+                  </h2>
+                  <p className="text-xs text-[#47635A]">
+                    {ROLE_META[effectiveRole].dashboardSubtitle}
+                  </p>
+                </div>
+                <span
+                  className={`rounded-full px-3 py-1 text-xs font-bold ${ROLE_META[effectiveRole].badgeBg} ${ROLE_META[effectiveRole].badgeText}`}
+                >
+                  {ROLE_META[effectiveRole].label}
+                </span>
+              </div>
             </section>
+
+            {/* Role-Specific Dashboards */}
+            {effectiveRole === ClubRole.PRESIDENT && (
+              <>
+                <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                  <article className="list-card rounded-[22px] p-4">
+                    <p className="text-xs font-semibold text-[#47635A]">মোট সদস্য</p>
+                    <p className="mt-1 text-2xl font-extrabold tabular-nums text-[#065F46]">
+                      {activeMembersCount}
+                      <span className="ml-1 text-xs font-medium text-[#47635A]">/ {memberLimit}</span>
+                    </p>
+                  </article>
+                  <article className="list-card rounded-[22px] p-4">
+                    <p className="text-xs font-semibold text-[#47635A]">তহবিল ব্যালেন্স</p>
+                    <p className="mt-1 text-2xl font-extrabold tabular-nums text-teal-800">
+                      ৳{totalBalance}
+                    </p>
+                  </article>
+                  <article className="list-card rounded-[22px] p-4">
+                    <p className="text-xs font-semibold text-[#47635A]">অপেক্ষমাণ আবেদন</p>
+                    <p className="mt-1 text-2xl font-extrabold tabular-nums text-amber-700">
+                      {pendingApps.length + pendingJoins.length}
+                    </p>
+                  </article>
+                  <article className="list-card rounded-[22px] p-4">
+                    <p className="text-xs font-semibold text-[#47635A]">নোটিশ</p>
+                    <p className="mt-1 text-2xl font-extrabold tabular-nums text-emerald-700">
+                      {notices.length}
+                    </p>
+                  </article>
+                </section>
+                <section className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                  <button
+                    type="button"
+                    onClick={() => setTab('members')}
+                    className="tap-scale flex min-h-[46px] items-center justify-center gap-1.5 rounded-2xl bg-[#059669] px-3 text-xs font-bold text-white"
+                  >
+                    <Users className="h-4 w-4" />
+                    <span>সদস্য ও অনুমোদন</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTab('finance')}
+                    className="tap-scale flex min-h-[46px] items-center justify-center gap-1.5 rounded-2xl border border-[#065F46]/15 bg-white px-3 text-xs font-bold text-[#065F46]"
+                  >
+                    <Wallet className="h-4 w-4" />
+                    <span>হিসাব ও তহবিল</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTab('notices')}
+                    className="tap-scale flex min-h-[46px] items-center justify-center gap-1.5 rounded-2xl border border-[#065F46]/15 bg-white px-3 text-xs font-bold text-[#065F46]"
+                  >
+                    <Megaphone className="h-4 w-4" />
+                    <span>নোটিশ প্রকাশ</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTab('settings')}
+                    className="tap-scale flex min-h-[46px] items-center justify-center gap-1.5 rounded-2xl border border-[#065F46]/15 bg-white px-3 text-xs font-bold text-[#065F46]"
+                  >
+                    <Settings className="h-4 w-4" />
+                    <span>ক্লাব সেটিংস</span>
+                  </button>
+                </section>
+              </>
+            )}
+
+            {effectiveRole === ClubRole.GENERAL_SECRETARY && (
+              <>
+                <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                  <article className="list-card rounded-[22px] p-4">
+                    <p className="text-xs font-semibold text-[#47635A]">মোট সদস্য</p>
+                    <p className="mt-1 text-2xl font-extrabold tabular-nums text-[#065F46]">
+                      {activeMembersCount}
+                      <span className="ml-1 text-xs font-medium text-[#47635A]">/ {memberLimit}</span>
+                    </p>
+                  </article>
+                  <article className="list-card rounded-[22px] p-4">
+                    <p className="text-xs font-semibold text-[#47635A]">যাচাই বাকি আবেদন</p>
+                    <p className="mt-1 text-2xl font-extrabold tabular-nums text-amber-700">
+                      {pendingApps.length + pendingJoins.length}
+                    </p>
+                  </article>
+                  <article className="list-card rounded-[22px] p-4">
+                    <p className="text-xs font-semibold text-[#47635A]">মোট নোটিশ</p>
+                    <p className="mt-1 text-2xl font-extrabold tabular-nums text-emerald-700">
+                      {notices.length}
+                    </p>
+                  </article>
+                  <article className="list-card rounded-[22px] p-4">
+                    <p className="text-xs font-semibold text-[#47635A]">চ্যাট বার্তা</p>
+                    <p className="mt-1 text-2xl font-extrabold tabular-nums text-teal-800">
+                      {messages.length}
+                    </p>
+                  </article>
+                </section>
+                <section className="glass-surface rounded-[22px] p-4">
+                  <h3 className="text-sm font-bold text-[#065F46]">দাপ্তরিক কার্যক্রম ও সমন্বয়</h3>
+                  <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                    <button
+                      type="button"
+                      onClick={() => setTab('members')}
+                      className="tap-scale flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl bg-[#059669] px-3 text-xs font-bold text-white"
+                    >
+                      <UserCheck className="h-4 w-4" />
+                      <span>সদস্য ও আবেদন যাচাই</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTab('notices')}
+                      className="tap-scale flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl border border-[#065F46]/15 bg-white px-3 text-xs font-bold text-[#065F46]"
+                    >
+                      <Megaphone className="h-4 w-4" />
+                      <span>নতুন নোটিশ প্রকাশ</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTab('chat')}
+                      className="tap-scale flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl border border-[#065F46]/15 bg-white px-3 text-xs font-bold text-[#065F46]"
+                    >
+                      <MessageCircle className="h-4 w-4" />
+                      <span>কমিটি ও ক্লাব চ্যাট</span>
+                    </button>
+                  </div>
+                </section>
+              </>
+            )}
+
+            {effectiveRole === ClubRole.CASHIER && (
+              <>
+                <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                  <article className="list-card rounded-[22px] p-4">
+                    <p className="text-xs font-semibold text-[#47635A]">মোট তহবিল ব্যালেন্স</p>
+                    <p className="mt-1 text-2xl font-extrabold tabular-nums text-[#065F46]">
+                      ৳{totalBalance}
+                    </p>
+                  </article>
+                  <article className="list-card rounded-[22px] p-4">
+                    <p className="text-xs font-semibold text-[#47635A]">মোট আয়</p>
+                    <p className="mt-1 text-2xl font-extrabold tabular-nums text-emerald-700">
+                      +৳{totalIncome}
+                    </p>
+                  </article>
+                  <article className="list-card rounded-[22px] p-4">
+                    <p className="text-xs font-semibold text-[#47635A]">মোট ব্যয়</p>
+                    <p className="mt-1 text-2xl font-extrabold tabular-nums text-rose-700">
+                      -৳{totalExpense}
+                    </p>
+                  </article>
+                  <article className="list-card rounded-[22px] p-4">
+                    <p className="text-xs font-semibold text-[#47635A]">নির্ধারিত চাঁদা</p>
+                    <p className="mt-1 text-2xl font-extrabold tabular-nums text-teal-800">
+                      ৳{activeClub.chandaAmount || 0}
+                    </p>
+                  </article>
+                </section>
+                <section className="glass-surface flex flex-wrap items-center justify-between gap-3 rounded-[22px] p-4">
+                  <div>
+                    <p className="text-sm font-bold text-[#10231C]">আর্থিক লেনদেন পরিচালনা</p>
+                    <p className="text-xs text-[#47635A]">মোট {entries.length} টি লেনদেন নথিভুক্ত আছে</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setTab('finance')}
+                    className="tap-scale inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#059669] px-4 text-xs font-bold text-white"
+                  >
+                    <Plus className="h-4 w-4" />
+                    <span>নতুন আয় / ব্যয় এন্ট্রি</span>
+                  </button>
+                </section>
+              </>
+            )}
+
+            {effectiveRole === ClubRole.SPORTS_SECRETARY && (
+              <>
+                <section className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+                  <article className="list-card rounded-[22px] p-4">
+                    <p className="text-xs font-semibold text-[#47635A]">সক্রিয় খেলোয়াড় ও সদস্য</p>
+                    <p className="mt-1 text-2xl font-extrabold tabular-nums text-[#065F46]">
+                      {activeMembersCount} জন
+                    </p>
+                  </article>
+                  <article className="list-card rounded-[22px] p-4">
+                    <p className="text-xs font-semibold text-[#47635A]">ক্রীড়া ও ক্লাব নোটিশ</p>
+                    <p className="mt-1 text-2xl font-extrabold tabular-nums text-teal-800">
+                      {notices.length} টি
+                    </p>
+                  </article>
+                  <article className="list-card col-span-2 rounded-[22px] p-4 lg:col-span-1">
+                    <p className="text-xs font-semibold text-[#47635A]">ক্রীড়া সমন্বয়</p>
+                    <p className="mt-1 text-sm font-bold text-[#059669]">
+                      ম্যাচ ও অনুশীলন ঘোষণা চালু
+                    </p>
+                  </article>
+                </section>
+                <section className="glass-surface flex flex-wrap items-center justify-between gap-3 rounded-[22px] p-4">
+                  <div className="flex items-center gap-2.5">
+                    <Trophy className="h-6 w-6 text-[#059669]" />
+                    <div>
+                      <p className="text-sm font-bold text-[#10231C]">খেলাধুলা ও অনুশীলন ব্যবস্থাপনা</p>
+                      <p className="text-xs text-[#47635A]">খেলার সময়সূচি ও ফলাফল নোটিশে প্রকাশ করুন</p>
+                    </div>
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setTab('notices')}
+                      className="tap-scale min-h-[42px] rounded-xl bg-[#059669] px-3.5 text-xs font-bold text-white"
+                    >
+                      ক্রীড়া নোটিশ লিখুন
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTab('members')}
+                      className="tap-scale min-h-[42px] rounded-xl border border-[#065F46]/15 bg-white px-3.5 text-xs font-bold text-[#065F46]"
+                    >
+                      সদস্য তালিকা
+                    </button>
+                  </div>
+                </section>
+              </>
+            )}
+
+            {effectiveRole === ClubRole.SOCIAL_WELFARE_SECRETARY && (
+              <>
+                <section className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+                  <article className="list-card rounded-[22px] p-4">
+                    <p className="text-xs font-semibold text-[#47635A]">নিবন্ধিত রক্তদাতা</p>
+                    <p className="mt-1 text-2xl font-extrabold tabular-nums text-rose-700">
+                      {members.filter((m) => m.bloodGroup && m.bloodGroup !== 'unknown').length} জন
+                    </p>
+                  </article>
+                  <article className="list-card rounded-[22px] p-4">
+                    <p className="text-xs font-semibold text-[#47635A]">মোট সক্রিয় সদস্য</p>
+                    <p className="mt-1 text-2xl font-extrabold tabular-nums text-[#065F46]">
+                      {activeMembersCount} জন
+                    </p>
+                  </article>
+                  <article className="list-card col-span-2 rounded-[22px] p-4 lg:col-span-1">
+                    <p className="text-xs font-semibold text-[#47635A]">সামাজিক ও মানবিক নোটিশ</p>
+                    <p className="mt-1 text-2xl font-extrabold tabular-nums text-teal-800">
+                      {notices.length} টি
+                    </p>
+                  </article>
+                </section>
+                <section className="glass-surface flex flex-wrap items-center justify-between gap-3 rounded-[22px] p-4">
+                  <div className="flex items-center gap-2.5">
+                    <HeartHandshake className="h-6 w-6 text-[#059669]" />
+                    <div>
+                      <p className="text-sm font-bold text-[#10231C]">সমাজকল্যাণ ও জরুরি রক্তদান সহায়তা</p>
+                      <p className="text-xs text-[#47635A]">রক্তদাতার গ্রুপ দেখুন ও কল্যাণমূলক বার্তা পাঠান</p>
+                    </div>
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setTab('notices')}
+                      className="tap-scale min-h-[42px] rounded-xl bg-[#059669] px-3.5 text-xs font-bold text-white"
+                    >
+                      মানবিক নোটিশ দিন
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTab('members')}
+                      className="tap-scale min-h-[42px] rounded-xl border border-[#065F46]/15 bg-white px-3.5 text-xs font-bold text-[#065F46]"
+                    >
+                      রক্তদাতা দেখুন
+                    </button>
+                  </div>
+                </section>
+              </>
+            )}
+
+            {effectiveRole !== ClubRole.PRESIDENT &&
+              effectiveRole !== ClubRole.GENERAL_SECRETARY &&
+              effectiveRole !== ClubRole.CASHIER &&
+              effectiveRole !== ClubRole.SPORTS_SECRETARY &&
+              effectiveRole !== ClubRole.SOCIAL_WELFARE_SECRETARY && (
+                <>
+                  {/* Member Dashboard: strictly personal cards — ZERO club treasury balance or admin stats */}
+                  <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                    <article className="list-card rounded-[22px] p-4">
+                      <p className="text-xs font-semibold text-[#47635A]">আমার সদস্য নম্বর</p>
+                      <p className="mt-1 text-xl font-extrabold tabular-nums text-[#065F46]">
+                        {myTenantMember?.memberNumber || activeMembership?.memberNumber || 'সক্রিয়'}
+                      </p>
+                    </article>
+                    <article className="list-card rounded-[22px] p-4">
+                      <p className="text-xs font-semibold text-[#47635A]">মাসিক চাঁদার হার</p>
+                      <p className="mt-1 text-xl font-extrabold tabular-nums text-teal-800">
+                        ৳{activeClub.chandaAmount || 0}
+                      </p>
+                    </article>
+                    <article className="list-card rounded-[22px] p-4">
+                      <p className="text-xs font-semibold text-[#47635A]">রক্তের গ্রুপ</p>
+                      <p className="mt-1 flex items-center gap-1 text-xl font-extrabold text-rose-700">
+                        <Droplet className="h-4 w-4" />
+                        <span>
+                          {myTenantMember?.bloodGroup && myTenantMember.bloodGroup !== 'unknown'
+                            ? myTenantMember.bloodGroup
+                            : profile?.bloodGroup || '—'}
+                        </span>
+                      </p>
+                    </article>
+                    <article className="list-card rounded-[22px] p-4">
+                      <p className="text-xs font-semibold text-[#47635A]">ক্লাব নোটিশ</p>
+                      <p className="mt-1 text-xl font-extrabold tabular-nums text-emerald-700">
+                        {notices.length} টি
+                      </p>
+                    </article>
+                  </section>
+
+                  <section className="glass-surface flex flex-wrap items-center justify-between gap-3 rounded-[22px] p-4">
+                    <div className="flex items-center gap-2.5">
+                      <IdCard className="h-6 w-6 text-[#059669]" />
+                      <div>
+                        <p className="text-sm font-bold text-[#10231C]">
+                          {activeClub.nameBn} — ব্যক্তিগত সদস্য প্যানেল
+                        </p>
+                        <p className="text-xs text-[#47635A]">
+                          আপনার নিজস্ব চাঁদা, ক্লাব নোটিশ ও গ্রুপ চ্যাটে অংশ নিন
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setTab('finance')}
+                        className="tap-scale min-h-[42px] rounded-xl bg-[#059669] px-3.5 text-xs font-bold text-white"
+                      >
+                        আমার চাঁদা
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setTab('notices')}
+                        className="tap-scale min-h-[42px] rounded-xl border border-[#065F46]/15 bg-white px-3.5 text-xs font-bold text-[#065F46]"
+                      >
+                        নোটিশ বোর্ড
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setTab('chat')}
+                        className="tap-scale min-h-[42px] rounded-xl border border-[#065F46]/15 bg-white px-3.5 text-xs font-bold text-[#065F46]"
+                      >
+                        ক্লাব চ্যাট
+                      </button>
+                    </div>
+                  </section>
+                </>
+              )}
           </div>
         )}
 
-        {/* MEMBERS TAB */}
+        {/* MEMBERS / MY CARD TAB */}
         {tab === 'members' && (
           <div className="space-y-4">
-            {limitReached && (
-              <div className="flex flex-col gap-2 rounded-2xl border border-amber-300 bg-amber-50 p-4 sm:flex-row sm:items-center sm:justify-between">
-                <p className="text-sm font-semibold text-amber-950">
-                  সদস্য সীমা ({memberLimit} জন) পূর্ণ হয়েছে। নতুন সদস্য যোগ করতে প্ল্যান আপগ্রেড করুন।
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setTab('settings')}
-                  className="tap-scale inline-flex min-h-[40px] shrink-0 items-center justify-center rounded-xl bg-[#059669] px-4 text-xs font-bold text-white"
-                >
-                  আপগ্রেড করুন
-                </button>
-              </div>
-            )}
-
-            {isPresident && !isReadOnly && (
-              <form onSubmit={handleAddMember} className="glass-surface rounded-[24px] p-4 sm:p-5">
-                <h2 className="text-base font-bold text-[#10231C]">নতুন সদস্য যোগ করুন</h2>
-                <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                  <input
-                    type="text"
-                    value={memName}
-                    onChange={(e) => setMemName(e.target.value)}
-                    placeholder="পূর্ণ নাম *"
-                    className="min-h-[46px] rounded-xl border border-[#065F46]/15 bg-white px-3 text-sm"
-                  />
-                  <input
-                    type="tel"
-                    value={memMobile}
-                    onChange={(e) => setMemMobile(e.target.value)}
-                    placeholder="মোবাইল নম্বর *"
-                    className="min-h-[46px] rounded-xl border border-[#065F46]/15 bg-white px-3 text-sm"
-                  />
-                  <input
-                    type="email"
-                    value={memEmail}
-                    onChange={(e) => setMemEmail(e.target.value)}
-                    placeholder="ইমেইল (ঐচ্ছিক)"
-                    className="min-h-[46px] rounded-xl border border-[#065F46]/15 bg-white px-3 text-sm"
-                  />
-                  <button
-                    type="submit"
-                    disabled={memBusy || limitReached}
-                    className="tap-scale inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl bg-[#059669] px-4 text-sm font-bold text-white disabled:opacity-50"
-                  >
-                    <Plus className="h-4 w-4" />
-                    <span>{memBusy ? 'যোগ হচ্ছে…' : 'সদস্য যোগ করুন'}</span>
-                  </button>
-                </div>
-              </form>
-            )}
-
-            {pendingApps.length > 0 && isPresident && (
-              <section className="glass-surface rounded-[24px] p-4">
-                <h2 className="text-sm font-bold text-[#065F46]">
-                  নতুন সদস্য আবেদন ({pendingApps.length})
-                </h2>
-                <div className="mt-3 grid grid-cols-1 gap-2.5 md:grid-cols-2">
-                  {pendingApps.map((app) => (
-                    <div
-                      key={app.id}
-                      className="flex items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50/70 p-3"
-                    >
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-bold text-[#10231C]">{app.name}</p>
-                        <p className="text-xs text-[#47635A]">{app.mobile} · {app.bloodGroup}</p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => void handleApproveApp(app)}
-                        className="tap-scale inline-flex min-h-[38px] shrink-0 items-center gap-1 rounded-xl bg-[#059669] px-3 text-xs font-bold text-white"
-                      >
-                        <UserCheck className="h-3.5 w-3.5" />
-                        <span>অনুমোদন</span>
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </section>
-            )}
-
-            {pendingJoins.length > 0 && isPresident && (
-              <section className="glass-surface rounded-[24px] p-4">
-                <h2 className="text-sm font-bold text-[#065F46]">
-                  অ্যাকাউন্ট যোগদানের অনুরোধ ({pendingJoins.length})
-                </h2>
-                <div className="mt-3 grid grid-cols-1 gap-2.5 md:grid-cols-2">
-                  {pendingJoins.map((req) => (
-                    <div
-                      key={req.id}
-                      className="flex items-center justify-between gap-2 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3"
-                    >
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-bold text-[#10231C]">
-                          {req.clubNameBn} — নতুন সদস্য
-                        </p>
-                        <p className="truncate text-xs text-[#47635A]">UID: {req.uid.slice(0, 10)}…</p>
-                      </div>
-                      <div className="flex shrink-0 gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => void handleJoinDecision(req, 'active')}
-                          className="tap-scale inline-flex min-h-[36px] items-center rounded-xl bg-[#059669] px-3 text-xs font-bold text-white"
-                        >
-                          অনুমোদন
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void handleJoinDecision(req, 'rejected')}
-                          className="tap-scale inline-flex min-h-[36px] items-center rounded-xl bg-rose-50 px-2.5 text-xs font-bold text-rose-700"
-                        >
-                          বাতিল
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </section>
-            )}
-
-            <ClubInviteTools
-              clubId={activeClub.id}
-              clubSlug={activeClub.slug}
-              clubNameBn={activeClub.nameBn}
-              district={activeClub.district}
-              initialClubCode={activeClub.clubCode || ''}
-              canManage={isPresident}
-              onToast={showNotice}
-            />
-
-            <section className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
-              {members.map((m) => (
-                <article key={m.id} className="list-card rounded-[20px] p-4">
-                  <div className="flex items-start justify-between gap-2">
+            {!isCommitteeView ? (
+              <section className="glass-surface mx-auto max-w-md overflow-hidden rounded-[26px] border border-emerald-500/20 bg-white shadow-sm">
+                <div className="bg-gradient-to-br from-[#064E3B] via-[#065F46] to-[#059669] p-5 text-white">
+                  <div className="flex items-center justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-bold text-[#10231C]">{m.name}</p>
-                      <p className="text-xs text-[#47635A]">{m.mobile}</p>
+                      <p className="truncate text-xs font-bold text-emerald-100">
+                        {activeClub.nameBn}
+                      </p>
+                      <p className="truncate text-[11px] text-emerald-200/85">
+                        ডিজিটাল সদস্য পরিচয়পত্র
+                      </p>
                     </div>
-                    <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-[#065F46]">
-                      {m.memberNumber}
+                    <span className="shrink-0 rounded-full bg-white/20 px-2.5 py-0.5 text-[11px] font-bold">
+                      সক্রিয়
                     </span>
                   </div>
-                  <p className="mt-2 text-xs text-[#47635A]">
-                    {ROLE_META[m.role]?.label || 'সদস্য'} · রক্ত: {m.bloodGroup === 'unknown' ? 'জানা নেই' : m.bloodGroup}
-                  </p>
-                </article>
-              ))}
-            </section>
+                  <div className="mt-4">
+                    <h2 className="text-lg font-extrabold">
+                      {myTenantMember?.name || profile?.name || firebaseUser.displayName || 'সদস্য'}
+                    </h2>
+                    <p className="mt-0.5 text-xs text-emerald-100">
+                      পদবি: {ROLE_META[effectiveRole]?.label || 'সদস্য'}
+                    </p>
+                  </div>
+                </div>
+                <div className="space-y-4 p-5">
+                  <div className="grid grid-cols-2 gap-3 rounded-2xl bg-[#F3F6F5] p-3.5 text-xs">
+                    <div>
+                      <p className="text-[#47635A]">সদস্য নম্বর</p>
+                      <p className="mt-0.5 font-bold tabular-nums text-[#065F46]">
+                        {myTenantMember?.memberNumber || activeMembership?.memberNumber || 'নির্ধারিত'}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[#47635A]">রক্তের গ্রুপ</p>
+                      <p className="mt-0.5 font-bold text-rose-700">
+                        {myTenantMember?.bloodGroup && myTenantMember.bloodGroup !== 'unknown'
+                          ? myTenantMember.bloodGroup
+                          : profile?.bloodGroup || '—'}
+                      </p>
+                    </div>
+                  </div>
+                  {myQrDataUrl && (
+                    <div className="flex flex-col items-center rounded-2xl border border-[#065F46]/12 bg-white p-4">
+                      <img src={myQrDataUrl} alt="ক্লাব QR কোড" className="h-36 w-36 rounded-lg" />
+                      <p className="mt-2 flex items-center gap-1 text-[11px] font-semibold text-[#47635A]">
+                        <QrCode className="h-3.5 w-3.5 text-[#059669]" />
+                        <span>ক্লাব যাচাই ও হাজিরার জন্য ব্যক্তিগত কার্ড</span>
+                      </p>
+                    </div>
+                  )}
+                </div>
+              </section>
+            ) : (
+              <>
+                {limitReached && canManageMembers && (
+                  <div className="flex flex-col gap-2 rounded-2xl border border-amber-300 bg-amber-50 p-4 sm:flex-row sm:items-center sm:justify-between">
+                    <p className="text-sm font-semibold text-amber-950">
+                      সদস্য সীমা ({memberLimit} জন) পূর্ণ হয়েছে। নতুন সদস্য যোগ করতে প্ল্যান আপগ্রেড করুন।
+                    </p>
+                    {isPresident && (
+                      <button
+                        type="button"
+                        onClick={() => setTab('settings')}
+                        className="tap-scale inline-flex min-h-[40px] shrink-0 items-center justify-center rounded-xl bg-[#059669] px-4 text-xs font-bold text-white"
+                      >
+                        আপগ্রেড করুন
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {canManageMembers && !isReadOnly && (
+                  <form onSubmit={handleAddMember} className="glass-surface rounded-[24px] p-4 sm:p-5">
+                    <h2 className="text-base font-bold text-[#10231C]">নতুন সদস্য যোগ করুন</h2>
+                    <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                      <input
+                        type="text"
+                        value={memName}
+                        onChange={(e) => setMemName(e.target.value)}
+                        placeholder="পূর্ণ নাম *"
+                        className="min-h-[46px] rounded-xl border border-[#065F46]/15 bg-white px-3 text-sm"
+                      />
+                      <input
+                        type="tel"
+                        value={memMobile}
+                        onChange={(e) => setMemMobile(e.target.value)}
+                        placeholder="মোবাইল নম্বর *"
+                        className="min-h-[46px] rounded-xl border border-[#065F46]/15 bg-white px-3 text-sm"
+                      />
+                      <input
+                        type="email"
+                        value={memEmail}
+                        onChange={(e) => setMemEmail(e.target.value)}
+                        placeholder="ইমেইল (ঐচ্ছিক)"
+                        className="min-h-[46px] rounded-xl border border-[#065F46]/15 bg-white px-3 text-sm"
+                      />
+                      <button
+                        type="submit"
+                        disabled={memBusy || limitReached}
+                        className="tap-scale inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl bg-[#059669] px-4 text-sm font-bold text-white disabled:opacity-50"
+                      >
+                        <Plus className="h-4 w-4" />
+                        <span>{memBusy ? 'যোগ হচ্ছে…' : 'সদস্য যোগ করুন'}</span>
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+                {pendingApps.length > 0 && canManageMembers && (
+                  <section className="glass-surface rounded-[24px] p-4">
+                    <h2 className="text-sm font-bold text-[#065F46]">
+                      নতুন সদস্য আবেদন ({pendingApps.length})
+                    </h2>
+                    <div className="mt-3 grid grid-cols-1 gap-2.5 md:grid-cols-2">
+                      {pendingApps.map((app) => {
+                        const defaultRole = getAppDefaultRole(app);
+                        const selectedRole = appRoleSelections[app.id] || defaultRole;
+                        return (
+                          <div
+                            key={app.id}
+                            className="flex flex-col justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50/70 p-3 sm:flex-row sm:items-center"
+                          >
+                            <div className="min-w-0">
+                              <p className="truncate text-sm font-bold text-[#10231C]">{app.name}</p>
+                              <p className="text-xs text-[#47635A]">
+                                {app.mobile} · {app.bloodGroup}
+                              </p>
+                              <p className="mt-0.5 text-[11px] font-semibold text-[#065F46]">
+                                আবেদিত পদ: {ROLE_META[defaultRole].label}
+                              </p>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-1.5">
+                              <select
+                                aria-label="অনুমোদিত পদ"
+                                value={selectedRole}
+                                onChange={(e) =>
+                                  setAppRoleSelections((prev) => ({
+                                    ...prev,
+                                    [app.id]: e.target.value as ClubRole,
+                                  }))
+                                }
+                                className="min-h-[38px] rounded-xl border border-amber-300 bg-white px-2 text-xs font-semibold text-[#10231C]"
+                              >
+                                {ROLE_ORDER.filter((r) => r !== ClubRole.PRESIDENT).map((r) => (
+                                  <option key={r} value={r}>
+                                    {ROLE_META[r].label}
+                                  </option>
+                                ))}
+                              </select>
+                              <button
+                                type="button"
+                                onClick={() => void handleApproveApp(app)}
+                                className="tap-scale inline-flex min-h-[38px] shrink-0 items-center gap-1 rounded-xl bg-[#059669] px-3 text-xs font-bold text-white"
+                              >
+                                <UserCheck className="h-3.5 w-3.5" />
+                                <span>অনুমোদন</span>
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </section>
+                )}
+
+                {pendingJoins.length > 0 && canManageMembers && (
+                  <section className="glass-surface rounded-[24px] p-4">
+                    <h2 className="text-sm font-bold text-[#065F46]">
+                      অ্যাকাউন্ট যোগদানের অনুরোধ ({pendingJoins.length})
+                    </h2>
+                    <div className="mt-3 grid grid-cols-1 gap-2.5 md:grid-cols-2">
+                      {pendingJoins.map((req) => {
+                        const defaultRole = getJoinDefaultRole(req);
+                        const selectedRole = joinRoleSelections[req.id] || defaultRole;
+                        return (
+                          <div
+                            key={req.id}
+                            className="flex flex-col justify-between gap-2 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3 sm:flex-row sm:items-center"
+                          >
+                            <div className="min-w-0">
+                              <p className="truncate text-sm font-bold text-[#10231C]">
+                                {req.userName || req.userEmail || 'নতুন আবেদনকারী'}
+                              </p>
+                              <p className="truncate text-[11px] font-semibold text-[#065F46]">
+                                আবেদিত পদ: {ROLE_META[defaultRole].label}
+                              </p>
+                            </div>
+                            <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                              <select
+                                aria-label="অনুমোদিত পদ"
+                                value={selectedRole}
+                                onChange={(e) =>
+                                  setJoinRoleSelections((prev) => ({
+                                    ...prev,
+                                    [req.id]: e.target.value as ClubRole,
+                                  }))
+                                }
+                                className="min-h-[36px] rounded-xl border border-emerald-300 bg-white px-2 text-xs font-semibold text-[#10231C]"
+                              >
+                                {ROLE_ORDER.filter((r) => r !== ClubRole.PRESIDENT).map((r) => (
+                                  <option key={r} value={r}>
+                                    {ROLE_META[r].label}
+                                  </option>
+                                ))}
+                              </select>
+                              <button
+                                type="button"
+                                onClick={() => void handleJoinDecision(req, 'active')}
+                                className="tap-scale inline-flex min-h-[36px] items-center rounded-xl bg-[#059669] px-3 text-xs font-bold text-white"
+                              >
+                                অনুমোদন
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void handleJoinDecision(req, 'rejected')}
+                                className="tap-scale inline-flex min-h-[36px] items-center rounded-xl bg-rose-50 px-2.5 text-xs font-bold text-rose-700"
+                              >
+                                বাতিল
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </section>
+                )}
+
+                <ClubInviteTools
+                  clubId={activeClub.id}
+                  clubSlug={activeClub.slug}
+                  clubNameBn={activeClub.nameBn}
+                  district={activeClub.district}
+                  initialClubCode={activeClub.clubCode || ''}
+                  canManage={canManageMembers}
+                  onToast={showNotice}
+                />
+
+                <section className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+                  {members.map((m) => (
+                    <article key={m.id} className="list-card rounded-[20px] p-4">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-bold text-[#10231C]">{m.name}</p>
+                          {(canManageMembers || m.id === myTenantMember?.id) && m.mobile && (
+                            <p className="text-xs text-[#47635A]">{m.mobile}</p>
+                          )}
+                        </div>
+                        <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-[#065F46]">
+                          {m.memberNumber}
+                        </span>
+                      </div>
+                      <p className="mt-2 text-xs text-[#47635A]">
+                        {ROLE_META[m.role]?.label || 'সদস্য'} · রক্ত: {m.bloodGroup === 'unknown' ? 'জানা নেই' : m.bloodGroup}
+                      </p>
+                    </article>
+                  ))}
+                </section>
+              </>
+            )}
           </div>
         )}
 
         {/* FINANCE TAB */}
         {tab === 'finance' && (
           <div className="space-y-4">
-            <section className="glass-surface rounded-[24px] p-5">
-              <p className="text-xs font-semibold text-[#47635A]">মোট ক্লাব ব্যালেন্স</p>
-              <p className="mt-1 text-3xl font-extrabold tabular-nums text-[#064E3B]">
-                ৳{totalBalance}
-              </p>
-            </section>
+            {!canViewClubFinance ? (
+              <>
+                <section className="glass-surface rounded-[24px] p-5">
+                  <p className="text-xs font-semibold text-[#47635A]">আমার মাসিক চাঁদা</p>
+                  <p className="mt-1 text-3xl font-extrabold tabular-nums text-[#064E3B]">
+                    ৳{activeClub.chandaAmount || 0}
+                  </p>
+                  <p className="mt-1 text-xs text-[#47635A]">
+                    সদস্য নম্বর: {myTenantMember?.memberNumber || activeMembership?.memberNumber || 'সক্রিয়'} · কমিটির ক্যাশিয়ার বা সভাপতি আপনার চাঁদা এন্ট্রি নথিভুক্ত করবেন।
+                  </p>
+                </section>
+                <section className="space-y-2.5">
+                  <h2 className="text-sm font-bold text-[#065F46]">আমার ব্যক্তিগত লেনদেন</h2>
+                  {(() => {
+                    const myEntries = myTenantMember
+                      ? entries.filter((e) => e.memberId === myTenantMember.id)
+                      : [];
+                    if (myEntries.length === 0) {
+                      return (
+                        <div className="glass-surface rounded-2xl p-6 text-center text-sm text-[#47635A]">
+                          আপনার নামে এখনো ব্যক্তিগত কোনো চাঁদা/লেনদেন এন্ট্রি যুক্ত হয়নি।
+                        </div>
+                      );
+                    }
+                    return myEntries.map((entry) => (
+                      <article
+                        key={entry.id}
+                        className="list-card flex items-center justify-between gap-3 rounded-[20px] p-4"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold text-[#10231C]">{entry.category}</p>
+                          <p className="truncate text-xs text-[#47635A]">
+                            {entry.date} {entry.note ? `· ${entry.note}` : ''}
+                          </p>
+                        </div>
+                        <span className="shrink-0 text-base font-extrabold tabular-nums text-[#059669]">
+                          ৳{entry.amount}
+                        </span>
+                      </article>
+                    ));
+                  })()}
+                </section>
+              </>
+            ) : (
+              <>
+                <section className="glass-surface rounded-[24px] p-5">
+                  <p className="text-xs font-semibold text-[#47635A]">মোট ক্লাব ব্যালেন্স</p>
+                  <p className="mt-1 text-3xl font-extrabold tabular-nums text-[#064E3B]">
+                    ৳{totalBalance}
+                  </p>
+                </section>
 
-            {isPresident && !isReadOnly && (
-              <form onSubmit={handleAddEntry} className="glass-surface rounded-[24px] p-4 sm:p-5">
-                <h2 className="text-base font-bold text-[#10231C]">নতুন আয় / ব্যয় এন্ট্রি</h2>
-                <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
-                  <select
-                    value={entryType}
-                    onChange={(e) => setEntryType(e.target.value as 'income' | 'expense')}
-                    className="min-h-[46px] rounded-xl border border-[#065F46]/15 bg-white px-3 text-sm"
-                  >
-                    <option value="income">আয় (+)</option>
-                    <option value="expense">ব্যয় (-)</option>
-                  </select>
-                  <input
-                    type="number"
-                    min="1"
-                    value={entryAmount}
-                    onChange={(e) => setEntryAmount(e.target.value)}
-                    placeholder="টাকার পরিমাণ *"
-                    className="min-h-[46px] rounded-xl border border-[#065F46]/15 bg-white px-3 text-sm"
-                  />
-                  <input
-                    type="text"
-                    value={entryCategory}
-                    onChange={(e) => setEntryCategory(e.target.value)}
-                    placeholder="খাত (যেমন: চাঁদা)"
-                    className="min-h-[46px] rounded-xl border border-[#065F46]/15 bg-white px-3 text-sm"
-                  />
-                  <input
-                    type="text"
-                    value={entryNote}
-                    onChange={(e) => setEntryNote(e.target.value)}
-                    placeholder="মন্তব্য (ঐচ্ছিক)"
-                    className="min-h-[46px] rounded-xl border border-[#065F46]/15 bg-white px-3 text-sm"
-                  />
-                  <button
-                    type="submit"
-                    disabled={entryBusy}
-                    className="tap-scale min-h-[46px] rounded-xl bg-[#059669] px-4 text-sm font-bold text-white disabled:opacity-50"
-                  >
-                    {entryBusy ? 'সংরক্ষণ হচ্ছে…' : 'সংরক্ষণ'}
-                  </button>
-                </div>
-              </form>
-            )}
-
-            <section className="space-y-2.5">
-              {entries.length === 0 ? (
-                <div className="glass-surface rounded-2xl p-6 text-center text-sm text-[#47635A]">
-                  এখনো কোনো লেনদেন যুক্ত হয়নি।
-                </div>
-              ) : (
-                entries.map((entry) => (
-                  <article
-                    key={entry.id}
-                    className="list-card flex items-center justify-between gap-3 rounded-[20px] p-4"
-                  >
-                    <div className="min-w-0">
-                      <p className="text-sm font-bold text-[#10231C]">{entry.category}</p>
-                      <p className="truncate text-xs text-[#47635A]">
-                        {entry.date} {entry.note ? `· ${entry.note}` : ''}
-                      </p>
+                {canManageFinance && !isReadOnly && (
+                  <form onSubmit={handleAddEntry} className="glass-surface rounded-[24px] p-4 sm:p-5">
+                    <h2 className="text-base font-bold text-[#10231C]">নতুন আয় / ব্যয় এন্ট্রি</h2>
+                    <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                      <select
+                        value={entryType}
+                        onChange={(e) => setEntryType(e.target.value as 'income' | 'expense')}
+                        className="min-h-[46px] rounded-xl border border-[#065F46]/15 bg-white px-3 text-sm"
+                      >
+                        <option value="income">আয় (+)</option>
+                        <option value="expense">ব্যয় (-)</option>
+                      </select>
+                      <input
+                        type="number"
+                        min="1"
+                        value={entryAmount}
+                        onChange={(e) => setEntryAmount(e.target.value)}
+                        placeholder="টাকার পরিমাণ *"
+                        className="min-h-[46px] rounded-xl border border-[#065F46]/15 bg-white px-3 text-sm"
+                      />
+                      <input
+                        type="text"
+                        value={entryCategory}
+                        onChange={(e) => setEntryCategory(e.target.value)}
+                        placeholder="খাত (যেমন: চাঁদা)"
+                        className="min-h-[46px] rounded-xl border border-[#065F46]/15 bg-white px-3 text-sm"
+                      />
+                      <input
+                        type="text"
+                        value={entryNote}
+                        onChange={(e) => setEntryNote(e.target.value)}
+                        placeholder="মন্তব্য (ঐচ্ছিক)"
+                        className="min-h-[46px] rounded-xl border border-[#065F46]/15 bg-white px-3 text-sm"
+                      />
+                      <button
+                        type="submit"
+                        disabled={entryBusy}
+                        className="tap-scale min-h-[46px] rounded-xl bg-[#059669] px-4 text-sm font-bold text-white disabled:opacity-50"
+                      >
+                        {entryBusy ? 'সংরক্ষণ হচ্ছে…' : 'সংরক্ষণ'}
+                      </button>
                     </div>
-                    <span
-                      className={`shrink-0 text-base font-extrabold tabular-nums ${
-                        entry.type === 'income' ? 'text-[#059669]' : 'text-rose-600'
-                      }`}
-                    >
-                      {entry.type === 'income' ? '+' : '-'}৳{entry.amount}
-                    </span>
-                  </article>
-                ))
-              )}
-            </section>
+                  </form>
+                )}
+
+                <section className="space-y-2.5">
+                  {entries.length === 0 ? (
+                    <div className="glass-surface rounded-2xl p-6 text-center text-sm text-[#47635A]">
+                      এখনো কোনো লেনদেন যুক্ত হয়নি।
+                    </div>
+                  ) : (
+                    entries.map((entry) => (
+                      <article
+                        key={entry.id}
+                        className="list-card flex items-center justify-between gap-3 rounded-[20px] p-4"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold text-[#10231C]">{entry.category}</p>
+                          <p className="truncate text-xs text-[#47635A]">
+                            {entry.date} {entry.note ? `· ${entry.note}` : ''}
+                          </p>
+                        </div>
+                        <span
+                          className={`shrink-0 text-base font-extrabold tabular-nums ${
+                            entry.type === 'income' ? 'text-[#059669]' : 'text-rose-600'
+                          }`}
+                        >
+                          {entry.type === 'income' ? '+' : '-'}৳{entry.amount}
+                        </span>
+                      </article>
+                    ))
+                  )}
+                </section>
+              </>
+            )}
           </div>
         )}
 
         {/* NOTICES TAB */}
         {tab === 'notices' && (
           <div className="space-y-4">
-            {isPresident && !isReadOnly && (
+            {canPostNotices && !isReadOnly && (
               <form onSubmit={handleAddNotice} className="glass-surface space-y-3 rounded-[24px] p-4 sm:p-5">
                 <h2 className="text-base font-bold text-[#10231C]">নতুন নোটিশ প্রকাশ করুন</h2>
                 <input
@@ -1217,25 +2151,74 @@ export function TenantClubWorkspacePage() {
         {/* CHAT TAB */}
         {tab === 'chat' && (
           <section className="glass-surface flex h-[70dvh] flex-col rounded-[24px] p-4">
-            <h2 className="border-b border-[#065F46]/10 pb-2.5 text-sm font-bold text-[#065F46]">
-              ক্লাব চ্যাট ({activeClub.nameBn})
-            </h2>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#065F46]/10 pb-2.5">
+              <h2 className="text-sm font-bold text-[#065F46]">
+                {chatRoom === 'committee' && isCommitteeView
+                  ? `কমিটি চ্যাট (${activeClub.nameBn})`
+                  : `ক্লাব চ্যাট (${activeClub.nameBn})`}
+              </h2>
+              {isCommitteeView && (
+                <div className="inline-flex rounded-xl bg-[#F3F6F5] p-1">
+                  <button
+                    type="button"
+                    onClick={() => setChatRoom('general')}
+                    className={`rounded-lg px-3 py-1 text-xs font-bold transition ${
+                      chatRoom === 'general'
+                        ? 'bg-[#059669] text-white'
+                        : 'text-[#47635A] hover:text-[#10231C]'
+                    }`}
+                  >
+                    সাধারণ চ্যাট
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setChatRoom('committee')}
+                    className={`inline-flex items-center gap-1 rounded-lg px-3 py-1 text-xs font-bold transition ${
+                      chatRoom === 'committee'
+                        ? 'bg-[#059669] text-white'
+                        : 'text-[#47635A] hover:text-[#10231C]'
+                    }`}
+                  >
+                    <Lock className="h-3 w-3" />
+                    <span>কমিটি চ্যাট</span>
+                  </button>
+                </div>
+              )}
+            </div>
             <div className="flex-1 space-y-2.5 overflow-y-auto py-3">
-              {messages.length === 0 ? (
+              {activeChatMessages.length === 0 ? (
                 <p className="py-10 text-center text-xs text-[#47635A]">
-                  এখনো কোনো বার্তা নেই। প্রথম বার্তা পাঠান!
+                  {chatRoom === 'committee' && isCommitteeView
+                    ? 'কমিটি কক্ষে এখনো কোনো বার্তা নেই।'
+                    : 'এখনো কোনো বার্তা নেই। প্রথম বার্তা পাঠান!'}
                 </p>
               ) : (
-                messages.map((msg) => {
+                activeChatMessages.map((msg) => {
                   const mine = msg.senderUid === firebaseUser.uid;
+                  const msgRoleMeta = isClubRole(msg.senderRole)
+                    ? ROLE_META[msg.senderRole]
+                    : ROLE_META[ClubRole.MEMBER];
                   return (
                     <div
                       key={msg.id}
                       className={`flex flex-col ${mine ? 'items-end' : 'items-start'}`}
                     >
-                      <span className="mb-0.5 text-[10px] font-semibold text-[#47635A]">
-                        {msg.senderName}
-                      </span>
+                      <div
+                        className={`mb-0.5 flex flex-wrap items-center gap-1.5 ${
+                          mine ? 'justify-end' : 'justify-start'
+                        }`}
+                      >
+                        {!mine && (
+                          <span className="text-[11px] font-semibold text-[#10231C]">
+                            {msg.senderName}
+                          </span>
+                        )}
+                        <span
+                          className={`whitespace-nowrap rounded-full px-1.5 py-[1px] text-[10px] font-semibold leading-tight ${msgRoleMeta.badgeBg} ${msgRoleMeta.badgeText}`}
+                        >
+                          {msgRoleMeta.label}
+                        </span>
+                      </div>
                       <div
                         className={`max-w-[80%] rounded-2xl px-3.5 py-2 text-sm ${
                           mine
@@ -1249,6 +2232,7 @@ export function TenantClubWorkspacePage() {
                   );
                 })
               )}
+              <div ref={chatEndRef} />
             </div>
             <form onSubmit={handleSendChat} className="flex gap-2 border-t border-[#065F46]/10 pt-3">
               <input
@@ -1256,7 +2240,13 @@ export function TenantClubWorkspacePage() {
                 disabled={isReadOnly}
                 value={chatText}
                 onChange={(e) => setChatText(e.target.value)}
-                placeholder={isReadOnly ? 'রিড-অনলি অবস্থায় বার্তা বন্ধ' : 'বার্তা লিখুন…'}
+                placeholder={
+                  isReadOnly
+                    ? 'রিড-অনলি অবস্থায় বার্তা বন্ধ'
+                    : chatRoom === 'committee' && isCommitteeView
+                      ? 'কমিটি কক্ষে বার্তা লিখুন…'
+                      : 'বার্তা লিখুন…'
+                }
                 className="min-h-[46px] flex-1 rounded-xl border border-[#065F46]/15 bg-white px-3.5 text-sm disabled:bg-slate-100"
               />
               <button
@@ -1273,104 +2263,106 @@ export function TenantClubWorkspacePage() {
         {/* SETTINGS & BILLING TAB */}
         {tab === 'settings' && (
           <div className="space-y-4">
-            {/* Club Billing & Upgrade */}
-            <section className="glass-surface rounded-[24px] p-5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h2 className="flex items-center gap-2 text-base font-bold text-[#10231C]">
-                    <CreditCard className="h-5 w-5 text-[#059669]" />
-                    <span>প্ল্যান ও সাবস্ক্রিপশন</span>
-                  </h2>
-                  <p className="mt-0.5 text-xs text-[#47635A]">
-                    বর্তমান প্ল্যান: <strong>{activeClub.planName}</strong> ({statusLabel})
-                  </p>
-                </div>
-                <div className="inline-flex rounded-xl border border-[#065F46]/15 bg-white p-1">
-                  <button
-                    type="button"
-                    onClick={() => setBillingCycle('monthly')}
-                    className={`rounded-lg px-3 py-1.5 text-xs font-bold ${
-                      billingCycle === 'monthly' ? 'bg-[#059669] text-white' : 'text-[#47635A]'
-                    }`}
-                  >
-                    মাসিক
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setBillingCycle('yearly')}
-                    className={`rounded-lg px-3 py-1.5 text-xs font-bold ${
-                      billingCycle === 'yearly' ? 'bg-[#059669] text-white' : 'text-[#47635A]'
-                    }`}
-                  >
-                    বার্ষিক (২ মাস ফ্রি)
-                  </button>
-                </div>
-              </div>
-
-              {billingMessage && (
-                <div className="mt-3 flex flex-col gap-2 rounded-2xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-950 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="flex items-start gap-2">
-                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
-                    <span>{billingMessage}</span>
+            {/* Club Billing & Upgrade — President Only */}
+            {isPresident && (
+              <section className="glass-surface rounded-[24px] p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="flex items-center gap-2 text-base font-bold text-[#10231C]">
+                      <CreditCard className="h-5 w-5 text-[#059669]" />
+                      <span>প্ল্যান ও সাবস্ক্রিপশন</span>
+                    </h2>
+                    <p className="mt-0.5 text-xs text-[#47635A]">
+                      বর্তমান প্ল্যান: <strong>{activeClub.planName}</strong> ({statusLabel})
+                    </p>
                   </div>
-                  {lastSessionId && (
+                  <div className="inline-flex rounded-xl border border-[#065F46]/15 bg-white p-1">
                     <button
                       type="button"
-                      onClick={() => void handleCancelCheckout()}
-                      className="shrink-0 rounded-lg border border-amber-300 bg-white px-3 py-1.5 font-bold text-amber-900"
+                      onClick={() => setBillingCycle('monthly')}
+                      className={`rounded-lg px-3 py-1.5 text-xs font-bold ${
+                        billingCycle === 'monthly' ? 'bg-[#059669] text-white' : 'text-[#47635A]'
+                      }`}
                     >
-                      সেশন বাতিল
+                      মাসিক
                     </button>
-                  )}
+                    <button
+                      type="button"
+                      onClick={() => setBillingCycle('yearly')}
+                      className={`rounded-lg px-3 py-1.5 text-xs font-bold ${
+                        billingCycle === 'yearly' ? 'bg-[#059669] text-white' : 'text-[#47635A]'
+                      }`}
+                    >
+                      বার্ষিক (২ মাস ফ্রি)
+                    </button>
+                  </div>
                 </div>
-              )}
 
-              <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-3">
-                {plans
-                  .filter((p) => p.isActive)
-                  .map((plan) => {
-                    const price = billingCycle === 'yearly' ? plan.yearlyPrice : plan.monthlyPrice;
-                    const isCurrent = activeClub.planId === plan.id;
-                    return (
-                      <article
-                        key={plan.id}
-                        className={`rounded-2xl border p-4 ${
-                          isCurrent ? 'border-[#059669] bg-emerald-50/70' : 'border-[#065F46]/12 bg-white'
-                        }`}
+                {billingMessage && (
+                  <div className="mt-3 flex flex-col gap-2 rounded-2xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-950 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex items-start gap-2">
+                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+                      <span>{billingMessage}</span>
+                    </div>
+                    {lastSessionId && (
+                      <button
+                        type="button"
+                        onClick={() => void handleCancelCheckout()}
+                        className="shrink-0 rounded-lg border border-amber-300 bg-white px-3 py-1.5 font-bold text-amber-900"
                       >
-                        <div className="flex items-center justify-between">
-                          <h3 className="text-base font-bold text-[#10231C]">{plan.name}</h3>
-                          {isCurrent && (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-[#065F46]">
-                              <Check className="h-3 w-3" /> বর্তমান
+                        সেশন বাতিল
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-3">
+                  {plans
+                    .filter((p) => p.isActive)
+                    .map((plan) => {
+                      const price = billingCycle === 'yearly' ? plan.yearlyPrice : plan.monthlyPrice;
+                      const isCurrent = activeClub.planId === plan.id;
+                      return (
+                        <article
+                          key={plan.id}
+                          className={`rounded-2xl border p-4 ${
+                            isCurrent ? 'border-[#059669] bg-emerald-50/70' : 'border-[#065F46]/12 bg-white'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between">
+                            <h3 className="text-base font-bold text-[#10231C]">{plan.name}</h3>
+                            {isCurrent && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-[#065F46]">
+                                <Check className="h-3 w-3" /> বর্তমান
+                              </span>
+                            )}
+                          </div>
+                          <p className="mt-2 text-2xl font-extrabold text-[#064E3B]">
+                            ৳{price}
+                            <span className="ml-1 text-xs font-medium text-[#47635A]">
+                              /{billingCycle === 'yearly' ? 'বছর' : 'মাস'}
                             </span>
+                          </p>
+                          <p className="mt-1 text-xs text-[#47635A]">
+                            সর্বোচ্চ {plan.memberLimit} সদস্য
+                          </p>
+                          {!activeClub.lifetimeFree && (
+                            <button
+                              type="button"
+                              disabled={billingBusy}
+                              onClick={() => void handleStartCheckout(plan.id)}
+                              className="tap-scale mt-3 flex min-h-[42px] w-full items-center justify-center rounded-xl bg-[#059669] text-xs font-bold text-white hover:bg-[#065F46] disabled:opacity-50"
+                            >
+                              <Sparkles className="mr-1.5 h-3.5 w-3.5" />
+                              <span>PayVerify দিয়ে পরিশোধ</span>
+                            </button>
                           )}
-                        </div>
-                        <p className="mt-2 text-2xl font-extrabold text-[#064E3B]">
-                          ৳{price}
-                          <span className="ml-1 text-xs font-medium text-[#47635A]">
-                            /{billingCycle === 'yearly' ? 'বছর' : 'মাস'}
-                          </span>
-                        </p>
-                        <p className="mt-1 text-xs text-[#47635A]">
-                          সর্বোচ্চ {plan.memberLimit} সদস্য
-                        </p>
-                        {isPresident && !activeClub.lifetimeFree && (
-                          <button
-                            type="button"
-                            disabled={billingBusy}
-                            onClick={() => void handleStartCheckout(plan.id)}
-                            className="tap-scale mt-3 flex min-h-[42px] w-full items-center justify-center rounded-xl bg-[#059669] text-xs font-bold text-white hover:bg-[#065F46] disabled:opacity-50"
-                          >
-                            <Sparkles className="mr-1.5 h-3.5 w-3.5" />
-                            <span>PayVerify দিয়ে পরিশোধ</span>
-                          </button>
-                        )}
-                      </article>
-                    );
-                  })}
-              </div>
-            </section>
+                        </article>
+                      );
+                    })}
+                </div>
+              </section>
+            )}
 
             {/* President Club Settings & Masked Secrets */}
             {isPresident && (
@@ -1462,17 +2454,25 @@ export function TenantClubWorkspacePage() {
             )}
 
             {!isPresident && (
-              <div className="glass-surface flex items-center justify-between gap-3 rounded-2xl p-4">
-                <p className="text-xs text-[#47635A]">
-                  ক্লাব ছাড়লেও আপনার অ্যাকাউন্ট থাকবে; পুনরায় যোগ দিতে অনুমোদন লাগবে।
-                </p>
-                <button
-                  type="button"
-                  onClick={() => void handleLeaveClub()}
-                  className="shrink-0 rounded-xl bg-rose-50 px-4 py-2 text-xs font-bold text-rose-700 hover:bg-rose-100"
-                >
-                  ক্লাব ছাড়ুন
-                </button>
+              <div className="space-y-3">
+                <section className="glass-surface rounded-[24px] p-5">
+                  <h2 className="text-base font-bold text-[#10231C]">{activeClub.nameBn}</h2>
+                  <p className="mt-1 text-xs text-[#47635A]">
+                    ক্লাবে আপনার নির্ধারিত পদ: <strong className="text-[#065F46]">{ROLE_META[effectiveRole].label}</strong> · মাসিক চাঁদার হার: <strong>৳{activeClub.chandaAmount || 0}</strong>
+                  </p>
+                </section>
+                <div className="glass-surface flex items-center justify-between gap-3 rounded-2xl p-4">
+                  <p className="text-xs text-[#47635A]">
+                    ক্লাব ছাড়লেও আপনার অ্যাকাউন্ট থাকবে; পুনরায় যোগ দিতে অনুমোদন লাগবে।
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void handleLeaveClub()}
+                    className="shrink-0 rounded-xl bg-rose-50 px-4 py-2 text-xs font-bold text-rose-700 hover:bg-rose-100"
+                  >
+                    ক্লাব ছাড়ুন
+                  </button>
+                </div>
               </div>
             )}
           </div>

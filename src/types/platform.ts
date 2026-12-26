@@ -250,11 +250,17 @@ export interface ClubMembership {
   clubSlug: string;
   approverName?: string;
   role: ClubRole;
+  appliedRole?: ClubRole;
   status: 'active' | 'pending' | 'rejected' | 'left';
   memberId: string;
   memberNumber: string;
   userName: string;
   userEmail: string;
+  mustChangePassword?: boolean;
+  tempPasswordExpiresAtIso?: string;
+  passwordChangedAt?: Timestamp;
+  inviteToken?: string;
+  invitedByUid?: string;
   joinedAt?: Timestamp;
   updatedAt?: Timestamp;
 }
@@ -324,9 +330,18 @@ export interface PlatformSettings {
   heroTitle: string;
   heroSubtitle: string;
   hasLogo: boolean;
+  hasHeroBanner: boolean;
   hasOgImage: boolean;
   hasFavicon: boolean;
   landingEnabled: boolean;
+  sellModeEnabled: boolean;
+  pricingVisible: boolean;
+  landingHeroEyebrow: string;
+  landingHeroCtaLabel: string;
+  landingMemberFreeNote: string;
+  landingAboutTitle: string;
+  landingAboutBody: string;
+  landingUpdateNote: string;
   landingOffTitle: string;
   landingOffMessage: string;
   seoTitle: string;
@@ -364,9 +379,20 @@ export const DEFAULT_PLATFORM_SETTINGS: PlatformSettings = {
   heroSubtitle:
     'সদস্য তালিকা, মাসিক চাঁদা ও তহবিল হিসাব, নোটিশ, খেলা ও টুর্নামেন্ট, সামাজিক কাজ এবং চ্যাট — সবকিছু এক নিরাপদ অ্যাপে।',
   hasLogo: false,
+  hasHeroBanner: false,
   hasOgImage: false,
   hasFavicon: false,
   landingEnabled: true,
+  sellModeEnabled: false,
+  pricingVisible: false,
+  landingHeroEyebrow: 'এখন সবার জন্য সম্পূর্ণ ফ্রি ও উন্মুক্ত',
+  landingHeroCtaLabel: 'নতুন ক্লাব খুলুন',
+  landingMemberFreeNote:
+    'ক্লাব সদস্যরা সবসময় সম্পূর্ণ ফ্রি — কোনো ক্লাবে যোগ দিতে বা ব্যবহার করতে সদস্যদের কখনো কোনো ফি দিতে হয় না।',
+  landingAboutTitle: 'প্রতিটি ক্লাবের জন্য আলাদা, নিরাপদ ও পূর্ণাঙ্গ ডিজিটাল ব্যবস্থাপনা',
+  landingAboutBody:
+    'ছাত্র সংগঠন, ক্রীড়া ক্লাব, সামাজিক ও মানবিক সংগঠন কিংবা এলাকার যেকোনো কমিটি — সবার দৈনন্দিন কার্যক্রম এক ছাদের নিচে সাজিয়ে রাখার জন্য তৈরি। প্রতিটি ক্লাবের সদস্য তালিকা, হিসাব, নোটিশ, চ্যাট ও পাবলিক পেজ সম্পূর্ণ আলাদাভাবে সংরক্ষিত থাকে।',
+  landingUpdateNote: '',
   landingOffTitle: 'শীঘ্রই আসছে নতুন রূপে',
   landingOffMessage:
     'প্ল্যাটফর্মের পাবলিক ল্যান্ডিং পেজটি এখন আপডেটের অধীনে আছে। তবে নিবন্ধিত সকল ক্লাবের সদস্য ও কমিটির লগইন সম্পূর্ণ চালু রয়েছে।',
@@ -516,6 +542,7 @@ export interface TenantApplication {
   bloodGroup: string;
   address: string;
   note: string;
+  requestedRole?: ClubRole;
   status: 'pending' | 'approved' | 'rejected';
   createdAt?: Timestamp;
   updatedAt?: Timestamp;

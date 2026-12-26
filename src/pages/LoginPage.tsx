@@ -14,6 +14,7 @@ import {
   IconInputField,
   PasswordField,
 } from '../components/AuthDesktopShell';
+import { ActiveSessionSwitchBanner } from '../components/ActiveSessionSwitchBanner';
 import { PendingGoogleLinkPrompt } from '../components/PendingGoogleLinkPrompt';
 import { useAuth } from '../context/AuthContext';
 import { usePlatform } from '../context/PlatformContext';
@@ -21,6 +22,7 @@ import { usePublicClubBrand } from '../hooks/usePublicClubBrand';
 import { getAuthErrorMessage } from '../lib/errors';
 import { db } from '../lib/firebase';
 import { isValidBdMobile, normalizeMobile } from '../lib/members';
+import { deriveClubMonogram } from '../lib/clubBranding';
 
 export function LoginPage() {
   const { slug } = useParams<{ slug?: string }>();
@@ -30,9 +32,7 @@ export function LoginPage() {
   const basePrefix = brand.slug ? `/c/${brand.slug}` : '';
   const logoUrl = brand.isSpecificClub ? brand.logoUrl : platformLogoUrl;
   const monogram = brand.isSpecificClub
-    ? brand.isOwnerClub
-      ? 'BGSC'
-      : (brand.nameBn || 'ক').trim().slice(0, 2)
+    ? deriveClubMonogram(brand.nameEn, brand.nameBn)
     : undefined;
 
   const { loginWithEmail, loginWithGoogle, pendingGoogleLink } = useAuth();
@@ -97,9 +97,7 @@ export function LoginPage() {
       }
       await loginWithEmail(resolvedEmail, password, 'member');
       setLoginSuccess(true);
-      if (nextPath && nextPath.startsWith('/')) {
-        navigate(nextPath, { replace: true });
-      }
+      navigate(nextPath && nextPath.startsWith('/') ? nextPath : '/', { replace: true });
     } catch (err) {
       setError(getAuthErrorMessage(err));
     } finally {
@@ -113,9 +111,7 @@ export function LoginPage() {
     try {
       await loginWithGoogle('member');
       setLoginSuccess(true);
-      if (nextPath && nextPath.startsWith('/')) {
-        navigate(nextPath, { replace: true });
-      }
+      navigate(nextPath && nextPath.startsWith('/') ? nextPath : '/', { replace: true });
     } catch (err) {
       const code =
         typeof err === 'object' && err !== null && 'code' in err
@@ -143,6 +139,15 @@ export function LoginPage() {
           role="member"
           title="সদস্য লগইন"
           subtitle="ইমেইল বা মোবাইল দিয়ে প্রবেশ করুন"
+        />
+
+        <ActiveSessionSwitchBanner
+          variant="member"
+          onSwitchedOut={() => {
+            setError(null);
+            setLoginSuccess(false);
+            setFieldErrors({});
+          }}
         />
 
         {noticeMessage && (

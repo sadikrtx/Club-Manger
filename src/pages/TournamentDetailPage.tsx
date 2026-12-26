@@ -1636,7 +1636,7 @@ export function TournamentDetailPage({
                 type="text"
                 value={leagueVenue}
                 onChange={(e) => setLeagueVenue(e.target.value)}
-                placeholder="যেমন: বানবাড়িয়া মাঠ"
+                placeholder="যেমন: স্থানীয় মাঠ"
                 className="min-h-[46px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-3 text-sm"
               />
             </div>
@@ -1696,7 +1696,7 @@ export function TournamentDetailPage({
               type="text"
               value={koVenue}
               onChange={(e) => setKoVenue(e.target.value)}
-              placeholder="যেমন: বানবাড়িয়া উচ্চ বিদ্যালয় মাঠ"
+              placeholder="যেমন: স্থানীয় উচ্চ বিদ্যালয় মাঠ"
               className="min-h-[46px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-3 text-sm"
             />
           </div>

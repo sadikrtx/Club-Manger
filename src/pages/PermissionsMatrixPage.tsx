@@ -18,12 +18,14 @@ interface MatrixRow {
 }
 
 const MATRIX: MatrixRow[] = [
-  { group: 'সদস্য ও কমিটি', feature: 'সদস্য তালিকা ও ডিরেক্টরি দেখা', allowed: ROLE_ORDER },
+  { group: 'সদস্য ও কমিটি', feature: 'সদস্য তালিকা ও ডিরেক্টরি দেখা', allowed: [ClubRole.PRESIDENT, ClubRole.GENERAL_SECRETARY, ClubRole.CASHIER, ClubRole.SPORTS_SECRETARY, ClubRole.SOCIAL_WELFARE_SECRETARY] },
   { group: 'সদস্য ও কমিটি', feature: 'নতুন সদস্য যুক্ত, সম্পাদনা ও CSV ইম্পোর্ট', allowed: [ClubRole.PRESIDENT, ClubRole.GENERAL_SECRETARY] },
   { group: 'সদস্য ও কমিটি', feature: 'সদস্য আবেদন অনুমোদন / বাতিল', allowed: [ClubRole.PRESIDENT, ClubRole.GENERAL_SECRETARY] },
   { group: 'সদস্য ও কমিটি', feature: 'অ্যাকাউন্ট অনুমোদন, পদবি পরিবর্তন ও ব্যাকআপ', allowed: [ClubRole.PRESIDENT] },
+  { group: 'সদস্য ও কমিটি', feature: 'সনদপত্র ও প্রিন্টযোগ্য QR ID শিট তৈরি', allowed: [ClubRole.PRESIDENT, ClubRole.GENERAL_SECRETARY, ClubRole.CASHIER, ClubRole.SPORTS_SECRETARY, ClubRole.SOCIAL_WELFARE_SECRETARY] },
   { group: 'সদস্য ও কমিটি', feature: 'কমিটির ইতিহাস ও হস্তান্তর রেকর্ড যুক্ত', allowed: [ClubRole.PRESIDENT] },
-  { group: 'হিসাব ও চাঁদা', feature: 'তহবিলের সারাংশ ও নিজের চাঁদা দেখা', allowed: ROLE_ORDER },
+  { group: 'হিসাব ও চাঁদা', feature: 'নিজের চাঁদা, বকেয়া ও রসিদ দেখা', allowed: ROLE_ORDER },
+  { group: 'হিসাব ও চাঁদা', feature: 'ক্লাবের মোট ব্যালেন্স, তহবিল ও লেনদেন দেখা', allowed: [ClubRole.PRESIDENT, ClubRole.GENERAL_SECRETARY, ClubRole.CASHIER, ClubRole.SPORTS_SECRETARY, ClubRole.SOCIAL_WELFARE_SECRETARY] },
   { group: 'হিসাব ও চাঁদা', feature: 'আয়-ব্যয় ও চাঁদা এন্ট্রি / রসিদ তৈরি', allowed: [ClubRole.PRESIDENT, ClubRole.CASHIER] },
   { group: 'হিসাব ও চাঁদা', feature: 'বকেয়া বাতিল (Waive) ও লেনদেন বাতিল (Void)', allowed: [ClubRole.PRESIDENT] },
   { group: 'হিসাব ও চাঁদা', feature: 'খরচের আবেদন অনুমোদন', allowed: [ClubRole.PRESIDENT] },

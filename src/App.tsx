@@ -6,6 +6,7 @@ import { AppLoading } from './components/AppLoading';
 import { AppShell } from './components/AppShell';
 import { AuthGateSkeleton, type AuthShellVariant } from './components/AuthDesktopShell';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { FirstLoginPasswordGate } from './components/FirstLoginPasswordGate';
 import { Toast, type ToastMessage } from './components/Toast';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { RoleViewProvider, useRoleView } from './context/RoleViewContext';
@@ -60,6 +61,7 @@ import { NoticeDetailPage } from './pages/NoticeDetailPage';
 import { NoticesMeetingsPage } from './pages/NoticesMeetingsPage';
 import { PendingApprovalPage } from './pages/PendingApprovalPage';
 import { PendingDecisionsPage } from './pages/PendingDecisionsPage';
+import { PortalHomePage } from './pages/PortalHomePage';
 import { ReportsPage } from './pages/ReportsPage';
 import { SignupPage } from './pages/SignupPage';
 import { AidCaseDetailPage } from './pages/AidCaseDetailPage';
@@ -185,6 +187,9 @@ const KNOWN_PROTECTED_PREFIXES = [
   '/relief',
   '/network',
   '/constitution',
+  '/portal',
+  '/pending',
+  '/club-app',
 ];
 
 function isSafeInternalPath(path: string | null): path is string {
@@ -275,8 +280,9 @@ function getAuthGateSkeletonVariant(path: string): AuthShellVariant | null {
 function AppRoutes() {
   const location = useLocation();
   const { firebaseUser, profile, authReady, needsFirstSetup, gateNotice, clearGateNotice, logout } = useAuth();
-  const { memberships, activeClubId, isOwnerClubActive, platformReady } = usePlatform();
+  const { memberships, pendingMemberships, activeClubId, isOwnerClubActive, platformReady } = usePlatform();
   const [toast, setToast] = useState<ToastMessage | null>(null);
+  const [clearedMustChangeIds, setClearedMustChangeIds] = useState<string[]>([]);
 
   const showToast = useCallback((type: 'success' | 'error', text: string) => {
     setToast({ id: Date.now(), type, text });
@@ -333,6 +339,38 @@ function AppRoutes() {
       </>
     );
   }
+  if (path === '/login') {
+    return (
+      <>
+        <LoginPage />
+        <Toast toast={toast} onDismiss={() => setToast(null)} />
+      </>
+    );
+  }
+  if (path === '/committee-login') {
+    return (
+      <>
+        <CommitteeLoginPage />
+        <Toast toast={toast} onDismiss={() => setToast(null)} />
+      </>
+    );
+  }
+  if (path === '/signup') {
+    return (
+      <>
+        <SignupPage />
+        <Toast toast={toast} onDismiss={() => setToast(null)} />
+      </>
+    );
+  }
+  if (path === '/forgot-password') {
+    return (
+      <>
+        <ForgotPasswordPage />
+        <Toast toast={toast} onDismiss={() => setToast(null)} />
+      </>
+    );
+  }
   if (path.startsWith('/c/')) {
     return (
       <>
@@ -367,6 +405,9 @@ function AppRoutes() {
           <Route path="/c/:slug/signup" element={<SignupPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/c/:slug/forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="/portal" element={<Navigate to="/login" replace />} />
+          <Route path="/pending" element={<Navigate to="/login" replace />} />
+          <Route path="/club-app" element={<Navigate to="/login" replace />} />
           <Route path="*" element={<AuthGateFallback />} />
         </Routes>
         <Toast toast={toast} onDismiss={() => setToast(null)} />
@@ -415,6 +456,28 @@ function AppRoutes() {
     );
   }
 
+  // Mandatory first-login password change gate for invited accounts created with a temp password
+  const mustChangeMembership = memberships.find(
+    (m) =>
+      m.status === 'active' &&
+      m.mustChangePassword === true &&
+      !clearedMustChangeIds.includes(m.id),
+  );
+  if (mustChangeMembership) {
+    return (
+      <>
+        <FirstLoginPasswordGate
+          membership={mustChangeMembership}
+          onComplete={() => {
+            setClearedMustChangeIds((prev) => [...prev, mustChangeMembership.id]);
+            showToast('success', 'নতুন পাসওয়ার্ড সফলভাবে সেট হয়েছে।');
+          }}
+        />
+        <Toast toast={toast} onDismiss={() => setToast(null)} />
+      </>
+    );
+  }
+
   const isApproved =
     profile?.status === AccountStatus.APPROVED && Boolean(profile.role);
 
@@ -426,11 +489,11 @@ function AppRoutes() {
           <Route path="/verify" element={<PublicVerifyIndexPage />} />
           <Route path="/verify/:token" element={<PublicVerifyPage />} />
           <Route path="/apply" element={<PublicApplicationPage />} />
+          <Route path="/portal" element={<PortalHomePage />} />
+          <Route path="/pending" element={<PendingApprovalPage />} />
           <Route path="/club-app" element={<TenantClubWorkspacePage />} />
           <Route path="/profile" element={<UserProfilePage onToast={showToast} />} />
           <Route path="/" element={<Navigate to="/club-app" replace />} />
-          <Route path="/login" element={<Navigate to="/club-app" replace />} />
-          <Route path="/committee-login" element={<Navigate to="/club-app" replace />} />
           <Route path="*" element={<Navigate to="/club-app" replace />} />
         </Routes>
         <Toast toast={toast} onDismiss={() => setToast(null)} />
@@ -438,24 +501,57 @@ function AppRoutes() {
     );
   }
 
-  // Pending or rejected users: isolated strictly to waiting screen (no club data, no bottom nav)
+  // New or pending/rejected users with zero active clubs: strictly Portal Home or Pending screen (ZERO Banbaria data)
   if (!isApproved) {
+    const defaultEntry =
+      pendingMemberships.length > 0 ||
+      profile?.status === AccountStatus.REJECTED ||
+      (profile?.status === AccountStatus.PENDING && Boolean(profile?.requestedRole))
+        ? '/pending'
+        : '/portal';
     return (
       <>
         <Routes>
           <Route path="/verify" element={<PublicVerifyIndexPage />} />
           <Route path="/verify/:token" element={<PublicVerifyPage />} />
           <Route path="/apply" element={<PublicApplicationPage />} />
+          <Route path="/portal" element={<PortalHomePage />} />
           <Route path="/pending" element={<PendingApprovalPage />} />
-          <Route path="*" element={<Navigate to="/pending" replace />} />
+          <Route path="/profile" element={<UserProfilePage onToast={showToast} />} />
+          <Route path="/" element={<Navigate to={defaultEntry} replace />} />
+          <Route path="*" element={<Navigate to={defaultEntry} replace />} />
         </Routes>
         <Toast toast={toast} onDismiss={() => setToast(null)} />
       </>
     );
   }
 
-  // If approved Banbaria user switched into a newly created tenant club
-  if (path === '/club-app' && activeClubId && !isOwnerClubActive) {
+  if (path === '/portal') {
+    return (
+      <>
+        <PortalHomePage />
+        <Toast toast={toast} onDismiss={() => setToast(null)} />
+      </>
+    );
+  }
+
+  if (path === '/pending') {
+    return (
+      <>
+        <PendingApprovalPage />
+        <Toast toast={toast} onDismiss={() => setToast(null)} />
+      </>
+    );
+  }
+
+  // If approved user switched into a tenant club via ClubSwitcher, enforce full isolation on all club routes
+  if (
+    activeClubId &&
+    !isOwnerClubActive &&
+    path !== '/apply' &&
+    path !== '/profile' &&
+    !path.startsWith('/verify')
+  ) {
     return (
       <>
         <TenantClubWorkspacePage />
@@ -503,9 +599,6 @@ function AppRoutes() {
             <RoleRouteGuard>
             <Routes>
               <Route path="/" element={<ApprovedEntryRedirect />} />
-              <Route path="/login" element={<ApprovedEntryRedirect />} />
-              <Route path="/committee-login" element={<ApprovedEntryRedirect committeeOnly />} />
-              <Route path="/signup" element={<ApprovedEntryRedirect />} />
               <Route path="/club-app" element={<Navigate to="/home" replace />} />
               <Route path="/app" element={<Navigate to="/home" replace />} />
               <Route path="/dashboard" element={<Navigate to="/home" replace />} />

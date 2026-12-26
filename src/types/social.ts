@@ -707,12 +707,12 @@ export interface YearlySocialSummary {
 
 export function buildYearlySocialSummaryCopyText(
   summary: Omit<YearlySocialSummary, 'copyText'>,
-  clubNameEn = 'Banbaria Genius Student Club',
-  clubNameBn = 'বানবাড়িয়া জিনিয়াস স্টুডেন্ট ক্লাব',
+  clubNameEn = 'Club Manager',
+  clubNameBn = '',
 ): string {
   return [
-    `${clubNameEn}`,
-    `${clubNameBn}`,
+    ...(clubNameEn.trim() ? [clubNameEn.trim()] : []),
+    ...(clubNameBn.trim() ? [clubNameBn.trim()] : []),
     `সামাজিক কাজের বার্ষিক সারসংক্ষেপ (${toBanglaDigits(summary.year)})`,
     `────────────────────`,
     `• মোট সামাজিক কার্যক্রম: ${toBanglaDigits(summary.totalActivities)}টি`,
@@ -725,7 +725,7 @@ export function buildYearlySocialSummaryCopyText(
 
 export function buildYearlySocialSummaryWhatsApp(
   summary: Omit<YearlySocialSummary, 'copyText'>,
-  clubNameBn = 'বানবাড়িয়া জিনিয়াস স্টুডেন্ট ক্লাব',
+  clubNameBn = 'আমাদের ক্লাব',
 ): string {
   return [
     `*${clubNameBn}*`,
@@ -743,7 +743,7 @@ export function buildYearlySocialSummaryWhatsApp(
 
 export function buildYearlySocialSummaryFacebook(
   summary: Omit<YearlySocialSummary, 'copyText'>,
-  clubNameBn = 'বানবাড়িয়া জিনিয়াস স্টুডেন্ট ক্লাব',
+  clubNameBn = 'আমাদের ক্লাব',
 ): string {
   return [
     `${clubNameBn} — সামাজিক কাজের বার্ষিক প্রতিবেদন (${toBanglaDigits(summary.year)})`,

@@ -28,6 +28,7 @@ import { PendingGoogleLinkPrompt } from '../components/PendingGoogleLinkPrompt';
 import { useAuth } from '../context/AuthContext';
 import { usePlatform } from '../context/PlatformContext';
 import { getAuthErrorMessage, getSaveErrorMessage, isValidEmail } from '../lib/errors';
+import { ROLE_META } from '../lib/roles';
 import { db } from '../lib/firebase';
 import { isValidBdMobile, normalizeMobile } from '../lib/members';
 
@@ -36,6 +37,7 @@ type SetupAuthMode = 'signup' | 'login';
 export function SuperAdminLoginPage() {
   const {
     firebaseUser,
+    profile,
     loginWithEmail,
     loginWithGoogle,
     signupAdminWithEmail,
@@ -451,61 +453,69 @@ export function SuperAdminLoginPage() {
                   loading={googleSubmitting}
                 />
               </div>
-            ) : refusedNonAdmin ? (
+            ) : (
               <div className="mt-5 space-y-4">
-                <div className="auth-shake flex items-start gap-2.5 rounded-2xl border border-rose-200 bg-rose-50 p-3.5 text-sm text-rose-900 dark:border-rose-500/30 dark:bg-rose-950/50 dark:text-rose-200">
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" />
-                  <div>
-                    <p className="font-bold">সুপার অ্যাডমিন অনুমতি নেই</p>
-                    <p className="mt-1 text-xs text-rose-800 dark:text-rose-300">
-                      {firebaseUser?.email} অ্যাকাউন্টটি তালিকাভুক্ত নয়।
-                    </p>
-                  </div>
-                </div>
+                {refusedNonAdmin && (
+                  <div className="space-y-3 rounded-2xl border border-amber-300 bg-amber-50/95 p-3.5 text-sm text-amber-950 dark:border-amber-500/35 dark:bg-amber-950/45 dark:text-amber-100">
+                    <div className="flex items-start gap-2.5">
+                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-bold">সুপার অ্যাডমিন অ্যাকাউন্টে পরিবর্তন করুন</p>
+                        <p className="mt-0.5 break-all text-xs opacity-90">
+                          বর্তমান অ্যাকাউন্ট: <span className="font-semibold">{firebaseUser?.email}</span>
+                          {profile?.role ? ` (${ROLE_META[profile.role]?.label || 'সদস্য'})` : ''}
+                        </p>
+                      </div>
+                    </div>
 
-                {!firebaseUser?.emailVerified && (
-                  <div className="space-y-2.5 rounded-2xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-950 dark:border-amber-500/30 dark:bg-amber-950/40 dark:text-amber-200">
-                    <p className="font-semibold">ইমেইল যাচাই বাকি রয়েছে।</p>
-                    {infoMsg && <p className="font-semibold text-[#065F46] dark:text-emerald-300">{infoMsg}</p>}
-                    {error && <p className="font-semibold text-rose-700 dark:text-rose-400">{error}</p>}
-                    <div className="grid grid-cols-2 gap-2">
+                    {!firebaseUser?.emailVerified && (
+                      <div className="space-y-2 rounded-xl border border-amber-300/70 bg-white/75 p-2.5 text-xs dark:border-amber-400/25 dark:bg-black/20">
+                        <p className="font-semibold">ইমেইল যাচাই বাকি রয়েছে।</p>
+                        {infoMsg && <p className="font-semibold text-[#065F46] dark:text-emerald-300">{infoMsg}</p>}
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            disabled={verifyBusy}
+                            onClick={() => void handleSendVerify()}
+                            className="min-h-[38px] rounded-lg bg-amber-600 px-2.5 text-xs font-semibold text-white"
+                          >
+                            {verifyBusy ? 'পাঠানো হচ্ছে…' : 'লিংক পাঠান'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void reloadAuthUser()}
+                            className="min-h-[38px] rounded-lg border border-amber-300 bg-white px-2.5 text-xs font-semibold text-amber-950 dark:border-amber-400/40 dark:bg-white/10 dark:text-amber-100"
+                          >
+                            অবস্থা যাচাই
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap gap-2">
                       <button
                         type="button"
-                        disabled={verifyBusy}
-                        onClick={() => void handleSendVerify()}
-                        className="min-h-[42px] rounded-xl bg-amber-600 px-3 text-xs font-semibold text-white"
+                        onClick={() => {
+                          setError(null);
+                          setInfoMsg(null);
+                          setLoginSuccess(false);
+                          void logout();
+                        }}
+                        className="tap-scale inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-current/20 bg-white px-3 text-xs font-bold text-rose-700 hover:bg-rose-50 dark:bg-white/10 dark:text-rose-200"
                       >
-                        {verifyBusy ? 'পাঠানো হচ্ছে…' : 'লিংক পাঠান'}
+                        <LogOut className="h-3.5 w-3.5" />
+                        <span>লগআউট ও অন্য অ্যাকাউন্ট</span>
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => void reloadAuthUser()}
-                        className="min-h-[42px] rounded-xl border border-amber-300 bg-white px-3 text-xs font-semibold text-amber-950 dark:border-amber-400/40 dark:bg-white/10 dark:text-amber-100"
+                      <Link
+                        to="/home"
+                        className="tap-scale inline-flex min-h-[38px] items-center justify-center rounded-xl bg-[#059669] px-3 text-xs font-bold text-white hover:bg-[#047857]"
                       >
-                        অবস্থা যাচাই
-                      </button>
+                        ক্লাবে ফিরুন
+                      </Link>
                     </div>
                   </div>
                 )}
 
-                <div className="grid grid-cols-2 gap-2.5">
-                  <Link
-                    to="/home"
-                    className="tap-scale flex min-h-[46px] items-center justify-center rounded-2xl border border-[#10231C]/15 bg-white text-xs font-semibold text-[#10231C] dark:border-white/15 dark:bg-white/6 dark:text-white"
-                  >
-                    ক্লাবে ফিরুন
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={() => void logout()}
-                    className="tap-scale flex min-h-[46px] items-center justify-center rounded-2xl bg-rose-600 text-xs font-semibold text-white"
-                  >
-                    লগআউট
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="mt-5">
                 <PendingGoogleLinkPrompt />
                 <form onSubmit={handleLoginSubmit} className="space-y-4" noValidate>
                   {error && !pendingGoogleLink && <AuthErrorAlert message={error} />}

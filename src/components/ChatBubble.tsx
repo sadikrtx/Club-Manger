@@ -204,12 +204,18 @@ export function ChatBubble({
           </div>
         )}
 
-        {/* Sender name + role badge for others */}
-        {!isOwn && showSenderInfo && (
-          <div className="mb-0.5 ml-1 flex flex-wrap items-center gap-1.5">
-            <span className="truncate text-[12px] font-semibold text-[#10231C]">
-              {message.senderName}
-            </span>
+        {/* Sender name + role badge on EVERY message */}
+        {!message.deleted && (
+          <div
+            className={`mb-0.5 flex flex-wrap items-center gap-1.5 ${
+              isOwn ? 'mr-1 justify-end' : 'ml-1 justify-start'
+            }`}
+          >
+            {!isOwn && showSenderInfo && (
+              <span className="truncate text-[12px] font-semibold text-[#10231C]">
+                {message.senderName}
+              </span>
+            )}
             {roleMeta && (
               <span
                 className={`whitespace-nowrap rounded-full px-1.5 py-[1px] text-[10px] font-semibold leading-tight ${roleMeta.badgeBg} ${roleMeta.badgeText}`}

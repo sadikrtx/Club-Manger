@@ -16,6 +16,7 @@ import { usePlatform } from '../context/PlatformContext';
 import { usePublicClubBrand } from '../hooks/usePublicClubBrand';
 import { auth } from '../lib/firebase';
 import { getAuthErrorMessage } from '../lib/errors';
+import { deriveClubMonogram } from '../lib/clubBranding';
 
 export function ForgotPasswordPage() {
   const { slug } = useParams<{ slug?: string }>();
@@ -143,9 +144,7 @@ export function ForgotPasswordPage() {
   const shellNameBn = isClubCtx ? brand.nameBn : platformSettings.appName;
   const shellLogoUrl = isClubCtx ? brand.logoUrl : platformLogoUrl;
   const monogram = isClubCtx
-    ? brand.isOwnerClub
-      ? 'BGSC'
-      : (brand.nameBn || 'ক').trim().slice(0, 2)
+    ? deriveClubMonogram(brand.nameEn, brand.nameBn)
     : undefined;
   const shellVariant = gate === 'admin' ? 'admin' : gate === 'committee' ? 'committee' : 'default';
 

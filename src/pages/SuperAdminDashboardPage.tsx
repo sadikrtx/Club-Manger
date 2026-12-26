@@ -78,6 +78,7 @@ import { ChurnQueueSection } from '../components/superadmin/ChurnQueueSection';
 import { CouponManagerSection } from '../components/superadmin/CouponManagerSection';
 import { LandingLivePreviewPane } from '../components/superadmin/LandingLivePreviewPane';
 import { ModerationAndSupportSection } from '../components/superadmin/ModerationAndSupportSection';
+import defaultHeroBanner from '../assets/images/landing_hero_banner_1798298561847.jpg';
 import { PaymentVerifyQueueSection } from '../components/superadmin/PaymentVerifyQueueSection';
 import { PlanFeatureFlagsMatrix } from '../components/superadmin/PlanFeatureFlagsMatrix';
 import { SuperAdminCommandPalette } from '../components/superadmin/SuperAdminCommandPalette';
@@ -274,6 +275,7 @@ export function SuperAdminDashboardPage() {
   const {
     platformSettings,
     platformLogoUrl,
+    platformHeroBannerUrl,
     platformOgImageUrl,
     platformFaviconUrl,
     plans,
@@ -1734,10 +1736,49 @@ export function SuperAdminDashboardPage() {
     }
   };
 
+  const handleHeroBannerUpload = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const dataUrl = await compressOgImageToDataUrl(file, 360000);
+      await setDoc(doc(db, 'platformSettings', 'heroBanner'), {
+        dataUrl,
+        updatedBy: firebaseUser?.uid || '',
+        updatedAt: serverTimestamp(),
+      });
+      await setDoc(
+        doc(db, 'platformSettings', 'public'),
+        { hasHeroBanner: true, updatedBy: firebaseUser?.uid || '', updatedAt: serverTimestamp() },
+        { merge: true },
+      );
+      await writeAudit('হিরো ব্যানার আপলোড', 'settings', 'heroBanner', 'ল্যান্ডিং হিরো ব্যানার', 'কাস্টম ব্যানার হালনাগাদ');
+      notify('success', 'ল্যান্ডিং পেজের নতুন হিরো ব্যানার আপলোড হয়েছে।');
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'হিরো ব্যানার আপলোড করা যায়নি।');
+    }
+  };
+
+  const handleHeroBannerReset = async () => {
+    try {
+      await setDoc(
+        doc(db, 'platformSettings', 'public'),
+        { hasHeroBanner: false, updatedBy: firebaseUser?.uid || '', updatedAt: serverTimestamp() },
+        { merge: true },
+      );
+      await writeAudit('হিরো ব্যানার রিসেট', 'settings', 'heroBanner', 'ডিফল্ট ব্যানার', 'ডিফল্ট ব্যানারে ফিরে যাওয়া');
+      notify('success', 'ডিফল্ট হিরো ব্যানারে ফিরে যাওয়া হয়েছে।');
+    } catch {
+      notify('error', 'হিরো ব্যানার রিসেট করা যায়নি।');
+    }
+  };
+
   // Separate save handlers per settings section
   const handleSaveLandingSettings = async (e: FormEvent) => {
     e.preventDefault();
     setSavingSection('landing');
+    const nextSellMode = Boolean(settingsDraft.sellModeEnabled);
+    const nextPricingVisible = nextSellMode ? Boolean(settingsDraft.pricingVisible) : false;
     try {
       await setDoc(
         doc(db, 'platformSettings', 'public'),
@@ -1746,6 +1787,14 @@ export function SuperAdminDashboardPage() {
           landingOffTitle: settingsDraft.landingOffTitle.trim() || DEFAULT_PLATFORM_SETTINGS.landingOffTitle,
           landingOffMessage:
             settingsDraft.landingOffMessage.trim() || DEFAULT_PLATFORM_SETTINGS.landingOffMessage,
+          sellModeEnabled: nextSellMode,
+          pricingVisible: nextPricingVisible,
+          landingHeroEyebrow: settingsDraft.landingHeroEyebrow.trim(),
+          landingHeroCtaLabel: settingsDraft.landingHeroCtaLabel.trim(),
+          landingMemberFreeNote: settingsDraft.landingMemberFreeNote.trim(),
+          landingAboutTitle: settingsDraft.landingAboutTitle.trim(),
+          landingAboutBody: settingsDraft.landingAboutBody.trim(),
+          landingUpdateNote: settingsDraft.landingUpdateNote.trim(),
           updatedBy: firebaseUser?.uid || '',
           updatedAt: serverTimestamp(),
         },
@@ -1756,11 +1805,11 @@ export function SuperAdminDashboardPage() {
         'settings',
         'landing',
         settingsDraft.landingEnabled ? 'ল্যান্ডিং চালু' : 'ল্যান্ডিং বন্ধ',
-        settingsDraft.landingEnabled ? 'পাবলিক পেজ সক্রিয়' : 'শুধু লগইন মোড চালু',
+        `বিক্রয় মোড: ${nextSellMode ? 'চালু' : 'বন্ধ'}, প্রাইসিং: ${nextPricingVisible ? 'দৃশ্যমান' : 'লুকানো'}`,
       );
       await invalidateServerSeo();
       setLandingUnlock(false);
-      notify('success', 'ল্যান্ডিং পেজ নিয়ন্ত্রণ সংরক্ষিত ও পুনরায় লক করা হয়েছে।');
+      notify('success', 'ল্যান্ডিং পেজ, বিক্রয় মোড ও কনটেন্ট সংরক্ষিত হয়েছে।');
     } catch {
       notify('error', 'ল্যান্ডিং সেটিংস সংরক্ষণ করা যায়নি।');
     } finally {
@@ -2098,7 +2147,7 @@ export function SuperAdminDashboardPage() {
         )}
       </div>
 
-      <div className="relative mt-2.5 flex-1 min-h-0 overflow-hidden">
+      <div className="relative mt-2.5 flex min-h-0 flex-1 flex-col overflow-hidden">
         {navFade.top && (
           <div
             aria-hidden="true"
@@ -2108,7 +2157,7 @@ export function SuperAdminDashboardPage() {
         <nav
           ref={onAfterSelect ? undefined : navScrollRef}
           onScroll={onAfterSelect ? undefined : updateNavFade}
-          className="no-scrollbar h-full space-y-2.5 overflow-y-auto pr-0.5 pb-4"
+          className="no-scrollbar min-h-0 flex-1 space-y-2.5 overflow-y-auto pr-0.5 pb-4"
         >
           {groups.map((grp) => {
             const isGroupCollapsed = Boolean(collapsedGroups[grp]) && !collapsed;
@@ -2182,11 +2231,11 @@ export function SuperAdminDashboardPage() {
           })}
         </nav>
         {!onAfterSelect && navFade.bottom && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex items-end justify-center bg-gradient-to-t from-[#051B18] via-[#051B18]/90 to-transparent pt-6 pb-1">
+          <div className="relative z-10 mt-1 shrink-0 border-t border-white/10 pt-1.5">
             <button
               type="button"
               onClick={() => navScrollRef.current?.scrollBy({ top: 140, behavior: 'smooth' })}
-              className="pointer-events-auto inline-flex items-center gap-1 rounded-full border border-white/12 bg-white/10 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-100 backdrop-blur-sm hover:bg-white/20"
+              className="flex w-full items-center justify-center gap-1 rounded-xl border border-white/12 bg-white/[0.08] py-1.5 text-[10.5px] font-semibold text-emerald-100 transition-colors hover:bg-white/[0.15]"
             >
               <ChevronDown className="h-3 w-3" /> নিচে আরও মেনু
             </button>
@@ -3897,7 +3946,11 @@ export function SuperAdminDashboardPage() {
             </div>
 
             {(settingsSubTab === 'all' || settingsSubTab === 'preview') && (
-              <LandingLivePreviewPane draft={settingsDraft} logoUrl={platformLogoUrl} />
+              <LandingLivePreviewPane
+                draft={settingsDraft}
+                logoUrl={platformLogoUrl}
+                heroBannerUrl={platformHeroBannerUrl}
+              />
             )}
 
             {/* Primary Super Admin & Setup Lock Card */}
@@ -4028,6 +4081,189 @@ export function SuperAdminDashboardPage() {
                   </div>
                 </div>
               )}
+
+              {/* Sell Mode & Pricing Visibility Controls */}
+              <div className="space-y-3 border-t border-[#10231C]/10 pt-4 dark:border-white/10">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-bold text-[#072B22] dark:text-white">বিক্রয় মোড ও প্রাইসিং নিয়ন্ত্রণ</h3>
+                    <p className="text-xs text-[#47635A] dark:text-slate-300/80">
+                      এখন বন্ধ রাখলে ল্যান্ডিং পেজে কোনো কেনাকাটা বা প্রাইসিং চাপ দেখাবে না — সবাই সম্পূর্ণ ফ্রি ব্যবহার করবে। ক্লাব সদস্যদের জন্য সবসময় ফ্রি।
+                    </p>
+                  </div>
+                  <span
+                    className={`rounded-full px-3 py-1 text-xs font-bold ${
+                      settingsDraft.sellModeEnabled && settingsDraft.pricingVisible
+                        ? 'bg-amber-100 text-amber-900 dark:bg-amber-500/20 dark:text-amber-200'
+                        : 'bg-emerald-100 text-[#065F46] dark:bg-emerald-500/20 dark:text-emerald-300'
+                    }`}
+                  >
+                    {settingsDraft.sellModeEnabled
+                      ? settingsDraft.pricingVisible
+                        ? 'বিক্রয় চালু · প্যাকেজ দৃশ্যমান'
+                        : 'বিক্রয় চালু · প্যাকেজ লুকানো'
+                      : 'সম্পূর্ণ ফ্রি ও উন্মুক্ত'}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <label className="flex cursor-pointer items-start gap-2.5 rounded-2xl border border-[#10231C]/12 bg-[#F6FAF8] p-3.5 text-xs dark:border-white/10 dark:bg-white/[0.04]">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(settingsDraft.sellModeEnabled)}
+                      onChange={(e) =>
+                        setSettingsDraft((p) => ({
+                          ...p,
+                          sellModeEnabled: e.target.checked,
+                          pricingVisible: e.target.checked ? p.pricingVisible : false,
+                        }))
+                      }
+                      className="mt-0.5 h-4 w-4 accent-[#059669]"
+                    />
+                    <span>
+                      <span className="block font-bold text-[#10231C] dark:text-white">বিক্রয় মোড চালু করুন (Sell Mode)</span>
+                      <span className="mt-0.5 block text-[11px] text-[#47635A] dark:text-slate-400">
+                        চালু করলে ক্লাব মালিকদের জন্য কেনা/প্যাকেজ মোড সক্রিয় করা যাবে।
+                      </span>
+                    </span>
+                  </label>
+
+                  <label
+                    className={`flex items-start gap-2.5 rounded-2xl border border-[#10231C]/12 bg-[#F6FAF8] p-3.5 text-xs dark:border-white/10 dark:bg-white/[0.04] ${
+                      settingsDraft.sellModeEnabled ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      disabled={!settingsDraft.sellModeEnabled}
+                      checked={Boolean(settingsDraft.sellModeEnabled && settingsDraft.pricingVisible)}
+                      onChange={(e) => setSettingsDraft((p) => ({ ...p, pricingVisible: e.target.checked }))}
+                      className="mt-0.5 h-4 w-4 accent-[#059669]"
+                    />
+                    <span>
+                      <span className="block font-bold text-[#10231C] dark:text-white">ল্যান্ডিং পেজে প্যাকেজ দেখান</span>
+                      <span className="mt-0.5 block text-[11px] text-[#47635A] dark:text-slate-400">
+                        শুধু বিক্রয় মোড চালু থাকলেই প্যাকেজ ও মূল্য তালিকা পাবলিক পেজে দেখাবে।
+                      </span>
+                    </span>
+                  </label>
+                </div>
+              </div>
+
+              {/* Hero Banner Upload & Reset */}
+              <div className="space-y-3 border-t border-[#10231C]/10 pt-4 dark:border-white/10">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-bold text-[#072B22] dark:text-white">ল্যান্ডিং হিরো ব্যানার</h3>
+                    <p className="text-xs text-[#47635A] dark:text-slate-300/80">
+                      মালিক-অনুমোদিত ডিফল্ট ব্যানার চালু আছে; চাইলে যেকোনো সময় নতুন ব্যানার আপলোড করতে পারেন।
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-xl border border-[#065F46]/25 bg-emerald-50 px-3 text-xs font-bold text-[#065F46] hover:bg-emerald-100 dark:border-emerald-400/30 dark:bg-emerald-500/15 dark:text-emerald-300">
+                      <Upload className="h-3.5 w-3.5" />
+                      <span>নতুন ব্যানার আপলোড</span>
+                      <input type="file" accept="image/*" onChange={handleHeroBannerUpload} className="hidden" />
+                    </label>
+                    {platformSettings.hasHeroBanner && (
+                      <button
+                        type="button"
+                        onClick={handleHeroBannerReset}
+                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-[#47635A] hover:bg-slate-50 dark:border-white/12 dark:bg-white/[0.06] dark:text-slate-200"
+                      >
+                        <RefreshCw className="h-3.5 w-3.5" />
+                        ডিফল্টে ফিরুন
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <div className="overflow-hidden rounded-2xl border border-[#10231C]/10 bg-[#F6FAF8] dark:border-white/10 dark:bg-white/[0.04]">
+                  <img
+                    src={platformHeroBannerUrl || defaultHeroBanner}
+                    alt="বর্তমান হিরো ব্যানার"
+                    className="aspect-[16/7] w-full max-w-xl object-cover"
+                  />
+                </div>
+              </div>
+
+              {/* Editable Landing Copy & UI Updates */}
+              <div className="space-y-3 border-t border-[#10231C]/10 pt-4 dark:border-white/10">
+                <h3 className="text-sm font-bold text-[#072B22] dark:text-white">ল্যান্ডিং কনটেন্ট ও আপডেট বার্তা</h3>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-[#47635A] dark:text-slate-300">
+                      হিরো উপ-শিরোনাম (Eyebrow)
+                    </label>
+                    <input
+                      type="text"
+                      value={settingsDraft.landingHeroEyebrow}
+                      onChange={(e) => setSettingsDraft((p) => ({ ...p, landingHeroEyebrow: e.target.value }))}
+                      placeholder={DEFAULT_PLATFORM_SETTINGS.landingHeroEyebrow}
+                      className={`${ADMIN_INPUT_CLS} !text-xs`}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-[#47635A] dark:text-slate-300">
+                      প্রধান বাটনের লেখা (CTA)
+                    </label>
+                    <input
+                      type="text"
+                      value={settingsDraft.landingHeroCtaLabel}
+                      onChange={(e) => setSettingsDraft((p) => ({ ...p, landingHeroCtaLabel: e.target.value }))}
+                      placeholder={DEFAULT_PLATFORM_SETTINGS.landingHeroCtaLabel}
+                      className={`${ADMIN_INPUT_CLS} !text-xs`}
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="mb-1 block text-xs font-semibold text-[#47635A] dark:text-slate-300">
+                      সদস্যদের ফ্রি প্রতিশ্রুতি বার্তা
+                    </label>
+                    <input
+                      type="text"
+                      value={settingsDraft.landingMemberFreeNote}
+                      onChange={(e) => setSettingsDraft((p) => ({ ...p, landingMemberFreeNote: e.target.value }))}
+                      placeholder={DEFAULT_PLATFORM_SETTINGS.landingMemberFreeNote}
+                      className={`${ADMIN_INPUT_CLS} !text-xs`}
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="mb-1 block text-xs font-semibold text-[#47635A] dark:text-slate-300">
+                      ঐচ্ছিক ঘোষণা / আপডেট ব্যানার (খালি রাখলে দেখাবে না)
+                    </label>
+                    <input
+                      type="text"
+                      value={settingsDraft.landingUpdateNote}
+                      onChange={(e) => setSettingsDraft((p) => ({ ...p, landingUpdateNote: e.target.value }))}
+                      placeholder="যেমন: নতুন সংস্করণ চালু — এখন প্রতিটি ক্লাবের জন্য আলাদা নিরাপদ কর্মক্ষেত্র।"
+                      className={`${ADMIN_INPUT_CLS} !text-xs`}
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="mb-1 block text-xs font-semibold text-[#47635A] dark:text-slate-300">
+                      পরিচিতি অংশের শিরোনাম
+                    </label>
+                    <input
+                      type="text"
+                      value={settingsDraft.landingAboutTitle}
+                      onChange={(e) => setSettingsDraft((p) => ({ ...p, landingAboutTitle: e.target.value }))}
+                      placeholder={DEFAULT_PLATFORM_SETTINGS.landingAboutTitle}
+                      className={`${ADMIN_INPUT_CLS} !text-xs`}
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="mb-1 block text-xs font-semibold text-[#47635A] dark:text-slate-300">
+                      পরিচিতি অংশের বিস্তারিত বিবরণ
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={settingsDraft.landingAboutBody}
+                      onChange={(e) => setSettingsDraft((p) => ({ ...p, landingAboutBody: e.target.value }))}
+                      placeholder={DEFAULT_PLATFORM_SETTINGS.landingAboutBody}
+                      className={`${ADMIN_INPUT_CLS} !text-xs leading-relaxed`}
+                    />
+                  </div>
+                </div>
+              </div>
 
               {settingsSubTab === 'landing' ? (
                 <AdminStickySaveBar

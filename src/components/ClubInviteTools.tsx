@@ -4,11 +4,15 @@ import {
   Copy,
   Download,
   Hash,
+  KeyRound,
+  Lock,
   MessageCircle,
   Printer,
   QrCode,
   RefreshCw,
   Send,
+  ShieldAlert,
+  Trash2,
   UserPlus,
 } from 'lucide-react';
 import QRCode from 'qrcode';
@@ -24,11 +28,14 @@ import {
   where,
 } from 'firebase/firestore';
 import { useAuth } from '../context/AuthContext';
-import { db } from '../lib/firebase';
+import { createSecondaryInvitedAuthUser, db } from '../lib/firebase';
+import { generateTemporaryPassword } from '../lib/clubBranding';
+import { getAuthErrorMessage } from '../lib/errors';
 import { isValidBdMobile, normalizeMobile } from '../lib/members';
 import { ROLE_META } from '../lib/roles';
-import { ClubRole } from '../types/club';
+import { ClubRole, COMMITTEE_ROLES } from '../types/club';
 import {
+  OWNER_CLUB_ID,
   generateClubCode,
   type ClubInviteRecord,
 } from '../types/platform';
@@ -88,13 +95,16 @@ export function ClubInviteTools({
   const [qrDataUrl, setQrDataUrl] = useState('');
   const [copied, setCopied] = useState<'page' | 'apply' | 'code' | null>(null);
 
-  // Committee invite by mobile/email with preselected role
+  // Committee invite by mobile/email with preselected role OR temporary-password account
   const [invites, setInvites] = useState<InviteWithToken[]>([]);
+  const [inviteMode, setInviteMode] = useState<'link' | 'temp_password'>('link');
+  const [expiryHours, setExpiryHours] = useState<24 | 72 | 168>(72);
   const [targetName, setTargetName] = useState('');
   const [targetMobile, setTargetMobile] = useState('');
   const [targetEmail, setTargetEmail] = useState('');
   const [targetRole, setTargetRole] = useState<ClubRole>(ClubRole.MEMBER);
   const [inviteBusy, setInviteBusy] = useState(false);
+  const [revokingId, setRevokingId] = useState<string | null>(null);
   const [createdInvite, setCreatedInvite] = useState<{
     id: string;
     name: string;
@@ -103,7 +113,18 @@ export function ClubInviteTools({
     url: string;
     expiresLabel: string;
   } | null>(null);
+  const [createdTempAccount, setCreatedTempAccount] = useState<{
+    name: string;
+    email: string;
+    role: ClubRole;
+    tempPassword: string;
+    token: string;
+    loginUrl: string;
+    expiresLabel: string;
+    ownerAutoApproved: boolean;
+  } | null>(null);
   const [copiedTokenId, setCopiedTokenId] = useState<string | null>(null);
+  const [copiedTempField, setCopiedTempField] = useState<'pw' | 'all' | 'email' | null>(null);
 
   useEffect(() => {
     setClubCode(initialClubCode);
@@ -266,6 +287,132 @@ export function ClubInviteTools({
     if (!canManage || !firebaseUser) return;
     const cleanEmail = targetEmail.trim().toLowerCase();
     const cleanMobile = normalizeMobile(targetMobile.trim());
+    const cleanName = targetName.trim();
+
+    if (inviteMode === 'temp_password') {
+      if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+        notify('error', 'টেম্পোরারি পাসওয়ার্ডসহ অ্যাকাউন্ট তৈরির জন্য সঠিক ইমেইল দিন।');
+        return;
+      }
+      setInviteBusy(true);
+      try {
+        const tempPassword = generateTemporaryPassword(12);
+        const inviteToken = generateInviteToken();
+        const expiresDate = new Date(Date.now() + expiryHours * 60 * 60 * 1000);
+        const expiresAtIso = expiresDate.toISOString();
+        const expiresLabel = expiresDate.toLocaleString('bn-BD', {
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+        });
+
+        const createdAuth = await createSecondaryInvitedAuthUser({
+          email: cleanEmail,
+          tempPassword,
+          name: cleanName || cleanEmail.split('@')[0] || 'সদস্য',
+          phone: cleanMobile,
+        });
+
+        // Write active club-scoped membership with forced first-login password change
+        await setDoc(doc(db, 'clubMemberships', `${createdAuth.uid}_${clubId}`), {
+          id: `${createdAuth.uid}_${clubId}`,
+          uid: createdAuth.uid,
+          clubId,
+          clubSlug,
+          clubNameBn: clubNameBn.slice(0, 140),
+          role: targetRole,
+          status: 'active',
+          memberId: '',
+          memberNumber: '',
+          userName: (cleanName || cleanEmail.split('@')[0] || 'সদস্য').slice(0, 100),
+          userEmail: cleanEmail.slice(0, 128),
+          mustChangePassword: true,
+          tempPasswordExpiresAtIso: expiresAtIso,
+          inviteToken,
+          invitedByUid: firebaseUser.uid,
+          joinedAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+
+        // For the owner club, also approve the root user doc & record preApproved (if president)
+        let ownerAutoApproved = false;
+        if (clubId === OWNER_CLUB_ID) {
+          try {
+            await updateDoc(doc(db, 'users', createdAuth.uid), {
+              role: targetRole,
+              status: 'approved',
+              updatedAt: serverTimestamp(),
+            });
+            ownerAutoApproved = true;
+          } catch {
+            // Fallback: write preApproved entry matching exact V4 rule schema
+            await setDoc(doc(db, 'preApproved', cleanEmail), {
+              email: cleanEmail,
+              displayName: (cleanName || cleanEmail.split('@')[0] || 'সদস্য').slice(0, 100),
+              role: targetRole,
+              addedBy: firebaseUser.uid,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            }).catch(() => {});
+          }
+        }
+
+        // Log invite metadata WITHOUT ever storing plaintext temporary password
+        const ref = doc(collection(db, 'clubInvites'));
+        await setDoc(ref, {
+          id: ref.id,
+          clubId,
+          clubSlug,
+          clubNameBn: clubNameBn.slice(0, 140),
+          role: targetRole,
+          targetName: cleanName.slice(0, 100),
+          targetEmail: cleanEmail.slice(0, 128),
+          targetMobile: cleanMobile.slice(0, 30),
+          inviteToken,
+          expiresAtIso,
+          status: 'pending',
+          invitedByUid: firebaseUser.uid,
+          invitedByName: (profile?.name || firebaseUser.displayName || 'কমিটি').slice(0, 100),
+          acceptedByUid: createdAuth.uid,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        }).catch(() => {});
+
+        const isCommitteeRole = COMMITTEE_ROLES.includes(targetRole);
+        const loginUrl = isCommitteeRole
+          ? `${origin}/c/${clubSlug}/committee-login`
+          : `${origin}/c/${clubSlug}/login`;
+
+        setCreatedTempAccount({
+          name: cleanName || cleanEmail.split('@')[0] || 'সদস্য',
+          email: cleanEmail,
+          role: targetRole,
+          tempPassword,
+          token: inviteToken,
+          loginUrl,
+          expiresLabel,
+          ownerAutoApproved,
+        });
+        setCreatedInvite(null);
+        setTargetName('');
+        setTargetMobile('');
+        setTargetEmail('');
+        notify('success', 'অ্যাকাউন্ট ও এককালীন টেম্পোরারি পাসওয়ার্ড তৈরি হয়েছে। এখনই কপি করে দিন।');
+      } catch (err) {
+        const code = (err as { code?: string })?.code || '';
+        if (code === 'auth/email-already-in-use') {
+          notify('error', 'এই ইমেইলে আগেই একটি অ্যাকাউন্ট আছে। "লিংক / কোড" মোড ব্যবহার করুন।');
+        } else {
+          notify('error', getAuthErrorMessage(err));
+        }
+      } finally {
+        setInviteBusy(false);
+      }
+      return;
+    }
+
     if (!cleanEmail && !isValidBdMobile(cleanMobile)) {
       notify('error', 'আমন্ত্রণের জন্য সঠিক ইমেইল অথবা ১১ সংখ্যার মোবাইল নম্বর দিন।');
       return;
@@ -287,7 +434,7 @@ export function ClubInviteTools({
         clubSlug,
         clubNameBn: clubNameBn.slice(0, 140),
         role: targetRole,
-        targetName: targetName.trim().slice(0, 100),
+        targetName: cleanName.slice(0, 100),
         targetEmail: cleanEmail.slice(0, 128),
         targetMobile: cleanMobile.slice(0, 30),
         inviteToken,
@@ -302,12 +449,13 @@ export function ClubInviteTools({
       const invUrl = `${clubApplyUrl}?invite=${encodeURIComponent(ref.id)}&token=${encodeURIComponent(inviteToken)}`;
       setCreatedInvite({
         id: ref.id,
-        name: targetName.trim() || cleanMobile || cleanEmail,
+        name: cleanName || cleanMobile || cleanEmail,
         role: targetRole,
         token: inviteToken,
         url: invUrl,
         expiresLabel,
       });
+      setCreatedTempAccount(null);
       setTargetName('');
       setTargetMobile('');
       setTargetEmail('');
@@ -316,6 +464,33 @@ export function ClubInviteTools({
       notify('error', 'আমন্ত্রণ তৈরি করা যায়নি।');
     } finally {
       setInviteBusy(false);
+    }
+  };
+
+  const handleRevokeInvite = async (inviteId: string) => {
+    if (!canManage) return;
+    setRevokingId(inviteId);
+    try {
+      await updateDoc(doc(db, 'clubInvites', inviteId), {
+        status: 'revoked',
+        updatedAt: serverTimestamp(),
+      });
+      notify('success', 'আমন্ত্রণটি বাতিল করা হয়েছে।');
+    } catch {
+      notify('error', 'আমন্ত্রণ বাতিল করা যায়নি।');
+    } finally {
+      setRevokingId(null);
+    }
+  };
+
+  const copyTempField = async (text: string, field: 'pw' | 'all' | 'email', msg: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedTempField(field);
+      notify('success', msg);
+      window.setTimeout(() => setCopiedTempField((prev) => (prev === field ? null : prev)), 2000);
+    } catch {
+      notify('error', 'কপি করা যায়নি।');
     }
   };
 
@@ -431,20 +606,51 @@ export function ClubInviteTools({
       {/* Committee Invite with Preselected Role */}
       {canManage && (
         <section className="list-card rounded-[24px] p-5 space-y-4">
-          <div>
-            <h3 className="flex items-center gap-2 text-base font-bold text-[#10231C]">
-              <UserPlus className="h-4.5 w-4.5 text-[#059669]" />
-              <span>পদবি নির্ধারণসহ সদস্য/কমিটি আমন্ত্রণ</span>
-            </h3>
-            <p className="mt-0.5 text-xs text-[#47635A]">
-              মোবাইল বা ইমেইল ও পদবি নির্বাচন করে ব্যক্তিগত আমন্ত্রণ লিংক তৈরি করুন।
-            </p>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h3 className="flex items-center gap-2 text-base font-bold text-[#10231C]">
+                <UserPlus className="h-4.5 w-4.5 text-[#059669]" />
+                <span>পদবি নির্ধারণসহ সদস্য/কমিটি আমন্ত্রণ</span>
+              </h3>
+              <p className="mt-0.5 text-xs text-[#47635A]">
+                {inviteMode === 'temp_password'
+                  ? 'সরাসরি ইমেইল ও মেয়াদোত্তীর্ণ হয় এমন টেম্পোরারি পাসওয়ার্ড দিয়ে অ্যাকাউন্ট তৈরি করুন। প্রথম লগইনেই পাসওয়ার্ড বদলাতে হবে।'
+                  : 'মোবাইল বা ইমেইল ও পদবি নির্বাচন করে ব্যক্তিগত আমন্ত্রণ লিংক তৈরি করুন।'}
+              </p>
+            </div>
+            <div className="inline-flex shrink-0 rounded-xl border border-[#065F46]/15 bg-[#F3F6F5] p-1">
+              <button
+                type="button"
+                onClick={() => setInviteMode('link')}
+                className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                  inviteMode === 'link'
+                    ? 'bg-white text-[#065F46] shadow-xs'
+                    : 'text-[#47635A] hover:text-[#10231C]'
+                }`}
+              >
+                লিংক / কোড
+              </button>
+              <button
+                type="button"
+                onClick={() => setInviteMode('temp_password')}
+                className={`inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                  inviteMode === 'temp_password'
+                    ? 'bg-[#059669] text-white shadow-xs'
+                    : 'text-[#47635A] hover:text-[#10231C]'
+                }`}
+              >
+                <KeyRound className="h-3.5 w-3.5" />
+                <span>টেম্পোরারি পাসওয়ার্ড</span>
+              </button>
+            </div>
           </div>
 
           <form
             onSubmit={handleCreateInvite}
             autoComplete="off"
-            className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-5"
+            className={`grid grid-cols-1 gap-2.5 sm:grid-cols-2 ${
+              inviteMode === 'temp_password' ? 'lg:grid-cols-6' : 'lg:grid-cols-5'
+            }`}
           >
             <input
               type="text"
@@ -461,16 +667,17 @@ export function ClubInviteTools({
               autoComplete="new-password"
               value={targetMobile}
               onChange={(e) => setTargetMobile(e.target.value)}
-              placeholder="মোবাইল (017...)"
+              placeholder={inviteMode === 'temp_password' ? 'মোবাইল (ঐচ্ছিক)' : 'মোবাইল (017...)'}
               className="min-h-[44px] rounded-xl border border-[#065F46]/15 bg-white px-3 text-sm"
             />
             <input
               type="email"
               name="cm-invite-recipient-email"
               autoComplete="new-password"
+              required={inviteMode === 'temp_password'}
               value={targetEmail}
               onChange={(e) => setTargetEmail(e.target.value)}
-              placeholder="ইমেইল (ঐচ্ছিক)"
+              placeholder={inviteMode === 'temp_password' ? 'ইমেইল (আবশ্যক)' : 'ইমেইল (ঐচ্ছিক)'}
               className="min-h-[44px] rounded-xl border border-[#065F46]/15 bg-white px-3 text-sm"
             />
             <select
@@ -485,15 +692,127 @@ export function ClubInviteTools({
                 </option>
               ))}
             </select>
+            {inviteMode === 'temp_password' && (
+              <select
+                name="cm-invite-expiry"
+                value={expiryHours}
+                onChange={(e) => setExpiryHours(Number(e.target.value) as 24 | 72 | 168)}
+                className="min-h-[44px] rounded-xl border border-[#065F46]/15 bg-white px-3 text-sm"
+              >
+                <option value={24}>মেয়াদ: ২৪ ঘণ্টা</option>
+                <option value={72}>মেয়াদ: ৭২ ঘণ্টা</option>
+                <option value={168}>মেয়াদ: ৭ দিন</option>
+              </select>
+            )}
             <button
               type="submit"
               disabled={inviteBusy}
               className="tap-scale inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-[#059669] px-4 text-xs font-bold text-white hover:bg-[#065F46] disabled:opacity-50"
             >
-              <Send className="h-3.5 w-3.5" />
-              <span>{inviteBusy ? 'তৈরি হচ্ছে…' : 'আমন্ত্রণ তৈরি'}</span>
+              {inviteMode === 'temp_password' ? <Lock className="h-3.5 w-3.5" /> : <Send className="h-3.5 w-3.5" />}
+              <span>
+                {inviteBusy
+                  ? 'তৈরি হচ্ছে…'
+                  : inviteMode === 'temp_password'
+                    ? 'অ্যাকাউন্ট তৈরি'
+                    : 'আমন্ত্রণ তৈরি'}
+              </span>
             </button>
           </form>
+
+          {createdTempAccount && (
+            <div className="rounded-2xl border border-amber-300 bg-amber-50/95 p-4 space-y-3 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="flex items-center gap-1.5 font-bold text-amber-950">
+                  <ShieldAlert className="h-4 w-4 text-amber-700" />
+                  <span>এককালীন লগইন তথ্য — এখনই কপি করে নিন</span>
+                </p>
+                <span className="text-[11px] font-semibold text-amber-800">
+                  মেয়াদ: {createdTempAccount.expiresLabel} পর্যন্ত
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 rounded-xl border border-amber-200 bg-white p-3">
+                <div>
+                  <p className="text-[11px] text-[#47635A]">সদস্য ও পদবি</p>
+                  <p className="font-bold text-[#10231C]">
+                    {createdTempAccount.name} · {ROLE_META[createdTempAccount.role]?.label || createdTempAccount.role}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[11px] text-[#47635A]">ইমেইল</p>
+                  <p className="font-mono font-bold text-[#10231C] break-all">{createdTempAccount.email}</p>
+                </div>
+                <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-emerald-50 px-3 py-2 border border-emerald-200">
+                  <div>
+                    <p className="text-[11px] text-[#47635A]">টেম্পোরারি পাসওয়ার্ড (শুধু এখনই দেখা যাবে)</p>
+                    <code className="font-mono text-base font-extrabold tracking-wide text-[#065F46]">
+                      {createdTempAccount.tempPassword}
+                    </code>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void copyTempField(
+                        createdTempAccount.tempPassword,
+                        'pw',
+                        'টেম্পোরারি পাসওয়ার্ড কপি হয়েছে।',
+                      )
+                    }
+                    className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-white px-3 text-[11px] font-bold text-[#065F46] shadow-xs"
+                  >
+                    {copiedTempField === 'pw' ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                    <span>পাসওয়ার্ড কপি</span>
+                  </button>
+                </div>
+              </div>
+
+              <p className="text-[11px] leading-relaxed text-amber-900">
+                নিরাপত্তার জন্য এই পাসওয়ার্ড ডাটাবেস বা ব্রাউজারে সংরক্ষণ করা হয়নি — পেজ রিফ্রেশ করলে আর দেখা যাবে না।
+                প্রথমবার লগইন করার সাথে সাথেই ব্যবহারকারীকে নতুন ব্যক্তিগত পাসওয়ার্ড সেট করতে হবে।
+                {clubId === OWNER_CLUB_ID && !createdTempAccount.ownerAutoApproved
+                  ? ' (মূল ক্লাবে ইমেইল যাচাইয়ের পর অনুমোদন পেজে একবার অনুমোদন করতে হতে পারে।)'
+                  : ''}
+              </p>
+
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    void copyTempField(
+                      `${clubNameBn}\nপদবি: ${ROLE_META[createdTempAccount.role]?.label || createdTempAccount.role}\nলগইন লিংক: ${createdTempAccount.loginUrl}\nইমেইল: ${createdTempAccount.email}\nঅস্থায়ী পাসওয়ার্ড: ${createdTempAccount.tempPassword}\nমেয়াদ: ${createdTempAccount.expiresLabel} পর্যন্ত\n(প্রথম লগইনেই নতুন পাসওয়ার্ড সেট করতে হবে)`,
+                      'all',
+                      'সব লগইন তথ্য একসাথে কপি হয়েছে।',
+                    )
+                  }
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-amber-300 bg-white px-3.5 font-bold text-amber-950"
+                >
+                  {copiedTempField === 'all' ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                  <span>সব তথ্য কপি</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleWhatsAppShare(
+                      createdTempAccount.loginUrl,
+                      `\nপদবি: ${ROLE_META[createdTempAccount.role]?.label || createdTempAccount.role}\nইমেইল: ${createdTempAccount.email}\nঅস্থায়ী পাসওয়ার্ড: ${createdTempAccount.tempPassword}\nমেয়াদ: ${createdTempAccount.expiresLabel} পর্যন্ত\n(প্রথম লগইনেই পাসওয়ার্ড পরিবর্তন করতে হবে)`,
+                    )
+                  }
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#059669] px-3.5 font-bold text-white"
+                >
+                  <MessageCircle className="h-3.5 w-3.5" />
+                  <span>WhatsApp পাঠান</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCreatedTempAccount(null)}
+                  className="ml-auto inline-flex min-h-[38px] items-center rounded-xl px-3 text-[11px] font-bold text-[#47635A] hover:bg-amber-100"
+                >
+                  বন্ধ করুন
+                </button>
+              </div>
+            </div>
+          )}
 
           {createdInvite && (
             <div className="rounded-2xl border border-emerald-200 bg-emerald-50/90 p-4 space-y-2.5 text-xs">
@@ -607,6 +926,15 @@ export function ClubInviteTools({
                             className="inline-flex min-h-[32px] items-center rounded-lg bg-[#059669] px-2 text-[11px] font-bold text-white"
                           >
                             WA
+                          </button>
+                          <button
+                            type="button"
+                            disabled={revokingId === inv.id}
+                            onClick={() => void handleRevokeInvite(inv.id)}
+                            aria-label="আমন্ত্রণ বাতিল"
+                            className="inline-flex min-h-[32px] items-center rounded-lg border border-rose-200 bg-rose-50 px-2 text-[11px] font-bold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
                           </button>
                         </div>
                       )}

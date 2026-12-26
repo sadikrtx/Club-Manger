@@ -14,6 +14,7 @@ import {
   IconInputField,
   PasswordField,
 } from '../components/AuthDesktopShell';
+import { ActiveSessionSwitchBanner } from '../components/ActiveSessionSwitchBanner';
 import { PendingGoogleLinkPrompt } from '../components/PendingGoogleLinkPrompt';
 import { useAuth } from '../context/AuthContext';
 import { usePlatform } from '../context/PlatformContext';
@@ -21,6 +22,7 @@ import { usePublicClubBrand } from '../hooks/usePublicClubBrand';
 import { getAuthErrorMessage } from '../lib/errors';
 import { db } from '../lib/firebase';
 import { isValidBdMobile, normalizeMobile } from '../lib/members';
+import { deriveClubMonogram } from '../lib/clubBranding';
 
 export function CommitteeLoginPage() {
   const { slug } = useParams<{ slug?: string }>();
@@ -30,9 +32,7 @@ export function CommitteeLoginPage() {
   const basePrefix = brand.slug ? `/c/${brand.slug}` : '';
   const logoUrl = brand.isSpecificClub ? brand.logoUrl : platformLogoUrl;
   const monogram = brand.isSpecificClub
-    ? brand.isOwnerClub
-      ? 'BGSC'
-      : (brand.nameBn || 'ক').trim().slice(0, 2)
+    ? deriveClubMonogram(brand.nameEn, brand.nameBn)
     : undefined;
 
   const { loginWithEmail, loginWithGoogle, pendingGoogleLink } = useAuth();
@@ -97,9 +97,7 @@ export function CommitteeLoginPage() {
       }
       await loginWithEmail(resolvedEmail, password, 'committee');
       setLoginSuccess(true);
-      if (nextPath && nextPath.startsWith('/')) {
-        navigate(nextPath, { replace: true });
-      }
+      navigate(nextPath && nextPath.startsWith('/') ? nextPath : '/', { replace: true });
     } catch (err) {
       setError(getAuthErrorMessage(err));
     } finally {
@@ -113,9 +111,7 @@ export function CommitteeLoginPage() {
     try {
       await loginWithGoogle('committee');
       setLoginSuccess(true);
-      if (nextPath && nextPath.startsWith('/')) {
-        navigate(nextPath, { replace: true });
-      }
+      navigate(nextPath && nextPath.startsWith('/') ? nextPath : '/', { replace: true });
     } catch (err) {
       const code =
         typeof err === 'object' && err !== null && 'code' in err
@@ -143,6 +139,15 @@ export function CommitteeLoginPage() {
           role="committee"
           title="কমিটি লগইন"
           subtitle="কমিটি দায়িত্বশীলদের জন্য প্রবেশ"
+        />
+
+        <ActiveSessionSwitchBanner
+          variant="committee"
+          onSwitchedOut={() => {
+            setError(null);
+            setLoginSuccess(false);
+            setFieldErrors({});
+          }}
         />
 
         {noticeMessage && (

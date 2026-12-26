@@ -280,9 +280,14 @@ export function canAccessRoute(
     return true;
   }
 
+  // Certificates & Bulk QR ID sheets — leadership / core committee only
+  if (matchesPrefix(path, '/certificates')) {
+    return isCoreCommitteeRole(role) || role === ClubRole.VICE_PRESIDENT;
+  }
+
   // All remaining routes (/home, /card, /calendar, /tasks, /chat, /notifications, /notices,
   // /meetings, /events, /sports, /social, /gallery, /elections, /polls, /vault, /constitution,
-  // /certificates, /assets, /library, /network, /club/summary, /profile, /settings, /help, /more,
+  // /assets, /library, /network, /club/summary, /profile, /settings, /help, /more,
   // /fundraising, /achievements, /alumni, /volunteers, /relief, /training, /birthdays)
   return true;
 }
@@ -309,6 +314,9 @@ export function getRouteAccessReason(pathname: string): string {
   }
   if (matchesPrefix(path, '/members')) {
     return 'অন্য সদস্যদের ব্যক্তিগত তথ্য দেখার অনুমতি আপনার পদে নেই। নিজের কার্ড দেখতে "আমার কার্ড" পাতায় যান।';
+  }
+  if (matchesPrefix(path, '/certificates')) {
+    return 'সদস্য সনদপত্র ও প্রিন্টযোগ্য ID কার্ড শিট শুধুমাত্র মূল কমিটির দায়িত্বশীল সদস্যদের জন্য সংরক্ষিত।';
   }
   return 'আপনার বর্তমান পদে এই পাতায় প্রবেশের অনুমতি নেই।';
 }

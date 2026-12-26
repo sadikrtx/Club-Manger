@@ -347,7 +347,7 @@ export function TournamentFormSheet({
             maxLength={TOURNAMENT_LIMITS.VENUE_MAX}
             value={venue}
             onChange={(e) => setVenue(e.target.value)}
-            placeholder="যেমন: বানবাড়িয়া উচ্চ বিদ্যালয় মাঠ"
+            placeholder="যেমন: স্থানীয় উচ্চ বিদ্যালয় মাঠ"
             className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 text-sm text-[#10231C] placeholder:text-[#47635A]/60"
           />
         </div>
@@ -906,7 +906,7 @@ export function FixtureFormSheet({
             maxLength={TOURNAMENT_LIMITS.VENUE_MAX}
             value={venue}
             onChange={(e) => setVenue(e.target.value)}
-            placeholder="যেমন: বানবাড়িয়া উচ্চ বিদ্যালয় মাঠ"
+            placeholder="যেমন: স্থানীয় উচ্চ বিদ্যালয় মাঠ"
             className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 text-sm text-[#10231C] placeholder:text-[#47635A]/60"
           />
         </div>

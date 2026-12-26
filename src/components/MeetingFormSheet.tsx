@@ -232,7 +232,7 @@ export function MeetingFormSheet({
             value={place}
             onChange={(e) => setPlace(e.target.value)}
             maxLength={NOTICE_FIELD_LIMITS.PLACE_MAX}
-            placeholder="যেমন: বানবাড়িয়া ক্লাব অফিস কক্ষ"
+            placeholder="যেমন: ক্লাব অফিস কক্ষ"
             className="w-full min-h-[50px] rounded-2xl border border-[#10231C]/15 bg-white px-4 text-base text-[#10231C] placeholder:text-[#47635A]/60 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-200"
           />
         </div>

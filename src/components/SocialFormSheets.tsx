@@ -1284,7 +1284,7 @@ export function AidCaseFormSheet({
                     type="text"
                     value={address}
                     onChange={(e) => setAddress(e.target.value)}
-                    placeholder="যেমন: মধ্যপাড়া, বানবাড়িয়া"
+                    placeholder="যেমন: এলাকা, উপজেলা"
                     className={inputCls}
                     maxLength={300}
                   />

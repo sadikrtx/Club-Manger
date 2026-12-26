@@ -280,7 +280,7 @@ export function CardVerifyScannerPage() {
             type="text"
             value={manualNumber}
             onChange={(e) => setManualNumber(e.target.value)}
-            placeholder="যেমন: BGSC-001"
+            placeholder="যেমন: MEM-001"
             className="min-h-[48px] min-w-0 flex-1 rounded-2xl border border-[#10231C]/15 bg-white px-4 text-sm text-[#10231C] focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
           />
           <button

@@ -60,6 +60,7 @@ import { useNoticeMeeting } from '../context/NoticeMeetingContext';
 import { useSettings } from '../context/SettingsContext';
 import { useSports } from '../context/SportsContext';
 import { resolveEffectiveClubId } from '../lib/clubScope';
+import { deriveClubMonogram } from '../lib/clubBranding';
 import { db } from '../lib/firebase';
 import { formatDateBnEn } from '../lib/finance';
 import { getLocalTodayIso, toBanglaDigits } from '../lib/format';
@@ -319,9 +320,25 @@ export function AppShell({ children }: { children: ReactNode }) {
       setUnreadPersonalIds([]);
       return;
     }
-    const extractUnread = (docs: Array<{ id: string; readByUids?: string[] }>) =>
+    const extractUnread = (
+      docs: Array<{ id: string; readByUids?: string[]; type?: string; linkTo?: string }>,
+    ) =>
       docs
-        .filter((d) => !Array.isArray(d.readByUids) || !d.readByUids.includes(uid))
+        .filter((d) => {
+          const link = d.linkTo || '';
+          if (!isPresident && (link === '/approvals' || link.startsWith('/approvals/'))) {
+            return false;
+          }
+          if (
+            !isManager &&
+            (d.type === 'approval' ||
+              link === '/applications' ||
+              link.startsWith('/applications/'))
+          ) {
+            return false;
+          }
+          return !Array.isArray(d.readByUids) || !d.readByUids.includes(uid);
+        })
         .map((d) => d.id);
 
     const unsubAll = onSnapshot(
@@ -331,7 +348,14 @@ export function AppShell({ children }: { children: ReactNode }) {
         where('audience', '==', 'all'),
       ),
       (snap) => {
-        setUnreadAllIds(extractUnread(snap.docs.map((d) => ({ id: d.id, ...(d.data() as { readByUids?: string[] }) }))));
+        setUnreadAllIds(
+          extractUnread(
+            snap.docs.map((d) => ({
+              id: d.id,
+              ...(d.data() as { readByUids?: string[]; type?: string; linkTo?: string }),
+            })),
+          ),
+        );
       },
       () => setUnreadAllIds([]),
     );
@@ -343,7 +367,14 @@ export function AppShell({ children }: { children: ReactNode }) {
             where('audience', '==', 'committee'),
           ),
           (snap) => {
-            setUnreadCommitteeIds(extractUnread(snap.docs.map((d) => ({ id: d.id, ...(d.data() as { readByUids?: string[] }) }))));
+            setUnreadCommitteeIds(
+              extractUnread(
+                snap.docs.map((d) => ({
+                  id: d.id,
+                  ...(d.data() as { readByUids?: string[]; type?: string; linkTo?: string }),
+                })),
+              ),
+            );
           },
           () => setUnreadCommitteeIds([]),
         )
@@ -358,7 +389,14 @@ export function AppShell({ children }: { children: ReactNode }) {
         where('recipientUid', '==', uid),
       ),
       (snap) => {
-        setUnreadPersonalIds(extractUnread(snap.docs.map((d) => ({ id: d.id, ...(d.data() as { readByUids?: string[] }) }))));
+        setUnreadPersonalIds(
+          extractUnread(
+            snap.docs.map((d) => ({
+              id: d.id,
+              ...(d.data() as { readByUids?: string[]; type?: string; linkTo?: string }),
+            })),
+          ),
+        );
       },
       () => setUnreadPersonalIds([]),
     );
@@ -367,7 +405,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       unsubCommittee();
       unsubUser();
     };
-  }, [uid, effectiveClubId, isCommittee]);
+  }, [uid, effectiveClubId, isCommittee, isPresident, isManager]);
 
   const unreadClubNotifCount = useMemo(() => {
     const uniq = new Set([...unreadAllIds, ...unreadCommitteeIds, ...unreadPersonalIds]);
@@ -380,10 +418,13 @@ export function AppShell({ children }: { children: ReactNode }) {
       ? complaints.filter((c) => c.status === ComplaintStatus.NEW).length
       : 0);
 
-  // Unread-only notification badge count (matches NotificationsPage inbox)
+  // Bell badge includes unread notifications + role-gated pending approvals
+  const pendingApprovalCount =
+    (isPresident ? pendingCount : 0) +
+    (isManager ? pendingApplicationsCount : 0);
   const totalUnreadNotifCount = unreadNoticeCount + unreadClubNotifCount;
-  const moreBadgeCount = totalUnreadNotifCount;
-  const totalNotificationCount = totalUnreadNotifCount;
+  const totalNotificationCount = totalUnreadNotifCount + pendingApprovalCount;
+  const moreBadgeCount = totalNotificationCount;
 
   const isChatRoute =
     location.pathname === '/chat' || location.pathname.startsWith('/chat/');
@@ -589,7 +630,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           icon: Building2,
           matchPrefixes: ['/club'],
         },
-        { to: '/help', label: t('সাহায্য ও সেটআপ', 'Help & Setup'), icon: HelpCircle, matchPrefixes: ['/help'] },
+        { to: '/help', label: isManager ? t('সাহায্য ও সেটআপ', 'Help & Setup') : t('সাহায্য ও নির্দেশিকা', 'Help & Guide'), icon: HelpCircle, matchPrefixes: ['/help'] },
         { to: '/settings', label: t('সেটিংস', 'Settings'), icon: Settings, matchPrefixes: ['/settings'] },
       ],
     },
@@ -838,7 +879,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           to="/home"
           className="flex shrink-0 items-center gap-2.5 border-b border-[#10231C]/8 pb-2.5"
         >
-          <BrandMark logoUrl={clubLogoUrl} monogram="BGSC" size="sm" className="shrink-0" />
+          <BrandMark logoUrl={clubLogoUrl} monogram={deriveClubMonogram(clubNameEn, clubNameBn)} size="sm" className="shrink-0" />
           <div className="min-w-0 flex-1">
             <p className="line-clamp-1 text-[13.5px] font-bold leading-snug text-[#065F46]">
               {clubNameBn}
@@ -856,10 +897,10 @@ export function AppShell({ children }: { children: ReactNode }) {
         )}
 
         {/* Bounded nav scroll area — non-duplicated pinned favourites + compact collapsible groups + dynamic bottom fade */}
-        <div className="relative mt-2 flex min-h-0 flex-1 flex-col">
+        <div className="relative mt-2 flex min-h-0 flex-1 flex-col overflow-hidden">
           <nav
             ref={sidebarNavRef}
-            className="min-h-0 flex-1 space-y-1.5 overflow-y-auto pb-5 pr-1"
+            className="min-h-0 flex-1 space-y-1.5 overflow-y-auto pb-4 pr-1"
             aria-label="প্রধান মেনু"
           >
             {pinnedItems.length > 0 && (
@@ -992,16 +1033,18 @@ export function AppShell({ children }: { children: ReactNode }) {
           </nav>
 
           {sidebarHasMore && (
-            <button
-              type="button"
-              onClick={() => {
-                sidebarNavRef.current?.scrollBy({ top: 180, behavior: 'smooth' });
-              }}
-              className="mt-1 flex w-full shrink-0 items-center justify-center gap-1 rounded-xl border border-[#059669]/15 bg-[#ECFDF5] py-1.5 text-[10.5px] font-bold text-[#065F46] transition-colors hover:bg-emerald-100 dark:border-emerald-300/20 dark:bg-emerald-950/70 dark:text-emerald-200"
-            >
-              <span>নিচে আরও মেনু</span>
-              <ChevronDown className="h-3 w-3" />
-            </button>
+            <div className="relative z-10 mt-1 shrink-0 border-t border-[#10231C]/6 pt-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  sidebarNavRef.current?.scrollBy({ top: 180, behavior: 'smooth' });
+                }}
+                className="flex w-full items-center justify-center gap-1 rounded-xl border border-[#059669]/20 bg-[#ECFDF5] py-1.5 text-[10.5px] font-bold text-[#065F46] transition-colors hover:bg-emerald-100 dark:border-emerald-300/20 dark:bg-emerald-950/70 dark:text-emerald-200"
+              >
+                <span>নিচে আরও মেনু</span>
+                <ChevronDown className="h-3 w-3" />
+              </button>
+            </div>
           )}
         </div>
 
@@ -1085,7 +1128,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <header className="header-opaque sticky top-0 z-30 rounded-none border-x-0 border-t-0 lg:hidden print:hidden md:pl-60">
         <div className="flex h-13 items-center justify-between gap-3 px-4">
           <div className="flex min-w-0 items-center gap-2.5">
-            <BrandMark logoUrl={clubLogoUrl} monogram="BGSC" size="sm" className="!h-8 !w-8 md:hidden" />
+            <BrandMark logoUrl={clubLogoUrl} monogram={deriveClubMonogram(clubNameEn, clubNameBn)} size="sm" className="!h-8 !w-8 md:hidden" />
             <span className="truncate text-[15px] font-bold text-[#10231C]">
               {pageTitle}
             </span>

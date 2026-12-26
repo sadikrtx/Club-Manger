@@ -23,10 +23,12 @@ import {
   Users,
 } from 'lucide-react';
 import { BottomSheet } from '../components/BottomSheet';
+import { useAuth } from '../context/AuthContext';
 import { useFinance } from '../context/FinanceContext';
 import { useMembers } from '../context/MembersContext';
 import { useSms } from '../context/SmsContext';
 import { useSocial } from '../context/SocialContext';
+import { deriveDownloadSlug } from '../lib/clubBranding';
 import { formatMeetingDateTimeBnEn, getTodayLocalDate } from '../lib/datetime';
 import { formatMonthLabel } from '../lib/finance';
 import { toBanglaDigits } from '../lib/format';
@@ -70,6 +72,7 @@ export function SmsPage({
   onToast: (type: 'success' | 'error', text: string) => void;
 }) {
   const navigate = useNavigate();
+  const { clubProfile } = useAuth();
   const { members } = useMembers();
   const { chandaLedgers, entries } = useFinance();
   const { activeDonors } = useSocial();
@@ -558,7 +561,7 @@ export function SmsPage({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `bgsc-sms-history-${getTodayLocalDate()}.csv`;
+    a.download = `${deriveDownloadSlug(clubProfile?.nameEn, clubProfile?.nameBn)}-sms-history-${getTodayLocalDate()}.csv`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);

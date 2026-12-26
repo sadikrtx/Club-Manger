@@ -187,6 +187,11 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
     return m;
   }, [messages]);
 
+  const visiblePendingMessages = useMemo(
+    () => pendingMessages.filter((p) => !messageMap.has(p.clientId)),
+    [pendingMessages, messageMap],
+  );
+
   // Reset per-room state when switching rooms
   useEffect(() => {
     if (!roomId) return;
@@ -911,7 +916,7 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
             <div className="py-2">
               <SkeletonCards count={4} />
             </div>
-          ) : messages.length === 0 && pendingMessages.length === 0 ? (
+          ) : messages.length === 0 && visiblePendingMessages.length === 0 ? (
             <div className="flex h-full min-h-[240px] flex-col items-center justify-center px-6 text-center">
               <div className="flex h-14 w-14 items-center justify-center rounded-3xl bg-emerald-100 text-[#065F46]">
                 <MessageCircle className="h-7 w-7" />
@@ -985,8 +990,8 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
                 );
               })}
 
-              {/* Optimistic sending / failed messages */}
-              {pendingMessages.map((pending) => (
+              {/* Optimistic sending / failed messages (deduplicated against live snapshot) */}
+              {visiblePendingMessages.map((pending) => (
                 <div key={pending.clientId} className="pt-1">
                   <PendingChatBubble
                     pending={pending}

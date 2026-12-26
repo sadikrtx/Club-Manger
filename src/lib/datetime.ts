@@ -184,11 +184,15 @@ export function buildMeetingNoticeBody(input: {
   return lines.join('\n').slice(0, 3000);
 }
 
-export function buildNoticeShareText(notice: NoticeRecord): string {
+export function buildNoticeShareText(
+  notice: NoticeRecord,
+  clubNameEn = 'Club Manager',
+  clubNameBn = '',
+): string {
   const catLabel = NOTICE_CATEGORY_META[notice.category]?.label || 'সাধারণ';
   const lines: string[] = [
-    'Banbaria Genius Student Club',
-    'বানবাড়িয়া জিনিয়াস স্টুডেন্ট ক্লাব',
+    ...(clubNameBn.trim() ? [clubNameBn.trim()] : []),
+    ...(clubNameEn.trim() ? [clubNameEn.trim()] : []),
     '',
     `[${catLabel}] ${notice.title}`,
   ];

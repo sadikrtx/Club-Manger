@@ -14,7 +14,7 @@ interface ClubSwitcherProps {
 
 export function ClubSwitcher({ compact = false }: ClubSwitcherProps) {
   const navigate = useNavigate();
-  const { profile } = useAuth();
+  const { profile, clubProfile } = useAuth();
   const { memberships, activeClubId, switchClub } = usePlatform();
   const [open, setOpen] = useState(false);
 
@@ -25,7 +25,7 @@ export function ClubSwitcher({ compact = false }: ClubSwitcherProps) {
   if (hasBanbaria) {
     items.push({
       id: OWNER_CLUB_ID,
-      nameBn: OFFICIAL_CLUB_NAME_BN,
+      nameBn: clubProfile?.nameBn || OFFICIAL_CLUB_NAME_BN,
       role: isClubRole(profile?.role) ? profile.role : ClubRole.MEMBER,
     });
   }

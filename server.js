@@ -1399,13 +1399,37 @@ ${urls.map(
     res.json({ ok: true });
   });
   if (process.env.NODE_ENV !== "production") {
+    const disableHmr = process.env.DISABLE_HMR === "true" || Boolean(process.env.K_SERVICE) || (process.env.APP_URL || "").toLowerCase().includes("ais-dev-");
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
-        hmr: process.env.DISABLE_HMR === "true" ? false : { server: httpServer }
+        hmr: disableHmr ? false : true,
+        ws: disableHmr ? false : { server: httpServer },
+        watch: disableHmr ? null : {}
       },
       appType: "spa"
     });
+    if (disableHmr) {
+      app.get("/@vite/client", async (_req, res, next) => {
+        try {
+          const result = await vite.transformRequest("/@vite/client");
+          if (!result?.code) {
+            next();
+            return;
+          }
+          const patched = result.code.replace(/transport\.connect\(createHMRHandler\(handleMessage\)\);?/, "").replace("ws.send(JSON.stringify(data));", "ws?.send(JSON.stringify(data));").replace(
+            'else throw new SendBeforeConnectError("send was called before connect");',
+            "else return;"
+          ).replace(
+            'else throw new SendBeforeConnectError("invoke was called before connect");',
+            "else return;"
+          );
+          res.status(200).setHeader("Content-Type", "application/javascript; charset=utf-8").setHeader("Cache-Control", "no-store").end(patched);
+        } catch (err) {
+          next(err);
+        }
+      });
+    }
     app.get("*", async (req, res, next) => {
       const accept = String(req.headers.accept || "");
       const wantsHtml = accept.includes("text/html") || accept.includes("*/*") || accept === "";

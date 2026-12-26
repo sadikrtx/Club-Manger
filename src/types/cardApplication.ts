@@ -73,6 +73,7 @@ export interface MemberApplicationRecord {
   rejectReason: string;
   createdMemberId: string;
   createdMemberNumber: string;
+  requestedRole?: '' | ClubRole;
   assignedRole: '' | ClubRole;
   chandaStartMonth: string;
   createdAt?: Timestamp;
@@ -87,6 +88,7 @@ export interface MemberApplicationSubmitInput {
   address: string;
   profession: string;
   reason: string;
+  requestedRole?: '' | ClubRole;
   photoDataUrl: string | null;
 }
 

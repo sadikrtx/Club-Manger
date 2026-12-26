@@ -505,7 +505,7 @@ export function TeamFormSheet({
             value={name}
             onChange={(e) => setName(e.target.value)}
             maxLength={120}
-            placeholder="যেমন: বানবাড়িয়া জিনিয়াস ক্রিকেট দল"
+            placeholder="যেমন: আমাদের ক্রিকেট দল"
             className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 text-sm text-[#10231C] focus:border-emerald-500 focus:outline-none"
           />
         </div>
@@ -941,7 +941,7 @@ export function MatchFormSheet({
             value={venue}
             onChange={(e) => setVenue(e.target.value)}
             maxLength={200}
-            placeholder="যেমন: বানবাড়িয়া হাই স্কুল মাঠ"
+            placeholder="যেমন: স্থানীয় হাই স্কুল মাঠ"
             className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 text-sm text-[#10231C] focus:border-emerald-500 focus:outline-none"
           />
         </div>

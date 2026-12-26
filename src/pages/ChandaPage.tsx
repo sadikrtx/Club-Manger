@@ -247,7 +247,7 @@ export function ChandaPage({ onToast }: ChandaPageProps) {
           type="search"
           value={chandaSearch}
           onChange={(e) => setChandaSearch(e.target.value)}
-          placeholder="যেমন: নাম, মোবাইল বা BGSC-001"
+          placeholder="যেমন: নাম, মোবাইল বা MEM-001"
           className="min-h-[50px] w-full rounded-2xl border border-white bg-white/90 pl-12 pr-12 text-base text-[#10231C] shadow-sm placeholder:text-[#47635A]/60"
         />
         {chandaSearch && (

@@ -23,10 +23,12 @@ import { BrandMark } from '../components/BrandMark';
 import { BottomSheet } from '../components/BottomSheet';
 import { SkeletonCards } from '../components/SkeletonCards';
 import { db } from '../lib/firebase';
+import { deriveClubMonogram } from '../lib/clubBranding';
 import { toBanglaDigits } from '../lib/format';
+import { ROLE_META } from '../lib/roles';
 import { buildWhatsAppShareUrl } from '../lib/share';
-import { OFFICIAL_CLUB_NAME_BN, OFFICIAL_CLUB_NAME_EN } from '../types/club';
-import { CLUB_TYPE_LABELS, OWNER_CLUB_SLUG, type ClubSlugRecord } from '../types/platform';
+import { COMMITTEE_ROLES, OFFICIAL_CLUB_NAME_BN, OFFICIAL_CLUB_NAME_EN } from '../types/club';
+import { CLUB_TYPE_LABELS, OWNER_CLUB_ID, OWNER_CLUB_SLUG, type ClubSlugRecord } from '../types/platform';
 
 interface PublicClubSnapshot {
   clubNameBn: string;
@@ -97,10 +99,10 @@ export function ClubSlugPublicPage() {
           setClubSlugInfo(
             slugData || {
               slug: OWNER_CLUB_SLUG,
-              clubId: 'banbaria-genius-student-club',
+              clubId: OWNER_CLUB_ID,
               clubNameBn: infoData?.nameBn || OFFICIAL_CLUB_NAME_BN,
               clubNameEn: infoData?.nameEn || OFFICIAL_CLUB_NAME_EN,
-              district: 'বানবাড়িয়া',
+              district: '',
               clubType: 'student',
               hasLogo: Boolean(infoData?.hasLogo),
               isOwnerClub: true,
@@ -263,7 +265,7 @@ export function ClubSlugPublicPage() {
             <div className="flex flex-col items-center">
               <BrandMark
                 logoUrl={snapshot?.logoUrl}
-                monogram={clubSlugInfo.slug === 'banbaria' ? 'BGSC' : (titleBn || 'ক').trim().slice(0, 2)}
+                monogram={deriveClubMonogram(titleEn, titleBn)}
                 size="lg"
               />
               <h1 className="mt-3 text-2xl font-bold text-[#065F46] sm:text-3xl">{titleBn}</h1>
@@ -348,34 +350,49 @@ export function ClubSlugPublicPage() {
         </section>
 
         {/* Public Committee (Name, Role, Photo ONLY) */}
-        {snapshot?.committee && snapshot.committee.length > 0 && (
-          <section className="glass-surface space-y-3 rounded-[24px] p-5">
-            <div className="flex items-center gap-2">
-              <Users className="h-5 w-5 text-[#059669]" />
-              <h2 className="text-base font-bold text-[#10231C]">কমিটি পরিচিতি</h2>
-            </div>
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-              {snapshot.committee.map((m, idx) => (
-                <div
-                  key={`${m.name}_${idx}`}
-                  className="flex items-center gap-3 rounded-2xl border border-[#10231C]/8 bg-white/80 p-3"
-                >
-                  {m.photoUrl ? (
-                    <img src={m.photoUrl} alt={m.name} className="h-11 w-11 rounded-full object-cover" />
-                  ) : (
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-sm font-bold text-[#065F46]">
-                      {(m.name[0] || '?').toUpperCase()}
-                    </div>
-                  )}
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-bold text-[#10231C]">{m.name}</p>
-                    <p className="text-xs font-semibold text-[#065F46]">{m.roleLabel}</p>
-                  </div>
+        {(() => {
+          const roleOrder = COMMITTEE_ROLES.map((r) => (ROLE_META[r]?.label || '').trim());
+          const orderedCommittee = [...(snapshot?.committee || [])]
+            .map((m, origIdx) => {
+              const rank = roleOrder.indexOf((m.roleLabel || '').trim());
+              return { m, origIdx, rank: rank === -1 ? 999 : rank };
+            })
+            .sort((a, b) => (a.rank !== b.rank ? a.rank - b.rank : a.origIdx - b.origIdx))
+            .map((x) => x.m);
+          if (orderedCommittee.length === 0) return null;
+          return (
+            <section className="glass-surface space-y-3 rounded-[24px] p-5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Users className="h-5 w-5 text-[#059669]" />
+                  <h2 className="text-base font-bold text-[#10231C]">
+                    কমিটি পরিচিতি ({toBanglaDigits(orderedCommittee.length)})
+                  </h2>
                 </div>
-              ))}
-            </div>
-          </section>
-        )}
+              </div>
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                {orderedCommittee.map((m, idx) => (
+                  <div
+                    key={`${m.name}_${m.roleLabel}_${idx}`}
+                    className="flex items-center gap-3 rounded-2xl border border-[#10231C]/8 bg-white/80 p-3"
+                  >
+                    {m.photoUrl ? (
+                      <img src={m.photoUrl} alt={m.name} className="h-11 w-11 rounded-full object-cover" />
+                    ) : (
+                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-sm font-bold text-[#065F46]">
+                        {(m.name[0] || '?').toUpperCase()}
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-bold text-[#10231C]">{m.name}</p>
+                      <p className="text-xs font-semibold text-[#065F46]">{m.roleLabel}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          );
+        })()}
 
         {/* Upcoming Events */}
         {snapshot?.upcomingEvents && snapshot.upcomingEvents.length > 0 && (

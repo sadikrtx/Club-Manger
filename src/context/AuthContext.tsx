@@ -79,11 +79,13 @@ interface SignupInput {
   phone: string;
   email: string;
   password: string;
+  requestedRole?: ClubRole | '';
 }
 
 interface PendingSetupDraft {
   name: string;
   phone: string;
+  requestedRole?: ClubRole | '';
 }
 
 export interface PendingGoogleLinkInfo {
@@ -239,11 +241,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const ensurePostBootstrapUserDoc = useCallback(
-    async (user: User, preferredName?: string, preferredPhone?: string) => {
+    async (
+      user: User,
+      preferredName?: string,
+      preferredPhone?: string,
+      preferredRole?: ClubRole | '',
+    ) => {
       const uid = user.uid;
       const email = normalizeEmail(user.email || '');
       const fallbackName = (preferredName || user.displayName || email.split('@')[0] || 'সদস্য').trim();
       const phone = (preferredPhone || '').trim();
+      const safeRequestedRole: ClubRole | '' =
+        preferredRole &&
+        Object.values(ClubRole).includes(preferredRole) &&
+        preferredRole !== ClubRole.PRESIDENT
+          ? preferredRole
+          : '';
 
       // Check pre-approved invite only when email is verified (e.g. Google sign-in)
       if (user.emailVerified && email) {
@@ -296,6 +309,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           bloodGroup: '',
           address: '',
           role: '',
+          ...(safeRequestedRole ? { requestedRole: safeRequestedRole } : {}),
           status: AccountStatus.PENDING,
           hasPhoto: false,
           createdAt: serverTimestamp(),
@@ -322,7 +336,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const resolveMissingProfile = useCallback(
-    async (user: User, preferredName?: string, preferredPhone?: string) => {
+    async (
+      user: User,
+      preferredName?: string,
+      preferredPhone?: string,
+      preferredRole?: ClubRole | '',
+    ) => {
       if (resolvingUidRef.current === user.uid) return;
       resolvingUidRef.current = user.uid;
       try {
@@ -333,7 +352,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setBootstrapState(null);
         }
         setNeedsFirstSetup(false);
-        await ensurePostBootstrapUserDoc(user, preferredName, preferredPhone);
+        await ensurePostBootstrapUserDoc(user, preferredName, preferredPhone, preferredRole);
       } catch (error) {
         console.error('Bootstrap resolution failed:', error);
         setAuthReady(true);
@@ -747,7 +766,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signupWithEmail = useCallback(
-    async ({ name, phone, email, password }: SignupInput) => {
+    async ({ name, phone, email, password, requestedRole }: SignupInput) => {
       await authPersistenceReady;
       setLoginGate('member');
       setGateNotice(null);
@@ -756,15 +775,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const cleanEmail = normalizeEmail(email);
 
       isManualRegisteringRef.current = true;
-      draftRef.current = { name: cleanName, phone: cleanPhone };
-      setSetupDraft({ name: cleanName, phone: cleanPhone });
+      draftRef.current = { name: cleanName, phone: cleanPhone, requestedRole };
+      setSetupDraft({ name: cleanName, phone: cleanPhone, requestedRole });
 
       try {
         const credential = await createUserWithEmailAndPassword(auth, cleanEmail, password);
         if (cleanName) {
           await updateProfile(credential.user, { displayName: cleanName }).catch(() => {});
         }
-        await resolveMissingProfile(credential.user, cleanName, cleanPhone);
+        await resolveMissingProfile(credential.user, cleanName, cleanPhone, requestedRole);
       } finally {
         isManualRegisteringRef.current = false;
       }

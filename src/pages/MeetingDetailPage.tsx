@@ -130,10 +130,10 @@ export function MeetingDetailPage({ onToast }: MeetingDetailPageProps) {
   const demoRoster = useMemo(() => {
     if (activeMembers.length > 0) return activeMembers.slice(0, 6);
     return [
-      { id: 'demo-1', name: 'মোঃ রাশেদুল ইসলাম', memberNumber: 'BGSC-০০১', mobile: '01700000001' },
-      { id: 'demo-2', name: 'তানভীর আহমেদ', memberNumber: 'BGSC-০০২', mobile: '01700000002' },
-      { id: 'demo-3', name: 'সাব্বির হোসেন', memberNumber: 'BGSC-০০৩', mobile: '01700000003' },
-      { id: 'demo-4', name: 'নুসরাত জাহান', memberNumber: 'BGSC-০০৪', mobile: '01700000004' },
+      { id: 'demo-1', name: 'মোঃ রাশেদুল ইসলাম', memberNumber: 'সদস্য-০০১', mobile: '01700000001' },
+      { id: 'demo-2', name: 'তানভীর আহমেদ', memberNumber: 'সদস্য-০০২', mobile: '01700000002' },
+      { id: 'demo-3', name: 'সাব্বির হোসেন', memberNumber: 'সদস্য-০০৩', mobile: '01700000003' },
+      { id: 'demo-4', name: 'নুসরাত জাহান', memberNumber: 'সদস্য-০০৪', mobile: '01700000004' },
     ];
   }, [activeMembers]);
 
@@ -144,7 +144,7 @@ export function MeetingDetailPage({ onToast }: MeetingDetailPageProps) {
       meetingId: 'demo',
       memberId: 'demo-1',
       memberName: 'মোঃ রাশেদুল ইসলাম',
-      memberNumber: 'BGSC-০০১',
+      memberNumber: 'সদস্য-০০১',
       status: AttendanceStatus.PRESENT,
       markedBy: 'demo',
     },
@@ -153,7 +153,7 @@ export function MeetingDetailPage({ onToast }: MeetingDetailPageProps) {
       meetingId: 'demo',
       memberId: 'demo-2',
       memberName: 'তানভীর আহমেদ',
-      memberNumber: 'BGSC-০০২',
+      memberNumber: 'সদস্য-০০২',
       status: AttendanceStatus.PRESENT,
       markedBy: 'demo',
     },
@@ -162,7 +162,7 @@ export function MeetingDetailPage({ onToast }: MeetingDetailPageProps) {
       meetingId: 'demo',
       memberId: 'demo-3',
       memberName: 'সাব্বির হোসেন',
-      memberNumber: 'BGSC-০০৩',
+      memberNumber: 'সদস্য-০০৩',
       status: AttendanceStatus.PRESENT,
       markedBy: 'demo',
     },
@@ -171,7 +171,7 @@ export function MeetingDetailPage({ onToast }: MeetingDetailPageProps) {
       meetingId: 'demo',
       memberId: 'demo-4',
       memberName: 'নুসরাত জাহান',
-      memberNumber: 'BGSC-০০৪',
+      memberNumber: 'সদস্য-০০৪',
       status: AttendanceStatus.ABSENT,
       markedBy: 'demo',
     },

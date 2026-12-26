@@ -185,7 +185,7 @@ export function SocialActivitiesTab({
   };
 
   const copyShareSummary = async (platform: 'wa' | 'fb') => {
-    const clubBn = clubProfile?.nameBn || 'বানবাড়িয়া জিনিয়াস স্টুডেন্ট ক্লাব';
+    const clubBn = clubProfile?.nameBn || clubProfile?.nameEn || 'আমাদের ক্লাব';
     const text =
       platform === 'wa'
         ? buildYearlySocialSummaryWhatsApp(yearlySummary, clubBn)

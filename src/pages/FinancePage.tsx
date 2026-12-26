@@ -4,7 +4,9 @@ import {
   AlertCircle,
   ArrowDownLeft,
   ArrowUpRight,
+  CheckCircle2,
   ChevronRight,
+  CreditCard,
   Landmark,
   Plus,
   Settings,
@@ -19,7 +21,10 @@ import { EntryRowCard } from '../components/EntryRowCard';
 import { ApprovalThresholdSheet } from '../components/ExpenseRequestModals';
 import { FundFormSheet, QuickAddActionSheet } from '../components/FundModals';
 import { SkeletonCards } from '../components/SkeletonCards';
+import { useAuth } from '../context/AuthContext';
+import { useCardApplication } from '../context/CardApplicationContext';
 import { useFinance } from '../context/FinanceContext';
+import { useRoleView } from '../context/RoleViewContext';
 import {
   formatDateBnEn,
   formatMoney,
@@ -28,6 +33,13 @@ import {
   shiftMonth,
 } from '../lib/finance';
 import { toBanglaDigits } from '../lib/format';
+import {
+  canAccessRoute,
+  isCommitteeRole,
+  isExpenseRequesterRole,
+  isFinanceManagerRole,
+} from '../lib/rolePermissions';
+import { ClubRole } from '../types/club';
 import {
   ENTRY_TYPE_META,
   MoneyEntryType,
@@ -43,7 +55,8 @@ export function FinanceSegments({
 }: {
   active: 'summary' | 'chanda' | 'entries' | 'reports';
 }) {
-  const items: Array<{
+  const { effectiveRole } = useRoleView();
+  const allItems: Array<{
     key: 'summary' | 'chanda' | 'entries' | 'reports';
     label: string;
     to: string;
@@ -53,11 +66,14 @@ export function FinanceSegments({
     { key: 'entries', label: 'লেনদেন', to: '/finance/entries' },
     { key: 'reports', label: 'রিপোর্ট', to: '/finance/reports' },
   ];
+  const items = allItems.filter((item) => canAccessRoute(effectiveRole, item.to));
+  if (items.length <= 1) return null;
 
   return (
     <nav
       aria-label="হিসাবের বিভাগ"
-      className="list-card grid grid-cols-4 gap-1 rounded-xl p-1"
+      className="list-card grid gap-1 rounded-xl p-1"
+      style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}
     >
       {items.map((item) => {
         const isCurrent = active === item.key;
@@ -81,10 +97,15 @@ export function FinanceSegments({
 
 export function FinancePage({ onToast }: FinancePageProps) {
   const navigate = useNavigate();
+  const { clubProfile } = useAuth();
+  const { effectiveRole } = useRoleView();
+  const { myMemberRecord } = useCardApplication();
   const {
     funds,
     entries,
     totals,
+    chandaLedgers,
+    chandaSettings,
     totalDueAmount,
     dueMemberCount,
     approvalThreshold,
@@ -93,12 +114,18 @@ export function FinancePage({ onToast }: FinancePageProps) {
     myPendingRequestCount,
     myRejectedRequestCount,
     loading,
-    canManageFinance,
-    isPresident,
-    isCashier,
-    canRequestExpense,
+    canManageFinance: rawCanManageFinance,
+    isPresident: rawIsPresident,
+    isCashier: rawIsCashier,
+    canRequestExpense: rawCanRequestExpense,
     getFundName,
   } = useFinance();
+
+  const isCommitteeView = isCommitteeRole(effectiveRole);
+  const canManageFinance = rawCanManageFinance && isFinanceManagerRole(effectiveRole);
+  const isPresident = rawIsPresident && effectiveRole === ClubRole.PRESIDENT;
+  const isCashier = rawIsCashier && effectiveRole === ClubRole.CASHIER;
+  const canRequestExpense = rawCanRequestExpense && isExpenseRequesterRole(effectiveRole);
 
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
@@ -168,6 +195,129 @@ export function FinancePage({ onToast }: FinancePageProps) {
     setFormType(entry.type);
     setFormOpen(true);
   };
+
+  const myLedger = myMemberRecord ? chandaLedgers[myMemberRecord.id] : undefined;
+  const myDueAmount = myLedger?.totalDue ?? 0;
+  const myPaidThisYear = myLedger?.paidThisYear ?? 0;
+  const myEntries = useMemo(
+    () =>
+      myMemberRecord
+        ? entries.filter((e) => e.memberId === myMemberRecord.id).slice(0, 20)
+        : [],
+    [entries, myMemberRecord],
+  );
+
+  if (!isCommitteeView) {
+    return (
+      <div className="space-y-4 pb-8">
+        <section className="overflow-hidden rounded-[22px] bg-[#065F46] p-5 text-white sm:p-6">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="text-xs font-semibold text-emerald-100">আমার চাঁদা ও বকেয়া</p>
+              <p className="mt-1 text-3xl font-bold tracking-tight tabular-nums sm:text-4xl">
+                {myDueAmount > 0 ? formatMoney(myDueAmount) : formatMoney(0)}
+              </p>
+              <p className="mt-1 text-xs text-emerald-100">
+                {myMemberRecord
+                  ? myDueAmount > 0
+                    ? `${toBanglaDigits(myLedger?.dueMonths.length ?? 0)} মাসের চাঁদা বাকি আছে`
+                    : 'আপনার সব মাসিক চাঁদা পরিশোধিত আছে'
+                  : 'আপনার সদস্য প্রোফাইল লিংক হলে বকেয়া ও রসিদ এখানে দেখাবে'}
+              </p>
+            </div>
+            <Link
+              to="/card"
+              className="tap-scale inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-white px-4 text-xs font-bold text-[#065F46] hover:bg-emerald-50"
+            >
+              <CreditCard className="h-4 w-4" />
+              <span>আমার কার্ড</span>
+            </Link>
+          </div>
+
+          <div className="mt-4 grid grid-cols-2 gap-3 border-t border-white/15 pt-4">
+            <div className="rounded-xl bg-white/10 p-3">
+              <p className="text-xs text-emerald-100">এই বছর পরিশোধিত</p>
+              <p className="mt-1 text-lg font-bold tabular-nums text-white">
+                {formatMoney(myPaidThisYear)}
+              </p>
+            </div>
+            <div className="rounded-xl bg-white/10 p-3">
+              <p className="text-xs text-emerald-100">মাসিক চাঁদার হার</p>
+              <p className="mt-1 text-lg font-bold tabular-nums text-white">
+                {chandaSettings && chandaSettings.amount > 0
+                  ? formatMoney(chandaSettings.amount)
+                  : 'নির্ধারিত হয়নি'}
+              </p>
+            </div>
+          </div>
+        </section>
+
+        {myLedger && myLedger.dueMonths.length > 0 && (
+          <section className="list-card rounded-[22px] p-4 space-y-2.5">
+            <h2 className="text-sm font-bold text-[#10231C]">বকেয়া মাসের তালিকা</h2>
+            <div className="flex flex-wrap gap-1.5">
+              {myLedger.dueMonths.map((item) => (
+                <span
+                  key={item.month}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800"
+                >
+                  <span>{formatMonthLabel(item.month)}</span>
+                  <span className="tabular-nums">({formatMoney(item.due)})</span>
+                </span>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {clubProfile?.bkashNumber && (
+          <section className="list-card flex items-center gap-3 rounded-[22px] p-4">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-pink-50 text-pink-700">
+              <Wallet className="h-5 w-5" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-[#10231C]">চাঁদা পাঠানোর bKash নম্বর</p>
+              <p className="text-sm font-bold tabular-nums text-[#065F46]">
+                {toBanglaDigits(clubProfile.bkashNumber)}
+              </p>
+            </div>
+          </section>
+        )}
+
+        <section className="space-y-3">
+          <h2 className="px-1 text-base font-bold text-[#10231C]">আমার পরিশোধের ইতিহাস</h2>
+          {loading ? (
+            <SkeletonCards count={2} />
+          ) : myEntries.length === 0 ? (
+            <EmptyState
+              icon={CheckCircle2}
+              title="আপনার নামে কোনো লেনদেন নেই"
+              description="কোষাধ্যক্ষ বা সভাপতি আপনার চাঁদা জমা নিলে রসিদ ও বিবরণ এখানে দেখাবে।"
+            />
+          ) : (
+            <div className="space-y-2.5">
+              {myEntries.map((entry) => (
+                <EntryRowCard
+                  key={entry.id}
+                  entry={entry}
+                  fundName={getFundName(entry.fundId)}
+                  toFundName={entry.toFundId ? getFundName(entry.toFundId) : undefined}
+                  onClick={() => setSelectedEntry(entry)}
+                />
+              ))}
+            </div>
+          )}
+        </section>
+
+        <EntryDetailSheet
+          entry={selectedEntry}
+          open={Boolean(selectedEntry)}
+          onClose={() => setSelectedEntry(null)}
+          onEdit={handleEdit}
+          onToast={onToast}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">

@@ -27,6 +27,7 @@ import { isClubRole } from '../lib/roles';
 import { firstLinePreview } from '../lib/chatTime';
 import { useAuth } from './AuthContext';
 import { useMembers } from './MembersContext';
+import { useRoleView } from './RoleViewContext';
 import {
   AccountStatus,
   ClubRole,
@@ -134,26 +135,28 @@ const ChatContext = createContext<ChatContextValue | null>(null);
 
 export function ChatProvider({ children }: { children: ReactNode }) {
   const { firebaseUser, profile, avatarUrl } = useAuth();
+  const { effectiveRole } = useRoleView();
   const { members, photoMap } = useMembers();
 
   const uid = firebaseUser?.uid || '';
-  const role = isClubRole(profile?.role) ? profile.role : null;
+  const actualRole = isClubRole(profile?.role) ? profile.role : null;
   const isApproved = Boolean(
-    firebaseUser && profile?.status === AccountStatus.APPROVED && role,
+    firebaseUser && profile?.status === AccountStatus.APPROVED && actualRole,
   );
-  const isCommittee =
-    isApproved &&
-    role !== null &&
-    [
-      ClubRole.PRESIDENT,
-      ClubRole.GENERAL_SECRETARY,
-      ClubRole.CASHIER,
-      ClubRole.SPORTS_SECRETARY,
-      ClubRole.SOCIAL_WELFARE_SECRETARY,
-    ].includes(role);
+  const COMMITTEE_LIST = [
+    ClubRole.PRESIDENT,
+    ClubRole.GENERAL_SECRETARY,
+    ClubRole.CASHIER,
+    ClubRole.SPORTS_SECRETARY,
+    ClubRole.SOCIAL_WELFARE_SECRETARY,
+  ];
+  const isActualCommittee =
+    isApproved && actualRole !== null && COMMITTEE_LIST.includes(actualRole);
+  const isCommittee = isApproved && COMMITTEE_LIST.includes(effectiveRole);
   const isManager =
     isApproved &&
-    (role === ClubRole.PRESIDENT || role === ClubRole.GENERAL_SECRETARY);
+    (effectiveRole === ClubRole.PRESIDENT ||
+      effectiveRole === ClubRole.GENERAL_SECRETARY);
 
   const accessibleRooms = useMemo<ChatRoomId[]>(() => {
     if (!isApproved) return [];
@@ -186,6 +189,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 
   const deletedCacheRef = useRef<Map<string, boolean>>(new Map());
   const deletedInflightRef = useRef<Map<string, Promise<boolean>>>(new Map());
+  const readStatesRef = useRef(readStates);
+  readStatesRef.current = readStates;
 
   // Unique member name -> photo map for sender avatar lookup
   const uniqueMemberPhotoByName = useMemo(() => {
@@ -386,9 +391,9 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   const markRoomRead = useCallback(
     async (roomId: ChatRoomId) => {
       if (!uid || !isApproved) return;
-      if (roomId === ChatRoomId.COMMITTEE && !isCommittee) return;
+      if (roomId === ChatRoomId.COMMITTEE && !isActualCommittee) return;
       const stateId = `${roomId}_${uid}`;
-      const existingMuted = Boolean(readStates[roomId]?.muted);
+      const existingMuted = Boolean(readStatesRef.current[roomId]?.muted);
       try {
         await setDoc(
           doc(db, 'chatReadStates', stateId),
@@ -406,16 +411,17 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         console.warn('markRoomRead failed', err);
       }
     },
-    [uid, isApproved, isCommittee, readStates],
+    [uid, isApproved, isActualCommittee],
   );
 
   const toggleRoomMute = useCallback(
     async (roomId: ChatRoomId): Promise<boolean> => {
       if (!uid || !isApproved) return false;
-      if (roomId === ChatRoomId.COMMITTEE && !isCommittee) return false;
+      if (roomId === ChatRoomId.COMMITTEE && !isActualCommittee) return false;
       const stateId = `${roomId}_${uid}`;
-      const nextMuted = !Boolean(readStates[roomId]?.muted);
-      const existingLastRead = readStates[roomId]?.lastReadAt ?? null;
+      const currentState = readStatesRef.current[roomId];
+      const nextMuted = !Boolean(currentState?.muted);
+      const existingLastRead = currentState?.lastReadAt ?? null;
       try {
         const payload: Record<string, unknown> = {
           id: stateId,
@@ -434,7 +440,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         throw err;
       }
     },
-    [uid, isApproved, isCommittee, readStates],
+    [uid, isApproved, isActualCommittee],
   );
 
   const updatePending = useCallback(
@@ -469,8 +475,10 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 
   const sendMessage = useCallback(
     async (input: SendMessageInput): Promise<boolean> => {
-      if (!uid || !profile || !role || !isApproved) return false;
-      if (input.roomId === ChatRoomId.COMMITTEE && !isCommittee) return false;
+      if (!uid || !profile || !actualRole || !isApproved) return false;
+      if (input.roomId === ChatRoomId.COMMITTEE && !isCommittee && !isActualCommittee) {
+        return false;
+      }
 
       const trimmedText = input.text.trim();
       const hasFile = Boolean(input.file);
@@ -523,11 +531,11 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           }));
         }
 
-        const batch = writeBatch(db);
         const msgRef = doc(db, 'chatRooms', input.roomId, 'messages', clientId);
         const roomRef = doc(db, 'chatRooms', input.roomId);
+        const photoRef = doc(db, 'chatRooms', input.roomId, 'photos', clientId);
 
-        batch.set(msgRef, {
+        const messagePayload = {
           id: clientId,
           roomId: input.roomId,
           type: msgType,
@@ -535,7 +543,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           hasPhoto: Boolean(compressedPhoto),
           senderUid: uid,
           senderName: profile.name,
-          senderRole: role,
+          senderRole: actualRole,
           replyToId: input.replyTo?.id || '',
           replyToSenderName: input.replyTo?.senderName || '',
           replyToText: input.replyTo
@@ -550,17 +558,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           pinned: false,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
-        });
-
-        if (compressedPhoto) {
-          batch.set(doc(db, 'chatRooms', input.roomId, 'photos', clientId), {
-            messageId: clientId,
-            roomId: input.roomId,
-            dataUrl: compressedPhoto,
-            senderUid: uid,
-            createdAt: serverTimestamp(),
-          });
-        }
+        };
 
         const previewText =
           msgType === ChatMessageType.PHOTO
@@ -569,8 +567,25 @@ export function ChatProvider({ children }: { children: ReactNode }) {
               : 'ছবি'
             : firstLinePreview(trimmedText, 160);
 
-        const existingMeta = roomMeta[input.roomId];
-        if (existingMeta) {
+        let roomExists = Boolean(roomMeta[input.roomId]);
+        if (!roomExists) {
+          const roomSnap = await getDoc(roomRef).catch(() => null);
+          roomExists = Boolean(roomSnap?.exists());
+        }
+
+        const batch = writeBatch(db);
+        batch.set(msgRef, messagePayload);
+        if (compressedPhoto) {
+          batch.set(photoRef, {
+            messageId: clientId,
+            roomId: input.roomId,
+            dataUrl: compressedPhoto,
+            senderUid: uid,
+            createdAt: serverTimestamp(),
+          });
+        }
+
+        if (roomExists) {
           batch.update(roomRef, {
             lastMessageId: clientId,
             lastMessageText: previewText,
@@ -595,7 +610,23 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           });
         }
 
-        await batch.commit();
+        try {
+          await batch.commit();
+        } catch (batchErr) {
+          console.warn('Chat room batch commit failed, retrying direct message write:', batchErr);
+          const fallbackBatch = writeBatch(db);
+          fallbackBatch.set(msgRef, messagePayload);
+          if (compressedPhoto) {
+            fallbackBatch.set(photoRef, {
+              messageId: clientId,
+              roomId: input.roomId,
+              dataUrl: compressedPhoto,
+              senderUid: uid,
+              createdAt: serverTimestamp(),
+            });
+          }
+          await fallbackBatch.commit();
+        }
 
         // Warm photo cache immediately so zero flicker after send
         if (compressedPhoto) {
@@ -608,6 +639,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         void markRoomRead(input.roomId);
         return true;
       } catch (err) {
+        console.warn('sendMessage failed:', err);
         const msg =
           err instanceof Error && /[\u0980-\u09FF]/.test(err.message)
             ? err.message
@@ -622,7 +654,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         return false;
       }
     },
-    [uid, profile, role, isApproved, isCommittee, roomMeta, updatePending, markRoomRead],
+    [uid, profile, actualRole, isApproved, isCommittee, isActualCommittee, roomMeta, updatePending, markRoomRead],
   );
 
   const editMessage = useCallback(
@@ -687,7 +719,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 
   const deleteMessage = useCallback(
     async (roomId: ChatRoomId, msg: ChatMessageRecord, isModeration: boolean) => {
-      if (!uid || !profile || !role || !isApproved) throw new Error('অনুমতি নেই।');
+      if (!uid || !profile || !actualRole || !isApproved) throw new Error('অনুমতি নেই।');
       if (msg.deleted || msg.type === ChatMessageType.SYSTEM) return;
       if (isModeration && !isManager) throw new Error('শুধু সভাপতি বা সাধারণ সম্পাদক এটি করতে পারবেন।');
       if (!isModeration && msg.senderUid !== uid) throw new Error('আপনি শুধু নিজের বার্তা মুছতে পারবেন।');
@@ -739,7 +771,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           originalSenderName: msg.senderName,
           deletedByUid: uid,
           deletedByName: profile.name,
-          deletedByRole: role,
+          deletedByRole: actualRole,
           createdAt: serverTimestamp(),
         });
 
@@ -776,7 +808,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         throw new Error('বার্তাটি মুছে ফেলা যায়নি। আবার চেষ্টা করুন।');
       }
     },
-    [uid, profile, role, isApproved, isManager, roomMeta],
+    [uid, profile, actualRole, isApproved, isManager, roomMeta],
   );
 
   const pinMessage = useCallback(

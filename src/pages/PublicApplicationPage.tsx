@@ -23,8 +23,11 @@ import { usePublicClubBrand } from '../hooks/usePublicClubBrand';
 import { db } from '../lib/firebase';
 import { compressImageToDataUrl } from '../lib/image';
 import { isValidBdMobile, normalizeMobile, toEnglishDigits } from '../lib/members';
+import { deriveClubMonogram } from '../lib/clubBranding';
+import { ROLE_META, ROLE_ORDER, isClubRole } from '../lib/roles';
 import { JoinClubPage } from './JoinClubPage';
 import {
+  ClubRole,
   MEMBER_BLOOD_GROUPS,
   type MemberBloodGroup,
 } from '../types/club';
@@ -69,6 +72,12 @@ export function PublicApplicationPage() {
   const [bloodGroup, setBloodGroup] = useState<MemberBloodGroup | ''>('');
   const [address, setAddress] = useState('');
   const [profession, setProfession] = useState('');
+  const initialRoleParam = searchParams.get('role');
+  const [requestedRole, setRequestedRole] = useState<ClubRole>(
+    isClubRole(initialRoleParam) && initialRoleParam !== ClubRole.PRESIDENT
+      ? initialRoleParam
+      : ClubRole.MEMBER,
+  );
   const [reason, setReason] = useState('');
   const [photoDataUrl, setPhotoDataUrl] = useState<string | null>(null);
 
@@ -171,7 +180,16 @@ export function PublicApplicationPage() {
 
     setSubmitting(true);
     try {
-      const targetClubId = isTenantClub && brand.clubId ? brand.clubId : OWNER_CLUB_ID;
+      const targetClubId = isTenantClub && brand.clubId
+        ? brand.clubId
+        : brand.isOwnerClub
+          ? OWNER_CLUB_ID
+          : '';
+      if (!targetClubId) {
+        setError('ক্লাবটি সঠিকভাবে শনাক্ত করা যায়নি। পুনরায় ক্লাব নির্বাচন করুন।');
+        setSubmitting(false);
+        return;
+      }
       const writePendingMembershipIfSignedIn = async () => {
         if (!firebaseUser) return;
         const memRef = doc(db, 'clubMemberships', `${firebaseUser.uid}_${targetClubId}`);
@@ -184,8 +202,9 @@ export function PublicApplicationPage() {
             clubNameBn: (brand.nameBn || 'ক্লাব').slice(0, 140),
             clubSlug: (brand.slug || effectiveSlug).slice(0, 80),
             role: 'member',
+            appliedRole: requestedRole,
             status: 'pending',
-            approverName: 'সভাপতি',
+            approverName: 'ক্লাব সভাপতি',
             ...(inviteId ? { inviteId: inviteId.slice(0, 128) } : {}),
             updatedAt: serverTimestamp(),
             createdAt: serverTimestamp(),
@@ -206,6 +225,7 @@ export function PublicApplicationPage() {
           email: cleanEmail.slice(0, 128),
           bloodGroup,
           address: cleanAddress.slice(0, 300),
+          requestedRole,
           note: [profession.trim(), reason.trim(), inviteId ? `invite:${inviteId}` : '']
             .filter(Boolean)
             .join(' · ')
@@ -246,6 +266,7 @@ export function PublicApplicationPage() {
         rejectReason: '',
         createdMemberId: '',
         createdMemberNumber: '',
+        requestedRole,
         assignedRole: '',
         chandaStartMonth: '',
         createdAt: serverTimestamp(),
@@ -344,7 +365,7 @@ export function PublicApplicationPage() {
 
         {/* Locked Club Indicator */}
         <div className="flex items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/90 px-4 py-3 text-xs text-[#065F46]">
-          <BrandMark logoUrl={logoUrl} monogram={brand.isOwnerClub ? 'BGSC' : (clubNameBn || 'ক').trim().slice(0, 2)} size="sm" className="!h-9 !w-9 shrink-0" />
+          <BrandMark logoUrl={logoUrl} monogram={deriveClubMonogram(clubNameEn, clubNameBn)} size="sm" className="!h-9 !w-9 shrink-0" />
           <div className="min-w-0 flex-1">
             <p className="font-bold truncate">আবেদন যাচ্ছে: {clubNameBn}</p>
             <p className="text-[11px] text-[#47635A]">
@@ -390,7 +411,7 @@ export function PublicApplicationPage() {
                 </Link>
               ) : (
                 <Link
-                  to={`${basePrefix}/signup${inviteId ? `?invite=${encodeURIComponent(inviteId)}` : ''}`}
+                  to={`${basePrefix}/signup?role=${encodeURIComponent(requestedRole)}${inviteId ? `&invite=${encodeURIComponent(inviteId)}` : ''}`}
                   className="tap-scale flex min-h-[50px] w-full items-center justify-center rounded-2xl bg-[#059669] px-4 text-sm font-bold text-white hover:bg-[#065F46]"
                 >
                   অ্যাকাউন্ট খুলে স্ট্যাটাস দেখুন
@@ -608,6 +629,24 @@ export function PublicApplicationPage() {
                 className={inputCls()}
                 maxLength={CARD_APP_LIMITS.PROFESSION_MAX}
               />
+            </div>
+
+            <div>
+              <label htmlFor="apply-role" className={labelCls}>
+                আবেদিত পদ (কোন পদের জন্য আবেদন করছেন)
+              </label>
+              <select
+                id="apply-role"
+                value={requestedRole}
+                onChange={(e) => setRequestedRole(e.target.value as ClubRole)}
+                className={inputCls()}
+              >
+                {ROLE_ORDER.filter((r) => r !== ClubRole.PRESIDENT).map((r) => (
+                  <option key={r} value={r}>
+                    {ROLE_META[r].label}
+                  </option>
+                ))}
+              </select>
             </div>
 
             <div className="lg:col-span-2">

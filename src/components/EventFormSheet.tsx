@@ -314,7 +314,7 @@ export function EventFormSheet({
             maxLength={EVENT_LIMITS.placeMax}
             value={place}
             onChange={(e) => setPlace(e.target.value)}
-            placeholder="যেমন: বানবাড়িয়া উচ্চ বিদ্যালয় মাঠ"
+            placeholder="যেমন: স্থানীয় উচ্চ বিদ্যালয় মাঠ"
             className="min-h-[50px] w-full rounded-2xl border border-[#065F46]/15 bg-white px-4 text-base text-[#10231C] placeholder:text-[#47635A]/60"
           />
         </div>

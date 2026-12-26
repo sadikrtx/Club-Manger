@@ -19,11 +19,13 @@ import {
   X,
 } from 'lucide-react';
 import { BottomSheet } from './BottomSheet';
+import { useAuth } from '../context/AuthContext';
 import { useEvents } from '../context/EventsContext';
 import { useGallery } from '../context/GalleryContext';
 import { useSocial } from '../context/SocialContext';
 import { useSports } from '../context/SportsContext';
 import { useTournament } from '../context/TournamentContext';
+import { deriveDownloadSlug } from '../lib/clubBranding';
 import { getTodayLocalDate } from '../lib/datetime';
 import { compressImageToDataUrl } from '../lib/image';
 import { MemberStatus, type MemberRecord } from '../types/club';
@@ -580,6 +582,9 @@ export function PhotoViewerModal({
     setAlbumCover,
     movePhotoToTrash,
   } = useGallery();
+  const { clubProfile } = useAuth();
+  const activeClubLabel = clubProfile?.nameBn || clubProfile?.nameEn || 'ক্লাব';
+  const filePrefix = deriveDownloadSlug(clubProfile?.nameEn, clubProfile?.nameBn);
 
   const [index, setIndex] = useState(initialIndex);
   const [fullUrlCache, setFullUrlCache] = useState<Record<string, string>>({});
@@ -666,7 +671,7 @@ export function PhotoViewerModal({
   const handleDownload = () => {
     const a = document.createElement('a');
     a.href = displaySrc;
-    a.download = `bgsc-${photo.id}.jpg`;
+    a.download = `${filePrefix}-${photo.id}.jpg`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -675,13 +680,13 @@ export function PhotoViewerModal({
 
   const handleShare = async () => {
     const shareText = photo.caption
-      ? `${photo.caption} — বানবাড়িয়া জিনিয়াস স্টুডেন্ট ক্লাব`
-      : 'বানবাড়িয়া জিনিয়াস স্টুডেন্ট ক্লাবের গ্যালারি ছবি';
+      ? `${photo.caption} — ${activeClubLabel}`
+      : `${activeClubLabel}-এর গ্যালারি ছবি`;
     if (navigator.share) {
       try {
         const res = await fetch(displaySrc);
         const blob = await res.blob();
-        const file = new File([blob], `bgsc-${photo.id}.jpg`, { type: 'image/jpeg' });
+        const file = new File([blob], `${filePrefix}-${photo.id}.jpg`, { type: 'image/jpeg' });
         if (navigator.canShare && navigator.canShare({ files: [file] })) {
           await navigator.share({ title: album?.name || 'ক্লাব গ্যালারি', text: shareText, files: [file] });
           return;
@@ -1329,8 +1334,8 @@ export function AwardFormSheet({
               onChange={(e) => setRecipientName(e.target.value)}
               placeholder={
                 recipientType === AwardRecipientType.CLUB
-                  ? 'যেমন: বানবাড়িয়া জিনিয়াস স্টুডেন্ট ক্লাব'
-                  : 'যেমন: বানবাড়িয়া একাদশ'
+                  ? 'যেমন: আমাদের ক্লাব'
+                  : 'যেমন: ক্লাব একাদশ'
               }
               className={INPUT_CLASS}
             />

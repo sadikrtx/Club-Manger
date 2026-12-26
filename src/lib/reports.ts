@@ -557,10 +557,14 @@ export function buildFinancialReport(params: {
   };
 }
 
-export function buildShareSummaryText(report: FinancialReport, clubNameEn: string): string {
+export function buildShareSummaryText(
+  report: FinancialReport,
+  clubNameEn: string,
+  clubNameBn?: string,
+): string {
   const lines: string[] = [
     `${clubNameEn}`,
-    `বানবাড়িয়া জিনিয়াস স্টুডেন্ট ক্লাব`,
+    ...(clubNameBn ? [clubNameBn] : []),
     `${report.period.label}`,
     `────────────────────`,
     `মোট আয়: ${formatMoney(report.income)}`,

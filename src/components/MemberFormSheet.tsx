@@ -542,7 +542,7 @@ export function MemberFormSheet({
             maxLength={MEMBER_FIELD_LIMITS.ADDRESS_MAX}
             value={address}
             onChange={(e) => setAddress(e.target.value)}
-            placeholder="যেমন: বানবাড়িয়া, উপজেলা, জেলা"
+            placeholder="যেমন: গ্রাম/এলাকা, উপজেলা, জেলা"
             className="min-h-[50px] w-full rounded-2xl border border-[#065F46]/15 bg-white px-4 text-base text-[#10231C] placeholder:text-[#47635A]/60 focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
           />
         </div>

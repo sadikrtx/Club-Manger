@@ -82,6 +82,7 @@ export interface UserProfile {
   address: string;
   dateOfBirth?: string;
   role: ClubRole | '';
+  requestedRole?: ClubRole | '';
   status: AccountStatus;
   hasPhoto: boolean;
   disabled?: boolean;

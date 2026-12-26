@@ -20,10 +20,14 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { db, handleFirestoreError } from '../lib/firebase';
+import { resolveEffectiveClubId } from '../lib/clubScope';
 import { normalizeEmail } from '../lib/errors';
 import { formatMemberNumber, getTodayIso, normalizeMobile } from '../lib/members';
+import { syncPublicClubSnapshot } from '../lib/publicClubSync';
 import { useAuth } from './AuthContext';
 import { useMembers } from './MembersContext';
+import { usePlatform } from './PlatformContext';
+import { OWNER_CLUB_SLUG } from '../types/platform';
 import {
   AccountStatus,
   ClubRole,
@@ -85,6 +89,7 @@ const CardApplicationContext = createContext<CardApplicationContextValue | null>
 export function CardApplicationProvider({ children }: { children: ReactNode }) {
   const { firebaseUser, profile, clubProfile, clubLogoUrl } = useAuth();
   const { members, photoMap } = useMembers();
+  const { activeClub } = usePlatform();
 
   const isApproved =
     Boolean(firebaseUser) &&
@@ -530,9 +535,22 @@ export function CardApplicationProvider({ children }: { children: ReactNode }) {
       }
 
       if (!createdMember) throw new Error('approve_failed');
-      return createdMember;
+      const savedMember: MemberRecord = createdMember;
+      const nextMembers = [...members, savedMember];
+      const nextPhotoMap =
+        hasPhoto && app.photoDataUrl
+          ? { ...photoMap, [savedMember.id]: app.photoDataUrl }
+          : photoMap;
+      void syncPublicClubSnapshot({
+        slug: activeClub?.slug || OWNER_CLUB_SLUG,
+        clubId: resolveEffectiveClubId(activeClub?.id),
+        members: nextMembers,
+        photoMap: nextPhotoMap,
+        updatedBy: firebaseUser.uid,
+      });
+      return savedMember;
     },
-    [firebaseUser, isManager, clubProfile, clubLogoUrl, actorName],
+    [firebaseUser, isManager, clubProfile, clubLogoUrl, actorName, members, photoMap, activeClub?.slug, activeClub?.id],
   );
 
   const rejectApplication = useCallback(

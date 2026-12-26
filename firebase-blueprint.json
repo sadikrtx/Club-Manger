@@ -1485,6 +1485,10 @@
       "schema": { "$ref": "#/entities/ChatModerationLog" },
       "description": "President/GS-only audit trail for moderation message deletions."
     },
+    "/clubs/{clubId}/committeeChatMessages/{messageId}": {
+      "schema": { "type": "object" },
+      "description": "Committee-only realtime chat messages strictly isolated per club."
+    },
     "/sportsPlayers/{playerId}": {
       "schema": { "$ref": "#/entities/SportsPlayer" },
       "description": "Players linked to existing club members per sport."

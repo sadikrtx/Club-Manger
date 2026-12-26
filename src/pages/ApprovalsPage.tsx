@@ -23,10 +23,14 @@ import { BottomSheet } from '../components/BottomSheet';
 import { useAuth } from '../context/AuthContext';
 import { useRoleView } from '../context/RoleViewContext';
 import { useMembers } from '../context/MembersContext';
+import { usePlatform } from '../context/PlatformContext';
 import { db, handleFirestoreError } from '../lib/firebase';
+import { resolveEffectiveClubId } from '../lib/clubScope';
 import { getSaveErrorMessage, isValidEmail, normalizeEmail } from '../lib/errors';
 import { toBanglaDigits } from '../lib/format';
+import { syncPublicClubSnapshot } from '../lib/publicClubSync';
 import { ROLE_META, ROLE_ORDER, isClubRole } from '../lib/roles';
+import { OWNER_CLUB_SLUG } from '../types/platform';
 import {
   AccountStatus,
   ClubRole,
@@ -53,7 +57,8 @@ const ROLE_GUIDE: Array<{ role: ClubRole; perms: string }> = [
 export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
   const { firebaseUser, profile, allUsers, preApprovedList, bootstrapState } = useAuth();
   const { effectiveRole } = useRoleView();
-  const { members } = useMembers();
+  const { members, photoMap } = useMembers();
+  const { activeClub } = usePlatform();
   const [activeTab, setActiveTab] = useState<TabKey>('pending');
   const [roleSelections, setRoleSelections] = useState<Record<string, ClubRole>>({});
   const [busyUid, setBusyUid] = useState<string | null>(null);
@@ -91,6 +96,13 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
     return null;
   }
 
+  const getRequestedRoleFallback = (user: UserProfile): ClubRole => {
+    if (isClubRole(user.requestedRole) && user.requestedRole !== ClubRole.PRESIDENT) {
+      return user.requestedRole;
+    }
+    return ClubRole.MEMBER;
+  };
+
   const getSelectedRole = (uid: string, fallback: ClubRole = ClubRole.MEMBER): ClubRole =>
     roleSelections[uid] || fallback;
 
@@ -99,7 +111,7 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
   };
 
   const handleApprove = async (target: UserProfile) => {
-    const chosenRole = getSelectedRole(target.uid, ClubRole.MEMBER);
+    const chosenRole = getSelectedRole(target.uid, getRequestedRoleFallback(target));
     if (chosenRole === ClubRole.PRESIDENT) {
       onToast('error', 'ক্লাবে একজন সভাপতি আছেন। পদবি হস্তান্তর করতে ভূমিকা ট্যাবে যান।');
       return;
@@ -269,6 +281,18 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
       }
 
       await batch.commit();
+      const updatedMembers = members.map((m) => {
+        if (oldMember && m.id === oldMember.id) return { ...m, role: ClubRole.MEMBER };
+        if (newMember && m.id === newMember.id) return { ...m, role: ClubRole.PRESIDENT };
+        return m;
+      });
+      void syncPublicClubSnapshot({
+        slug: activeClub?.slug || OWNER_CLUB_SLUG,
+        clubId: resolveEffectiveClubId(activeClub?.id),
+        members: updatedMembers,
+        photoMap,
+        updatedBy: firebaseUser.uid,
+      });
       setTransferTarget(null);
       onToast('success', `সভাপতির দায়িত্ব ${transferTarget.name}-এর কাছে হস্তান্তর হয়েছে।`);
     } catch (err) {
@@ -422,7 +446,8 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
           ) : (
             <div className="space-y-3 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0">
             {pendingUsers.map((user) => {
-              const selected = getSelectedRole(user.uid, ClubRole.MEMBER);
+              const requestedDefault = getRequestedRoleFallback(user);
+              const selected = getSelectedRole(user.uid, requestedDefault);
               const busy = busyUid === user.uid;
               return (
                 <article key={user.uid} className="list-card card-hover flex h-full flex-col justify-between rounded-[22px] p-4 space-y-3">
@@ -431,9 +456,14 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
                       <Clock className="h-5 w-5" />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <h2 className="break-words text-base font-bold text-[#10231C]">
-                        {user.name}
-                      </h2>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <h2 className="break-words text-base font-bold text-[#10231C]">
+                          {user.name}
+                        </h2>
+                        <span className="rounded-lg bg-sky-50 px-2 py-0.5 text-[11px] font-bold text-sky-800">
+                          আবেদিত পদ: {ROLE_META[requestedDefault].label}
+                        </span>
+                      </div>
                       <p className="break-all text-sm text-[#47635A]">{user.email}</p>
                       {user.phone && (
                         <p className="mt-0.5 text-sm text-[#47635A]">{user.phone}</p>
@@ -688,7 +718,7 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
           ) : (
             <div className="space-y-3 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0">
             {rejectedUsers.map((user) => {
-              const selected = getSelectedRole(user.uid, ClubRole.MEMBER);
+              const selected = getSelectedRole(user.uid, getRequestedRoleFallback(user));
               const busy = busyUid === user.uid;
               return (
                 <article key={user.uid} className="list-card card-hover rounded-[22px] p-4 space-y-3">

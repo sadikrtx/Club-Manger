@@ -55,6 +55,9 @@ export function PendingGoogleLinkPrompt() {
       <p className="mt-1.5 text-xs leading-relaxed text-[#10231C] dark:text-emerald-100/85">
         <strong className="break-all">{pendingGoogleLink.email}</strong>-এর বর্তমান পাসওয়ার্ড দিয়ে Google যুক্ত করুন।
       </p>
+      <p className="mt-1.5 rounded-xl border border-amber-200 bg-amber-50/90 px-2.5 py-2 text-[11px] leading-relaxed text-amber-950 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+        সতর্কতা: এখানে শুধু <strong>{pendingGoogleLink.email}</strong> ইমেইলের পাসওয়ার্ডই কাজ করবে। অন্য ইমেইলের অ্যাকাউন্ট হলে আগে নিবন্ধিত ইমেইল দিয়ে লগইন করুন।
+      </p>
 
       <form onSubmit={handleSubmit} className="mt-3 space-y-2.5" noValidate>
         {err && <AuthErrorAlert message={err} />}

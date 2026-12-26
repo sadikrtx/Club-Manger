@@ -28,7 +28,7 @@ import {
   getCurrentMonth,
 } from '../lib/finance';
 import { getBloodGroupLabel } from '../lib/members';
-import { ROLE_META } from '../lib/roles';
+import { ROLE_META, isClubRole } from '../lib/roles';
 import { ClubRole, OFFICIAL_CLUB_NAME_BN } from '../types/club';
 import { OWNER_CLUB_SLUG } from '../types/platform';
 import {
@@ -47,6 +47,13 @@ const ROLE_OPTIONS: ClubRole[] = [
   ClubRole.GENERAL_SECRETARY,
   ClubRole.PRESIDENT,
 ];
+
+function getDefaultApplicationRole(app: MemberApplicationRecord): ClubRole {
+  if (isClubRole(app.requestedRole) && app.requestedRole !== ClubRole.PRESIDENT) {
+    return app.requestedRole;
+  }
+  return ClubRole.MEMBER;
+}
 
 export function MemberApplicationsPage() {
   const {
@@ -77,11 +84,11 @@ export function MemberApplicationsPage() {
   const [qrDataUrl, setQrDataUrl] = useState('');
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
-  const { activeClub } = usePlatform();
-  const clubSlug = activeClub?.slug || OWNER_CLUB_SLUG;
+  const { activeClub, isOwnerClubActive } = usePlatform();
+  const clubSlug = activeClub?.slug || (isOwnerClubActive ? OWNER_CLUB_SLUG : '');
   const clubDisplayName =
-    activeClub?.nameBn || publicClubInfo?.nameBn || OFFICIAL_CLUB_NAME_BN;
-  const publicApplyPath = `/c/${clubSlug}/apply`;
+    activeClub?.nameBn || publicClubInfo?.nameBn || (isOwnerClubActive ? OFFICIAL_CLUB_NAME_BN : 'আপনার ক্লাব');
+  const publicApplyPath = clubSlug ? `/c/${clubSlug}/apply` : '/join';
   const publicApplyUrl =
     typeof window !== 'undefined'
       ? `${window.location.origin}${publicApplyPath}`
@@ -131,7 +138,7 @@ export function MemberApplicationsPage() {
     setSelected(app);
     setApproveMode(false);
     setRejectMode(false);
-    setAssignedRole(ClubRole.MEMBER);
+    setAssignedRole(getDefaultApplicationRole(app));
     setChandaStartMonth(getCurrentMonth());
     setRejectReason('');
   };
@@ -339,6 +346,11 @@ export function MemberApplicationsPage() {
                       <span className="rounded-lg bg-rose-50 px-2 py-0.5 text-[11px] font-bold text-rose-800">
                         {getBloodGroupLabel(app.bloodGroup)}
                       </span>
+                      {app.requestedRole && isClubRole(app.requestedRole) && app.requestedRole !== ClubRole.PRESIDENT && (
+                        <span className="rounded-lg bg-sky-50 px-2 py-0.5 text-[11px] font-bold text-sky-800">
+                          আবেদিত: {ROLE_META[app.requestedRole].label}
+                        </span>
+                      )}
                       {app.createdMemberNumber && (
                         <span className="rounded-lg bg-emerald-50 px-2 py-0.5 text-[11px] font-bold tabular-nums text-emerald-800">
                           {app.createdMemberNumber}
@@ -437,6 +449,12 @@ export function MemberApplicationsPage() {
                   <strong className="break-all">{selected.email}</strong>
                 </p>
               )}
+              <p>
+                <span className="text-[#5B7068]">আবেদিত পদ: </span>
+                <strong className="text-[#065F46]">
+                  {ROLE_META[getDefaultApplicationRole(selected)].label}
+                </strong>
+              </p>
               {selected.profession && (
                 <p>
                   <span className="text-[#5B7068]">পেশা / শ্রেণি: </span>
@@ -660,7 +678,7 @@ export function MemberApplicationsPage() {
             rows={4}
             value={introDraft}
             onChange={(e) => setIntroDraft(e.target.value)}
-            placeholder="যেমন: বানবাড়িয়া জিনিয়াস স্টুডেন্ট ক্লাবে যোগ দিতে ফর্মটি পূরণ করুন।"
+            placeholder="যেমন: আমাদের ক্লাবে যোগ দিতে ফর্মটি পূরণ করুন।"
             className="min-h-[110px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 py-3 text-sm"
             maxLength={CARD_APP_LIMITS.INTRO_MAX}
           />

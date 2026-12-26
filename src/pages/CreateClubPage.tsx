@@ -55,21 +55,26 @@ export function CreateClubPage() {
 
   const previewSlug = slugifyClubName(customSlug || nameEn || 'my-club');
 
-  const packageBar = selectedPlan ? (
+  const showSellPricing = Boolean(platformSettings.sellModeEnabled && platformSettings.pricingVisible);
+  const packageBar = showSellPricing && selectedPlan ? (
     <div className="mt-4 flex items-center justify-between gap-2 rounded-2xl border border-[#10231C]/10 bg-[#F4F8F6] px-3.5 py-2.5 text-xs dark:border-emerald-200/12 dark:bg-white/6">
       <div className="min-w-0">
         <p className="font-semibold text-[#10231C] tabular-nums dark:text-white">
           {selectedPlan.name} · ৳{toBanglaDigits(selectedPrice)}/{billingParam === 'yearly' ? 'বছর' : 'মাস'}
         </p>
         <p className="text-[11px] text-[#47635A] tabular-nums dark:text-emerald-100/70">
-          {toBanglaDigits(selectedPlan.memberLimit)} সদস্য · ৭ দিন ফ্রি ট্রায়াল
+          {toBanglaDigits(selectedPlan.memberLimit)} সদস্য · ক্লাব সদস্যরা সবসময় ফ্রি
         </p>
       </div>
       <Link to="/pricing" className="shrink-0 font-semibold text-[#059669] hover:underline dark:text-emerald-400">
         পরিবর্তন
       </Link>
     </div>
-  ) : null;
+  ) : (
+    <div className="mt-4 rounded-2xl border border-[#059669]/20 bg-[#ECFDF5]/80 px-3.5 py-2.5 text-xs text-[#065F46] dark:border-emerald-400/20 dark:bg-emerald-500/10 dark:text-emerald-200">
+      বর্তমানে সবার জন্য সম্পূর্ণ ফ্রি ও উন্মুক্ত — কোনো প্যাকেজ বা পেমেন্ট ছাড়াই আপনার ক্লাব খুলুন।
+    </div>
+  );
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();

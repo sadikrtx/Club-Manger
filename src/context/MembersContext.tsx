@@ -21,10 +21,14 @@ import {
 } from 'firebase/firestore';
 import { db, handleFirestoreError } from '../lib/firebase';
 import { syncExistingMemberCardVerify } from '../lib/cardSync';
+import { resolveEffectiveClubId } from '../lib/clubScope';
 import { normalizeEmail } from '../lib/errors';
 import { getCurrentMonth } from '../lib/finance';
 import { formatMemberNumber, getTodayIso, normalizeMobile } from '../lib/members';
+import { syncPublicClubSnapshot } from '../lib/publicClubSync';
 import { useAuth } from './AuthContext';
+import { usePlatform } from './PlatformContext';
+import { OWNER_CLUB_SLUG } from '../types/platform';
 import {
   AccountStatus,
   ClubRole,
@@ -95,6 +99,7 @@ const MembersContext = createContext<MembersContextValue | null>(null);
 
 export function MembersProvider({ children }: { children: ReactNode }) {
   const { firebaseUser, profile } = useAuth();
+  const { activeClub } = usePlatform();
 
   const isApproved =
     Boolean(firebaseUser) &&
@@ -432,9 +437,22 @@ export function MembersProvider({ children }: { children: ReactNode }) {
       if (!createdRecord) {
         throw new Error('member_create_failed');
       }
-      return createdRecord;
+      const savedRecord: MemberRecord = createdRecord;
+      const nextMembers = [...members, savedRecord];
+      const nextPhotoMap =
+        hasPhoto && input.photoDataUrl
+          ? { ...photoMap, [savedRecord.id]: input.photoDataUrl }
+          : photoMap;
+      void syncPublicClubSnapshot({
+        slug: activeClub?.slug || OWNER_CLUB_SLUG,
+        clubId: resolveEffectiveClubId(activeClub?.id),
+        members: nextMembers,
+        photoMap: nextPhotoMap,
+        updatedBy: firebaseUser.uid,
+      });
+      return savedRecord;
     },
-    [firebaseUser, canManage],
+    [firebaseUser, canManage, members, photoMap, activeClub?.slug, activeClub?.id],
   );
 
   const updateMember = useCallback(
@@ -513,18 +531,33 @@ export function MembersProvider({ children }: { children: ReactNode }) {
           role: input.role,
           hasPhoto: finalHasPhoto,
         };
+        const nextPhotoDataUrl = finalHasPhoto
+          ? input.photoChanged
+            ? input.photoDataUrl
+            : photoMap[member.id] || null
+          : null;
         void syncExistingMemberCardVerify(updatedMember, {
-          photoDataUrl: finalHasPhoto
-            ? input.photoChanged
-              ? input.photoDataUrl
-              : photoMap[member.id] || null
-            : null,
+          photoDataUrl: nextPhotoDataUrl,
+        });
+        const nextMembers = members.map((m) => (m.id === member.id ? updatedMember : m));
+        const nextPhotoMap = { ...photoMap };
+        if (nextPhotoDataUrl) {
+          nextPhotoMap[member.id] = nextPhotoDataUrl;
+        } else {
+          delete nextPhotoMap[member.id];
+        }
+        void syncPublicClubSnapshot({
+          slug: activeClub?.slug || OWNER_CLUB_SLUG,
+          clubId: resolveEffectiveClubId(activeClub?.id),
+          members: nextMembers,
+          photoMap: nextPhotoMap,
+          updatedBy: firebaseUser.uid,
         });
       } catch (error) {
         handleFirestoreError(error, OperationType.UPDATE, `members/${member.id}`);
       }
     },
-    [firebaseUser, canManage, noteMap, photoMap],
+    [firebaseUser, canManage, noteMap, photoMap, members, activeClub?.slug, activeClub?.id],
   );
 
   const setMemberStatus = useCallback(
@@ -543,11 +576,21 @@ export function MembersProvider({ children }: { children: ReactNode }) {
           ...member,
           status: nextStatus,
         });
+        const nextMembers = members.map((m) =>
+          m.id === member.id ? { ...m, status: nextStatus } : m,
+        );
+        void syncPublicClubSnapshot({
+          slug: activeClub?.slug || OWNER_CLUB_SLUG,
+          clubId: resolveEffectiveClubId(activeClub?.id),
+          members: nextMembers,
+          photoMap,
+          updatedBy: firebaseUser.uid,
+        });
       } catch (error) {
         handleFirestoreError(error, OperationType.UPDATE, `members/${member.id}`);
       }
     },
-    [firebaseUser, canManage],
+    [firebaseUser, canManage, members, photoMap, activeClub?.slug, activeClub?.id],
   );
 
   const value = useMemo<MembersContextValue>(
@@ -594,6 +637,10 @@ export function MembersProvider({ children }: { children: ReactNode }) {
   return (
     <MembersContext.Provider value={value}>{children}</MembersContext.Provider>
   );
+}
+
+export function useOptionalMembers(): MembersContextValue | null {
+  return useContext(MembersContext);
 }
 
 export function useMembers(): MembersContextValue {
