@@ -9,7 +9,6 @@ import {
   Copy,
   CreditCard,
   Droplet,
-  Eye,
   HeartHandshake,
   Home,
   IdCard,
@@ -105,7 +104,6 @@ export function TenantClubWorkspacePage() {
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const [myQrDataUrl, setMyQrDataUrl] = useState('');
   const [clubSearchQuery, setClubSearchQuery] = useState('');
-  const [previewRole, setPreviewRole] = useState<ClubRole | null>(null);
   const [appRoleSelections, setAppRoleSelections] = useState<Record<string, ClubRole>>({});
   const [joinRoleSelections, setJoinRoleSelections] = useState<Record<string, ClubRole>>({});
 
@@ -172,7 +170,6 @@ export function TenantClubWorkspacePage() {
     setCommitteeMessages([]);
     setChatRoom('general');
     setClubSearchQuery('');
-    setPreviewRole(null);
     setAppRoleSelections({});
     setJoinRoleSelections({});
     if (!firebaseUser || !activeClubId) return;
@@ -298,11 +295,10 @@ export function TenantClubWorkspacePage() {
   const actualRole: ClubRole = isClubRole(activeMembership?.role)
     ? activeMembership.role
     : ClubRole.MEMBER;
-  const isRealPresident = actualRole === ClubRole.PRESIDENT;
-  const effectiveRole: ClubRole = isRealPresident && previewRole ? previewRole : actualRole;
+  const effectiveRole: ClubRole = actualRole;
   const isPresident = effectiveRole === ClubRole.PRESIDENT;
   const isActualCommittee = isCommitteeRole(actualRole);
-  const isCommitteeView = isCommitteeRole(effectiveRole);
+  const isCommitteeView = isActualCommittee;
   const canManageMembers =
     effectiveRole === ClubRole.PRESIDENT || effectiveRole === ClubRole.GENERAL_SECRETARY;
   const canManageFinance =
@@ -382,9 +378,9 @@ export function TenantClubWorkspacePage() {
     };
   }, [activeClub?.slug]);
 
-  // Load masked secret statuses (real president only)
+  // Load masked secret statuses (president only)
   useEffect(() => {
-    if (!firebaseUser || !activeClubId || !isRealPresident) return;
+    if (!firebaseUser || !activeClubId || !isPresident) return;
     let active = true;
     void (async () => {
       try {
@@ -414,7 +410,7 @@ export function TenantClubWorkspacePage() {
     return () => {
       active = false;
     };
-  }, [firebaseUser, activeClubId, isRealPresident]);
+  }, [firebaseUser, activeClubId, isPresident]);
 
   const myTenantMember = useMemo(() => {
     const uid = firebaseUser?.uid || '';
@@ -1296,46 +1292,6 @@ export function TenantClubWorkspacePage() {
                 );
               })()}
             </section>
-
-            {/* President Role Preview Switcher (test any role dashboard inside tenant club) */}
-            {isRealPresident && (
-              <section className="glass-surface flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-3">
-                <div className="flex items-center gap-2 text-xs font-bold text-[#065F46]">
-                  <Eye className="h-4 w-4 shrink-0" />
-                  <span>ভূমিকা প্রিভিউ:</span>
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {[
-                    { role: ClubRole.PRESIDENT, label: 'সভাপতি (নিজস্ব)' },
-                    { role: ClubRole.GENERAL_SECRETARY, label: 'সাধারণ সম্পাদক' },
-                    { role: ClubRole.CASHIER, label: 'ক্যাশিয়ার' },
-                    { role: ClubRole.SPORTS_SECRETARY, label: 'ক্রীড়া সম্পাদক' },
-                    { role: ClubRole.SOCIAL_WELFARE_SECRETARY, label: 'সমাজকল্যাণ' },
-                    { role: ClubRole.MEMBER, label: 'সদস্য' },
-                  ].map((item) => {
-                    const selected =
-                      (item.role === ClubRole.PRESIDENT && !previewRole) ||
-                      previewRole === item.role;
-                    return (
-                      <button
-                        key={item.role}
-                        type="button"
-                        onClick={() =>
-                          setPreviewRole(item.role === ClubRole.PRESIDENT ? null : item.role)
-                        }
-                        className={`rounded-xl px-2.5 py-1.5 text-[11px] font-bold transition ${
-                          selected
-                            ? 'bg-[#059669] text-white shadow-xs'
-                            : 'bg-white/90 text-[#47635A] hover:bg-emerald-50 hover:text-[#065F46]'
-                        }`}
-                      >
-                        {item.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </section>
-            )}
 
             {/* Active Role Welcome Header */}
             <section className="rounded-2xl border border-[#065F46]/12 bg-white/90 px-4 py-3.5 shadow-xs">

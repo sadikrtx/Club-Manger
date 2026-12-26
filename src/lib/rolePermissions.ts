@@ -107,56 +107,15 @@ export function getRoleScopeSubtitle(role: ClubRole): string {
 }
 
 /**
- * Returns the list of role views available to a signed-in user.
- * - Committee/secondary role holders can switch to personal Member view without clutter.
- * - Separate from the multi-club ClubSwitcher.
+ * Returns only the user's real Firestore-assigned role.
+ * Club users (including presidents and committee members) never get role preview switching.
  */
 export function getAvailableRoleViews(
   profile: UserProfile | null | undefined,
-  extraRoles?: ClubRole[],
 ): ClubRole[] {
   if (!profile || !profile.role) return [ClubRole.MEMBER];
-  const primary = profile.role as ClubRole;
-  const set = new Set<ClubRole>([primary]);
-  if (Array.isArray(extraRoles)) {
-    for (const r of extraRoles) {
-      if (r) set.add(r);
-    }
-  }
-  const maybeSecondary = (profile as UserProfile & { secondaryRoles?: unknown }).secondaryRoles;
-  if (Array.isArray(maybeSecondary)) {
-    for (const r of maybeSecondary) {
-      if (typeof r === 'string' && r in ROLE_VALUE_SET_MAP) {
-        set.add(r as ClubRole);
-      }
-    }
-  }
-  // President can faithfully preview every core committee role & personal Member view
-  if (primary === ClubRole.PRESIDENT) {
-    set.add(ClubRole.GENERAL_SECRETARY);
-    set.add(ClubRole.CASHIER);
-    set.add(ClubRole.SPORTS_SECRETARY);
-    set.add(ClubRole.SOCIAL_WELFARE_SECRETARY);
-    set.add(ClubRole.MEMBER);
-  } else if (primary !== ClubRole.MEMBER) {
-    // Every other committee member also gets a clean personal Member view toggle
-    set.add(ClubRole.MEMBER);
-  }
-  return Array.from(set);
+  return [profile.role as ClubRole];
 }
-
-const ROLE_VALUE_SET_MAP: Record<ClubRole, true> = {
-  [ClubRole.PRESIDENT]: true,
-  [ClubRole.VICE_PRESIDENT]: true,
-  [ClubRole.GENERAL_SECRETARY]: true,
-  [ClubRole.JOINT_SECRETARY]: true,
-  [ClubRole.ASSISTANT_SECRETARY]: true,
-  [ClubRole.CASHIER]: true,
-  [ClubRole.SPORTS_SECRETARY]: true,
-  [ClubRole.SOCIAL_WELFARE_SECRETARY]: true,
-  [ClubRole.EXECUTIVE_MEMBER]: true,
-  [ClubRole.MEMBER]: true,
-};
 
 function matchesPrefix(pathname: string, prefix: string): boolean {
   return pathname === prefix || pathname.startsWith(`${prefix}/`);

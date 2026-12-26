@@ -81,6 +81,7 @@ import { ModerationAndSupportSection } from '../components/superadmin/Moderation
 import defaultHeroBanner from '../assets/images/landing_hero_banner_1798298561847.jpg';
 import { PaymentVerifyQueueSection } from '../components/superadmin/PaymentVerifyQueueSection';
 import { PlanFeatureFlagsMatrix } from '../components/superadmin/PlanFeatureFlagsMatrix';
+import { SuperAdminClubRolePreview } from '../components/superadmin/SuperAdminClubRolePreview';
 import { SuperAdminCommandPalette } from '../components/superadmin/SuperAdminCommandPalette';
 import { SuperAdminInsightsSection } from '../components/superadmin/SuperAdminInsightsSection';
 import { SystemHealthSection } from '../components/superadmin/SystemHealthSection';
@@ -137,7 +138,7 @@ import {
   getEffectiveClubStatus,
   maskEmail,
 } from '../types/platform';
-import type { UserProfile } from '../types/club';
+import { ClubRole, type UserProfile } from '../types/club';
 
 type AdminTab =
   | 'dashboard'
@@ -305,6 +306,7 @@ export function SuperAdminDashboardPage() {
   const [toast, setToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [dashboardRange, setDashboardRange] = useState<DashboardDateRange>('30d');
   const [impersonatingClub, setImpersonatingClub] = useState<ClubRecord | null>(null);
+  const [previewRole, setPreviewRole] = useState<ClubRole>(ClubRole.PRESIDENT);
 
   // Verification banner state
   const [verifyBusy, setVerifyBusy] = useState(false);
@@ -2442,6 +2444,29 @@ export function SuperAdminDashboardPage() {
             )}
           </div>
 
+          {clubs.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                if (impersonatingClub) {
+                  setImpersonatingClub(null);
+                  return;
+                }
+                const target = clubs[0];
+                setPreviewRole(ClubRole.PRESIDENT);
+                setImpersonatingClub(target);
+              }}
+              className={`hidden h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition sm:inline-flex ${
+                impersonatingClub
+                  ? 'border-amber-400 bg-amber-100 text-amber-950 hover:bg-amber-200 dark:border-amber-400/40 dark:bg-amber-500/20 dark:text-amber-200'
+                  : 'border-[#10231C]/12 bg-white text-[#064E3B] hover:bg-[#ECFDF5] dark:border-white/12 dark:bg-white/[0.05] dark:text-emerald-300 dark:hover:bg-white/[0.1]'
+              }`}
+            >
+              <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{impersonatingClub ? 'প্রিভিউ বন্ধ' : 'ভূমিকা প্রিভিউ'}</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => void handleManualRefreshAll()}
@@ -2546,39 +2571,23 @@ export function SuperAdminDashboardPage() {
           </div>
         )}
 
-        {/* Audited Read-Only View-As Banner */}
+        {/* Super Admin Exclusive Read-Only Club & Role Preview */}
         {impersonatingClub && (
-          <div className="sticky top-2 z-30 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950 shadow-sm dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-100">
-            <div className="flex items-center gap-2 min-w-0">
-              <Eye className="h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" />
-              <span className="truncate">
-                <strong>ভিউ-অ্যাজ প্রিভিউ (অডিটেড):</strong> {impersonatingClub.nameBn} — শুধু দেখার জন্য (প্ল্যান:{' '}
-                {getPlanNameBn(impersonatingClub.planName || impersonatingClub.planId)}, সদস্য:{' '}
-                {toBanglaDigits(impersonatingClub.memberCount || 0)}, জেলা: {impersonatingClub.district || '—'})
-              </span>
-            </div>
-            <div className="flex shrink-0 items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedClub(impersonatingClub);
-                  setClubPrivateNote(impersonatingClub.privateNote || '');
-                  setNewClubPlanId(impersonatingClub.planId);
-                  setActionReason('');
-                }}
-                className="rounded-lg border border-amber-300 bg-white px-2.5 py-1.5 font-bold text-amber-900 hover:bg-amber-100"
-              >
-                ক্লাব ৩৬০
-              </button>
-              <button
-                type="button"
-                onClick={() => setImpersonatingClub(null)}
-                className="rounded-lg bg-amber-700 px-2.5 py-1.5 font-bold text-white hover:bg-amber-800"
-              >
-                প্রিভিউ বন্ধ করুন
-              </button>
-            </div>
-          </div>
+          <SuperAdminClubRolePreview
+            club={impersonatingClub}
+            clubs={clubs}
+            previewRole={previewRole}
+            onChangeClub={(nextClub) => setImpersonatingClub(nextClub)}
+            onChangeRole={(nextRole) => setPreviewRole(nextRole)}
+            onOpenClub360={(targetClub) => {
+              setSelectedClub(targetClub);
+              setClubPrivateNote(targetClub.privateNote || '');
+              setNewClubPlanId(targetClub.planId);
+              setNewClubDistrict(targetClub.district || '');
+              setActionReason('');
+            }}
+            onExit={() => setImpersonatingClub(null)}
+          />
         )}
 
         {/* 1. DASHBOARD HOME */}
@@ -2941,6 +2950,19 @@ export function SuperAdminDashboardPage() {
                   <Download className="h-3.5 w-3.5" />
                   <span>CSV এক্সপোর্ট</span>
                 </button>
+                {filteredClubs.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPreviewRole(ClubRole.PRESIDENT);
+                      setImpersonatingClub(filteredClubs[0]);
+                    }}
+                    className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 text-xs font-bold text-amber-950 hover:bg-amber-100 dark:border-amber-400/30 dark:bg-amber-500/15 dark:text-amber-200"
+                  >
+                    <Eye className="h-3.5 w-3.5" />
+                    <span>ভূমিকা প্রিভিউ</span>
+                  </button>
+                )}
               </div>
             </div>
 
@@ -3099,7 +3121,9 @@ export function SuperAdminDashboardPage() {
                                   <button
                                     type="button"
                                     onClick={() => {
+                                      setPreviewRole(ClubRole.PRESIDENT);
                                       setImpersonatingClub(c);
+                                      window.scrollTo({ top: 0, behavior: 'smooth' });
                                       void writeAudit(
                                         'ভিউ-অ্যাজ প্রিভিউ চালু',
                                         'club',
@@ -3190,7 +3214,9 @@ export function SuperAdminDashboardPage() {
                           <button
                             type="button"
                             onClick={() => {
+                              setPreviewRole(ClubRole.PRESIDENT);
                               setImpersonatingClub(c);
+                              window.scrollTo({ top: 0, behavior: 'smooth' });
                               void writeAudit('ভিউ-অ্যাজ প্রিভিউ চালু', 'club', c.id, c.nameBn, 'রিড-অনলি প্রিভিউ');
                               notify('success', `${c.nameBn}-এর প্রিভিউ চালু হয়েছে।`);
                             }}
@@ -4634,7 +4660,9 @@ export function SuperAdminDashboardPage() {
             onRefresh={() => void fetchCollections(['clubs'])}
             onToast={notify}
             onImpersonate={(club) => {
+              setPreviewRole(ClubRole.PRESIDENT);
               setImpersonatingClub(club);
+              window.scrollTo({ top: 0, behavior: 'smooth' });
               void writeAudit(
                 'ভিউ-অ্যাজ প্রিভিউ চালু',
                 'club',
@@ -4887,6 +4915,18 @@ export function SuperAdminDashboardPage() {
                 >
                   <Sparkles className="h-3.5 w-3.5" />
                   {selectedClub.lifetimeFree ? 'আজীবন ফ্রি বন্ধ' : 'আজীবন ফ্রি চালু'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPreviewRole(ClubRole.PRESIDENT);
+                    setImpersonatingClub(selectedClub);
+                    setSelectedClub(null);
+                  }}
+                  className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-amber-300 bg-amber-50 px-3 text-xs font-bold text-amber-950 hover:bg-amber-100 dark:border-amber-400/30 dark:bg-amber-500/15 dark:text-amber-200"
+                >
+                  <Eye className="h-3.5 w-3.5" />
+                  ভূমিকা ও ক্লাব প্রিভিউ
                 </button>
                 {!selectedClub.isOwnerClub && (
                   <button

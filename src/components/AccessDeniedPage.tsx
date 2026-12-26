@@ -5,9 +5,8 @@ import { getRouteAccessReason } from '../lib/rolePermissions';
 import { ROLE_META } from '../lib/roles';
 
 export function AccessDeniedPage({ pathname }: { pathname: string }) {
-  const { effectiveRole, actualRole, isViewingAsAlternate, resetRoleView } = useRoleView();
+  const { effectiveRole } = useRoleView();
   const roleLabel = ROLE_META[effectiveRole]?.label || 'সদস্য';
-  const actualLabel = ROLE_META[actualRole]?.label || 'সদস্য';
   const reason = getRouteAccessReason(pathname);
 
   return (
@@ -24,8 +23,7 @@ export function AccessDeniedPage({ pathname }: { pathname: string }) {
       </p>
 
       <p className="mt-4 text-xs font-medium text-[#47635A] dark:text-emerald-100/60">
-        বর্তমান ভিউ: <strong className="text-[#10231C] dark:text-white">{roleLabel}</strong>
-        {isViewingAsAlternate && ` · আসল পদ: ${actualLabel}`}
+        আপনার পদ: <strong className="text-[#10231C] dark:text-white">{roleLabel}</strong>
       </p>
 
       <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
@@ -36,23 +34,13 @@ export function AccessDeniedPage({ pathname }: { pathname: string }) {
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           ড্যাশবোর্ডে ফিরুন
         </Link>
-        {isViewingAsAlternate ? (
-          <button
-            type="button"
-            onClick={resetRoleView}
-            className="tap-scale inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-[#10231C]/15 bg-white px-4 text-sm font-semibold text-[#10231C] hover:bg-[#F3F6F5]"
-          >
-            {actualLabel} ভিউতে ফিরুন
-          </button>
-        ) : (
-          <Link
-            to="/card"
-            className="tap-scale inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-[#10231C]/15 bg-white px-4 text-sm font-semibold text-[#10231C] hover:bg-[#F3F6F5]"
-          >
-            <CreditCard className="h-4 w-4 text-[#059669]" aria-hidden="true" />
-            আমার কার্ড
-          </Link>
-        )}
+        <Link
+          to="/card"
+          className="tap-scale inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-[#10231C]/15 bg-white px-4 text-sm font-semibold text-[#10231C] hover:bg-[#F3F6F5]"
+        >
+          <CreditCard className="h-4 w-4 text-[#059669]" aria-hidden="true" />
+          আমার কার্ড
+        </Link>
       </div>
     </section>
   );

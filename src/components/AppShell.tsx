@@ -13,7 +13,6 @@ import {
   ChevronDown,
   ClipboardCheck,
   CreditCard,
-  Eye,
   FileCheck2,
   FolderOpen,
   Globe,
@@ -30,7 +29,6 @@ import {
   MoreHorizontal,
   Package,
   Plus,
-  RotateCcw,
   Search,
   Settings,
   ShieldCheck,
@@ -183,7 +181,7 @@ function getBadgeToneClasses(tone: NavItem['badgeTone'], active: boolean): strin
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { profile, avatarUrl, clubProfile, clubLogoUrl, pendingCount, logout, firebaseUser } = useAuth();
-  const { actualRole, effectiveRole, availableRoles, isViewingAsAlternate, setRoleView, resetRoleView } = useRoleView();
+  const { effectiveRole } = useRoleView();
   const { visibleBroadcasts, dismissBroadcast, memberships, activeClubId } = usePlatform();
   const { members } = useMembers();
   const { notices, unreadNoticeCount, readNoticeIds, markNoticeRead } = useNoticeMeeting();
@@ -1068,49 +1066,6 @@ export function AppShell({ children }: { children: ReactNode }) {
               <p className="truncate text-[10.5px] text-[#47635A]">{roleMeta.label}</p>
             </div>
           </Link>
-          {availableRoles.length > 1 &&
-            (availableRoles.length > 2 ? (
-              <div className="space-y-1">
-                <label
-                  htmlFor="sidebar-role-preview"
-                  className="block px-1 text-[10px] font-bold uppercase tracking-wide text-[#47635A]"
-                >
-                  {t('ভূমিকা প্রিভিউ', 'Preview Role')}
-                </label>
-                <select
-                  id="sidebar-role-preview"
-                  value={role}
-                  onChange={(e) => setRoleView(e.target.value as typeof role)}
-                  className="min-h-[34px] w-full rounded-xl border border-[#059669]/25 bg-[#F4F7F6] px-2.5 text-xs font-bold text-[#065F46] focus:border-[#059669] focus:outline-none dark:border-emerald-300/20 dark:bg-emerald-950/70 dark:text-emerald-100"
-                >
-                  {availableRoles.map((r) => (
-                    <option key={r} value={r}>
-                      {ROLE_META[r].label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            ) : (
-              <div className="flex items-center gap-1 rounded-xl bg-[#F4F7F6] p-0.5">
-                {availableRoles.map((r) => {
-                  const active = r === role;
-                  return (
-                    <button
-                      key={r}
-                      type="button"
-                      onClick={() => setRoleView(r)}
-                      className={`min-h-[26px] flex-1 truncate rounded-lg px-2 text-[11px] font-semibold transition-colors ${
-                        active
-                          ? 'bg-white text-[#065F46] shadow-sm'
-                          : 'text-[#47635A] hover:text-[#10231C]'
-                      }`}
-                    >
-                      {ROLE_META[r].label}
-                    </button>
-                  );
-                })}
-              </div>
-            ))}
           <PWAInstallButton compact className="w-full" />
           <button
             type="button"
@@ -1613,27 +1568,6 @@ export function AppShell({ children }: { children: ReactNode }) {
           }
         >
           <div className="mx-auto w-full max-w-4xl lg:max-w-[1440px]">
-            {isViewingAsAlternate && (
-              <div
-                role="status"
-                className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-300/70 bg-amber-50 px-4 py-2.5 text-xs text-amber-950 shadow-xs dark:border-amber-400/30 dark:bg-amber-950/50 dark:text-amber-100 print:hidden"
-              >
-                <div className="flex items-center gap-2 min-w-0">
-                  <Eye className="h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" aria-hidden="true" />
-                  <p className="font-semibold leading-snug">
-                    প্রিভিউ মোড: আপনি এখন <strong>{ROLE_META[effectiveRole].label}</strong> ভিউ দেখছেন (আপনার মূল পদ: {ROLE_META[actualRole].label})
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={resetRoleView}
-                  className="tap-scale inline-flex min-h-[32px] shrink-0 items-center gap-1.5 rounded-xl bg-amber-700 px-3 text-[11px] font-bold text-white hover:bg-amber-800 dark:bg-amber-500 dark:text-amber-950 dark:hover:bg-amber-400"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{ROLE_META[actualRole].label} ভিউতে ফিরুন</span>
-                </button>
-              </div>
-            )}
             {visibleBroadcasts.length > 0 && (
               <div className="mb-4 space-y-2">
                 {visibleBroadcasts.slice(0, 2).map((bc) => (

@@ -4,34 +4,33 @@ import {
   useContext,
   useEffect,
   useMemo,
-  useState,
   type ReactNode,
 } from 'react';
 import { useAuth } from './AuthContext';
-import { getAvailableRoleViews, getDashboardArchetype, type DashboardArchetype } from '../lib/rolePermissions';
+import { getDashboardArchetype, type DashboardArchetype } from '../lib/rolePermissions';
 import { isClubRole } from '../lib/roles';
 import { ClubRole } from '../types/club';
 
 interface RoleViewContextValue {
-  /** Real Firestore-assigned role (never overridden by switcher). */
+  /** Real Firestore-assigned role (never overridden). */
   actualRole: ClubRole;
-  /** Currently active UI role view (actualRole, or personal Member / secondary role view). */
+  /** Effective role — strictly equals actualRole for all club users. */
   effectiveRole: ClubRole;
   /** Dashboard archetype corresponding to effectiveRole. */
   archetype: DashboardArchetype;
-  /** All role views the signed-in user can switch between. */
+  /** Single-item list containing strictly actualRole (no club-user role preview). */
   availableRoles: ClubRole[];
-  /** True when user is temporarily viewing as a different role (e.g. Member view). */
+  /** Always false for club users (role preview is restricted strictly to Super Admin). */
   isViewingAsAlternate: boolean;
-  /** Switch the active role view (separate from multi-club ClubSwitcher). */
+  /** Disabled no-op kept only for type compatibility. */
   setRoleView: (role: ClubRole) => void;
-  /** Reset back to actual Firestore role. */
+  /** Disabled no-op kept only for type compatibility. */
   resetRoleView: () => void;
 }
 
 const RoleViewContext = createContext<RoleViewContextValue | null>(null);
 
-function storageKey(uid: string): string {
+function legacyStorageKey(uid: string): string {
   return `cm_role_view_${uid}`;
 }
 
@@ -40,91 +39,35 @@ export function RoleViewProvider({ children }: { children: ReactNode }) {
   const uid = profile?.uid || '';
   const actualRole: ClubRole = isClubRole(profile?.role) ? profile.role : ClubRole.MEMBER;
 
-  const availableRoles = useMemo(() => getAvailableRoleViews(profile), [profile]);
-
-  const [selectedRole, setSelectedRole] = useState<ClubRole | null>(null);
-
-  // Restore saved preference when uid loads
+  // Purge any legacy client-side role-view preference so club users never shift roles
   useEffect(() => {
-    if (!uid) {
-      setSelectedRole(null);
-      return;
-    }
+    if (!uid) return;
     try {
-      const saved = window.localStorage.getItem(storageKey(uid));
-      if (saved && isClubRole(saved) && availableRoles.includes(saved)) {
-        setSelectedRole(saved);
-      } else {
-        setSelectedRole(null);
-      }
+      window.localStorage.removeItem(legacyStorageKey(uid));
     } catch {
-      setSelectedRole(null);
-    }
-  }, [uid, availableRoles]);
-
-  // Immediately reset when the live Firestore role changes (e.g., committee handover or promotion)
-  useEffect(() => {
-    setSelectedRole((prev) => {
-      if (!prev) return null;
-      if (!availableRoles.includes(prev)) {
-        if (uid) {
-          try {
-            window.localStorage.removeItem(storageKey(uid));
-          } catch {
-            /* ignore */
-          }
-        }
-        return null;
-      }
-      return prev;
-    });
-  }, [actualRole, availableRoles, uid]);
-
-  const setRoleView = useCallback(
-    (role: ClubRole) => {
-      if (!availableRoles.includes(role)) return;
-      const next = role === actualRole ? null : role;
-      setSelectedRole(next);
-      if (uid) {
-        try {
-          if (next) {
-            window.localStorage.setItem(storageKey(uid), next);
-          } else {
-            window.localStorage.removeItem(storageKey(uid));
-          }
-        } catch {
-          /* ignore */
-        }
-      }
-    },
-    [actualRole, availableRoles, uid],
-  );
-
-  const resetRoleView = useCallback(() => {
-    setSelectedRole(null);
-    if (uid) {
-      try {
-        window.localStorage.removeItem(storageKey(uid));
-      } catch {
-        /* ignore */
-      }
+      /* ignore */
     }
   }, [uid]);
 
-  const effectiveRole: ClubRole =
-    selectedRole && availableRoles.includes(selectedRole) ? selectedRole : actualRole;
+  const setRoleView = useCallback((_role: ClubRole) => {
+    // Intentionally disabled: club users cannot preview or switch roles.
+  }, []);
+
+  const resetRoleView = useCallback(() => {
+    // Intentionally no-op: effectiveRole is strictly locked to actualRole.
+  }, []);
 
   const value = useMemo<RoleViewContextValue>(
     () => ({
       actualRole,
-      effectiveRole,
-      archetype: getDashboardArchetype(effectiveRole),
-      availableRoles,
-      isViewingAsAlternate: effectiveRole !== actualRole,
+      effectiveRole: actualRole,
+      archetype: getDashboardArchetype(actualRole),
+      availableRoles: [actualRole],
+      isViewingAsAlternate: false,
       setRoleView,
       resetRoleView,
     }),
-    [actualRole, effectiveRole, availableRoles, setRoleView, resetRoleView],
+    [actualRole, setRoleView, resetRoleView],
   );
 
   return <RoleViewContext.Provider value={value}>{children}</RoleViewContext.Provider>;
