@@ -87,26 +87,26 @@ export function SuperAdminCommandPalette({
 
   return (
     <div
-      className="fixed inset-0 z-[90] flex items-start justify-center bg-[#021712]/55 px-4 pt-16 backdrop-blur-xs"
+      className="fixed inset-0 z-[90] flex items-start justify-center bg-[#021712]/60 px-4 pt-16 backdrop-blur-sm"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-xl overflow-hidden rounded-2xl border border-[#10231C]/12 bg-white shadow-2xl">
-        <div className="flex items-center gap-3 border-b border-[#10231C]/8 px-4 py-3">
-          <Search className="h-4.5 w-4.5 shrink-0 text-[#059669]" />
+      <div className="w-full max-w-xl overflow-hidden rounded-3xl border border-[#10231C]/12 bg-white shadow-2xl dark:border-white/12 dark:bg-[#0B1722]">
+        <div className="flex items-center gap-3 border-b border-[#10231C]/8 px-4 py-3.5 dark:border-white/10">
+          <Search className="h-4.5 w-4.5 shrink-0 text-[#059669] dark:text-emerald-400" />
           <input
             autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="ট্যাব, ক্লাব বা ব্যবহারকারী খুঁজুন..."
-            className="flex-1 bg-transparent text-sm text-[#10231C] placeholder:text-[#47635A]/70 focus:outline-none"
+            className="flex-1 bg-transparent text-sm text-[#10231C] placeholder:text-[#47635A]/70 focus:outline-none dark:text-white dark:placeholder:text-slate-400"
           />
           <button
             type="button"
             onClick={onClose}
             aria-label="বন্ধ করুন"
-            className="rounded-lg p-1 text-[#47635A] hover:bg-[#F4F7F6]"
+            className="rounded-lg p-1 text-[#47635A] hover:bg-[#F4F7F6] dark:text-slate-400 dark:hover:bg-white/10"
           >
             <X className="h-4 w-4" />
           </button>
@@ -115,7 +115,7 @@ export function SuperAdminCommandPalette({
         <div className="max-h-96 overflow-y-auto p-2 space-y-2">
           {matchedTabs.length > 0 && (
             <div>
-              <p className="px-3 py-1 text-[11px] font-bold text-[#47635A]">নেভিগেশন</p>
+              <p className="px-3 py-1 text-[11px] font-bold text-[#47635A] dark:text-slate-400">নেভিগেশন</p>
               {matchedTabs.map((item) => {
                 const Icon = item.icon;
                 return (
@@ -126,13 +126,13 @@ export function SuperAdminCommandPalette({
                       onSelectTab(item.id);
                       onClose();
                     }}
-                    className="flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm hover:bg-[#ECFDF5]"
+                    className="flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm hover:bg-[#ECFDF5] dark:hover:bg-emerald-500/15"
                   >
-                    <span className="flex items-center gap-2.5 font-semibold text-[#10231C]">
-                      <Icon className="h-4 w-4 text-[#059669]" />
+                    <span className="flex items-center gap-2.5 font-semibold text-[#10231C] dark:text-slate-100">
+                      <Icon className="h-4 w-4 text-[#059669] dark:text-emerald-400" />
                       {item.label}
                     </span>
-                    <span className="text-[11px] text-[#47635A]">{item.group}</span>
+                    <span className="text-[11px] text-[#47635A] dark:text-slate-400">{item.group}</span>
                   </button>
                 );
               })}
@@ -141,7 +141,7 @@ export function SuperAdminCommandPalette({
 
           {matchedClubs.length > 0 && (
             <div>
-              <p className="px-3 py-1 text-[11px] font-bold text-[#47635A]">ক্লাব</p>
+              <p className="px-3 py-1 text-[11px] font-bold text-[#47635A] dark:text-slate-400">ক্লাব</p>
               {matchedClubs.map((c) => (
                 <button
                   key={c.id}
@@ -150,13 +150,13 @@ export function SuperAdminCommandPalette({
                     onSelectClub(c);
                     onClose();
                   }}
-                  className="flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm hover:bg-[#ECFDF5]"
+                  className="flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm hover:bg-[#ECFDF5] dark:hover:bg-emerald-500/15"
                 >
                   <span className="flex min-w-0 items-center gap-2.5">
-                    <Building2 className="h-4 w-4 shrink-0 text-[#059669]" />
-                    <span className="truncate font-semibold text-[#10231C]">{c.nameBn}</span>
+                    <Building2 className="h-4 w-4 shrink-0 text-[#059669] dark:text-emerald-400" />
+                    <span className="truncate font-semibold text-[#10231C] dark:text-slate-100">{c.nameBn}</span>
                   </span>
-                  <span className="shrink-0 text-[11px] text-[#47635A]">{c.district || '—'}</span>
+                  <span className="shrink-0 text-[11px] text-[#47635A] dark:text-slate-400">{c.district || '—'}</span>
                 </button>
               ))}
             </div>
@@ -164,7 +164,7 @@ export function SuperAdminCommandPalette({
 
           {matchedUsers.length > 0 && (
             <div>
-              <p className="px-3 py-1 text-[11px] font-bold text-[#47635A]">ব্যবহারকারী</p>
+              <p className="px-3 py-1 text-[11px] font-bold text-[#47635A] dark:text-slate-400">ব্যবহারকারী</p>
               {matchedUsers.map((u) => (
                 <button
                   key={u.uid}
@@ -173,20 +173,20 @@ export function SuperAdminCommandPalette({
                     onSelectTab('users');
                     onClose();
                   }}
-                  className="flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm hover:bg-[#ECFDF5]"
+                  className="flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm hover:bg-[#ECFDF5] dark:hover:bg-emerald-500/15"
                 >
                   <span className="flex min-w-0 items-center gap-2.5">
-                    <Users className="h-4 w-4 shrink-0 text-[#059669]" />
-                    <span className="truncate font-semibold text-[#10231C]">{u.name}</span>
+                    <Users className="h-4 w-4 shrink-0 text-[#059669] dark:text-emerald-400" />
+                    <span className="truncate font-semibold text-[#10231C] dark:text-slate-100">{u.name}</span>
                   </span>
-                  <span className="shrink-0 text-[11px] text-[#47635A]">{u.email}</span>
+                  <span className="shrink-0 text-[11px] text-[#47635A] dark:text-slate-400">{u.email}</span>
                 </button>
               ))}
             </div>
           )}
 
           {matchedTabs.length === 0 && matchedClubs.length === 0 && matchedUsers.length === 0 && (
-            <p className="py-6 text-center text-xs text-[#47635A]">কোনো ফলাফল পাওয়া যায়নি।</p>
+            <p className="py-6 text-center text-xs text-[#47635A] dark:text-slate-400">কোনো ফলাফল পাওয়া যায়নি।</p>
           )}
         </div>
       </div>

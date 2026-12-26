@@ -91,36 +91,36 @@ export function PaymentVerifyQueueSection({
   };
 
   return (
-    <section className="list-card h-fit rounded-[22px] p-5 space-y-3">
+    <section className="h-fit rounded-3xl border border-[#10231C]/10 bg-white/95 p-5 shadow-[0_8px_30px_rgba(6,24,18,0.05)] space-y-3 dark:border-white/10 dark:bg-[#0B1722]/90 dark:shadow-[0_12px_36px_rgba(0,0,0,0.3)]">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <CreditCard className="h-5 w-5 text-[#059669]" />
-          <h3 className="text-base font-bold text-[#10231C]">
+          <CreditCard className="h-5 w-5 text-[#059669] dark:text-emerald-400" />
+          <h3 className="text-base font-bold text-[#10231C] dark:text-white">
             বিকাশ ও নগদ পেমেন্ট যাচাই কিউ ({toBanglaDigits(pending.length)})
           </h3>
         </div>
-        <span className="inline-flex items-center gap-1 rounded-lg bg-[#ECFDF5] px-2.5 py-1 text-[11px] font-bold text-[#065F46]">
+        <span className="inline-flex items-center gap-1 rounded-lg bg-[#ECFDF5] px-2.5 py-1 text-[11px] font-bold text-[#065F46] dark:bg-emerald-500/15 dark:text-emerald-300">
           <ShieldCheck className="h-3.5 w-3.5" />
           অডিট সুরক্ষিত
         </span>
       </div>
 
       {pending.length === 0 ? (
-        <div className="space-y-3 rounded-2xl border border-dashed border-[#065F46]/20 bg-[#F8FAF9] p-4">
-          <p className="text-sm font-semibold text-[#10231C]">
+        <div className="space-y-3 rounded-2xl border border-dashed border-[#065F46]/20 bg-[#F8FAF9] p-4 dark:border-emerald-500/25 dark:bg-white/[0.03]">
+          <p className="text-sm font-semibold text-[#10231C] dark:text-white">
             যাচাইয়ের অপেক্ষায় কোনো ম্যানুয়াল পেমেন্ট নেই।
           </p>
-          <div className="grid grid-cols-1 gap-2 text-xs text-[#47635A] sm:grid-cols-3">
-            <div className="rounded-xl bg-white p-3 border border-[#10231C]/8">
-              <p className="font-bold text-[#064E3B]">১. লেনদেন মিলান</p>
+          <div className="grid grid-cols-1 gap-2 text-xs text-[#47635A] sm:grid-cols-3 dark:text-slate-400">
+            <div className="rounded-xl bg-white p-3 border border-[#10231C]/8 dark:border-white/10 dark:bg-[#0D1C29]">
+              <p className="font-bold text-[#064E3B] dark:text-emerald-300">১. লেনদেন মিলান</p>
               <p className="mt-0.5">ক্লাব বিকাশ বা নগদ প্রমাণ জমা দিলে প্রেরক নম্বর ও লেনদেন আইডি দেখাবে।</p>
             </div>
-            <div className="rounded-xl bg-white p-3 border border-[#10231C]/8">
-              <p className="font-bold text-[#064E3B]">২. স্ক্রিনশট দেখুন</p>
+            <div className="rounded-xl bg-white p-3 border border-[#10231C]/8 dark:border-white/10 dark:bg-[#0D1C29]">
+              <p className="font-bold text-[#064E3B] dark:text-emerald-300">২. স্ক্রিনশট দেখুন</p>
               <p className="mt-0.5">প্রতিটি আবেদনের স্ক্রিনশট যাচাই করে নিশ্চিত হলে অনুমোদন চাপুন।</p>
             </div>
-            <div className="rounded-xl bg-white p-3 border border-[#10231C]/8">
-              <p className="font-bold text-[#064E3B]">৩. স্বয়ংক্রিয় নবায়ন</p>
+            <div className="rounded-xl bg-white p-3 border border-[#10231C]/8 dark:border-white/10 dark:bg-[#0D1C29]">
+              <p className="font-bold text-[#064E3B] dark:text-emerald-300">৩. স্বয়ংক্রিয় নবায়ন</p>
               <p className="mt-0.5">অনুমোদন করলে ক্লাবের প্ল্যান ও মেয়াদ স্বয়ংক্রিয়ভাবে ৩০ বা ৩৬৫ দিন বাড়বে।</p>
             </div>
           </div>
@@ -130,15 +130,15 @@ export function PaymentVerifyQueueSection({
           {pending.map((p) => (
             <div
               key={p.id}
-              className="flex flex-col gap-3 rounded-2xl border border-[#10231C]/10 bg-white p-3.5 sm:flex-row sm:items-center sm:justify-between"
+              className="flex flex-col gap-3 rounded-2xl border border-[#10231C]/10 bg-white p-3.5 sm:flex-row sm:items-center sm:justify-between dark:border-white/10 dark:bg-white/[0.03]"
             >
               <div className="min-w-0">
-                <p className="text-sm font-bold text-[#10231C] tabular-nums">
+                <p className="text-sm font-bold text-[#10231C] tabular-nums dark:text-white">
                   {p.clubNameBn} · {formatMoneyBn(p.amount)}
                 </p>
-                <p className="text-xs text-[#47635A]">
+                <p className="text-xs text-[#47635A] dark:text-slate-400">
                   প্ল্যান: {getPlanNameBn(p.planName || p.planId)} · লেনদেন আইডি:{' '}
-                  <strong className="text-[#10231C]">{p.providerRef || p.trxId || 'উল্লেখ নেই'}</strong>
+                  <strong className="text-[#10231C] dark:text-slate-200">{p.providerRef || p.trxId || 'উল্লেখ নেই'}</strong>
                   {p.senderPhone ? ` · প্রেরক: ${formatPhoneBn(p.senderPhone)}` : ''}
                 </p>
               </div>
@@ -147,7 +147,7 @@ export function PaymentVerifyQueueSection({
                   <button
                     type="button"
                     onClick={() => setPreviewImg(p.screenshotDataUrl!)}
-                    className="min-h-[36px] rounded-xl border border-[#10231C]/12 bg-white px-2.5 text-xs font-bold text-[#10231C] hover:bg-[#F4F7F6]"
+                    className="min-h-[36px] rounded-xl border border-[#10231C]/12 bg-white px-2.5 text-xs font-bold text-[#10231C] hover:bg-[#F4F7F6] dark:border-white/12 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10"
                   >
                     স্ক্রিনশট
                   </button>
@@ -165,7 +165,7 @@ export function PaymentVerifyQueueSection({
                   type="button"
                   disabled={busyId === p.id}
                   onClick={() => void reject(p)}
-                  className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3 text-xs font-bold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                  className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3 text-xs font-bold text-rose-700 hover:bg-rose-100 disabled:opacity-50 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300 dark:hover:bg-rose-500/25"
                 >
                   <XCircle className="h-3.5 w-3.5" />
                   <span>বাতিল</span>
@@ -178,15 +178,15 @@ export function PaymentVerifyQueueSection({
 
       {previewImg && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
           onClick={() => setPreviewImg(null)}
         >
-          <div className="relative rounded-2xl bg-white p-2" onClick={(e) => e.stopPropagation()}>
+          <div className="relative rounded-2xl border border-white/10 bg-white p-2 dark:bg-[#0B1722]" onClick={(e) => e.stopPropagation()}>
             <button
               type="button"
               onClick={() => setPreviewImg(null)}
               aria-label="বন্ধ করুন"
-              className="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-full bg-black/60 text-white"
+              className="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80"
             >
               <X className="h-4 w-4" />
             </button>

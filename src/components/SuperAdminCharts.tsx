@@ -248,16 +248,19 @@ export function SuperAdminCharts({
     return (
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2" role="status" aria-label="চার্ট তথ্য আসছে">
         {[0, 1].map((idx) => (
-          <div key={idx} className="glass-surface animate-pulse rounded-[22px] p-5 space-y-4">
+          <div
+            key={idx}
+            className="animate-pulse space-y-4 rounded-2xl border border-[#10231C]/10 bg-white/95 p-5 shadow-sm dark:border-white/10 dark:bg-[#0B1722]/90"
+          >
             <div className="flex items-center justify-between gap-2">
-              <div className="h-5 w-44 rounded-lg bg-emerald-100/80" />
-              <div className="h-6 w-28 rounded-lg bg-slate-200/80" />
+              <div className="h-5 w-44 rounded-lg bg-emerald-100/80 dark:bg-emerald-500/20" />
+              <div className="h-6 w-28 rounded-lg bg-slate-200/80 dark:bg-white/10" />
             </div>
             <div className="flex h-44 items-end gap-3 pt-4">
               {[48, 72, 38, 86, 62, 78].map((h, i) => (
                 <div
                   key={i}
-                  className="flex-1 rounded-t-lg bg-emerald-100/70"
+                  className="flex-1 rounded-t-lg bg-emerald-100/70 dark:bg-emerald-500/15"
                   style={{ height: `${h}%` }}
                 />
               ))}
@@ -272,13 +275,13 @@ export function SuperAdminCharts({
     <div className="space-y-3">
       {/* Period vs Cumulative toggle */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs font-semibold text-[#47635A]">
+        <p className="text-xs font-semibold text-[#47635A] dark:text-slate-300/80">
           {isCumulative
             ? 'সর্বমোট ক্রমবর্ধমান বৃদ্ধি দেখানো হচ্ছে'
             : 'নির্বাচিত সময়ের প্রতিটি ভাগের নতুন সংখ্যা'}
         </p>
         <div
-          className="inline-flex rounded-xl border border-[#065F46]/12 bg-white/90 p-0.5"
+          className="inline-flex rounded-xl border border-[#10231C]/10 bg-white/95 p-1 shadow-xs dark:border-white/10 dark:bg-[#0B1722]/90"
           role="group"
           aria-label="চার্ট দেখার ধরন"
         >
@@ -287,8 +290,8 @@ export function SuperAdminCharts({
             onClick={() => setChartMode('period')}
             className={`min-h-[30px] rounded-lg px-3 text-xs font-semibold transition-colors ${
               !isCumulative
-                ? 'bg-[#064E3B] text-white'
-                : 'text-[#47635A] hover:text-[#10231C]'
+                ? 'bg-gradient-to-r from-[#064E3B] to-[#059669] text-white shadow-xs'
+                : 'text-[#47635A] hover:text-[#10231C] dark:text-slate-300 dark:hover:text-white'
             }`}
           >
             নির্দিষ্ট সময়
@@ -298,8 +301,8 @@ export function SuperAdminCharts({
             onClick={() => setChartMode('cumulative')}
             className={`min-h-[30px] rounded-lg px-3 text-xs font-semibold transition-colors ${
               isCumulative
-                ? 'bg-[#064E3B] text-white'
-                : 'text-[#47635A] hover:text-[#10231C]'
+                ? 'bg-gradient-to-r from-[#064E3B] to-[#059669] text-white shadow-xs'
+                : 'text-[#47635A] hover:text-[#10231C] dark:text-slate-300 dark:hover:text-white'
             }`}
           >
             ক্রমবর্ধমান
@@ -309,17 +312,19 @@ export function SuperAdminCharts({
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {/* Clubs & Users Growth Trend */}
-        <section className="glass-surface rounded-[22px] border border-[#065F46]/10 p-5 space-y-4">
+        <section className="space-y-4 rounded-2xl border border-[#10231C]/10 bg-white/95 p-5 shadow-[0_6px_24px_-12px_rgba(6,78,59,0.12)] backdrop-blur-sm dark:border-white/10 dark:bg-[#0B1722]/92 dark:shadow-[0_12px_32px_-16px_rgba(0,0,0,0.65)]">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
-              <h2 className="flex items-center gap-2 text-base font-bold text-[#10231C]">
-                <BarChart3 className="h-4.5 w-4.5 text-[#059669]" />
+              <h2 className="flex items-center gap-2 text-base font-bold text-[#072B22] dark:text-white">
+                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-50 text-[#059669] dark:bg-emerald-500/15 dark:text-emerald-300">
+                  <BarChart3 className="h-4 w-4" />
+                </span>
                 <span>ক্লাব ও ব্যবহারকারী ট্রেন্ড</span>
               </h2>
-              <p className="mt-0.5 text-xs text-[#47635A] tabular-nums">
+              <p className="mt-1 text-xs text-[#47635A] tabular-nums dark:text-slate-300/80">
                 {isCumulative ? 'মোট সঞ্চয়:' : 'নির্বাচিত সময়ে:'}{' '}
-                <strong className="text-[#065F46]">{toBanglaDigits(totalClubsShown)}</strong> ক্লাব ·{' '}
-                <strong className="text-teal-700">{toBanglaDigits(totalUsersShown)}</strong> ব্যবহারকারী
+                <strong className="text-[#065F46] dark:text-emerald-300">{toBanglaDigits(totalClubsShown)}</strong> ক্লাব ·{' '}
+                <strong className="text-teal-700 dark:text-teal-300">{toBanglaDigits(totalUsersShown)}</strong> ব্যবহারকারী
               </p>
             </div>
           </div>
@@ -341,26 +346,30 @@ export function SuperAdminCharts({
               },
             ]}
             valueFormat="count"
-            height={188}
+            height={196}
             emptyMessage="এই সময়ে এখনো কোনো নতুন ক্লাব বা ব্যবহারকারী নেই"
             hideZeroLabels
           />
         </section>
 
         {/* Revenue Trend */}
-        <section className="glass-surface rounded-[22px] border border-[#065F46]/10 p-5 space-y-4">
+        <section className="space-y-4 rounded-2xl border border-[#10231C]/10 bg-white/95 p-5 shadow-[0_6px_24px_-12px_rgba(6,78,59,0.12)] backdrop-blur-sm dark:border-white/10 dark:bg-[#0B1722]/92 dark:shadow-[0_12px_32px_-16px_rgba(0,0,0,0.65)]">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
-              <h2 className="flex items-center gap-2 text-base font-bold text-[#10231C]">
-                <TrendingUp className="h-4.5 w-4.5 text-[#059669]" />
+              <h2 className="flex items-center gap-2 text-base font-bold text-[#072B22] dark:text-white">
+                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-50 text-[#059669] dark:bg-emerald-500/15 dark:text-emerald-300">
+                  <TrendingUp className="h-4 w-4" />
+                </span>
                 <span>সাবস্ক্রিপশন আয় ট্রেন্ড</span>
               </h2>
-              <p className="mt-0.5 text-xs text-[#47635A] tabular-nums">
+              <p className="mt-1 text-xs text-[#47635A] tabular-nums dark:text-slate-300/80">
                 {isCumulative ? 'মোট নিশ্চিত আয়:' : 'নির্বাচিত সময়ে নিশ্চিত আয়:'}{' '}
-                <strong className="text-[#064E3B]">{formatCompactMoneyBn(totalRevenueShown)}</strong>
+                <strong className="text-[#064E3B] dark:text-emerald-300">{formatCompactMoneyBn(totalRevenueShown)}</strong>
               </p>
             </div>
-            <span className="text-[11px] font-semibold text-[#47635A]">নিশ্চিত পেমেন্ট (৳)</span>
+            <span className="rounded-full bg-[#F3F7F5] px-2.5 py-0.5 text-[11px] font-semibold text-[#47635A] dark:bg-white/[0.06] dark:text-slate-300">
+              নিশ্চিত পেমেন্ট (৳)
+            </span>
           </div>
 
           <AreaSparklineChart
@@ -368,7 +377,7 @@ export function SuperAdminCharts({
             color={CHART_COLORS.income}
             gradientFrom={CHART_COLORS.incomeLight}
             valueFormat="money"
-            height={188}
+            height={196}
             showPeakCallout
             seriesLabel="সাবস্ক্রিপশন আয়"
             emptyMessage="এই সময়ে কোনো নিশ্চিত পেমেন্ট নেই (৳০)"

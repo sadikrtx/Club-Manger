@@ -13,18 +13,20 @@ export function LandingLivePreviewPane({ draft, logoUrl }: Props) {
   const [viewport, setViewport] = useState<'desktop' | 'mobile'>('desktop');
 
   return (
-    <section className="rounded-[22px] border border-[#10231C]/10 bg-white p-5 space-y-4">
+    <section className="rounded-3xl border border-[#10231C]/10 bg-white/95 p-5 shadow-[0_8px_30px_rgba(6,24,18,0.05)] space-y-4 dark:border-white/10 dark:bg-[#0B1722]/90 dark:shadow-[0_12px_36px_rgba(0,0,0,0.3)]">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="text-sm font-bold text-[#10231C]">লাইভ প্রিভিউ</h3>
-          <p className="text-[11px] text-[#47635A]">সেভ করার আগেই পাবলিক ল্যান্ডিং পেজ কেমন দেখাবে তা দেখে নিন।</p>
+          <h3 className="text-sm font-bold text-[#10231C] dark:text-white">লাইভ প্রিভিউ</h3>
+          <p className="text-[11px] text-[#47635A] dark:text-slate-400">সেভ করার আগেই পাবলিক ল্যান্ডিং পেজ কেমন দেখাবে তা দেখে নিন।</p>
         </div>
-        <div className="inline-flex rounded-xl bg-[#F4F7F6] p-1">
+        <div className="inline-flex rounded-xl bg-[#F4F7F6] p-1 dark:bg-white/[0.06]">
           <button
             type="button"
             onClick={() => setViewport('desktop')}
-            className={`inline-flex min-h-[30px] items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold ${
-              viewport === 'desktop' ? 'bg-white text-[#064E3B] shadow-sm' : 'text-[#47635A]'
+            className={`inline-flex min-h-[30px] items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition-colors ${
+              viewport === 'desktop'
+                ? 'bg-white text-[#064E3B] shadow-sm dark:bg-emerald-600 dark:text-white'
+                : 'text-[#47635A] dark:text-slate-300'
             }`}
           >
             <Monitor className="h-3.5 w-3.5" />
@@ -33,8 +35,10 @@ export function LandingLivePreviewPane({ draft, logoUrl }: Props) {
           <button
             type="button"
             onClick={() => setViewport('mobile')}
-            className={`inline-flex min-h-[30px] items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold ${
-              viewport === 'mobile' ? 'bg-white text-[#064E3B] shadow-sm' : 'text-[#47635A]'
+            className={`inline-flex min-h-[30px] items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition-colors ${
+              viewport === 'mobile'
+                ? 'bg-white text-[#064E3B] shadow-sm dark:bg-emerald-600 dark:text-white'
+                : 'text-[#47635A] dark:text-slate-300'
             }`}
           >
             <Smartphone className="h-3.5 w-3.5" />
@@ -43,9 +47,9 @@ export function LandingLivePreviewPane({ draft, logoUrl }: Props) {
         </div>
       </div>
 
-      <div className="flex justify-center rounded-2xl bg-[#E8EFEA] p-4">
+      <div className="flex justify-center rounded-2xl bg-[#E8EFEA] p-4 dark:bg-[#060E16]">
         <div
-          className={`overflow-hidden rounded-2xl border border-[#10231C]/12 bg-white shadow-lg transition-all ${
+          className={`overflow-hidden rounded-2xl border border-[#10231C]/12 bg-white shadow-lg transition-all dark:border-white/10 ${
             viewport === 'mobile' ? 'w-[320px]' : 'w-full max-w-3xl'
           }`}
         >

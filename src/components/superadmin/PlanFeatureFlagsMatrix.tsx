@@ -57,38 +57,38 @@ export function PlanFeatureFlagsMatrix({ plans, onLogAudit, onRefetch, onToast }
   if (plans.length === 0) return null;
 
   return (
-    <section className="rounded-[22px] border border-[#10231C]/10 bg-white overflow-hidden">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#10231C]/8 px-5 py-4">
+    <section className="rounded-3xl border border-[#10231C]/10 bg-white/95 shadow-[0_8px_30px_rgba(6,24,18,0.05)] overflow-hidden dark:border-white/10 dark:bg-[#0B1722]/90 dark:shadow-[0_12px_36px_rgba(0,0,0,0.3)]">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#10231C]/8 px-5 py-4 dark:border-white/10">
         <div className="flex items-center gap-2">
-          <SlidersHorizontal className="h-4.5 w-4.5 text-[#059669]" />
+          <SlidersHorizontal className="h-4.5 w-4.5 text-[#059669] dark:text-emerald-400" />
           <div>
-            <h3 className="text-sm font-bold text-[#10231C]">প্ল্যানভিত্তিক ফিচার ফ্ল্যাগ ম্যাট্রিক্স</h3>
-            <p className="text-[11px] text-[#47635A]">যেকোনো টগল চাপলেই তাৎক্ষণিকভাবে সংরক্ষিত ও অডিট লগ হয়।</p>
+            <h3 className="text-sm font-bold text-[#10231C] dark:text-white">প্ল্যানভিত্তিক ফিচার ফ্ল্যাগ ম্যাট্রিক্স</h3>
+            <p className="text-[11px] text-[#47635A] dark:text-slate-400">যেকোনো টগল চাপলেই তাৎক্ষণিকভাবে সংরক্ষিত ও অডিট লগ হয়।</p>
           </div>
         </div>
       </div>
 
       <div className="overflow-x-auto">
         <table className="w-full text-left text-xs">
-          <thead className="bg-[#F4F7F6] text-[11px] font-bold text-[#47635A]">
+          <thead className="bg-[#F4F7F6] text-[11px] font-bold text-[#47635A] dark:bg-white/[0.04] dark:text-slate-300">
             <tr>
               <th className="px-5 py-3">ফিচার</th>
               {plans.map((p) => (
                 <th key={p.id} className="px-4 py-3 text-center">
-                  <div className="text-[#10231C]">{getPlanNameBn(p.name || p.id)}</div>
-                  <div className="mt-0.5 font-normal text-[10px] text-[#47635A]">
+                  <div className="text-[#10231C] dark:text-white">{getPlanNameBn(p.name || p.id)}</div>
+                  <div className="mt-0.5 font-normal text-[10px] text-[#47635A] dark:text-slate-400">
                     {formatMemberLimitBn(p.memberLimit)}
                   </div>
                 </th>
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#10231C]/6">
+          <tbody className="divide-y divide-[#10231C]/6 dark:divide-white/8">
             {FEATURE_META.map((feat) => (
-              <tr key={feat.key} className="hover:bg-[#F8FAF9]">
+              <tr key={feat.key} className="hover:bg-[#F8FAF9] dark:hover:bg-white/[0.03]">
                 <td className="px-5 py-3">
-                  <p className="font-semibold text-[#10231C]">{feat.label}</p>
-                  <p className="text-[11px] text-[#47635A]">{feat.hint}</p>
+                  <p className="font-semibold text-[#10231C] dark:text-slate-100">{feat.label}</p>
+                  <p className="text-[11px] text-[#47635A] dark:text-slate-400">{feat.hint}</p>
                 </td>
                 {plans.map((plan) => {
                   const enabled = Boolean(plan.features?.[feat.key]);
@@ -103,7 +103,7 @@ export function PlanFeatureFlagsMatrix({ plans, onLogAudit, onRefetch, onToast }
                         disabled={busy}
                         onClick={() => void toggleFlag(plan, feat.key)}
                         className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors disabled:opacity-50 ${
-                          enabled ? 'bg-[#059669]' : 'bg-slate-200'
+                          enabled ? 'bg-[#059669]' : 'bg-slate-200 dark:bg-white/15'
                         }`}
                       >
                         <span

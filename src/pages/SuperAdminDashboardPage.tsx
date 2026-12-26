@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import {
   Activity,
   AlertCircle,
@@ -27,6 +27,7 @@ import {
   MapPin,
   Megaphone,
   Menu,
+  Moon,
   Package,
   PanelLeftClose,
   PanelLeftOpen,
@@ -36,6 +37,8 @@ import {
   Settings,
   ShieldAlert,
   ShieldCheck,
+  Sun,
+  Wallet,
   Sparkles,
   Tag,
   Unlock,
@@ -61,7 +64,7 @@ import {
 import { BanglaDateInput } from '../components/BanglaDateInput';
 import { BanglaTimeInput } from '../components/BanglaTimeInput';
 import { BrandMark } from '../components/BrandMark';
-import { CHART_COLORS, DonutChart, MiniSparkline } from '../components/Charts';
+import { CHART_COLORS, DonutChart } from '../components/Charts';
 import { LoginSecuritySection } from '../components/LoginSecuritySection';
 import { SkeletonCards, SkeletonGrid } from '../components/SkeletonCards';
 import {
@@ -81,8 +84,19 @@ import { SuperAdminCommandPalette } from '../components/superadmin/SuperAdminCom
 import { SuperAdminInsightsSection } from '../components/superadmin/SuperAdminInsightsSection';
 import { SystemHealthSection } from '../components/superadmin/SystemHealthSection';
 import { TestimonialFaqCmsSection } from '../components/superadmin/TestimonialFaqCmsSection';
+import {
+  ADMIN_CARD_CLS,
+  ADMIN_INPUT_CLS,
+  AdminCard,
+  AdminEmptyState,
+  AdminKpiCard,
+  AdminPortalSkeleton,
+  AdminRefusalScreen,
+  AdminStickySaveBar,
+} from '../components/superadmin/AdminUI';
 import { useAuth } from '../context/AuthContext';
 import { usePlatform } from '../context/PlatformContext';
+import { useSettings } from '../context/SettingsContext';
 import { formatTimeBnEn } from '../lib/datetime';
 import { normalizeEmail } from '../lib/errors';
 import { downloadCsv } from '../lib/export';
@@ -271,7 +285,7 @@ export function SuperAdminDashboardPage() {
     ensureDefaultPlansSeeded,
     ensureOwnerClubMigrated,
   } = usePlatform();
-  const navigate = useNavigate();
+  const { theme, toggleTheme } = useSettings();
 
   const [tab, setTab] = useState<AdminTab>('dashboard');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -448,12 +462,7 @@ export function SuperAdminDashboardPage() {
     setSelectedClubIds([]);
   }, [clubSearch, clubFilter]);
 
-  // Guard: refuse non-Super-Admins immediately
-  useEffect(() => {
-    if (superAdminReady && (!firebaseUser || !isSuperAdmin)) {
-      navigate('/admin-login', { replace: true });
-    }
-  }, [superAdminReady, firebaseUser, isSuperAdmin, navigate]);
+  // Non-admins receive a calm refusal screen below without redirecting or leaking portal UI.
 
   const writeAudit = useCallback(
     async (
@@ -1132,8 +1141,18 @@ export function SuperAdminDashboardPage() {
     });
   }, [clubs, bcSegment, bcPlanId]);
 
-  if (!superAdminReady || !isSuperAdmin) {
-    return null;
+  if (!superAdminReady) {
+    return <AdminPortalSkeleton />;
+  }
+
+  if (!firebaseUser || !isSuperAdmin) {
+    return (
+      <AdminRefusalScreen
+        signedIn={Boolean(firebaseUser)}
+        email={firebaseUser?.email}
+        onLogout={() => void logout()}
+      />
+    );
   }
 
   const handleManualRefreshAll = async () => {
@@ -2048,18 +2067,20 @@ export function SuperAdminDashboardPage() {
   const renderSidebarContent = (collapsed: boolean, onAfterSelect?: () => void) => (
     <div className="flex h-full min-h-0 flex-col">
       <div
-        className={`flex shrink-0 items-center border-b border-white/12 pb-2.5 ${
+        className={`flex shrink-0 items-center border-b border-white/10 pb-3 ${
           collapsed ? 'justify-center' : 'justify-between gap-2'
         }`}
       >
-        <div className={`flex min-w-0 items-center ${collapsed ? 'justify-center' : 'gap-2'}`}>
-          <div className="shrink-0 rounded-xl bg-white p-1">
+        <div className={`flex min-w-0 items-center ${collapsed ? 'justify-center' : 'gap-2.5'}`}>
+          <div className="shrink-0 rounded-xl bg-white p-1 shadow-sm ring-1 ring-amber-400/30">
             <BrandMark logoUrl={platformLogoUrl} size="sm" className="!h-6 !w-6" />
           </div>
           {!collapsed && (
             <div className="min-w-0">
-              <p className="truncate text-[13px] font-bold text-white">{platformSettings.appName}</p>
-              <p className="flex items-center gap-1 text-[10px] font-medium text-emerald-200/90">
+              <p className="truncate text-[13.5px] font-bold tracking-tight text-white">
+                {platformSettings.appName}
+              </p>
+              <p className="flex items-center gap-1 text-[10px] font-semibold text-amber-300/90">
                 <ShieldCheck className="h-3 w-3 shrink-0" /> সুপার অ্যাডমিন
               </p>
             </div>
@@ -2070,24 +2091,24 @@ export function SuperAdminDashboardPage() {
             type="button"
             onClick={() => setSidebarCollapsed(true)}
             aria-label="সাইডবার সংকুচিত করুন"
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-emerald-200/80 hover:bg-white/10 hover:text-white"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-slate-300/80 transition-colors hover:bg-white/10 hover:text-white"
           >
             <PanelLeftClose className="h-4 w-4" />
           </button>
         )}
       </div>
 
-      <div className="relative mt-2 flex-1 min-h-0 overflow-hidden">
+      <div className="relative mt-2.5 flex-1 min-h-0 overflow-hidden">
         {navFade.top && (
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 top-0 z-10 h-5 bg-gradient-to-b from-[#022C22] to-transparent"
+            className="pointer-events-none absolute inset-x-0 top-0 z-10 h-5 bg-gradient-to-b from-[#06111D] to-transparent"
           />
         )}
         <nav
           ref={onAfterSelect ? undefined : navScrollRef}
           onScroll={onAfterSelect ? undefined : updateNavFade}
-          className="no-scrollbar h-full space-y-2 overflow-y-auto pr-0.5 pb-4"
+          className="no-scrollbar h-full space-y-2.5 overflow-y-auto pr-0.5 pb-4"
         >
           {groups.map((grp) => {
             const isGroupCollapsed = Boolean(collapsedGroups[grp]) && !collapsed;
@@ -2100,7 +2121,7 @@ export function SuperAdminDashboardPage() {
                     onClick={() =>
                       setCollapsedGroups((prev) => ({ ...prev, [grp]: !prev[grp] }))
                     }
-                    className="mb-0.5 flex w-full items-center justify-between rounded-md px-2 py-0.5 text-[10px] font-bold tracking-wider text-emerald-200/70 hover:bg-white/5 hover:text-emerald-100"
+                    className="mb-1 flex w-full items-center justify-between rounded-md px-2 py-0.5 text-[10px] font-bold tracking-wider text-emerald-300/70 transition-colors hover:bg-white/5 hover:text-emerald-200"
                   >
                     <span>{grp}</span>
                     <ChevronDown
@@ -2124,22 +2145,28 @@ export function SuperAdminDashboardPage() {
                             setTab(item.id);
                             onAfterSelect?.();
                           }}
-                          className={`tap-scale flex min-h-[32px] w-full items-center rounded-xl py-1 text-[12.5px] font-semibold transition-colors ${
+                          className={`tap-scale flex min-h-[34px] w-full items-center rounded-xl py-1.5 text-[12.5px] font-semibold transition-all duration-150 ${
                             collapsed ? 'justify-center px-0' : 'justify-between gap-2 px-2.5'
                           } ${
                             active
-                              ? 'bg-white text-[#064E3B] shadow-sm'
-                              : 'text-emerald-50/85 hover:bg-white/10 hover:text-white'
+                              ? 'bg-gradient-to-r from-[#059669] to-[#047857] text-white shadow-md shadow-emerald-950/50 ring-1 ring-emerald-300/25'
+                              : 'text-slate-200/85 hover:bg-white/[0.08] hover:text-white'
                           }`}
                         >
-                          <span className={`flex min-w-0 items-center ${collapsed ? '' : 'gap-2'}`}>
-                            <Icon className="h-3.5 w-3.5 shrink-0" />
+                          <span className={`flex min-w-0 items-center ${collapsed ? '' : 'gap-2.5'}`}>
+                            <Icon
+                              className={`h-3.5 w-3.5 shrink-0 ${
+                                active ? 'text-white' : 'text-emerald-300/80'
+                              }`}
+                            />
                             {!collapsed && <span className="truncate">{item.label}</span>}
                           </span>
                           {!collapsed && item.badge ? (
                             <span
-                              className={`inline-flex min-w-[18px] shrink-0 items-center justify-center rounded-md px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
-                                active ? 'bg-[#064E3B] text-white' : 'bg-amber-400/90 text-[#022C22]'
+                              className={`inline-flex min-w-[20px] shrink-0 items-center justify-center rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
+                                active
+                                  ? 'bg-white text-[#064E3B]'
+                                  : 'bg-amber-400/90 text-[#071522]'
                               }`}
                             >
                               {toBanglaDigits(item.badge)}
@@ -2155,11 +2182,11 @@ export function SuperAdminDashboardPage() {
           })}
         </nav>
         {!onAfterSelect && navFade.bottom && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex items-end justify-center bg-gradient-to-t from-[#022C22] via-[#022C22]/90 to-transparent pt-6 pb-1">
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex items-end justify-center bg-gradient-to-t from-[#051B18] via-[#051B18]/90 to-transparent pt-6 pb-1">
             <button
               type="button"
               onClick={() => navScrollRef.current?.scrollBy({ top: 140, behavior: 'smooth' })}
-              className="pointer-events-auto inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-100 backdrop-blur-sm hover:bg-white/25"
+              className="pointer-events-auto inline-flex items-center gap-1 rounded-full border border-white/12 bg-white/10 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-100 backdrop-blur-sm hover:bg-white/20"
             >
               <ChevronDown className="h-3 w-3" /> নিচে আরও মেনু
             </button>
@@ -2167,13 +2194,13 @@ export function SuperAdminDashboardPage() {
         )}
       </div>
 
-      <div className="relative z-10 mt-1.5 shrink-0 space-y-1.5 border-t border-white/12 bg-[#022C22] pt-2.5">
+      <div className="relative z-10 mt-2 shrink-0 space-y-1.5 border-t border-white/10 pt-2.5">
         {!onAfterSelect && collapsed && (
           <button
             type="button"
             onClick={() => setSidebarCollapsed(false)}
             aria-label="সাইডবার প্রসারিত করুন"
-            className="flex min-h-[34px] w-full items-center justify-center rounded-xl bg-white/10 text-emerald-100 hover:bg-white/20"
+            className="flex min-h-[34px] w-full items-center justify-center rounded-xl bg-white/10 text-emerald-200 hover:bg-white/20"
           >
             <PanelLeftOpen className="h-4 w-4" />
           </button>
@@ -2181,7 +2208,7 @@ export function SuperAdminDashboardPage() {
         <Link
           to="/"
           title={collapsed ? 'পাবলিক ল্যান্ডিং দেখুন' : undefined}
-          className="flex min-h-[34px] items-center justify-center gap-1.5 rounded-xl bg-white/10 px-2 text-xs font-semibold text-white hover:bg-white/20"
+          className="flex min-h-[34px] items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.06] px-2 text-xs font-semibold text-slate-100 transition hover:bg-white/[0.12]"
         >
           <ExternalLink className="h-3.5 w-3.5 shrink-0" />
           {!collapsed && <span>ল্যান্ডিং দেখুন</span>}
@@ -2190,7 +2217,7 @@ export function SuperAdminDashboardPage() {
           type="button"
           title={collapsed ? 'লগআউট' : undefined}
           onClick={() => void logout()}
-          className="flex min-h-[34px] w-full items-center justify-center gap-1.5 rounded-xl bg-rose-500/20 px-2 text-xs font-bold text-rose-100 hover:bg-rose-500/30"
+          className="flex min-h-[34px] w-full items-center justify-center gap-1.5 rounded-xl border border-rose-400/20 bg-rose-500/15 px-2 text-xs font-bold text-rose-200 transition hover:bg-rose-500/25"
         >
           <LogOut className="h-3.5 w-3.5 shrink-0" />
           {!collapsed && <span>লগআউট</span>}
@@ -2201,13 +2228,13 @@ export function SuperAdminDashboardPage() {
 
   return (
     <div
-      className={`relative z-10 min-h-dvh bg-[#F4F7F6] pb-24 transition-[padding] duration-200 lg:pb-10 ${
+      className={`relative z-10 min-h-dvh bg-[#F1F5F3] pb-24 transition-[padding] duration-200 dark:bg-[#050C14] lg:pb-10 ${
         sidebarCollapsed ? 'lg:pl-[84px]' : 'lg:pl-[256px]'
       }`}
     >
-      {/* Desktop Dark-Green Executive Collapsible Sidebar */}
+      {/* Desktop Dark Navy/Emerald Executive Collapsible Sidebar */}
       <aside
-        className={`fixed bottom-0 left-0 top-0 z-30 hidden flex-col border-r border-emerald-950/30 bg-[#022C22] p-3.5 text-white transition-[width] duration-200 lg:flex ${
+        className={`fixed bottom-0 left-0 top-0 z-30 hidden flex-col border-r border-white/8 bg-gradient-to-b from-[#06111D] via-[#071923] to-[#041F1B] p-3.5 text-white shadow-xl transition-[width] duration-200 lg:flex ${
           sidebarCollapsed ? 'w-[84px]' : 'w-[256px]'
         }`}
       >
@@ -2220,10 +2247,10 @@ export function SuperAdminDashboardPage() {
           <button
             type="button"
             aria-label="মেনু বন্ধ করুন"
-            className="fixed inset-0 bg-black/45 backdrop-blur-[2px]"
+            className="fixed inset-0 bg-black/55 backdrop-blur-[2px]"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <aside className="relative z-10 flex h-full w-[268px] max-w-[85vw] flex-col bg-[#022C22] p-4 text-white shadow-2xl">
+          <aside className="relative z-10 flex h-full w-[268px] max-w-[85vw] flex-col bg-gradient-to-b from-[#06111D] via-[#071923] to-[#041F1B] p-4 text-white shadow-2xl">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(false)}
@@ -2238,21 +2265,21 @@ export function SuperAdminDashboardPage() {
       )}
 
       {/* Sticky Opaque Top Bar (Desktop & Mobile unified executive bar) */}
-      <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-[#10231C]/10 bg-white px-4 lg:px-6">
+      <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-[#10231C]/8 bg-white/95 px-4 backdrop-blur-md dark:border-white/8 dark:bg-[#08131E]/95 lg:px-6">
         <div className="flex min-w-0 items-center gap-2.5">
           <button
             type="button"
             onClick={() => setMobileMenuOpen(true)}
             aria-label="মেনু খুলুন"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#10231C]/10 bg-[#F4F7F6] text-[#064E3B] lg:hidden"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#10231C]/10 bg-[#F3F7F5] text-[#064E3B] dark:border-white/12 dark:bg-white/[0.06] dark:text-emerald-300 lg:hidden"
           >
             <Menu className="h-4.5 w-4.5" />
           </button>
           <div className="min-w-0">
-            <p className="hidden text-[11px] font-medium text-[#47635A] sm:block">
+            <p className="hidden text-[11px] font-medium text-[#47635A] dark:text-slate-400 sm:block">
               সুপার অ্যাডমিন / {activeNavItem.group}
             </p>
-            <h1 className="truncate text-sm font-bold text-[#10231C] sm:text-base">
+            <h1 className="truncate text-sm font-bold text-[#072B22] dark:text-white sm:text-base">
               {activeNavItem.label}
             </h1>
           </div>
@@ -2263,13 +2290,23 @@ export function SuperAdminDashboardPage() {
           <button
             type="button"
             onClick={() => setCmdOpen(true)}
-            className="flex h-9 items-center gap-2 rounded-xl border border-[#10231C]/12 bg-[#F4F7F6] px-2.5 text-xs font-medium text-[#47635A] hover:border-[#059669]/40 hover:bg-white sm:min-w-[200px] sm:px-3"
+            className="flex h-9 items-center gap-2 rounded-xl border border-[#10231C]/12 bg-[#F3F7F5] px-2.5 text-xs font-medium text-[#47635A] transition hover:border-[#059669]/40 hover:bg-white dark:border-white/12 dark:bg-white/[0.05] dark:text-slate-300 dark:hover:border-emerald-400/40 dark:hover:bg-white/[0.08] sm:min-w-[210px] sm:px-3"
           >
-            <Search className="h-4 w-4 shrink-0 text-[#059669]" />
+            <Search className="h-4 w-4 shrink-0 text-[#059669] dark:text-emerald-400" />
             <span className="hidden flex-1 text-left sm:inline">দ্রুত খুঁজুন…</span>
-            <kbd className="hidden rounded border border-[#10231C]/12 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-[#47635A] sm:inline">
+            <kbd className="hidden rounded border border-[#10231C]/12 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-[#47635A] dark:border-white/12 dark:bg-white/[0.06] dark:text-slate-300 sm:inline">
               Ctrl+K
             </kbd>
+          </button>
+
+          {/* Theme Toggle */}
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={theme === 'dark' ? 'লাইট মোড' : 'ডার্ক মোড'}
+            className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#10231C]/12 bg-white text-[#064E3B] transition hover:bg-[#ECFDF5] dark:border-white/12 dark:bg-white/[0.05] dark:text-amber-300 dark:hover:bg-white/[0.1]"
+          >
+            {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </button>
 
           {/* Notifications Dropdown */}
@@ -2278,7 +2315,7 @@ export function SuperAdminDashboardPage() {
               type="button"
               onClick={() => setNotifOpen((v) => !v)}
               aria-label="বিজ্ঞপ্তি"
-              className="relative flex h-9 w-9 items-center justify-center rounded-xl border border-[#10231C]/12 bg-white text-[#10231C] hover:bg-[#ECFDF5]"
+              className="relative flex h-9 w-9 items-center justify-center rounded-xl border border-[#10231C]/12 bg-white text-[#10231C] transition hover:bg-[#ECFDF5] dark:border-white/12 dark:bg-white/[0.05] dark:text-slate-200 dark:hover:bg-white/[0.1]"
             >
               <Bell className="h-4 w-4" />
               {totalNotifs > 0 && (
@@ -2288,49 +2325,61 @@ export function SuperAdminDashboardPage() {
               )}
             </button>
             {notifOpen && (
-              <div className="absolute right-0 mt-2 w-72 overflow-hidden rounded-2xl border border-[#10231C]/12 bg-white shadow-xl">
-                <div className="flex items-center justify-between border-b border-[#10231C]/8 px-4 py-2.5">
-                  <p className="text-xs font-bold text-[#10231C]">জরুরি কার্যক্রম</p>
+              <div className="absolute right-0 mt-2 w-72 overflow-hidden rounded-2xl border border-[#10231C]/12 bg-white shadow-2xl dark:border-white/12 dark:bg-[#0B1722]">
+                <div className="flex items-center justify-between border-b border-[#10231C]/8 px-4 py-2.5 dark:border-white/10">
+                  <p className="text-xs font-bold text-[#10231C] dark:text-white">জরুরি কার্যক্রম</p>
                   <button
                     type="button"
                     onClick={() => setNotifOpen(false)}
-                    className="text-[#47635A] hover:text-[#10231C]"
+                    className="text-[#47635A] hover:text-[#10231C] dark:text-slate-400 dark:hover:text-white"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
                 </div>
-                <div className="divide-y divide-[#10231C]/6 text-xs">
+                <div className="divide-y divide-[#10231C]/6 text-xs dark:divide-white/8">
                   <button
                     type="button"
-                    onClick={() => setTab('payments')}
-                    className="flex w-full items-center justify-between px-4 py-2.5 hover:bg-[#F4F7F6]"
+                    onClick={() => {
+                      setTab('payments');
+                      setNotifOpen(false);
+                    }}
+                    className="flex w-full items-center justify-between px-4 py-2.5 hover:bg-[#F4F7F6] dark:hover:bg-white/[0.05]"
                   >
-                    <span className="text-[#10231C]">অপেক্ষমাণ পেমেন্ট যাচাই</span>
-                    <span className="font-bold text-amber-700 tabular-nums">{toBanglaDigits(metrics.pendingPayments)}</span>
+                    <span className="text-[#10231C] dark:text-slate-200">অপেক্ষমাণ পেমেন্ট যাচাই</span>
+                    <span className="font-bold text-amber-700 tabular-nums dark:text-amber-300">{toBanglaDigits(metrics.pendingPayments)}</span>
                   </button>
                   <button
                     type="button"
-                    onClick={() => setTab('churn')}
-                    className="flex w-full items-center justify-between px-4 py-2.5 hover:bg-[#F4F7F6]"
+                    onClick={() => {
+                      setTab('churn');
+                      setNotifOpen(false);
+                    }}
+                    className="flex w-full items-center justify-between px-4 py-2.5 hover:bg-[#F4F7F6] dark:hover:bg-white/[0.05]"
                   >
-                    <span className="text-[#10231C]">৭ দিনে মেয়াদ শেষ হচ্ছে</span>
-                    <span className="font-bold text-amber-700 tabular-nums">{toBanglaDigits(metrics.expiringIn7.length)}</span>
+                    <span className="text-[#10231C] dark:text-slate-200">৭ দিনে মেয়াদ শেষ হচ্ছে</span>
+                    <span className="font-bold text-amber-700 tabular-nums dark:text-amber-300">{toBanglaDigits(metrics.expiringIn7.length)}</span>
                   </button>
                   <button
                     type="button"
-                    onClick={() => setTab('support')}
-                    className="flex w-full items-center justify-between px-4 py-2.5 hover:bg-[#F4F7F6]"
+                    onClick={() => {
+                      setTab('support');
+                      setNotifOpen(false);
+                    }}
+                    className="flex w-full items-center justify-between px-4 py-2.5 hover:bg-[#F4F7F6] dark:hover:bg-white/[0.05]"
                   >
-                    <span className="text-[#10231C]">খোলা সাপোর্ট টিকিট</span>
-                    <span className="font-bold text-[#059669] tabular-nums">{toBanglaDigits(openTicketsCount)}</span>
+                    <span className="text-[#10231C] dark:text-slate-200">খোলা সাপোর্ট টিকিট</span>
+                    <span className="font-bold text-[#059669] tabular-nums dark:text-emerald-300">{toBanglaDigits(openTicketsCount)}</span>
                   </button>
                   <button
                     type="button"
-                    onClick={() => setTab('moderation')}
-                    className="flex w-full items-center justify-between px-4 py-2.5 hover:bg-[#F4F7F6]"
+                    onClick={() => {
+                      setTab('moderation');
+                      setNotifOpen(false);
+                    }}
+                    className="flex w-full items-center justify-between px-4 py-2.5 hover:bg-[#F4F7F6] dark:hover:bg-white/[0.05]"
                   >
-                    <span className="text-[#10231C]">মডারেশন অভিযোগ</span>
-                    <span className="font-bold text-rose-700 tabular-nums">{toBanglaDigits(pendingReportsCount)}</span>
+                    <span className="text-[#10231C] dark:text-slate-200">মডারেশন অভিযোগ</span>
+                    <span className="font-bold text-rose-700 tabular-nums dark:text-rose-300">{toBanglaDigits(pendingReportsCount)}</span>
                   </button>
                 </div>
               </div>
@@ -2342,7 +2391,7 @@ export function SuperAdminDashboardPage() {
             onClick={() => void handleManualRefreshAll()}
             disabled={refreshing}
             aria-label="তথ্য রিফ্রেশ"
-            className="hidden h-9 w-9 items-center justify-center rounded-xl border border-[#10231C]/12 bg-white text-[#064E3B] hover:bg-[#ECFDF5] sm:flex"
+            className="hidden h-9 w-9 items-center justify-center rounded-xl border border-[#10231C]/12 bg-white text-[#064E3B] transition hover:bg-[#ECFDF5] dark:border-white/12 dark:bg-white/[0.05] dark:text-emerald-300 dark:hover:bg-white/[0.1] sm:flex"
           >
             <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
           </button>
@@ -2351,14 +2400,14 @@ export function SuperAdminDashboardPage() {
             type="button"
             onClick={() => setTab('security')}
             title={maskEmail(firebaseUser?.email || '')}
-            className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#064E3B] text-xs font-bold text-white"
+            className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#064E3B] to-[#059669] text-xs font-bold text-white shadow-sm ring-1 ring-amber-400/35"
           >
             {adminInitials}
           </button>
         </div>
       </header>
 
-      <main className="mx-auto max-w-[1400px] space-y-5 px-4 pt-4 lg:px-6 lg:pt-5">
+      <main className="mx-auto max-w-[1440px] space-y-5 px-4 pt-4 lg:px-6 lg:pt-5">
         {/* Email Verification Reminder Banner until verified (masked & dismissible) */}
         {firebaseUser && !firebaseUser.emailVerified && !verifyBannerDismissed && (
           <div className="flex flex-col gap-3 rounded-2xl border border-amber-300 bg-amber-50/95 p-4 text-amber-950 sm:flex-row sm:items-center sm:justify-between">
@@ -2411,15 +2460,15 @@ export function SuperAdminDashboardPage() {
 
         {/* Load Error Banner with Retry */}
         {loadError && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-800">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-200">
             <div className="flex items-center gap-2">
-              <AlertCircle className="h-4 w-4 shrink-0 text-rose-600" />
+              <AlertCircle className="h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" />
               <span>{loadError}</span>
             </div>
             <button
               type="button"
               onClick={() => void handleManualRefreshAll()}
-              className="rounded-lg bg-rose-700 px-3 py-1.5 text-xs font-bold text-white"
+              className="rounded-lg bg-rose-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-rose-800"
             >
               পুনরায় চেষ্টা করুন
             </button>
@@ -2430,8 +2479,8 @@ export function SuperAdminDashboardPage() {
           <div
             className={`flex items-center justify-between gap-2 rounded-2xl border px-4 py-3 text-sm font-semibold ${
               toast.type === 'success'
-                ? 'border-emerald-200 bg-emerald-50 text-[#065F46]'
-                : 'border-rose-200 bg-rose-50 text-rose-800'
+                ? 'border-emerald-200 bg-emerald-50 text-[#065F46] dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-200'
+                : 'border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-200'
             }`}
           >
             <span>{toast.text}</span>
@@ -2443,9 +2492,9 @@ export function SuperAdminDashboardPage() {
 
         {/* Audited Read-Only View-As Banner */}
         {impersonatingClub && (
-          <div className="sticky top-2 z-30 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950 shadow-sm">
+          <div className="sticky top-2 z-30 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950 shadow-sm dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-100">
             <div className="flex items-center gap-2 min-w-0">
-              <Eye className="h-4 w-4 shrink-0 text-amber-700" />
+              <Eye className="h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" />
               <span className="truncate">
                 <strong>ভিউ-অ্যাজ প্রিভিউ (অডিটেড):</strong> {impersonatingClub.nameBn} — শুধু দেখার জন্য (প্ল্যান:{' '}
                 {getPlanNameBn(impersonatingClub.planName || impersonatingClub.planId)}, সদস্য:{' '}
@@ -2481,12 +2530,14 @@ export function SuperAdminDashboardPage() {
           <div className="space-y-5">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <h2 className="text-xl font-bold text-[#10231C]">প্ল্যাটফর্ম ওভারভিউ</h2>
-                <p className="text-xs text-[#47635A]">
+                <h2 className="text-xl font-bold tracking-tight text-[#072B22] dark:text-white">
+                  প্ল্যাটফর্ম ওভারভিউ
+                </h2>
+                <p className="text-xs text-[#47635A] dark:text-slate-300/80">
                   সরাসরি রিয়েল ডেটা থেকে সংকলিত পরিসংখ্যান ও আজকের করণীয়।
                 </p>
               </div>
-              <div className="flex flex-wrap items-center gap-1 rounded-xl border border-[#10231C]/10 bg-white p-1">
+              <div className="flex flex-wrap items-center gap-1 rounded-xl border border-[#10231C]/10 bg-white/95 p-1 shadow-xs dark:border-white/10 dark:bg-[#0B1722]/90">
                 {DASHBOARD_RANGE_OPTIONS.map((opt) => (
                   <button
                     key={opt.id}
@@ -2494,8 +2545,8 @@ export function SuperAdminDashboardPage() {
                     onClick={() => setDashboardRange(opt.id)}
                     className={`min-h-[32px] whitespace-nowrap rounded-lg px-2.5 text-xs font-semibold transition-colors ${
                       dashboardRange === opt.id
-                        ? 'bg-[#064E3B] text-white'
-                        : 'text-[#47635A] hover:text-[#10231C]'
+                        ? 'bg-gradient-to-r from-[#064E3B] to-[#059669] text-white shadow-xs'
+                        : 'text-[#47635A] hover:text-[#10231C] dark:text-slate-300 dark:hover:text-white'
                     }`}
                   >
                     {opt.label}
@@ -2507,100 +2558,61 @@ export function SuperAdminDashboardPage() {
             {isDashboardLoading ? (
               <SkeletonGrid count={4} />
             ) : (
-              <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                <article className="rounded-2xl border border-[#10231C]/10 bg-white p-4">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <p className="text-xs font-medium text-[#47635A]">মোট ক্লাব</p>
-                      <p className="mt-1 text-3xl font-extrabold tabular-nums text-[#064E3B]">
-                        {toBanglaDigits(metrics.totalClubs)}
-                      </p>
-                    </div>
-                    <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-[#065F46] tabular-nums">
-                      +{toBanglaDigits(metrics.newInRange)}
-                    </span>
-                  </div>
-                  <MiniSparkline
-                    values={sparkData.clubSeries}
-                    variant="smooth"
-                    color={CHART_COLORS.income}
-                    className="mt-2"
-                  />
-                  <p className="mt-1 text-[11px] text-[#47635A] tabular-nums">
-                    এই মাসে নতুন: {toBanglaDigits(metrics.newThisMonth)} টি
-                  </p>
-                </article>
-
-                <article className="rounded-2xl border border-[#10231C]/10 bg-white p-4">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <p className="text-xs font-medium text-[#47635A]">সক্রিয় ক্লাব</p>
-                      <p className="mt-1 text-3xl font-extrabold tabular-nums text-[#059669]">
-                        {toBanglaDigits(metrics.activeCount + metrics.lifetimeCount)}
-                      </p>
-                    </div>
-                    <span className="rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-800 tabular-nums">
-                      ট্রায়াল {toBanglaDigits(metrics.trialCount)}
-                    </span>
-                  </div>
-                  <MiniSparkline
-                    values={sparkData.activeSeries}
-                    variant="bars"
-                    color={CHART_COLORS.incomeDark}
-                    emptyLabel="সক্রিয় প্রবাহ ৳০"
-                    className="mt-2"
-                  />
-                  <p className="mt-1 text-[11px] text-[#47635A] tabular-nums">
-                    মেয়াদ শেষ: {toBanglaDigits(metrics.expiredCount)} · স্থগিত: {toBanglaDigits(metrics.suspendedCount)}
-                  </p>
-                </article>
-
-                <article className="rounded-2xl border border-[#10231C]/10 bg-white p-4">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <p className="text-xs font-medium text-[#47635A]">মোট ব্যবহারকারী</p>
-                      <p className="mt-1 text-3xl font-extrabold tabular-nums text-teal-800">
-                        {toBanglaDigits(metrics.totalUsers)}
-                      </p>
-                    </div>
-                    <span className="rounded-md bg-teal-50 px-2 py-0.5 text-[11px] font-bold text-teal-800 tabular-nums">
-                      +{toBanglaDigits(metrics.newUsersInRange)}
-                    </span>
-                  </div>
-                  <MiniSparkline
-                    values={sparkData.userSeries}
-                    variant="line"
-                    color={CHART_COLORS.users}
-                    className="mt-2"
-                  />
-                  <p className="mt-1 text-[11px] text-[#47635A] tabular-nums">
-                    মোট সদস্য এন্ট্রি: {toBanglaDigits(metrics.totalMembers)} জন
-                  </p>
-                </article>
-
-                <article className="rounded-2xl border border-[#10231C]/10 bg-white p-4">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <p className="text-xs font-medium text-[#47635A]">সাবস্ক্রিপশন আয়</p>
-                      <p className="mt-1 text-2xl font-extrabold tabular-nums text-[#064E3B]">
-                        {formatCompactMoneyBn(metrics.totalIncome)}
-                      </p>
-                    </div>
-                    <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-[#065F46] tabular-nums">
-                      {formatCompactMoneyBn(metrics.rangeIncome)}
-                    </span>
-                  </div>
-                  <MiniSparkline
-                    values={sparkData.revSeries}
-                    variant="bars"
-                    color={CHART_COLORS.incomeLight}
-                    emptyLabel="এই সময়ে আয় ৳০"
-                    className="mt-2"
-                  />
-                  <p className="mt-1 text-[11px] text-[#47635A] tabular-nums">
-                    অপেক্ষমাণ পেমেন্ট: {toBanglaDigits(metrics.pendingPayments)} টি
-                  </p>
-                </article>
+              <section className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
+                <AdminKpiCard
+                  label="মোট ক্লাব"
+                  value={toBanglaDigits(metrics.totalClubs)}
+                  delta={`+${toBanglaDigits(metrics.newInRange)}`}
+                  deltaUp
+                  icon={Building2}
+                  tone="emerald"
+                  sparkline={sparkData.clubSeries}
+                  sparkVariant="smooth"
+                  sparkColor={CHART_COLORS.income}
+                  sub={`এই মাসে নতুন: ${toBanglaDigits(metrics.newThisMonth)} টি`}
+                  onClick={() => setTab('clubs')}
+                />
+                <AdminKpiCard
+                  label="সক্রিয় ক্লাব"
+                  value={toBanglaDigits(metrics.activeCount + metrics.lifetimeCount)}
+                  delta={`ট্রায়াল ${toBanglaDigits(metrics.trialCount)}`}
+                  deltaUp={metrics.suspendedCount === 0}
+                  icon={Activity}
+                  tone="amber"
+                  sparkline={sparkData.activeSeries}
+                  sparkVariant="bars"
+                  sparkColor={CHART_COLORS.incomeDark}
+                  sparkEmptyLabel="সক্রিয় প্রবাহ ০"
+                  sub={`মেয়াদ শেষ: ${toBanglaDigits(metrics.expiredCount)} · স্থগিত: ${toBanglaDigits(metrics.suspendedCount)}`}
+                  onClick={() => setTab('clubs')}
+                />
+                <AdminKpiCard
+                  label="মোট ব্যবহারকারী"
+                  value={toBanglaDigits(metrics.totalUsers)}
+                  delta={`+${toBanglaDigits(metrics.newUsersInRange)}`}
+                  deltaUp
+                  icon={Users}
+                  tone="sky"
+                  sparkline={sparkData.userSeries}
+                  sparkVariant="line"
+                  sparkColor={CHART_COLORS.users}
+                  sub={`মোট সদস্য এন্ট্রি: ${toBanglaDigits(metrics.totalMembers)} জন`}
+                  onClick={() => setTab('users')}
+                />
+                <AdminKpiCard
+                  label="সাবস্ক্রিপশন আয়"
+                  value={formatCompactMoneyBn(metrics.totalIncome)}
+                  delta={formatCompactMoneyBn(metrics.rangeIncome)}
+                  deltaUp={metrics.rangeIncome >= 0}
+                  icon={Wallet}
+                  tone="violet"
+                  sparkline={sparkData.revSeries}
+                  sparkVariant="bars"
+                  sparkColor={CHART_COLORS.incomeLight}
+                  sparkEmptyLabel="এই সময়ে আয় ৳০"
+                  sub={`অপেক্ষমাণ পেমেন্ট: ${toBanglaDigits(metrics.pendingPayments)} টি`}
+                  onClick={() => setTab('payments')}
+                />
               </section>
             )}
 
@@ -2615,17 +2627,19 @@ export function SuperAdminDashboardPage() {
 
             {/* Status Donut + আজকের কাজ Action Queue */}
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-              <section className="rounded-2xl border border-[#10231C]/10 bg-white p-5 space-y-4">
-                <h2 className="flex items-center gap-2 text-base font-bold text-[#10231C]">
-                  <Activity className="h-4.5 w-4.5 text-[#059669]" />
+              <AdminCard className="space-y-4 p-5">
+                <h2 className="flex items-center gap-2 text-base font-bold text-[#072B22] dark:text-white">
+                  <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-50 text-[#059669] dark:bg-emerald-500/15 dark:text-emerald-300">
+                    <Activity className="h-4 w-4" />
+                  </span>
                   <span>ক্লাব স্ট্যাটাস বিতরণ</span>
                 </h2>
                 {loading.clubs ? (
-                  <div className="mt-4 flex items-center gap-5 animate-pulse">
-                    <div className="h-40 w-40 shrink-0 rounded-full border-[18px] border-emerald-100/80" />
+                  <div className="mt-4 flex animate-pulse items-center gap-5">
+                    <div className="h-40 w-40 shrink-0 rounded-full border-[18px] border-emerald-100/80 dark:border-emerald-500/15" />
                     <div className="flex-1 space-y-2.5">
                       {[0, 1, 2, 3].map((i) => (
-                        <div key={i} className="h-4 w-full rounded bg-slate-200/80" />
+                        <div key={i} className="h-4 w-full rounded bg-slate-200/80 dark:bg-white/10" />
                       ))}
                     </div>
                   </div>
@@ -2637,47 +2651,49 @@ export function SuperAdminDashboardPage() {
                     emptyMessage="এখনো কোনো ক্লাব নিবন্ধিত হয়নি"
                   />
                 )}
-              </section>
+              </AdminCard>
 
               {/* আজকের কাজ Action Queue */}
-              <section className="rounded-2xl border border-[#10231C]/10 bg-white p-5 space-y-3">
+              <AdminCard className="space-y-3 p-5">
                 <div className="flex items-center justify-between">
-                  <h2 className="flex items-center gap-2 text-base font-bold text-[#10231C]">
-                    <Clock className="h-4.5 w-4.5 text-amber-600" />
+                  <h2 className="flex items-center gap-2 text-base font-bold text-[#072B22] dark:text-white">
+                    <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300">
+                      <Clock className="h-4 w-4" />
+                    </span>
                     <span>আজকের কাজ</span>
                   </h2>
-                  <span className="rounded-md bg-[#F4F7F6] px-2 py-0.5 text-[11px] font-bold text-[#47635A] tabular-nums">
+                  <span className="rounded-full bg-[#F3F7F5] px-2.5 py-0.5 text-[11px] font-bold text-[#47635A] tabular-nums dark:bg-white/[0.06] dark:text-slate-300">
                     মোট {toBanglaDigits(totalNotifs)} টি
                   </span>
                 </div>
-                <div className="divide-y divide-[#10231C]/8">
+                <div className="divide-y divide-[#10231C]/8 dark:divide-white/8">
                   {[
                     {
                       label: 'অপেক্ষমাণ পেমেন্ট যাচাই',
                       hint: 'বিকাশ ও নগদ স্ক্রিনশট অনুমোদন করুন',
                       count: metrics.pendingPayments,
-                      tone: 'text-amber-700 bg-amber-50',
+                      tone: 'text-amber-700 bg-amber-50 dark:bg-amber-500/15 dark:text-amber-300',
                       go: () => setTab('payments'),
                     },
                     {
                       label: 'আগামী ৭ দিনে মেয়াদ শেষ',
                       hint: 'রিমাইন্ডার পাঠান বা মেয়াদ বাড়ান',
                       count: metrics.expiringIn7.length,
-                      tone: 'text-amber-700 bg-amber-50',
+                      tone: 'text-amber-700 bg-amber-50 dark:bg-amber-500/15 dark:text-amber-300',
                       go: () => setTab('churn'),
                     },
                     {
                       label: 'খোলা সাপোর্ট টিকিট',
                       hint: 'ক্লাব অ্যাডমিনদের প্রশ্নের উত্তর দিন',
                       count: openTicketsCount,
-                      tone: 'text-[#065F46] bg-emerald-50',
+                      tone: 'text-[#065F46] bg-emerald-50 dark:bg-emerald-500/15 dark:text-emerald-300',
                       go: () => setTab('support'),
                     },
                     {
                       label: 'মডারেশন অভিযোগ কিউ',
                       hint: 'রিপোর্ট হওয়া কনটেন্ট পর্যালোচনা করুন',
                       count: pendingReportsCount,
-                      tone: 'text-rose-700 bg-rose-50',
+                      tone: 'text-rose-700 bg-rose-50 dark:bg-rose-500/15 dark:text-rose-300',
                       go: () => setTab('moderation'),
                     },
                   ].map((item) => (
@@ -2685,15 +2701,17 @@ export function SuperAdminDashboardPage() {
                       key={item.label}
                       type="button"
                       onClick={item.go}
-                      className="flex w-full items-center justify-between gap-3 py-3 text-left transition-colors hover:bg-[#F9FBFA] first:pt-1 last:pb-1"
+                      className="flex w-full items-center justify-between gap-3 rounded-xl px-2 py-3 text-left transition-colors hover:bg-[#F6FAF8] first:pt-2 last:pb-2 dark:hover:bg-white/[0.04]"
                     >
                       <div className="min-w-0">
-                        <p className="text-sm font-semibold text-[#10231C]">{item.label}</p>
-                        <p className="text-xs text-[#47635A]">{item.hint}</p>
+                        <p className="text-sm font-semibold text-[#10231C] dark:text-white">{item.label}</p>
+                        <p className="text-xs text-[#47635A] dark:text-slate-400">{item.hint}</p>
                       </div>
                       <span
-                        className={`inline-flex min-w-[34px] shrink-0 items-center justify-center rounded-lg px-2 py-1 text-xs font-bold tabular-nums ${
-                          item.count > 0 ? item.tone : 'bg-[#F4F7F6] text-[#47635A]'
+                        className={`inline-flex min-w-[36px] shrink-0 items-center justify-center rounded-lg px-2 py-1 text-xs font-bold tabular-nums ${
+                          item.count > 0
+                            ? item.tone
+                            : 'bg-[#F3F7F5] text-[#47635A] dark:bg-white/[0.06] dark:text-slate-400'
                         }`}
                       >
                         {toBanglaDigits(item.count)}
@@ -2701,27 +2719,33 @@ export function SuperAdminDashboardPage() {
                     </button>
                   ))}
                 </div>
-              </section>
+              </AdminCard>
             </div>
 
             {/* Recent Clubs + Recent Activity Timeline */}
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-              <section className="rounded-2xl border border-[#10231C]/10 bg-white p-5">
+              <AdminCard className="p-5">
                 <div className="flex items-center justify-between">
-                  <h2 className="text-base font-bold text-[#10231C]">সাম্প্রতিক ক্লাব</h2>
+                  <h2 className="text-base font-bold text-[#072B22] dark:text-white">সাম্প্রতিক ক্লাব</h2>
                   <button
                     type="button"
                     onClick={() => setTab('clubs')}
-                    className="text-xs font-bold text-[#059669] hover:underline"
+                    className="text-xs font-bold text-[#059669] hover:underline dark:text-emerald-400"
                   >
                     সব দেখুন
                   </button>
                 </div>
-                <div className="mt-3 divide-y divide-[#10231C]/8">
+                <div className="mt-3 divide-y divide-[#10231C]/8 dark:divide-white/8">
                   {loading.clubs ? (
                     <SkeletonCards count={3} />
                   ) : metrics.recentClubs.length === 0 ? (
-                    <p className="py-6 text-center text-xs text-[#47635A]">এখনো কোনো ক্লাব নিবন্ধিত হয়নি।</p>
+                    <div className="pt-2">
+                      <AdminEmptyState
+                        icon={Building2}
+                        title="এখনো কোনো ক্লাব নিবন্ধিত হয়নি"
+                        description="নতুন ক্লাব তৈরি হলে এখানে তালিকা দেখাবে।"
+                      />
+                    </div>
                   ) : (
                     metrics.recentClubs.map((c) => {
                       const st = getEffectiveClubStatus(c);
@@ -2736,26 +2760,26 @@ export function SuperAdminDashboardPage() {
                             setNewClubDistrict(c.district || '');
                             setActionReason('');
                           }}
-                          className="flex w-full items-center justify-between gap-2.5 py-2.5 text-left text-xs hover:bg-[#F9FBFA]"
+                          className="flex w-full items-center justify-between gap-2.5 rounded-xl px-1.5 py-2.5 text-left text-xs transition hover:bg-[#F6FAF8] dark:hover:bg-white/[0.04]"
                         >
                           <div className="flex min-w-0 items-center gap-2.5">
-                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-xs font-bold text-[#065F46]">
+                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-xs font-bold text-[#065F46] dark:bg-emerald-500/15 dark:text-emerald-300">
                               {(c.nameBn || 'ক').slice(0, 1)}
                             </span>
                             <div className="min-w-0">
-                              <p className="truncate font-bold text-[#10231C]">{c.nameBn}</p>
-                              <p className="truncate text-[#47635A]">
+                              <p className="truncate font-bold text-[#10231C] dark:text-white">{c.nameBn}</p>
+                              <p className="truncate text-[#47635A] dark:text-slate-400">
                                 {c.district} · {getPlanNameBn(c.planName || c.planId)}
                               </p>
                             </div>
                           </div>
                           <span
-                            className={`shrink-0 rounded-md px-2 py-0.5 text-[11px] font-bold ${
+                            className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
                               st === 'active' || st === 'lifetime_free'
-                                ? 'bg-emerald-50 text-[#065F46]'
+                                ? 'bg-emerald-50 text-[#065F46] dark:bg-emerald-500/15 dark:text-emerald-300'
                                 : st === 'trial'
-                                  ? 'bg-amber-50 text-amber-800'
-                                  : 'bg-rose-50 text-rose-800'
+                                  ? 'bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300'
+                                  : 'bg-rose-50 text-rose-800 dark:bg-rose-500/15 dark:text-rose-300'
                             }`}
                           >
                             {SUBSCRIPTION_STATUS_LABELS[st]}
@@ -2765,16 +2789,16 @@ export function SuperAdminDashboardPage() {
                     })
                   )}
                 </div>
-              </section>
+              </AdminCard>
 
               {/* Recent Activity Timeline */}
-              <section className="rounded-2xl border border-[#10231C]/10 bg-white p-5">
+              <AdminCard className="p-5">
                 <div className="flex items-center justify-between">
-                  <h2 className="text-base font-bold text-[#10231C]">সাম্প্রতিক কার্যক্রম</h2>
+                  <h2 className="text-base font-bold text-[#072B22] dark:text-white">সাম্প্রতিক কার্যক্রম</h2>
                   <button
                     type="button"
                     onClick={() => setTab('security')}
-                    className="text-xs font-bold text-[#059669] hover:underline"
+                    className="text-xs font-bold text-[#059669] hover:underline dark:text-emerald-400"
                   >
                     অডিট লগ
                   </button>
@@ -2783,17 +2807,21 @@ export function SuperAdminDashboardPage() {
                   {loading.auditLogs ? (
                     <SkeletonCards count={3} />
                   ) : auditLogs.length === 0 ? (
-                    <p className="py-6 text-center text-xs text-[#47635A]">এখনো কোনো কার্যক্রম লগ হয়নি।</p>
+                    <AdminEmptyState
+                      icon={FileText}
+                      title="এখনো কোনো কার্যক্রম লগ হয়নি"
+                      description="অ্যাডমিন প্যানেলের প্রতিটি পদক্ষেপ এখানে সংরক্ষিত হবে।"
+                    />
                   ) : (
                     auditLogs.slice(0, 5).map((log) => (
                       <div key={log.id} className="flex items-start gap-2.5 text-xs">
-                        <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[#059669]" aria-hidden="true" />
+                        <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[#059669] dark:bg-emerald-400" aria-hidden="true" />
                         <div className="min-w-0 flex-1">
-                          <p className="truncate font-semibold text-[#10231C]">
+                          <p className="truncate font-semibold text-[#10231C] dark:text-white">
                             {log.action}
                             {log.targetName ? ` · ${log.targetName}` : ''}
                           </p>
-                          <p className="truncate text-[11px] text-[#47635A]">
+                          <p className="truncate text-[11px] text-[#47635A] dark:text-slate-400">
                             {log.adminName} · {formatBnDateTime(log.createdAt)}
                           </p>
                         </div>
@@ -2801,7 +2829,7 @@ export function SuperAdminDashboardPage() {
                     ))
                   )}
                 </div>
-              </section>
+              </AdminCard>
             </div>
           </div>
         )}
@@ -2826,12 +2854,12 @@ export function SuperAdminDashboardPage() {
                     onClick={() => setClubFilter(id)}
                     className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors ${
                       clubFilter === id
-                        ? 'border-[#064E3B] bg-[#064E3B] text-white'
-                        : 'border-[#10231C]/10 bg-white text-[#47635A] hover:text-[#10231C]'
+                        ? 'border-[#059669] bg-gradient-to-r from-[#064E3B] to-[#059669] text-white shadow-xs'
+                        : 'border-[#10231C]/10 bg-white text-[#47635A] hover:text-[#10231C] dark:border-white/10 dark:bg-[#0B1722] dark:text-slate-300 dark:hover:text-white'
                     }`}
                   >
                     <span>{label}</span>
-                    <span className={`tabular-nums text-[11px] ${clubFilter === id ? 'text-emerald-200' : 'text-[#47635A]/80'}`}>
+                    <span className={`tabular-nums text-[11px] ${clubFilter === id ? 'text-emerald-200' : 'text-[#47635A]/80 dark:text-slate-400'}`}>
                       {loading.clubs ? '…' : toBanglaDigits(count)}
                     </span>
                   </button>
@@ -2839,20 +2867,20 @@ export function SuperAdminDashboardPage() {
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <div className="relative min-w-0 flex-1 sm:w-64 sm:flex-initial">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#47635A]" />
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#47635A] dark:text-slate-400" />
                   <input
                     type="text"
                     value={clubSearch}
                     onChange={(e) => setClubSearch(e.target.value)}
                     placeholder="ক্লাব, জেলা বা সভাপতি খুঁজুন"
-                    className="min-h-[40px] w-full rounded-xl border border-[#10231C]/12 bg-white pl-9 pr-3 text-xs focus:border-[#059669] focus:outline-none"
+                    className={`${ADMIN_INPUT_CLS} !pl-9 !text-xs`}
                   />
                 </div>
                 <button
                   type="button"
                   onClick={handleExportClubsCsv}
                   disabled={loading.clubs || filteredClubs.length === 0}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#10231C]/12 bg-white px-3.5 text-xs font-bold text-[#065F46] hover:bg-emerald-50 disabled:opacity-50"
+                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#10231C]/12 bg-white px-3.5 text-xs font-bold text-[#065F46] hover:bg-emerald-50 disabled:opacity-50 dark:border-white/12 dark:bg-[#0B1722] dark:text-emerald-300 dark:hover:bg-white/[0.06]"
                 >
                   <Download className="h-3.5 w-3.5" />
                   <span>CSV এক্সপোর্ট</span>
@@ -2861,8 +2889,8 @@ export function SuperAdminDashboardPage() {
             </div>
 
             {selectedClubIds.length > 0 && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#059669]/25 bg-emerald-50 px-4 py-2.5 text-xs">
-                <span className="font-bold text-[#064E3B] tabular-nums">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#059669]/25 bg-emerald-50 px-4 py-2.5 text-xs dark:border-emerald-400/30 dark:bg-emerald-500/12">
+                <span className="font-bold text-[#064E3B] tabular-nums dark:text-emerald-200">
                   {toBanglaDigits(selectedClubIds.length)}টি ক্লাব নির্বাচিত
                 </span>
                 <div className="flex items-center gap-2">
@@ -2876,7 +2904,7 @@ export function SuperAdminDashboardPage() {
                   <button
                     type="button"
                     onClick={() => setSelectedClubIds([])}
-                    className="min-h-[32px] rounded-lg border border-[#065F46]/20 bg-white px-2.5 font-semibold text-[#47635A]"
+                    className="min-h-[32px] rounded-lg border border-[#065F46]/20 bg-white px-2.5 font-semibold text-[#47635A] dark:border-white/15 dark:bg-white/[0.08] dark:text-slate-200"
                   >
                     বাতিল
                   </button>
@@ -2887,38 +2915,40 @@ export function SuperAdminDashboardPage() {
             {loading.clubs ? (
               <SkeletonCards count={4} />
             ) : filteredClubs.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-[#065F46]/20 bg-white p-10 text-center">
-                <Building2 className="mx-auto h-8 w-8 text-[#059669]/50" />
-                <p className="mt-2 text-sm font-bold text-[#10231C]">
-                  {clubs.length === 0
+              <AdminEmptyState
+                icon={Building2}
+                title={
+                  clubs.length === 0
                     ? 'এখনো কোনো ক্লাব নিবন্ধিত হয়নি'
-                    : 'ফিল্টার বা অনুসন্ধানের সাথে কোনো ক্লাব মেলেনি'}
-                </p>
-                <p className="mt-1 text-xs text-[#47635A]">
-                  {clubs.length === 0
+                    : 'ফিল্টার বা অনুসন্ধানের সাথে কোনো ক্লাব মেলেনি'
+                }
+                description={
+                  clubs.length === 0
                     ? 'নতুন ক্লাব নিবন্ধিত হলে এখানে দেখা যাবে।'
-                    : 'অন্য কীওয়ার্ড দিয়ে খুঁজুন অথবা সব ফিল্টার রিসেট করুন।'}
-                </p>
-                {(clubSearch || clubFilter !== 'all') && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setClubSearch('');
-                      setClubFilter('all');
-                    }}
-                    className="mt-4 inline-flex min-h-[38px] items-center justify-center rounded-xl bg-[#059669] px-4 text-xs font-bold text-white"
-                  >
-                    ফিল্টার রিসেট করুন
-                  </button>
-                )}
-              </div>
+                    : 'অন্য কীওয়ার্ড দিয়ে খুঁজুন অথবা সব ফিল্টার রিসেট করুন।'
+                }
+                action={
+                  clubSearch || clubFilter !== 'all' ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setClubSearch('');
+                        setClubFilter('all');
+                      }}
+                      className="inline-flex min-h-[38px] items-center justify-center rounded-xl bg-[#059669] px-4 text-xs font-bold text-white"
+                    >
+                      ফিল্টার রিসেট করুন
+                    </button>
+                  ) : undefined
+                }
+              />
             ) : (
               <>
                 {/* Desktop sticky-header table */}
-                <div className="hidden overflow-hidden rounded-2xl border border-[#10231C]/10 bg-white md:block">
+                <div className={`${ADMIN_CARD_CLS} hidden overflow-hidden md:block`}>
                   <div className="max-h-[560px] overflow-auto">
                     <table className="w-full min-w-[780px] text-left text-xs">
-                      <thead className="sticky top-0 z-10 border-b border-[#10231C]/10 bg-[#F4F7F6] text-[11px] font-bold text-[#47635A]">
+                      <thead className="sticky top-0 z-10 border-b border-[#10231C]/10 bg-[#F3F7F5] text-[11px] font-bold text-[#47635A] dark:border-white/10 dark:bg-[#08131E] dark:text-slate-300">
                         <tr>
                           <th className="w-10 px-3 py-3">
                             <input
@@ -2943,14 +2973,16 @@ export function SuperAdminDashboardPage() {
                           <th className="px-3 py-3 text-right">অ্যাকশন</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-[#10231C]/6">
+                      <tbody className="divide-y divide-[#10231C]/6 dark:divide-white/6">
                         {paginatedClubs.map((c, idx) => {
                           const st = getEffectiveClubStatus(c);
                           const checked = selectedClubIds.includes(c.id);
                           return (
                             <tr
                               key={c.id}
-                              className={`transition-colors hover:bg-emerald-50/40 ${idx % 2 === 1 ? 'bg-[#FBFDFC]' : 'bg-white'}`}
+                              className={`transition-colors hover:bg-emerald-50/45 dark:hover:bg-white/[0.04] ${
+                                idx % 2 === 1 ? 'bg-[#FBFDFC] dark:bg-white/[0.015]' : ''
+                              }`}
                             >
                               <td className="px-3 py-3">
                                 <input
@@ -2966,41 +2998,41 @@ export function SuperAdminDashboardPage() {
                               </td>
                               <td className="px-3 py-3">
                                 <div className="flex items-center gap-2.5">
-                                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#ECFDF5] text-xs font-bold text-[#065F46]">
+                                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#ECFDF5] text-xs font-bold text-[#065F46] dark:bg-emerald-500/15 dark:text-emerald-300">
                                     {(c.nameBn || 'ক').slice(0, 1)}
                                   </span>
                                   <div className="min-w-0">
-                                    <p className="truncate font-bold text-[#10231C]">{c.nameBn}</p>
-                                    <p className="truncate text-[11px] text-[#47635A]">
+                                    <p className="truncate font-bold text-[#10231C] dark:text-white">{c.nameBn}</p>
+                                    <p className="truncate text-[11px] text-[#47635A] dark:text-slate-400">
                                       {c.district} · {CLUB_TYPE_LABELS[c.clubType]} · /c/{c.slug}
                                     </p>
                                   </div>
                                 </div>
                               </td>
                               <td className="px-3 py-3">
-                                <p className="font-semibold text-[#10231C]">{c.presidentName || '—'}</p>
-                                <p className="text-[11px] tabular-nums text-[#47635A]">
+                                <p className="font-semibold text-[#10231C] dark:text-slate-100">{c.presidentName || '—'}</p>
+                                <p className="text-[11px] tabular-nums text-[#47635A] dark:text-slate-400">
                                   {formatPhoneBn(c.presidentMobile || c.mobile)}
                                 </p>
                               </td>
-                              <td className="px-3 py-3 font-semibold text-[#10231C]">
+                              <td className="px-3 py-3 font-semibold text-[#10231C] dark:text-slate-100">
                                 {getPlanNameBn(c.planName || c.planId)}
                               </td>
-                              <td className="px-3 py-3 tabular-nums text-[#10231C]">
+                              <td className="px-3 py-3 tabular-nums text-[#10231C] dark:text-slate-100">
                                 <strong>{toBanglaDigits(c.memberCount)}</strong>
-                                <span className="text-[#47635A]">
+                                <span className="text-[#47635A] dark:text-slate-400">
                                   {' / '}
                                   {c.memberLimit >= 99999 ? 'আনলিমিটেড' : toBanglaDigits(c.memberLimit)}
                                 </span>
                               </td>
                               <td className="px-3 py-3">
                                 <span
-                                  className={`inline-flex rounded-md px-2 py-0.5 text-[11px] font-bold ${
+                                  className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
                                     st === 'lifetime_free' || st === 'active'
-                                      ? 'bg-emerald-50 text-[#065F46]'
+                                      ? 'bg-emerald-50 text-[#065F46] dark:bg-emerald-500/15 dark:text-emerald-300'
                                       : st === 'trial'
-                                        ? 'bg-amber-50 text-amber-800'
-                                        : 'bg-rose-50 text-rose-800'
+                                        ? 'bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300'
+                                        : 'bg-rose-50 text-rose-800 dark:bg-rose-500/15 dark:text-rose-300'
                                   }`}
                                 >
                                   {SUBSCRIPTION_STATUS_LABELS[st]}
@@ -3021,7 +3053,7 @@ export function SuperAdminDashboardPage() {
                                       );
                                       notify('success', `${c.nameBn}-এর রিড-অনলি প্রিভিউ চালু হয়েছে।`);
                                     }}
-                                    className="rounded-lg border border-[#10231C]/12 bg-white px-2.5 py-1.5 font-semibold text-[#47635A] hover:bg-[#F4F7F6]"
+                                    className="rounded-lg border border-[#10231C]/12 bg-white px-2.5 py-1.5 font-semibold text-[#47635A] hover:bg-[#F4F7F6] dark:border-white/12 dark:bg-white/[0.05] dark:text-slate-200 dark:hover:bg-white/[0.1]"
                                   >
                                     ভিউ-অ্যাজ
                                   </button>
@@ -3034,7 +3066,7 @@ export function SuperAdminDashboardPage() {
                                       setNewClubDistrict(c.district || '');
                                       setActionReason('');
                                     }}
-                                    className="rounded-lg bg-[#064E3B] px-2.5 py-1.5 font-bold text-white hover:bg-[#059669]"
+                                    className="rounded-lg bg-gradient-to-r from-[#064E3B] to-[#059669] px-2.5 py-1.5 font-bold text-white hover:from-[#047857] hover:to-[#065F46]"
                                   >
                                     বিস্তারিত
                                   </button>
@@ -3053,36 +3085,36 @@ export function SuperAdminDashboardPage() {
                   {paginatedClubs.map((c) => {
                     const st = getEffectiveClubStatus(c);
                     return (
-                      <article key={c.id} className="rounded-2xl border border-[#10231C]/10 bg-white p-4">
+                      <article key={c.id} className={`${ADMIN_CARD_CLS} p-4`}>
                         <div className="flex items-start justify-between gap-2">
                           <div className="flex min-w-0 items-center gap-2.5">
-                            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#ECFDF5] text-sm font-bold text-[#065F46]">
+                            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#ECFDF5] text-sm font-bold text-[#065F46] dark:bg-emerald-500/15 dark:text-emerald-300">
                               {(c.nameBn || 'ক').slice(0, 1)}
                             </span>
                             <div className="min-w-0">
-                              <p className="truncate text-sm font-bold text-[#10231C]">{c.nameBn}</p>
-                              <p className="text-[11px] text-[#47635A]">
+                              <p className="truncate text-sm font-bold text-[#10231C] dark:text-white">{c.nameBn}</p>
+                              <p className="text-[11px] text-[#47635A] dark:text-slate-400">
                                 {c.district} · /c/{c.slug}
                               </p>
                             </div>
                           </div>
                           <span
-                            className={`shrink-0 rounded-md px-2 py-0.5 text-[11px] font-bold ${
+                            className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
                               st === 'lifetime_free' || st === 'active'
-                                ? 'bg-emerald-50 text-[#065F46]'
+                                ? 'bg-emerald-50 text-[#065F46] dark:bg-emerald-500/15 dark:text-emerald-300'
                                 : st === 'trial'
-                                  ? 'bg-amber-50 text-amber-800'
-                                  : 'bg-rose-50 text-rose-800'
+                                  ? 'bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300'
+                                  : 'bg-rose-50 text-rose-800 dark:bg-rose-500/15 dark:text-rose-300'
                             }`}
                           >
                             {SUBSCRIPTION_STATUS_LABELS[st]}
                           </span>
                         </div>
-                        <div className="mt-3 grid grid-cols-2 gap-2 text-xs text-[#47635A] tabular-nums">
-                          <span>সভাপতি: <strong className="text-[#10231C]">{c.presidentName || '—'}</strong></span>
-                          <span>প্ল্যান: <strong className="text-[#10231C]">{getPlanNameBn(c.planName || c.planId)}</strong></span>
-                          <span>সদস্য: <strong className="text-[#10231C]">{toBanglaDigits(c.memberCount)} / {c.memberLimit >= 99999 ? 'আনলিমিটেড' : toBanglaDigits(c.memberLimit)}</strong></span>
-                          <span>মোবাইল: <strong className="text-[#10231C]">{formatPhoneBn(c.presidentMobile || c.mobile)}</strong></span>
+                        <div className="mt-3 grid grid-cols-2 gap-2 text-xs text-[#47635A] tabular-nums dark:text-slate-400">
+                          <span>সভাপতি: <strong className="text-[#10231C] dark:text-slate-100">{c.presidentName || '—'}</strong></span>
+                          <span>প্ল্যান: <strong className="text-[#10231C] dark:text-slate-100">{getPlanNameBn(c.planName || c.planId)}</strong></span>
+                          <span>সদস্য: <strong className="text-[#10231C] dark:text-slate-100">{toBanglaDigits(c.memberCount)} / {c.memberLimit >= 99999 ? 'আনলিমিটেড' : toBanglaDigits(c.memberLimit)}</strong></span>
+                          <span>মোবাইল: <strong className="text-[#10231C] dark:text-slate-100">{formatPhoneBn(c.presidentMobile || c.mobile)}</strong></span>
                         </div>
                         <div className="mt-3 flex gap-2">
                           <button
@@ -3094,7 +3126,7 @@ export function SuperAdminDashboardPage() {
                               setNewClubDistrict(c.district || '');
                               setActionReason('');
                             }}
-                            className="flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#064E3B] text-xs font-bold text-white"
+                            className="flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#064E3B] to-[#059669] text-xs font-bold text-white"
                           >
                             <Eye className="h-3.5 w-3.5" />
                             <span>ক্লাব ৩৬০</span>
@@ -3106,7 +3138,7 @@ export function SuperAdminDashboardPage() {
                               void writeAudit('ভিউ-অ্যাজ প্রিভিউ চালু', 'club', c.id, c.nameBn, 'রিড-অনলি প্রিভিউ');
                               notify('success', `${c.nameBn}-এর প্রিভিউ চালু হয়েছে।`);
                             }}
-                            className="min-h-[38px] rounded-xl border border-[#10231C]/12 bg-white px-3.5 text-xs font-semibold text-[#47635A]"
+                            className="min-h-[38px] rounded-xl border border-[#10231C]/12 bg-white px-3.5 text-xs font-semibold text-[#47635A] dark:border-white/12 dark:bg-white/[0.05] dark:text-slate-200"
                           >
                             ভিউ-অ্যাজ
                           </button>
@@ -3117,8 +3149,8 @@ export function SuperAdminDashboardPage() {
                 </div>
 
                 {totalClubPages > 1 && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#10231C]/10 bg-white px-4 py-3 text-xs">
-                    <span className="font-semibold text-[#47635A] tabular-nums">
+                  <div className={`${ADMIN_CARD_CLS} flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-xs`}>
+                    <span className="font-semibold text-[#47635A] tabular-nums dark:text-slate-300">
                       পৃষ্ঠা {toBanglaDigits(safeClubPage)} / {toBanglaDigits(totalClubPages)} · মোট {toBanglaDigits(filteredClubs.length)} টি ক্লাব
                     </span>
                     <div className="flex items-center gap-2">
@@ -3126,7 +3158,7 @@ export function SuperAdminDashboardPage() {
                         type="button"
                         disabled={safeClubPage <= 1}
                         onClick={() => setClubPage((p) => Math.max(1, p - 1))}
-                        className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[#10231C]/12 bg-white px-3 font-bold text-[#065F46] disabled:opacity-40"
+                        className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[#10231C]/12 bg-white px-3 font-bold text-[#065F46] disabled:opacity-40 dark:border-white/12 dark:bg-white/[0.05] dark:text-emerald-300"
                       >
                         <ChevronLeft className="h-4 w-4" /> আগের
                       </button>
@@ -3134,7 +3166,7 @@ export function SuperAdminDashboardPage() {
                         type="button"
                         disabled={safeClubPage >= totalClubPages}
                         onClick={() => setClubPage((p) => Math.min(totalClubPages, p + 1))}
-                        className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[#10231C]/12 bg-white px-3 font-bold text-[#065F46] disabled:opacity-40"
+                        className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[#10231C]/12 bg-white px-3 font-bold text-[#065F46] disabled:opacity-40 dark:border-white/12 dark:bg-white/[0.05] dark:text-emerald-300"
                       >
                         পরের <ChevronRight className="h-4 w-4" />
                       </button>
@@ -3150,14 +3182,14 @@ export function SuperAdminDashboardPage() {
         {tab === 'users' && (
           <div className="space-y-4">
             {/* Super Admin Allowlist Team */}
-            <section className="glass-surface rounded-[24px] p-5 space-y-3">
+            <AdminCard className="space-y-3 p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h2 className="flex items-center gap-2 text-base font-bold text-[#064E3B]">
-                    <ShieldCheck className="h-4.5 w-4.5 text-[#059669]" />
+                  <h2 className="flex items-center gap-2 text-base font-bold text-[#072B22] dark:text-white">
+                    <ShieldCheck className="h-4.5 w-4.5 text-[#059669] dark:text-emerald-400" />
                     <span>সুপার অ্যাডমিন টিম (অনুমোদিত তালিকা)</span>
                   </h2>
-                  <p className="text-xs text-[#47635A]">
+                  <p className="text-xs text-[#47635A] dark:text-slate-300/80">
                     শুধু এই তালিকার যাচাইকৃত ইমেইলগুলো /admin-login দিয়ে প্রবেশ করতে পারবে। মালিকের অ্যাকাউন্ট ও শেষ সক্রিয় অ্যাডমিন সুরক্ষিত।
                   </p>
                 </div>
@@ -3169,18 +3201,18 @@ export function SuperAdminDashboardPage() {
                   value={newAdminEmail}
                   onChange={(e) => setNewAdminEmail(e.target.value)}
                   placeholder="স্টাফ ইমেইল (Gmail)"
-                  className="min-h-[42px] rounded-xl border border-[#065F46]/15 bg-white px-3 text-xs"
+                  className={`${ADMIN_INPUT_CLS} !text-xs`}
                 />
                 <input
                   type="text"
                   value={newAdminName}
                   onChange={(e) => setNewAdminName(e.target.value)}
                   placeholder="স্টাফের নাম"
-                  className="min-h-[42px] rounded-xl border border-[#065F46]/15 bg-white px-3 text-xs"
+                  className={`${ADMIN_INPUT_CLS} !text-xs`}
                 />
                 <button
                   type="submit"
-                  className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-[#059669] px-4 text-xs font-bold text-white hover:bg-[#065F46]"
+                  className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#059669] to-[#047857] px-4 text-xs font-bold text-white hover:from-[#047857] hover:to-[#065F46]"
                 >
                   <UserPlus className="h-4 w-4" /> স্টাফ যোগ করুন
                 </button>
@@ -3198,15 +3230,15 @@ export function SuperAdminDashboardPage() {
                         return (
                           <div
                             key={a.email}
-                            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/80 p-3 text-xs"
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/80 p-3 text-xs dark:border-emerald-400/30 dark:bg-emerald-500/12"
                           >
                             <div>
-                              <p className="font-bold text-[#064E3B]">{maskEmail(a.email)}</p>
-                              <p className="text-[#47635A]">
+                              <p className="font-bold text-[#064E3B] dark:text-emerald-200">{maskEmail(a.email)}</p>
+                              <p className="text-[#47635A] dark:text-slate-300/80">
                                 {a.name || 'প্রথম সুপার অ্যাডমিন'} · প্রথম সুপার অ্যাডমিন (স্থায়ী ও সুরক্ষিত)
                               </p>
                             </div>
-                            <span className="rounded-full bg-[#065F46] px-2.5 py-0.5 text-[11px] font-bold text-white">
+                            <span className="rounded-full bg-[#065F46] px-2.5 py-0.5 text-[11px] font-bold text-white dark:bg-emerald-500 dark:text-[#052019]">
                               মালিক
                             </span>
                           </div>
@@ -3214,10 +3246,13 @@ export function SuperAdminDashboardPage() {
                       }
                       const isLastActive = a.active && activeAdminsCount <= 1;
                       return (
-                        <div key={a.email} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/85 p-3 text-xs">
+                        <div
+                          key={a.email}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#10231C]/8 bg-[#F6FAF8] p-3 text-xs dark:border-white/8 dark:bg-white/[0.04]"
+                        >
                           <div>
-                            <p className="font-bold text-[#10231C]">{a.email}</p>
-                            <p className="text-[#47635A]">
+                            <p className="font-bold text-[#10231C] dark:text-white">{a.email}</p>
+                            <p className="text-[#47635A] dark:text-slate-400">
                               {a.name} · যোগ করেছেন: {a.addedBy.includes('@') ? maskEmail(a.addedBy) : 'প্রথম অ্যাডমিন'}
                             </p>
                           </div>
@@ -3227,8 +3262,8 @@ export function SuperAdminDashboardPage() {
                             onClick={() => void handleToggleAdminEmail(a)}
                             className={`min-h-[34px] rounded-xl px-3 text-[11px] font-bold disabled:opacity-50 ${
                               a.active
-                                ? 'bg-rose-50 text-rose-700 hover:bg-rose-100'
-                                : 'bg-emerald-50 text-[#065F46] hover:bg-emerald-100'
+                                ? 'bg-rose-50 text-rose-700 hover:bg-rose-100 dark:bg-rose-500/15 dark:text-rose-200'
+                                : 'bg-emerald-50 text-[#065F46] hover:bg-emerald-100 dark:bg-emerald-500/15 dark:text-emerald-300'
                             }`}
                           >
                             {a.active ? 'স্থগিত করুন' : 'সক্রিয় করুন'}
@@ -3239,11 +3274,11 @@ export function SuperAdminDashboardPage() {
                   })()}
                 </div>
               )}
-            </section>
+            </AdminCard>
 
             {/* Platform Users */}
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h1 className="text-xl font-bold text-[#064E3B]">
+              <h1 className="text-xl font-bold text-[#072B22] dark:text-white">
                 প্ল্যাটফর্ম ব্যবহারকারী ({loading.users ? '…' : toBanglaDigits(filteredUsers.length)})
               </h1>
               <input
@@ -3251,16 +3286,16 @@ export function SuperAdminDashboardPage() {
                 value={userSearch}
                 onChange={(e) => setUserSearch(e.target.value)}
                 placeholder="নাম, ইমেইল বা ফোন খুঁজুন"
-                className="min-h-[42px] w-full rounded-xl border border-[#065F46]/15 bg-white px-3 text-xs sm:w-64"
+                className={`${ADMIN_INPUT_CLS} !text-xs sm:w-64`}
               />
             </div>
 
             {loading.users ? (
               <SkeletonCards count={4} />
             ) : (
-              <div className="glass-surface overflow-x-auto rounded-[22px] p-3">
+              <div className={`${ADMIN_CARD_CLS} overflow-x-auto p-2 sm:p-3`}>
                 <table className="w-full min-w-[680px] text-left text-xs">
-                  <thead className="border-b border-[#065F46]/10 text-[#47635A]">
+                  <thead className="border-b border-[#10231C]/10 text-[#47635A] dark:border-white/10 dark:text-slate-300">
                     <tr>
                       <th className="p-2.5">নাম</th>
                       <th className="p-2.5">ইমেইল</th>
@@ -3269,10 +3304,10 @@ export function SuperAdminDashboardPage() {
                       <th className="p-2.5 text-right">পদক্ষেপ</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-[#10231C]/6 dark:divide-white/6">
                     {filteredUsers.length === 0 ? (
                       <tr>
-                        <td colSpan={5} className="p-6 text-center text-[#47635A]">
+                        <td colSpan={5} className="p-6 text-center text-[#47635A] dark:text-slate-400">
                           কোনো ব্যবহারকারী পাওয়া যায়নি।
                         </td>
                       </tr>
@@ -3288,18 +3323,18 @@ export function SuperAdminDashboardPage() {
                         }
                         const isSelf = firebaseUser?.uid === u.uid;
                         return (
-                          <tr key={u.uid}>
-                            <td className="p-2.5 font-semibold text-[#10231C]">{u.name || '—'}</td>
-                            <td className="p-2.5 text-[#47635A]">{u.email}</td>
-                            <td className="p-2.5 text-[#47635A]">
+                          <tr key={u.uid} className="hover:bg-emerald-50/40 dark:hover:bg-white/[0.03]">
+                            <td className="p-2.5 font-semibold text-[#10231C] dark:text-white">{u.name || '—'}</td>
+                            <td className="p-2.5 text-[#47635A] dark:text-slate-300">{u.email}</td>
+                            <td className="p-2.5 text-[#47635A] dark:text-slate-400">
                               {roleTags.length > 0 ? roleTags.join(', ') : '—'}
                             </td>
                             <td className="p-2.5">
                               <span
-                                className={`rounded-full px-2 py-0.5 font-semibold ${
+                                className={`rounded-full px-2.5 py-0.5 font-semibold ${
                                   u.disabled
-                                    ? 'bg-rose-100 text-rose-800'
-                                    : 'bg-emerald-50 text-[#065F46]'
+                                    ? 'bg-rose-100 text-rose-800 dark:bg-rose-500/20 dark:text-rose-200'
+                                    : 'bg-emerald-50 text-[#065F46] dark:bg-emerald-500/15 dark:text-emerald-300'
                                 }`}
                               >
                                 {u.disabled ? 'বন্ধ' : u.status === 'approved' ? 'সক্রিয়' : u.status}
@@ -3315,8 +3350,8 @@ export function SuperAdminDashboardPage() {
                                   }}
                                   className={`min-h-[32px] rounded-lg px-2.5 text-[11px] font-bold ${
                                     u.disabled
-                                      ? 'bg-emerald-100 text-[#065F46]'
-                                      : 'bg-rose-50 text-rose-700'
+                                      ? 'bg-emerald-100 text-[#065F46] dark:bg-emerald-500/20 dark:text-emerald-300'
+                                      : 'bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-200'
                                   }`}
                                 >
                                   {u.disabled ? 'সক্রিয় করুন' : 'বন্ধ করুন'}
@@ -3333,26 +3368,26 @@ export function SuperAdminDashboardPage() {
             )}
 
             {/* Searchable, Filterable & Exportable Audit Log */}
-            <section className="glass-surface rounded-[22px] p-4 space-y-3">
+            <AdminCard className="space-y-3 p-4 sm:p-5">
               <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-                <h2 className="text-sm font-bold text-[#064E3B]">
+                <h2 className="text-sm font-bold text-[#072B22] dark:text-white">
                   সুপার অ্যাডমিন অডিট লগ ({loading.auditLogs ? '…' : toBanglaDigits(filteredAuditLogs.length)})
                 </h2>
                 <div className="flex flex-wrap items-center gap-2">
                   <div className="relative min-w-0 flex-1 sm:w-60 sm:flex-initial">
-                    <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#47635A]" />
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#47635A] dark:text-slate-400" />
                     <input
                       type="text"
                       value={auditSearch}
                       onChange={(e) => setAuditSearch(e.target.value)}
                       placeholder="অ্যাকশন, অ্যাডমিন বা লক্ষ্য খুঁজুন"
-                      className="min-h-[38px] w-full rounded-xl border border-[#065F46]/15 bg-white pl-8 pr-3 text-xs"
+                      className={`${ADMIN_INPUT_CLS} !min-h-[38px] !pl-8 !text-xs`}
                     />
                   </div>
                   <select
                     value={auditFilter}
                     onChange={(e) => setAuditFilter(e.target.value as AuditFilterType)}
-                    className="min-h-[38px] rounded-xl border border-[#065F46]/15 bg-white px-3 text-xs font-semibold"
+                    className={`${ADMIN_INPUT_CLS} !min-h-[38px] !w-auto !text-xs font-semibold`}
                   >
                     {(Object.keys(AUDIT_CATEGORY_BN) as AuditFilterType[]).map((key) => (
                       <option key={key} value={key}>
@@ -3364,7 +3399,7 @@ export function SuperAdminDashboardPage() {
                     type="button"
                     onClick={handleExportAuditCsv}
                     disabled={loading.auditLogs || filteredAuditLogs.length === 0}
-                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#065F46]/20 bg-white px-3 text-xs font-bold text-[#065F46] hover:bg-emerald-50 disabled:opacity-50"
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#10231C]/15 bg-white px-3 text-xs font-bold text-[#065F46] hover:bg-emerald-50 disabled:opacity-50 dark:border-white/12 dark:bg-white/[0.05] dark:text-emerald-300 dark:hover:bg-white/[0.1]"
                   >
                     <Download className="h-3.5 w-3.5" />
                     <span>অডিট CSV</span>
@@ -3375,41 +3410,47 @@ export function SuperAdminDashboardPage() {
               {loading.auditLogs ? (
                 <SkeletonCards count={3} />
               ) : filteredAuditLogs.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-[#065F46]/20 p-6 text-center text-xs text-[#47635A]">
-                  <p>কোনো অডিট লগ পাওয়া যায়নি।</p>
-                  {(auditSearch || auditFilter !== 'all') && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAuditSearch('');
-                        setAuditFilter('all');
-                      }}
-                      className="mt-2 font-bold text-[#059669] hover:underline"
-                    >
-                      ফিল্টার রিসেট করুন
-                    </button>
-                  )}
-                </div>
+                <AdminEmptyState
+                  icon={FileText}
+                  title="কোনো অডিট লগ পাওয়া যায়নি"
+                  action={
+                    auditSearch || auditFilter !== 'all' ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAuditSearch('');
+                          setAuditFilter('all');
+                        }}
+                        className="text-xs font-bold text-[#059669] hover:underline dark:text-emerald-400"
+                      >
+                        ফিল্টার রিসেট করুন
+                      </button>
+                    ) : undefined
+                  }
+                />
               ) : (
                 <div className="space-y-2">
                   {filteredAuditLogs.slice(0, 60).map((log) => (
-                    <div key={log.id} className="rounded-xl border border-slate-100 bg-white/85 p-3 text-xs">
+                    <div
+                      key={log.id}
+                      className="rounded-xl border border-[#10231C]/8 bg-[#F6FAF8] p-3 text-xs dark:border-white/8 dark:bg-white/[0.03]"
+                    >
                       <div className="flex flex-wrap items-center justify-between gap-1">
-                        <span className="font-bold text-[#10231C]">
+                        <span className="font-bold text-[#10231C] dark:text-white">
                           {log.action} · {log.targetName}
                         </span>
-                        <span className="text-[11px] text-[#47635A] tabular-nums">
+                        <span className="text-[11px] text-[#47635A] tabular-nums dark:text-slate-400">
                           {AUDIT_CATEGORY_BN[log.targetType] || log.targetType} · {formatBnDateTime(log.createdAt)}
                         </span>
                       </div>
-                      <p className="mt-0.5 text-[#47635A]">
+                      <p className="mt-0.5 text-[#47635A] dark:text-slate-400">
                         করেছেন: {log.adminEmail || log.adminName} · বিবরণ: {log.reason || '—'}
                       </p>
                     </div>
                   ))}
                 </div>
               )}
-            </section>
+            </AdminCard>
           </div>
         )}
 
@@ -3417,7 +3458,7 @@ export function SuperAdminDashboardPage() {
         {tab === 'plans' && (
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h1 className="text-xl font-bold text-[#064E3B]">সাবস্ক্রিপশন প্ল্যান</h1>
+              <h1 className="text-xl font-bold text-[#072B22] dark:text-white">সাবস্ক্রিপশন প্ল্যান</h1>
               <button
                 type="button"
                 onClick={() => {
@@ -3433,45 +3474,47 @@ export function SuperAdminDashboardPage() {
                     features: { sms: false, onlinePayment: false, tournament: true, galleryStorage: true, customSlug: true },
                   });
                 }}
-                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#059669] px-4 text-xs font-bold text-white hover:bg-[#065F46]"
+                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#059669] to-[#047857] px-4 text-xs font-bold text-white hover:from-[#047857] hover:to-[#065F46]"
               >
                 <Plus className="h-4 w-4" /> নতুন প্ল্যান
               </button>
             </div>
-            <p className="text-xs text-[#47635A]">
+            <p className="text-xs text-[#47635A] dark:text-slate-300/80">
               পরিবর্তন শুধু নতুন ক্রয়ে প্রযোজ্য হবে; বিদ্যমান সাবস্ক্রিপশন নবায়ন পর্যন্ত আগের শর্তে চলবে।
             </p>
             {!plansReady || loading.clubs ? (
               <SkeletonGrid count={3} />
             ) : (
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+              <div className="grid grid-cols-1 gap-3.5 md:grid-cols-3">
                 {plans.map((p) => {
                   const subStats = planSubscribers[p.id] || { total: 0, active: 0, trial: 0 };
                   return (
-                    <article key={p.id} className="glass-surface flex flex-col justify-between rounded-[22px] p-5">
+                    <AdminCard key={p.id} className="flex flex-col justify-between p-5">
                       <div>
                         <div className="flex items-center justify-between">
-                          <h3 className="text-lg font-bold text-[#10231C]">{getPlanNameBn(p.name || p.id)}</h3>
+                          <h3 className="text-lg font-bold text-[#10231C] dark:text-white">{getPlanNameBn(p.name || p.id)}</h3>
                           <span
                             className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                              p.isActive ? 'bg-emerald-100 text-[#065F46]' : 'bg-slate-200 text-slate-600'
+                              p.isActive
+                                ? 'bg-emerald-100 text-[#065F46] dark:bg-emerald-500/20 dark:text-emerald-300'
+                                : 'bg-slate-200 text-slate-600 dark:bg-white/10 dark:text-slate-300'
                             }`}
                           >
                             {p.isActive ? 'সক্রিয়' : 'বন্ধ'}
                           </span>
                         </div>
-                        <p className="mt-2 text-2xl font-extrabold text-[#064E3B] tabular-nums">
+                        <p className="mt-2 text-2xl font-extrabold text-[#064E3B] tabular-nums dark:text-emerald-300">
                           ৳{toBanglaDigits(p.monthlyPrice)}{' '}
-                          <span className="text-xs font-normal text-[#47635A]">
+                          <span className="text-xs font-normal text-[#47635A] dark:text-slate-400">
                             / মাস · ৳{toBanglaDigits(p.yearlyPrice)} / বছর
                           </span>
                         </p>
-                        <p className="mt-1 text-xs text-[#47635A] tabular-nums">
+                        <p className="mt-1 text-xs text-[#47635A] tabular-nums dark:text-slate-300">
                           {formatMemberLimitBn(p.memberLimit)}
                         </p>
-                        <div className="mt-3 rounded-xl border border-[#065F46]/10 bg-emerald-50/60 px-3 py-2 text-xs text-[#064E3B] tabular-nums">
+                        <div className="mt-3 rounded-xl border border-[#065F46]/10 bg-emerald-50/60 px-3 py-2 text-xs text-[#064E3B] tabular-nums dark:border-emerald-400/20 dark:bg-emerald-500/10 dark:text-emerald-200">
                           <p className="font-bold">গ্রাহক ক্লাব: {toBanglaDigits(subStats.total)} টি</p>
-                          <p className="text-[11px] text-[#47635A]">
+                          <p className="text-[11px] text-[#47635A] dark:text-slate-300/80">
                             সক্রিয়/ফ্রি: {toBanglaDigits(subStats.active)} · ট্রায়াল: {toBanglaDigits(subStats.trial)}
                           </p>
                         </div>
@@ -3482,11 +3525,11 @@ export function SuperAdminDashboardPage() {
                           setPlanModalMode('edit');
                           setEditingPlan({ ...p });
                         }}
-                        className="mt-4 min-h-[40px] w-full rounded-xl border border-[#065F46]/20 bg-white text-xs font-bold text-[#065F46] hover:bg-emerald-50"
+                        className="mt-4 min-h-[40px] w-full rounded-xl border border-[#10231C]/15 bg-white text-xs font-bold text-[#065F46] hover:bg-emerald-50 dark:border-white/12 dark:bg-white/[0.06] dark:text-emerald-300 dark:hover:bg-white/[0.1]"
                       >
                         সম্পাদনা করুন
                       </button>
-                    </article>
+                    </AdminCard>
                   );
                 })}
               </div>
@@ -3519,13 +3562,13 @@ export function SuperAdminDashboardPage() {
             />
             <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
               <div>
-                <h2 className="text-base font-bold text-[#064E3B]">সকল পেমেন্ট ইতিহাস</h2>
-                <p className="text-xs text-[#47635A] tabular-nums">
+                <h2 className="text-base font-bold text-[#072B22] dark:text-white">সকল পেমেন্ট ইতিহাস</h2>
+                <p className="text-xs text-[#47635A] tabular-nums dark:text-slate-300/80">
                   {loading.payments ? (
                     'পেমেন্ট হিসাব লোড হচ্ছে…'
                   ) : (
                     <>
-                      মোট নিশ্চিত আয়: <strong>৳{toBanglaDigits(metrics.totalIncome)}</strong>
+                      মোট নিশ্চিত আয়: <strong className="text-[#065F46] dark:text-emerald-300">৳{toBanglaDigits(metrics.totalIncome)}</strong>
                       {(paymentSearch || paymentStatusFilter !== 'all' || paymentProviderFilter !== 'all') && (
                         <> · ফিল্টারকৃত নিশ্চিত আয়: <strong>৳{toBanglaDigits(filteredConfirmedIncome)}</strong></>
                       )}
@@ -3535,19 +3578,19 @@ export function SuperAdminDashboardPage() {
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <div className="relative min-w-0 flex-1 sm:w-52 sm:flex-initial">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#47635A]" />
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#47635A] dark:text-slate-400" />
                   <input
                     type="text"
                     value={paymentSearch}
                     onChange={(e) => setPaymentSearch(e.target.value)}
                     placeholder="ক্লাব বা প্ল্যান খুঁজুন"
-                    className="min-h-[42px] w-full rounded-xl border border-[#065F46]/15 bg-white pl-8 pr-3 text-xs"
+                    className={`${ADMIN_INPUT_CLS} !pl-8 !text-xs`}
                   />
                 </div>
                 <select
                   value={paymentStatusFilter}
                   onChange={(e) => setPaymentStatusFilter(e.target.value as typeof paymentStatusFilter)}
-                  className="min-h-[42px] rounded-xl border border-[#065F46]/15 bg-white px-3 text-xs font-semibold"
+                  className={`${ADMIN_INPUT_CLS} !w-auto !text-xs font-semibold`}
                 >
                   <option value="all">সব অবস্থা</option>
                   <option value="confirmed">নিশ্চিত</option>
@@ -3559,7 +3602,7 @@ export function SuperAdminDashboardPage() {
                 <select
                   value={paymentProviderFilter}
                   onChange={(e) => setPaymentProviderFilter(e.target.value as typeof paymentProviderFilter)}
-                  className="min-h-[42px] rounded-xl border border-[#065F46]/15 bg-white px-3 text-xs font-semibold"
+                  className={`${ADMIN_INPUT_CLS} !w-auto !text-xs font-semibold`}
                 >
                   <option value="all">সব মাধ্যম</option>
                   <option value="manual">ম্যানুয়াল</option>
@@ -3569,7 +3612,7 @@ export function SuperAdminDashboardPage() {
                   type="button"
                   onClick={handleExportPaymentsCsv}
                   disabled={loading.payments || filteredPayments.length === 0}
-                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#065F46]/20 bg-white px-3 text-xs font-bold text-[#065F46] hover:bg-emerald-50 disabled:opacity-50"
+                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#10231C]/15 bg-white px-3 text-xs font-bold text-[#065F46] hover:bg-emerald-50 disabled:opacity-50 dark:border-white/12 dark:bg-[#0B1722] dark:text-emerald-300 dark:hover:bg-white/[0.06]"
                 >
                   <Download className="h-3.5 w-3.5" /> এক্সপোর্ট
                 </button>
@@ -3579,7 +3622,7 @@ export function SuperAdminDashboardPage() {
                     setManualClubId(clubs.find((c) => !c.isOwnerClub)?.id || '');
                     setManualPayOpen(true);
                   }}
-                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#059669] px-4 text-xs font-bold text-white hover:bg-[#065F46]"
+                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#059669] to-[#047857] px-4 text-xs font-bold text-white hover:from-[#047857] hover:to-[#065F46]"
                 >
                   <CheckCircle2 className="h-4 w-4" /> ম্যানুয়াল অ্যাক্টিভেশন
                 </button>
@@ -3589,9 +3632,9 @@ export function SuperAdminDashboardPage() {
             {loading.payments ? (
               <SkeletonCards count={4} />
             ) : (
-              <div className="glass-surface overflow-x-auto rounded-[22px] p-3">
+              <div className={`${ADMIN_CARD_CLS} overflow-x-auto p-2 sm:p-3`}>
                 <table className="w-full min-w-[640px] text-left text-xs">
-                  <thead className="border-b border-[#065F46]/10 text-[#47635A]">
+                  <thead className="border-b border-[#10231C]/10 text-[#47635A] dark:border-white/10 dark:text-slate-300">
                     <tr>
                       <th className="p-2.5">ক্লাব</th>
                       <th className="p-2.5">প্ল্যান</th>
@@ -3601,13 +3644,13 @@ export function SuperAdminDashboardPage() {
                       <th className="p-2.5">তারিখ</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-[#10231C]/6 dark:divide-white/6">
                     {filteredPayments.length === 0 ? (
                       <tr>
-                        <td colSpan={6} className="p-5 text-center text-[#47635A]">
+                        <td colSpan={6} className="p-5 text-center text-[#47635A] dark:text-slate-400">
                           <div className="mx-auto max-w-md space-y-2.5 py-2">
-                            <p className="text-sm font-bold text-[#10231C]">কোনো পেমেন্ট রেকর্ড পাওয়া যায়নি</p>
-                            <p className="text-xs text-[#47635A]">
+                            <p className="text-sm font-bold text-[#10231C] dark:text-white">কোনো পেমেন্ট রেকর্ড পাওয়া যায়নি</p>
+                            <p className="text-xs text-[#47635A] dark:text-slate-400">
                               নতুন বিকাশ বা নগদ পেমেন্ট জমা হলে অথবা ম্যানুয়াল অ্যাক্টিভেশন করলে এখানে পূর্ণ লেনদেন ইতিহাস দেখাবে।
                             </p>
                             <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
@@ -3619,7 +3662,7 @@ export function SuperAdminDashboardPage() {
                                     setPaymentStatusFilter('all');
                                     setPaymentProviderFilter('all');
                                   }}
-                                  className="inline-flex min-h-[34px] items-center rounded-xl border border-[#065F46]/20 bg-white px-3 text-xs font-bold text-[#065F46] hover:bg-emerald-50"
+                                  className="inline-flex min-h-[34px] items-center rounded-xl border border-[#10231C]/15 bg-white px-3 text-xs font-bold text-[#065F46] hover:bg-emerald-50 dark:border-white/12 dark:bg-white/[0.06] dark:text-emerald-300"
                                 >
                                   ফিল্টার রিসেট করুন
                                 </button>
@@ -3640,27 +3683,27 @@ export function SuperAdminDashboardPage() {
                       </tr>
                     ) : (
                       filteredPayments.map((p) => (
-                        <tr key={p.id}>
-                          <td className="p-2.5 font-semibold text-[#10231C]">{p.clubNameBn}</td>
-                          <td className="p-2.5">
+                        <tr key={p.id} className="hover:bg-emerald-50/40 dark:hover:bg-white/[0.03]">
+                          <td className="p-2.5 font-semibold text-[#10231C] dark:text-white">{p.clubNameBn}</td>
+                          <td className="p-2.5 text-[#47635A] dark:text-slate-300">
                             {p.planName} ({p.billingCycle === 'yearly' ? 'বার্ষিক' : 'মাসিক'})
                           </td>
-                          <td className="p-2.5 font-bold tabular-nums">৳{toBanglaDigits(p.amount)}</td>
-                          <td className="p-2.5">{PROVIDER_BN[p.provider] || p.provider}</td>
+                          <td className="p-2.5 font-bold tabular-nums text-[#064E3B] dark:text-emerald-300">৳{toBanglaDigits(p.amount)}</td>
+                          <td className="p-2.5 text-[#47635A] dark:text-slate-300">{PROVIDER_BN[p.provider] || p.provider}</td>
                           <td className="p-2.5">
                             <span
-                              className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                              className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
                                 p.status === 'confirmed'
-                                  ? 'bg-emerald-100 text-[#065F46]'
+                                  ? 'bg-emerald-100 text-[#065F46] dark:bg-emerald-500/20 dark:text-emerald-300'
                                   : p.status === 'pending'
-                                    ? 'bg-amber-100 text-amber-800'
-                                    : 'bg-slate-100 text-slate-700'
+                                    ? 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300'
+                                    : 'bg-slate-100 text-slate-700 dark:bg-white/10 dark:text-slate-300'
                               }`}
                             >
                               {PAYMENT_STATUS_BN[p.status] || p.status}
                             </span>
                           </td>
-                          <td className="p-2.5 tabular-nums">{formatBnDateTime(p.createdAt)}</td>
+                          <td className="p-2.5 tabular-nums text-[#47635A] dark:text-slate-400">{formatBnDateTime(p.createdAt)}</td>
                         </tr>
                       ))
                     )}
@@ -3674,13 +3717,13 @@ export function SuperAdminDashboardPage() {
         {/* 6. BROADCAST TAB */}
         {tab === 'broadcast' && (
           <div className="space-y-4">
-            <h1 className="text-xl font-bold text-[#064E3B]">প্ল্যাটফর্ম ব্রডকাস্ট</h1>
-            <form onSubmit={handleSendBroadcast} className="glass-surface space-y-3 rounded-[24px] p-5">
+            <h1 className="text-xl font-bold text-[#072B22] dark:text-white">প্ল্যাটফর্ম ব্রডকাস্ট</h1>
+            <form onSubmit={handleSendBroadcast} className={`${ADMIN_CARD_CLS} space-y-3 p-5`}>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs font-semibold text-[#47635A]">
+                <p className="text-xs font-semibold text-[#47635A] dark:text-slate-300/80">
                   সকল লক্ষ্য ক্লাবের হোম স্ক্রিনে ঘোষণাটি ব্যানার হিসেবে প্রদর্শিত হবে।
                 </p>
-                <span className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-bold text-[#065F46] tabular-nums">
+                <span className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-bold text-[#065F46] tabular-nums dark:border-emerald-400/30 dark:bg-emerald-500/15 dark:text-emerald-300">
                   সম্ভাব্য প্রাপক: {loading.clubs ? '…' : `${toBanglaDigits(matchingBroadcastClubs.length)} টি ক্লাব`}
                 </span>
               </div>
@@ -3689,20 +3732,20 @@ export function SuperAdminDashboardPage() {
                 value={bcTitle}
                 onChange={(e) => setBcTitle(e.target.value)}
                 placeholder="ঘোষণার শিরোনাম *"
-                className="min-h-[46px] w-full rounded-xl border border-[#065F46]/15 bg-white px-3 text-sm"
+                className={`${ADMIN_INPUT_CLS} !min-h-[46px]`}
               />
               <textarea
                 rows={3}
                 value={bcMessage}
                 onChange={(e) => setBcMessage(e.target.value)}
                 placeholder="বার্তা লিখুন *"
-                className="w-full rounded-xl border border-[#065F46]/15 bg-white p-3 text-sm"
+                className={`${ADMIN_INPUT_CLS} !min-h-[96px] p-3`}
               />
               <div className="flex flex-wrap items-center gap-2">
                 <select
                   value={bcSegment}
                   onChange={(e) => setBcSegment(e.target.value as BroadcastSegment)}
-                  className="min-h-[42px] rounded-xl border border-[#065F46]/15 bg-white px-3 text-xs font-semibold"
+                  className={`${ADMIN_INPUT_CLS} !w-auto !text-xs font-semibold`}
                 >
                   <option value="all">সব ক্লাব</option>
                   <option value="trial">শুধু ট্রায়াল ক্লাব</option>
@@ -3713,7 +3756,7 @@ export function SuperAdminDashboardPage() {
                   <select
                     value={bcPlanId}
                     onChange={(e) => setBcPlanId(e.target.value)}
-                    className="min-h-[42px] rounded-xl border border-[#065F46]/15 bg-white px-3 text-xs font-semibold"
+                    className={`${ADMIN_INPUT_CLS} !w-auto !text-xs font-semibold`}
                   >
                     {plans.map((p) => (
                       <option key={p.id} value={p.id}>
@@ -3722,7 +3765,7 @@ export function SuperAdminDashboardPage() {
                     ))}
                   </select>
                 )}
-                <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-[#10231C]/12 bg-white px-2.5 py-1 text-xs text-[#47635A]">
+                <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-[#10231C]/12 bg-white px-2.5 py-1 text-xs text-[#47635A] dark:border-white/12 dark:bg-[#07121B] dark:text-slate-300">
                   <span className="shrink-0 font-semibold">শিডিউল তারিখ:</span>
                   <div className="w-36">
                     <BanglaDateInput
@@ -3743,14 +3786,14 @@ export function SuperAdminDashboardPage() {
                   type="button"
                   disabled={!bcTitle.trim() || !bcMessage.trim()}
                   onClick={() => setBcPreviewOpen(true)}
-                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#065F46]/20 bg-white px-4 text-xs font-bold text-[#065F46] hover:bg-emerald-50 disabled:opacity-50"
+                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#10231C]/15 bg-white px-4 text-xs font-bold text-[#065F46] hover:bg-emerald-50 disabled:opacity-50 dark:border-white/12 dark:bg-white/[0.06] dark:text-emerald-300 dark:hover:bg-white/[0.1]"
                 >
                   <Eye className="h-4 w-4" /> প্রিভিউ দেখুন
                 </button>
                 <button
                   type="submit"
                   disabled={bcSubmitting || !bcTitle.trim() || !bcMessage.trim()}
-                  className="min-h-[42px] rounded-xl bg-[#059669] px-5 text-xs font-bold text-white hover:bg-[#065F46] disabled:opacity-50"
+                  className="min-h-[42px] rounded-xl bg-gradient-to-r from-[#059669] to-[#047857] px-5 text-xs font-bold text-white hover:from-[#047857] hover:to-[#065F46] disabled:opacity-50"
                 >
                   {bcSubmitting ? 'সংরক্ষণ হচ্ছে…' : bcSchedDate ? 'শিডিউল করুন' : 'ঘোষণা প্রকাশ করুন'}
                 </button>
@@ -3758,15 +3801,17 @@ export function SuperAdminDashboardPage() {
             </form>
 
             <section className="space-y-2.5">
-              <h2 className="text-sm font-bold text-[#064E3B]">
+              <h2 className="text-sm font-bold text-[#072B22] dark:text-white">
                 ব্রডকাস্ট ইতিহাস ({loading.broadcasts ? '…' : toBanglaDigits(broadcasts.length)})
               </h2>
               {loading.broadcasts ? (
                 <SkeletonCards count={3} />
               ) : broadcasts.length === 0 ? (
-                <div className="rounded-2xl border border-dashed border-[#065F46]/20 bg-white p-8 text-center text-xs text-[#47635A]">
-                  এখনো কোনো প্ল্যাটফর্ম ব্রডকাস্ট প্রকাশ করা হয়নি।
-                </div>
+                <AdminEmptyState
+                  icon={Megaphone}
+                  title="এখনো কোনো প্ল্যাটফর্ম ব্রডকাস্ট প্রকাশ করা হয়নি"
+                  description="উপরের ফর্ম থেকে সব ক্লাব বা নির্দিষ্ট গ্রুপে ঘোষণা পাঠাতে পারবেন।"
+                />
               ) : (
                 broadcasts.map((b) => {
                   const delivered = Math.max(0, Number(b.deliveredCount || 0));
@@ -3777,15 +3822,15 @@ export function SuperAdminDashboardPage() {
                       ? `প্ল্যান: ${getPlanNameBn(plans.find((p) => p.id === b.targetPlanId)?.name || b.targetPlanId)}`
                       : SEGMENT_BN[b.segment] || b.segment;
                   return (
-                    <article key={b.id} className="rounded-2xl border border-[#10231C]/10 bg-white p-4 text-xs space-y-2.5">
+                    <AdminCard key={b.id} className="space-y-2.5 p-4 text-xs">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="min-w-0">
-                          <span className="text-sm font-bold text-[#10231C]">{b.title}</span>
-                          <p className="mt-0.5 text-[11px] text-[#47635A]">
+                          <span className="text-sm font-bold text-[#10231C] dark:text-white">{b.title}</span>
+                          <p className="mt-0.5 text-[11px] text-[#47635A] dark:text-slate-400">
                             লক্ষ্য: {targetLabel} · {b.createdByName || 'সুপার অ্যাডমিন'} · {formatBnDateTime(b.createdAt)}
                           </p>
                           {b.scheduledFor && (
-                            <p className="mt-0.5 text-[11px] font-semibold text-amber-700">
+                            <p className="mt-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
                               নির্ধারিত প্রকাশ: {formatBnDateTime(b.scheduledFor)}
                             </p>
                           )}
@@ -3793,27 +3838,29 @@ export function SuperAdminDashboardPage() {
                         <button
                           type="button"
                           onClick={() => void handleToggleBroadcastActive(b)}
-                          className={`rounded-md px-3 py-1 text-[11px] font-bold ${
-                            b.active ? 'bg-emerald-50 text-[#065F46]' : 'bg-slate-100 text-slate-700'
+                          className={`rounded-full px-3 py-1 text-[11px] font-bold ${
+                            b.active
+                              ? 'bg-emerald-50 text-[#065F46] dark:bg-emerald-500/15 dark:text-emerald-300'
+                              : 'bg-slate-100 text-slate-700 dark:bg-white/10 dark:text-slate-300'
                           }`}
                         >
                           {b.active ? 'চালু (বন্ধ করুন)' : 'বন্ধ (চালু করুন)'}
                         </button>
                       </div>
-                      <p className="text-[#47635A] leading-relaxed">{b.message}</p>
-                      <div className="space-y-1.5 border-t border-[#10231C]/8 pt-2.5">
-                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold text-[#064E3B] tabular-nums">
+                      <p className="leading-relaxed text-[#47635A] dark:text-slate-300">{b.message}</p>
+                      <div className="space-y-1.5 border-t border-[#10231C]/8 pt-2.5 dark:border-white/8">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold text-[#064E3B] tabular-nums dark:text-emerald-300">
                           <span>প্রাপ্য ক্লাব: {toBanglaDigits(delivered)} · পড়েছেন: {toBanglaDigits(reads)}</span>
-                          <span className="text-[#47635A]">পড়ার হার: {toBanglaDigits(readPct)}%</span>
+                          <span className="text-[#47635A] dark:text-slate-400">পড়ার হার: {toBanglaDigits(readPct)}%</span>
                         </div>
-                        <div className="h-2 overflow-hidden rounded-full bg-[#F4F7F6]">
+                        <div className="h-2 overflow-hidden rounded-full bg-[#F3F7F5] dark:bg-white/10">
                           <div
-                            className="h-full rounded-full bg-[#059669] transition-all"
+                            className="h-full rounded-full bg-gradient-to-r from-[#059669] to-emerald-400 transition-all"
                             style={{ width: `${readPct}%` }}
                           />
                         </div>
                       </div>
-                    </article>
+                    </AdminCard>
                   );
                 })
               )}
@@ -3824,7 +3871,7 @@ export function SuperAdminDashboardPage() {
         {/* 7. LANDING, SEO & APP SETTINGS TAB */}
         {tab === 'settings' && (
           <div className="space-y-4">
-            <div className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-[#10231C]/10 bg-white p-1.5">
+            <div className={`${ADMIN_CARD_CLS} flex flex-wrap items-center gap-1.5 p-1.5`}>
               {(
                 [
                   ['all', 'সব সেকশন'],
@@ -3840,8 +3887,8 @@ export function SuperAdminDashboardPage() {
                   onClick={() => setSettingsSubTab(id)}
                   className={`min-h-[36px] rounded-xl px-3 text-xs font-semibold transition-colors ${
                     settingsSubTab === id
-                      ? 'bg-[#064E3B] text-white'
-                      : 'text-[#47635A] hover:text-[#10231C]'
+                      ? 'bg-gradient-to-r from-[#064E3B] to-[#059669] text-white shadow-xs'
+                      : 'text-[#47635A] hover:text-[#10231C] dark:text-slate-300 dark:hover:text-white'
                   }`}
                 >
                   {label}
@@ -3863,81 +3910,83 @@ export function SuperAdminDashboardPage() {
                   : '—';
               const activeAdminCount = adminEmails.filter((a) => a.active).length;
               return (
-                <section className="glass-surface space-y-3 rounded-[24px] p-5">
+                <AdminCard className="space-y-3 p-5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <h2 className="flex items-center gap-2 text-base font-bold text-[#064E3B]">
-                        <ShieldCheck className="h-4.5 w-4.5 text-[#059669]" />
+                      <h2 className="flex items-center gap-2 text-base font-bold text-[#072B22] dark:text-white">
+                        <ShieldCheck className="h-4.5 w-4.5 text-[#059669] dark:text-emerald-400" />
                         <span>প্রথম সুপার অ্যাডমিন ও সেটআপ অবস্থা</span>
                       </h2>
-                      <p className="text-xs text-[#47635A]">
+                      <p className="text-xs text-[#47635A] dark:text-slate-300/80">
                         প্রথম সুপার অ্যাডমিন সেটআপ সম্পন্ন হয়েছে এবং স্থায়ীভাবে বন্ধ রয়েছে। নতুন স্টাফ শুধু অনুমোদিত অ্যাডমিন প্যানেলের ভেতর থেকে যোগ করা যাবে।
                       </p>
                     </div>
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-[#065F46]">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-[#065F46] dark:bg-emerald-500/20 dark:text-emerald-300">
                       <Lock className="h-3.5 w-3.5" />
                       সেটআপ স্থায়ীভাবে বন্ধ
                     </span>
                   </div>
                   <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-                    <div className="rounded-2xl border border-[#065F46]/12 bg-white/85 p-3 text-xs">
-                      <p className="text-[#47635A]">প্রথম সুপার অ্যাডমিন ইমেইল</p>
-                      <p className="mt-1 font-bold text-[#064E3B]">{maskedOwner}</p>
+                    <div className="rounded-2xl border border-[#10231C]/10 bg-[#F6FAF8] p-3 text-xs dark:border-white/8 dark:bg-white/[0.04]">
+                      <p className="text-[#47635A] dark:text-slate-400">প্রথম সুপার অ্যাডমিন ইমেইল</p>
+                      <p className="mt-1 font-bold text-[#064E3B] dark:text-emerald-300">{maskedOwner}</p>
                     </div>
-                    <div className="rounded-2xl border border-[#065F46]/12 bg-white/85 p-3 text-xs">
-                      <p className="text-[#47635A]">সেটআপ সম্পন্ন</p>
-                      <p className="mt-1 font-bold text-[#10231C]">
+                    <div className="rounded-2xl border border-[#10231C]/10 bg-[#F6FAF8] p-3 text-xs dark:border-white/8 dark:bg-white/[0.04]">
+                      <p className="text-[#47635A] dark:text-slate-400">সেটআপ সম্পন্ন</p>
+                      <p className="mt-1 font-bold text-[#10231C] dark:text-white">
                         {formatBnDate(superAdminBootstrap?.initializedAt || primaryAdmin?.createdAt)}
                       </p>
                     </div>
-                    <div className="rounded-2xl border border-[#065F46]/12 bg-white/85 p-3 text-xs">
-                      <p className="text-[#47635A]">সক্রিয় সুপার অ্যাডমিন</p>
-                      <p className="mt-1 font-bold text-[#10231C] tabular-nums">
+                    <div className="rounded-2xl border border-[#10231C]/10 bg-[#F6FAF8] p-3 text-xs dark:border-white/8 dark:bg-white/[0.04]">
+                      <p className="text-[#47635A] dark:text-slate-400">সক্রিয় সুপার অ্যাডমিন</p>
+                      <p className="mt-1 font-bold text-[#10231C] tabular-nums dark:text-white">
                         {loading.admins ? '…' : `${toBanglaDigits(activeAdminCount)} জন`}
                       </p>
                     </div>
                   </div>
-                </section>
+                </AdminCard>
               );
             })()}
 
-            {/* Section 1: Landing page ON/OFF card (with explicit re-lock + auto re-lock on tab leave + own Save) */}
+            {/* Section 1: Landing page ON/OFF card (with explicit re-lock + auto re-lock on tab leave + sticky Save) */}
             {(settingsSubTab === 'all' || settingsSubTab === 'landing') && (
-            <form onSubmit={handleSaveLandingSettings} className="rounded-2xl border border-[#10231C]/10 bg-white space-y-3 p-5">
+            <form onSubmit={handleSaveLandingSettings} className={`${ADMIN_CARD_CLS} space-y-3 p-5`}>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h2 className="text-base font-bold text-[#064E3B]">ল্যান্ডিং পেজ নিয়ন্ত্রণ (ON/OFF)</h2>
-                  <p className="text-xs text-[#47635A]">
+                  <h2 className="text-base font-bold text-[#072B22] dark:text-white">ল্যান্ডিং পেজ নিয়ন্ত্রণ (ON/OFF)</h2>
+                  <p className="text-xs text-[#47635A] dark:text-slate-300/80">
                     বন্ধ করলে পাবলিক হোমপেজে পরিচ্ছন্ন বাংলা “শীঘ্রই আসছে” ও লগইন পেজ দেখাবে; ক্লাবগুলোর লগইন চালু থাকবে। ট্যাব পরিবর্তন করলে সুইচটি স্বয়ংক্রিয়ভাবে পুনরায় লক হবে।
                   </p>
                 </div>
                 <span
                   className={`rounded-full px-3 py-1 text-xs font-bold ${
-                    settingsDraft.landingEnabled ? 'bg-emerald-100 text-[#065F46]' : 'bg-amber-100 text-amber-900'
+                    settingsDraft.landingEnabled
+                      ? 'bg-emerald-100 text-[#065F46] dark:bg-emerald-500/20 dark:text-emerald-300'
+                      : 'bg-amber-100 text-amber-900 dark:bg-amber-500/20 dark:text-amber-300'
                   }`}
                 >
                   {settingsDraft.landingEnabled ? 'চালু (পাবলিক)' : 'বন্ধ (শুধু লগইন)'}
                 </span>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#065F46]/15 bg-white/80 p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#10231C]/12 bg-[#F6FAF8] p-3.5 dark:border-white/10 dark:bg-white/[0.04]">
                 {!landingUnlock ? (
                   <>
-                    <div className="flex items-center gap-2 text-xs text-[#47635A]">
+                    <div className="flex items-center gap-2 text-xs text-[#47635A] dark:text-slate-300">
                       <Lock className="h-4 w-4 shrink-0" />
                       <span>নিরাপত্তার জন্য সুইচটি লক করা আছে। পরিবর্তন করতে আনলক করুন।</span>
                     </div>
                     <button
                       type="button"
                       onClick={() => setLandingUnlock(true)}
-                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#065F46]/20 bg-emerald-50 px-3 text-xs font-bold text-[#065F46]"
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#065F46]/20 bg-emerald-50 px-3 text-xs font-bold text-[#065F46] dark:border-emerald-400/30 dark:bg-emerald-500/15 dark:text-emerald-300"
                     >
                       <Unlock className="h-3.5 w-3.5" /> আনলক করুন
                     </button>
                   </>
                 ) : (
                   <>
-                    <label className="flex cursor-pointer items-center gap-2.5 text-sm font-bold text-[#10231C]">
+                    <label className="flex cursor-pointer items-center gap-2.5 text-sm font-bold text-[#10231C] dark:text-white">
                       <input
                         type="checkbox"
                         checked={settingsDraft.landingEnabled}
@@ -3949,7 +3998,7 @@ export function SuperAdminDashboardPage() {
                     <button
                       type="button"
                       onClick={() => setLandingUnlock(false)}
-                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-bold text-[#47635A] hover:bg-slate-100"
+                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-bold text-[#47635A] hover:bg-slate-100 dark:border-white/12 dark:bg-white/[0.08] dark:text-slate-200"
                     >
                       <Lock className="h-3.5 w-3.5" /> পুনরায় লক করুন
                     </button>
@@ -3960,48 +4009,56 @@ export function SuperAdminDashboardPage() {
               {!settingsDraft.landingEnabled && (
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
-                    <label className="mb-1 block text-xs font-semibold text-[#47635A]">বন্ধ অবস্থার শিরোনাম</label>
+                    <label className="mb-1 block text-xs font-semibold text-[#47635A] dark:text-slate-300">বন্ধ অবস্থার শিরোনাম</label>
                     <input
                       type="text"
                       value={settingsDraft.landingOffTitle}
                       onChange={(e) => setSettingsDraft((p) => ({ ...p, landingOffTitle: e.target.value }))}
-                      className="min-h-[42px] w-full rounded-xl border border-[#065F46]/15 bg-white px-3 text-xs"
+                      className={`${ADMIN_INPUT_CLS} !text-xs`}
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-xs font-semibold text-[#47635A]">বন্ধ অবস্থার বার্তা</label>
+                    <label className="mb-1 block text-xs font-semibold text-[#47635A] dark:text-slate-300">বন্ধ অবস্থার বার্তা</label>
                     <input
                       type="text"
                       value={settingsDraft.landingOffMessage}
                       onChange={(e) => setSettingsDraft((p) => ({ ...p, landingOffMessage: e.target.value }))}
-                      className="min-h-[42px] w-full rounded-xl border border-[#065F46]/15 bg-white px-3 text-xs"
+                      className={`${ADMIN_INPUT_CLS} !text-xs`}
                     />
                   </div>
                 </div>
               )}
 
-              <div className="flex justify-end">
-                <button
-                  type="submit"
-                  disabled={savingSection === 'landing'}
-                  className="tap-scale min-h-[44px] rounded-xl bg-[#059669] px-5 text-xs font-bold text-white hover:bg-[#065F46] disabled:opacity-60"
-                >
-                  {savingSection === 'landing' ? 'সংরক্ষণ হচ্ছে…' : 'ল্যান্ডিং সেটিংস সংরক্ষণ করুন'}
-                </button>
-              </div>
+              {settingsSubTab === 'landing' ? (
+                <AdminStickySaveBar
+                  label="ল্যান্ডিং পেজ নিয়ন্ত্রণ সংরক্ষণে প্রস্তুত"
+                  busy={savingSection === 'landing'}
+                  buttonText="ল্যান্ডিং সেটিংস সংরক্ষণ করুন"
+                />
+              ) : (
+                <div className="flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={savingSection === 'landing'}
+                    className="tap-scale min-h-[44px] rounded-xl bg-gradient-to-r from-[#059669] to-[#047857] px-5 text-xs font-bold text-white hover:from-[#047857] hover:to-[#065F46] disabled:opacity-60"
+                  >
+                    {savingSection === 'landing' ? 'সংরক্ষণ হচ্ছে…' : 'ল্যান্ডিং সেটিংস সংরক্ষণ করুন'}
+                  </button>
+                </div>
+              )}
             </form>
             )}
 
             {/* Section 2: SEO, Brand Assets, Canonical Saved Value & OG Preview */}
             {(settingsSubTab === 'all' || settingsSubTab === 'seo') && (
-            <form onSubmit={handleSaveSeoSettings} className="rounded-2xl border border-[#10231C]/10 bg-white space-y-4 p-5">
+            <form onSubmit={handleSaveSeoSettings} className={`${ADMIN_CARD_CLS} space-y-4 p-5`}>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h2 className="flex items-center gap-2 text-base font-bold text-[#064E3B]">
-                    <Globe className="h-4.5 w-4.5 text-[#059669]" />
+                  <h2 className="flex items-center gap-2 text-base font-bold text-[#072B22] dark:text-white">
+                    <Globe className="h-4.5 w-4.5 text-[#059669] dark:text-emerald-400" />
                     <span>SEO, OG ছবি ও Favicon</span>
                   </h2>
-                  <p className="text-xs text-[#47635A]">
+                  <p className="text-xs text-[#47635A] dark:text-slate-300/80">
                     সংরক্ষণের পর পেজ রিলোড করলে ভিউ-সোর্স ও সার্চ ইঞ্জিনে আপডেট দেখাবে।
                   </p>
                 </div>
@@ -4010,7 +4067,7 @@ export function SuperAdminDashboardPage() {
                     href="/sitemap.xml"
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[#065F46]/20 bg-white px-3 text-xs font-bold text-[#065F46]"
+                    className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[#10231C]/15 bg-white px-3 text-xs font-bold text-[#065F46] dark:border-white/12 dark:bg-white/[0.05] dark:text-emerald-300"
                   >
                     sitemap.xml <ExternalLink className="h-3.5 w-3.5" />
                   </a>
@@ -4018,7 +4075,7 @@ export function SuperAdminDashboardPage() {
                     href="/robots.txt"
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[#065F46]/20 bg-white px-3 text-xs font-bold text-[#065F46]"
+                    className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[#10231C]/15 bg-white px-3 text-xs font-bold text-[#065F46] dark:border-white/12 dark:bg-white/[0.05] dark:text-emerald-300"
                   >
                     robots.txt <ExternalLink className="h-3.5 w-3.5" />
                   </a>
@@ -4027,102 +4084,102 @@ export function SuperAdminDashboardPage() {
 
               <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-[#47635A]">SEO পেজ টাইটেল</label>
+                  <label className="mb-1 block text-xs font-semibold text-[#47635A] dark:text-slate-300">SEO পেজ টাইটেল</label>
                   <input
                     type="text"
                     value={settingsDraft.seoTitle}
                     onChange={(e) => setSettingsDraft((p) => ({ ...p, seoTitle: e.target.value }))}
-                    className="min-h-[44px] w-full rounded-xl border border-[#065F46]/15 bg-white px-3 text-xs"
+                    className={`${ADMIN_INPUT_CLS} !text-xs`}
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-[#47635A]">Canonical URL</label>
+                  <label className="mb-1 block text-xs font-semibold text-[#47635A] dark:text-slate-300">Canonical URL</label>
                   <input
                     type="url"
                     value={settingsDraft.canonicalUrl}
                     onChange={(e) => setSettingsDraft((p) => ({ ...p, canonicalUrl: e.target.value }))}
                     placeholder="https://clubmanager-bd.web.app"
-                    className="min-h-[44px] w-full rounded-xl border border-[#065F46]/15 bg-white px-3 text-xs"
+                    className={`${ADMIN_INPUT_CLS} !text-xs`}
                   />
-                  <p className="mt-1 text-[11px] text-[#47635A] break-all">
+                  <p className="mt-1 break-all text-[11px] text-[#47635A] dark:text-slate-400">
                     সংরক্ষিত মান:{' '}
-                    <strong className="text-[#065F46]">
+                    <strong className="text-[#065F46] dark:text-emerald-300">
                       {platformSettings.canonicalUrl?.trim() || 'নির্ধারিত নয় (ডিফল্ট সাইট URL ব্যবহৃত হচ্ছে)'}
                     </strong>
                   </p>
                 </div>
                 <div className="lg:col-span-2">
-                  <label className="mb-1 block text-xs font-semibold text-[#47635A]">Meta Description</label>
+                  <label className="mb-1 block text-xs font-semibold text-[#47635A] dark:text-slate-300">Meta Description</label>
                   <textarea
                     rows={2}
                     value={settingsDraft.seoDescription}
                     onChange={(e) => setSettingsDraft((p) => ({ ...p, seoDescription: e.target.value }))}
-                    className="w-full rounded-xl border border-[#065F46]/15 bg-white p-3 text-xs"
+                    className={`${ADMIN_INPUT_CLS} !min-h-[72px] p-3 !text-xs`}
                   />
                 </div>
                 <div className="lg:col-span-2">
-                  <label className="mb-1 block text-xs font-semibold text-[#47635A]">Keywords (কমা দিয়ে আলাদা করুন)</label>
+                  <label className="mb-1 block text-xs font-semibold text-[#47635A] dark:text-slate-300">Keywords (কমা দিয়ে আলাদা করুন)</label>
                   <input
                     type="text"
                     value={settingsDraft.seoKeywords}
                     onChange={(e) => setSettingsDraft((p) => ({ ...p, seoKeywords: e.target.value }))}
-                    className="min-h-[44px] w-full rounded-xl border border-[#065F46]/15 bg-white px-3 text-xs"
+                    className={`${ADMIN_INPUT_CLS} !text-xs`}
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#065F46]/12 bg-white/80 p-3">
+                <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#10231C]/10 bg-[#F6FAF8] p-3 dark:border-white/8 dark:bg-white/[0.04]">
                   <div className="flex items-center gap-2.5">
                     {platformFaviconUrl || platformLogoUrl ? (
                       <img
                         src={platformFaviconUrl || platformLogoUrl || ''}
                         alt="Favicon"
                         referrerPolicy="no-referrer"
-                        className="h-10 w-10 rounded-lg border border-emerald-200 object-cover"
+                        className="h-10 w-10 rounded-lg border border-emerald-200 object-cover dark:border-emerald-400/30"
                       />
                     ) : (
                       <BrandMark size="sm" />
                     )}
                     <div className="text-xs">
-                      <p className="font-bold text-[#10231C]">লোগো ও Favicon</p>
-                      <p className="text-[#47635A]">লোগো থেকে ট্যাব সাইজ Favicon তৈরি হয়</p>
+                      <p className="font-bold text-[#10231C] dark:text-white">লোগো ও Favicon</p>
+                      <p className="text-[#47635A] dark:text-slate-400">লোগো থেকে ট্যাব সাইজ Favicon তৈরি হয়</p>
                     </div>
                   </div>
                   <input ref={logoInputRef} type="file" accept="image/*" className="hidden" onChange={handleLogoUpload} />
                   <button
                     type="button"
                     onClick={() => logoInputRef.current?.click()}
-                    className="inline-flex min-h-[38px] shrink-0 items-center gap-1 rounded-xl border border-[#065F46]/20 bg-white px-3 text-xs font-bold text-[#065F46]"
+                    className="inline-flex min-h-[38px] shrink-0 items-center gap-1 rounded-xl border border-[#10231C]/15 bg-white px-3 text-xs font-bold text-[#065F46] dark:border-white/12 dark:bg-white/[0.06] dark:text-emerald-300"
                   >
                     <Upload className="h-3.5 w-3.5" /> আপলোড
                   </button>
                 </div>
 
-                <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#065F46]/12 bg-white/80 p-3">
-                  <div className="flex items-center gap-2.5 min-w-0">
+                <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#10231C]/10 bg-[#F6FAF8] p-3 dark:border-white/8 dark:bg-white/[0.04]">
+                  <div className="flex min-w-0 items-center gap-2.5">
                     {platformOgImageUrl ? (
                       <img
                         src={platformOgImageUrl}
                         alt="OG"
                         referrerPolicy="no-referrer"
-                        className="h-10 w-16 rounded-lg border border-emerald-200 object-cover"
+                        className="h-10 w-16 rounded-lg border border-emerald-200 object-cover dark:border-emerald-400/30"
                       />
                     ) : (
-                      <div className="flex h-10 w-16 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-[10px] font-bold text-[#065F46]">
+                      <div className="flex h-10 w-16 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-[10px] font-bold text-[#065F46] dark:bg-emerald-500/15 dark:text-emerald-300">
                         OG
                       </div>
                     )}
                     <div className="min-w-0 text-xs">
-                      <p className="truncate font-bold text-[#10231C]">OG শেয়ার ছবি</p>
-                      <p className="truncate text-[#47635A]">১২০০×৬৩০ অনুপাত সুপারিশকৃত</p>
+                      <p className="truncate font-bold text-[#10231C] dark:text-white">OG শেয়ার ছবি</p>
+                      <p className="truncate text-[#47635A] dark:text-slate-400">১২০০×৬৩০ অনুপাত সুপারিশকৃত</p>
                     </div>
                   </div>
                   <input ref={ogInputRef} type="file" accept="image/*" className="hidden" onChange={handleOgUpload} />
                   <button
                     type="button"
                     onClick={() => ogInputRef.current?.click()}
-                    className="inline-flex min-h-[38px] shrink-0 items-center gap-1 rounded-xl border border-[#065F46]/20 bg-white px-3 text-xs font-bold text-[#065F46]"
+                    className="inline-flex min-h-[38px] shrink-0 items-center gap-1 rounded-xl border border-[#10231C]/15 bg-white px-3 text-xs font-bold text-[#065F46] dark:border-white/12 dark:bg-white/[0.06] dark:text-emerald-300"
                   >
                     <Upload className="h-3.5 w-3.5" /> আপলোড
                   </button>
@@ -4130,11 +4187,11 @@ export function SuperAdminDashboardPage() {
               </div>
 
               {/* Live OG Social Share Preview */}
-              <div className="space-y-2 rounded-2xl border border-[#065F46]/12 bg-slate-50/80 p-4">
-                <p className="text-xs font-bold text-[#064E3B]">
+              <div className="space-y-2 rounded-2xl border border-[#10231C]/10 bg-[#F6FAF8] p-4 dark:border-white/8 dark:bg-white/[0.03]">
+                <p className="text-xs font-bold text-[#064E3B] dark:text-emerald-300">
                   সোশ্যাল শেয়ার প্রিভিউ (Facebook / WhatsApp OG Card)
                 </p>
-                <div className="mx-auto max-w-md overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+                <div className="mx-auto max-w-md overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm dark:border-white/10 dark:bg-[#0B1722]">
                   {ogPreviewUrl ? (
                     <img
                       src={ogPreviewUrl}
@@ -4149,95 +4206,104 @@ export function SuperAdminDashboardPage() {
                       <p className="mt-0.5 text-xs text-emerald-100">{settingsDraft.tagline}</p>
                     </div>
                   )}
-                  <div className="border-t border-slate-100 p-3">
-                    <p className="text-[10px] font-semibold uppercase tracking-wide text-[#47635A]">
+                  <div className="border-t border-slate-100 p-3 dark:border-white/10">
+                    <p className="text-[10px] font-semibold uppercase tracking-wide text-[#47635A] dark:text-slate-400">
                       {ogPreviewDomain}
                     </p>
-                    <p className="mt-0.5 line-clamp-1 text-sm font-bold text-[#10231C]">{ogPreviewTitle}</p>
-                    <p className="mt-0.5 line-clamp-2 text-xs text-[#47635A]">{ogPreviewDesc}</p>
+                    <p className="mt-0.5 line-clamp-1 text-sm font-bold text-[#10231C] dark:text-white">{ogPreviewTitle}</p>
+                    <p className="mt-0.5 line-clamp-2 text-xs text-[#47635A] dark:text-slate-300/80">{ogPreviewDesc}</p>
                   </div>
                 </div>
               </div>
 
-              <div className="flex justify-end">
-                <button
-                  type="submit"
-                  disabled={savingSection === 'seo'}
-                  className="tap-scale min-h-[44px] rounded-xl bg-[#059669] px-5 text-xs font-bold text-white hover:bg-[#065F46] disabled:opacity-60"
-                >
-                  {savingSection === 'seo' ? 'সংরক্ষণ হচ্ছে…' : 'SEO সেটিংস সংরক্ষণ করুন'}
-                </button>
-              </div>
+              {settingsSubTab === 'seo' ? (
+                <AdminStickySaveBar
+                  label="SEO ও OG সেটিংস সংরক্ষণে প্রস্তুত"
+                  busy={savingSection === 'seo'}
+                  buttonText="SEO সেটিংস সংরক্ষণ করুন"
+                />
+              ) : (
+                <div className="flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={savingSection === 'seo'}
+                    className="tap-scale min-h-[44px] rounded-xl bg-gradient-to-r from-[#059669] to-[#047857] px-5 text-xs font-bold text-white hover:from-[#047857] hover:to-[#065F46] disabled:opacity-60"
+                  >
+                    {savingSection === 'seo' ? 'সংরক্ষণ হচ্ছে…' : 'SEO সেটিংস সংরক্ষণ করুন'}
+                  </button>
+                </div>
+              )}
             </form>
             )}
 
             {/* Section 3: Core App & Support Settings */}
             {(settingsSubTab === 'all' || settingsSubTab === 'app') && (
-            <form onSubmit={handleSaveAppSettings} className="rounded-2xl border border-[#10231C]/10 bg-white space-y-4 p-5">
-              <h2 className="text-base font-bold text-[#064E3B]">অ্যাপ পরিচিতি ও সাপোর্ট</h2>
+            <form onSubmit={handleSaveAppSettings} className={`${ADMIN_CARD_CLS} space-y-4 p-5`}>
+              <h2 className="text-base font-bold text-[#072B22] dark:text-white">অ্যাপ পরিচিতি ও সাপোর্ট</h2>
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-[#47635A]">অ্যাপের নাম</label>
+                  <label className="mb-1 block text-xs font-semibold text-[#47635A] dark:text-slate-300">অ্যাপের নাম</label>
                   <input
                     type="text"
                     value={settingsDraft.appName}
                     onChange={(e) => setSettingsDraft((p) => ({ ...p, appName: e.target.value }))}
-                    className="min-h-[46px] w-full rounded-xl border border-[#065F46]/15 bg-white px-3 text-sm"
+                    className={`${ADMIN_INPUT_CLS} !min-h-[46px]`}
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-[#47635A]">ট্যাগলাইন</label>
+                  <label className="mb-1 block text-xs font-semibold text-[#47635A] dark:text-slate-300">ট্যাগলাইন</label>
                   <input
                     type="text"
                     value={settingsDraft.tagline}
                     onChange={(e) => setSettingsDraft((p) => ({ ...p, tagline: e.target.value }))}
-                    className="min-h-[46px] w-full rounded-xl border border-[#065F46]/15 bg-white px-3 text-sm"
+                    className={`${ADMIN_INPUT_CLS} !min-h-[46px]`}
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-[#47635A]">হিরো শিরোনাম</label>
+                  <label className="mb-1 block text-xs font-semibold text-[#47635A] dark:text-slate-300">হিরো শিরোনাম</label>
                   <input
                     type="text"
                     value={settingsDraft.heroTitle}
                     onChange={(e) => setSettingsDraft((p) => ({ ...p, heroTitle: e.target.value }))}
-                    className="min-h-[46px] w-full rounded-xl border border-[#065F46]/15 bg-white px-3 text-sm"
+                    className={`${ADMIN_INPUT_CLS} !min-h-[46px]`}
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-[#47635A]">হিরো বিবরণ</label>
+                  <label className="mb-1 block text-xs font-semibold text-[#47635A] dark:text-slate-300">হিরো বিবরণ</label>
                   <input
                     type="text"
                     value={settingsDraft.heroSubtitle}
                     onChange={(e) => setSettingsDraft((p) => ({ ...p, heroSubtitle: e.target.value }))}
-                    className="min-h-[46px] w-full rounded-xl border border-[#065F46]/15 bg-white px-3 text-sm"
+                    className={`${ADMIN_INPUT_CLS} !min-h-[46px]`}
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-[#47635A]">সাপোর্ট মোবাইল</label>
+                  <label className="mb-1 block text-xs font-semibold text-[#47635A] dark:text-slate-300">সাপোর্ট মোবাইল</label>
                   <input
                     type="text"
                     value={settingsDraft.supportMobile}
                     onChange={(e) => setSettingsDraft((p) => ({ ...p, supportMobile: e.target.value }))}
-                    className="min-h-[46px] w-full rounded-xl border border-[#065F46]/15 bg-white px-3 text-sm"
+                    className={`${ADMIN_INPUT_CLS} !min-h-[46px]`}
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-[#47635A]">WhatsApp নম্বর</label>
+                  <label className="mb-1 block text-xs font-semibold text-[#47635A] dark:text-slate-300">WhatsApp নম্বর</label>
                   <input
                     type="text"
                     value={settingsDraft.supportWhatsapp}
                     onChange={(e) => setSettingsDraft((p) => ({ ...p, supportWhatsapp: e.target.value }))}
-                    className="min-h-[46px] w-full rounded-xl border border-[#065F46]/15 bg-white px-3 text-sm"
+                    className={`${ADMIN_INPUT_CLS} !min-h-[46px]`}
                   />
                 </div>
               </div>
 
-              <div className="space-y-2.5 rounded-2xl border border-amber-200 bg-amber-50/70 p-4">
-                <label className="flex items-center gap-2 text-sm font-bold text-amber-950">
+              <div className="space-y-2.5 rounded-2xl border border-amber-200 bg-amber-50/70 p-4 dark:border-amber-400/25 dark:bg-amber-500/10">
+                <label className="flex items-center gap-2 text-sm font-bold text-amber-950 dark:text-amber-200">
                   <input
                     type="checkbox"
                     checked={settingsDraft.maintenanceMode}
                     onChange={(e) => setSettingsDraft((p) => ({ ...p, maintenanceMode: e.target.checked }))}
+                    className="accent-amber-600"
                   />
                   রক্ষণাবেক্ষণ মোড (সব ব্যবহারকারীর জন্য সাময়িক বিরতি)
                 </label>
@@ -4245,16 +4311,17 @@ export function SuperAdminDashboardPage() {
                   type="text"
                   value={settingsDraft.maintenanceMessage}
                   onChange={(e) => setSettingsDraft((p) => ({ ...p, maintenanceMessage: e.target.value }))}
-                  className="min-h-[44px] w-full rounded-xl border border-amber-200 bg-white px-3 text-xs"
+                  className={`${ADMIN_INPUT_CLS} !text-xs`}
                 />
               </div>
 
-              <div className="space-y-2.5 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4">
-                <label className="flex items-center gap-2 text-sm font-bold text-[#065F46]">
+              <div className="space-y-2.5 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 dark:border-emerald-400/25 dark:bg-emerald-500/10">
+                <label className="flex items-center gap-2 text-sm font-bold text-[#065F46] dark:text-emerald-200">
                   <input
                     type="checkbox"
                     checked={settingsDraft.crossPromoEnabled}
                     onChange={(e) => setSettingsDraft((p) => ({ ...p, crossPromoEnabled: e.target.checked }))}
+                    className="accent-[#059669]"
                   />
                   ফ্রি ও ট্রায়াল ক্লাবে ক্রস-প্রোমো ব্যানার দেখান
                 </label>
@@ -4264,34 +4331,42 @@ export function SuperAdminDashboardPage() {
                     value={settingsDraft.crossPromoTitle}
                     onChange={(e) => setSettingsDraft((p) => ({ ...p, crossPromoTitle: e.target.value }))}
                     placeholder="শিরোনাম"
-                    className="min-h-[42px] rounded-xl border border-emerald-200 bg-white px-3 text-xs"
+                    className={`${ADMIN_INPUT_CLS} !text-xs`}
                   />
                   <input
                     type="text"
                     value={settingsDraft.crossPromoText}
                     onChange={(e) => setSettingsDraft((p) => ({ ...p, crossPromoText: e.target.value }))}
                     placeholder="সংক্ষিপ্ত লেখা"
-                    className="min-h-[42px] rounded-xl border border-emerald-200 bg-white px-3 text-xs"
+                    className={`${ADMIN_INPUT_CLS} !text-xs`}
                   />
                   <input
                     type="url"
                     value={settingsDraft.crossPromoLink}
                     onChange={(e) => setSettingsDraft((p) => ({ ...p, crossPromoLink: e.target.value }))}
                     placeholder="https://..."
-                    className="min-h-[42px] rounded-xl border border-emerald-200 bg-white px-3 text-xs"
+                    className={`${ADMIN_INPUT_CLS} !text-xs`}
                   />
                 </div>
               </div>
 
-              <div className="flex justify-end">
-                <button
-                  type="submit"
-                  disabled={savingSection === 'app'}
-                  className="tap-scale min-h-[44px] rounded-xl bg-[#059669] px-5 text-xs font-bold text-white hover:bg-[#065F46] disabled:opacity-60"
-                >
-                  {savingSection === 'app' ? 'সংরক্ষণ হচ্ছে…' : 'অ্যাপ সেটিংস সংরক্ষণ করুন'}
-                </button>
-              </div>
+              {settingsSubTab === 'app' ? (
+                <AdminStickySaveBar
+                  label="অ্যাপ পরিচিতি ও সাপোর্ট সেটিংস সংরক্ষণে প্রস্তুত"
+                  busy={savingSection === 'app'}
+                  buttonText="অ্যাপ সেটিংস সংরক্ষণ করুন"
+                />
+              ) : (
+                <div className="flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={savingSection === 'app'}
+                    className="tap-scale min-h-[44px] rounded-xl bg-gradient-to-r from-[#059669] to-[#047857] px-5 text-xs font-bold text-white hover:from-[#047857] hover:to-[#065F46] disabled:opacity-60"
+                  >
+                    {savingSection === 'app' ? 'সংরক্ষণ হচ্ছে…' : 'অ্যাপ সেটিংস সংরক্ষণ করুন'}
+                  </button>
+                </div>
+              )}
             </form>
             )}
           </div>
@@ -4381,7 +4456,7 @@ export function SuperAdminDashboardPage() {
         {/* 8. SUPER ADMIN LOGIN & SECURITY TAB */}
         {tab === 'security' && (
           <div className="space-y-4">
-            <h1 className="text-xl font-bold text-[#064E3B]">লগইন ও নিরাপত্তা (সুপার অ্যাডমিন)</h1>
+            <h1 className="text-xl font-bold text-[#072B22] dark:text-white">লগইন ও নিরাপত্তা (সুপার অ্যাডমিন)</h1>
             <LoginSecuritySection onToast={notify} />
             <SuperAdminSessionsSection
               sessions={sessions}
@@ -4398,33 +4473,33 @@ export function SuperAdminDashboardPage() {
 
       {/* Broadcast Preview Modal */}
       {bcPreviewOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-lg space-y-4 rounded-[24px] bg-white p-5 shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-lg space-y-4 rounded-3xl border border-[#10231C]/10 bg-white p-5 shadow-2xl dark:border-white/12 dark:bg-[#0B1722]">
             <div className="flex items-start justify-between gap-2">
               <div>
-                <h2 className="text-lg font-bold text-[#064E3B]">ব্রডকাস্ট প্রিভিউ</h2>
-                <p className="text-xs text-[#47635A] tabular-nums">
-                  লক্ষ্য: {SEGMENT_BN[bcSegment]} · সম্ভাব্য প্রাপক: <strong>{toBanglaDigits(matchingBroadcastClubs.length)} টি ক্লাব</strong>
+                <h2 className="text-lg font-bold text-[#064E3B] dark:text-white">ব্রডকাস্ট প্রিভিউ</h2>
+                <p className="text-xs text-[#47635A] tabular-nums dark:text-slate-400">
+                  লক্ষ্য: {SEGMENT_BN[bcSegment]} · সম্ভাব্য প্রাপক: <strong className="text-[#10231C] dark:text-slate-200">{toBanglaDigits(matchingBroadcastClubs.length)} টি ক্লাব</strong>
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setBcPreviewOpen(false)}
-                className="rounded-lg p-1 hover:bg-slate-100"
+                className="rounded-lg p-1 text-[#47635A] hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-white/10"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            <div className="rounded-2xl border border-emerald-200 bg-gradient-to-r from-[#ECFDF5] to-white p-4 shadow-sm">
+            <div className="rounded-2xl border border-emerald-200 bg-gradient-to-r from-[#ECFDF5] to-white p-4 shadow-sm dark:border-emerald-500/25 dark:from-emerald-500/15 dark:to-[#0D1C29]">
               <div className="flex items-start gap-2.5">
                 <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#059669] text-white">
                   <Megaphone className="h-4.5 w-4.5" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-[11px] font-bold text-[#059669]">প্ল্যাটফর্ম ঘোষণা</p>
-                  <p className="mt-0.5 text-sm font-bold text-[#10231C]">{bcTitle.trim()}</p>
-                  <p className="mt-1 whitespace-pre-line text-xs leading-relaxed text-[#47635A]">
+                  <p className="text-[11px] font-bold text-[#059669] dark:text-emerald-300">প্ল্যাটফর্ম ঘোষণা</p>
+                  <p className="mt-0.5 text-sm font-bold text-[#10231C] dark:text-white">{bcTitle.trim()}</p>
+                  <p className="mt-1 whitespace-pre-line text-xs leading-relaxed text-[#47635A] dark:text-slate-300">
                     {bcMessage.trim()}
                   </p>
                 </div>
@@ -4436,7 +4511,7 @@ export function SuperAdminDashboardPage() {
                 type="button"
                 disabled={bcSubmitting}
                 onClick={() => setBcPreviewOpen(false)}
-                className="min-h-[42px] rounded-xl border border-slate-200 px-4 text-xs font-semibold text-[#47635A]"
+                className="min-h-[42px] rounded-xl border border-slate-200 px-4 text-xs font-semibold text-[#47635A] hover:bg-slate-50 dark:border-white/15 dark:text-slate-200 dark:hover:bg-white/10"
               >
                 সম্পাদনা করুন
               </button>
@@ -4455,38 +4530,38 @@ export function SuperAdminDashboardPage() {
 
       {/* Club 360 Modal (SUMMARY ONLY — NO fund balances, NO chat, NO member private data!) */}
       {selectedClub && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-sm">
-          <div className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-[24px] bg-white p-5 shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm">
+          <div className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-3xl border border-[#10231C]/10 bg-white p-5 shadow-2xl dark:border-white/12 dark:bg-[#0B1722]">
             <div className="flex items-start justify-between gap-2">
               <div>
-                <h2 className="text-lg font-bold text-[#064E3B]">{selectedClub.nameBn}</h2>
-                <p className="text-xs text-[#47635A]">
+                <h2 className="text-lg font-bold text-[#064E3B] dark:text-white">{selectedClub.nameBn}</h2>
+                <p className="text-xs text-[#47635A] dark:text-slate-400">
                   {selectedClub.nameEn} · {selectedClub.district}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setSelectedClub(null)}
-                className="rounded-lg p-1 hover:bg-slate-100"
+                className="rounded-lg p-1 text-[#47635A] hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-white/10"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <div className="mt-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3 text-xs text-[#065F46]">
+            <div className="mt-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3 text-xs text-[#065F46] dark:border-emerald-500/25 dark:bg-emerald-500/10 dark:text-emerald-200">
               <strong>গোপনীয়তা সুরক্ষা:</strong> সুপার অ্যাডমিন ভিউতে শুধু সারাংশ দেখানো হয় (সদস্য সংখ্যা, প্ল্যান, পেমেন্ট ইতিহাস)। ক্লাবের তহবিল ব্যালেন্স, চ্যাট বা সদস্যদের ব্যক্তিগত তথ্য এখানে কখনো দেখানো হয় না।
             </div>
-            <div className="mt-3 grid grid-cols-2 gap-2 text-xs tabular-nums">
-              <div className="rounded-xl bg-slate-50 p-3">
-                সদস্য: <strong>{toBanglaDigits(selectedClub.memberCount)} / {selectedClub.memberLimit >= 99999 ? 'আনলিমিটেড' : toBanglaDigits(selectedClub.memberLimit)}</strong>
+            <div className="mt-3 grid grid-cols-2 gap-2 text-xs tabular-nums text-[#47635A] dark:text-slate-300">
+              <div className="rounded-xl bg-slate-50 p-3 dark:bg-white/[0.04]">
+                সদস্য: <strong className="text-[#10231C] dark:text-white">{toBanglaDigits(selectedClub.memberCount)} / {selectedClub.memberLimit >= 99999 ? 'আনলিমিটেড' : toBanglaDigits(selectedClub.memberLimit)}</strong>
               </div>
-              <div className="rounded-xl bg-slate-50 p-3">
-                অবস্থা: <strong>{SUBSCRIPTION_STATUS_LABELS[getEffectiveClubStatus(selectedClub)]}</strong>
+              <div className="rounded-xl bg-slate-50 p-3 dark:bg-white/[0.04]">
+                অবস্থা: <strong className="text-[#10231C] dark:text-white">{SUBSCRIPTION_STATUS_LABELS[getEffectiveClubStatus(selectedClub)]}</strong>
               </div>
-              <div className="rounded-xl bg-slate-50 p-3">
-                তৈরি: <strong>{formatBnDate(selectedClub.createdAt)}</strong>
+              <div className="rounded-xl bg-slate-50 p-3 dark:bg-white/[0.04]">
+                তৈরি: <strong className="text-[#10231C] dark:text-white">{formatBnDate(selectedClub.createdAt)}</strong>
               </div>
-              <div className="rounded-xl bg-slate-50 p-3">
-                সর্বশেষ সক্রিয়: <strong>{formatBnDate(selectedClub.lastActiveAt)}</strong>
+              <div className="rounded-xl bg-slate-50 p-3 dark:bg-white/[0.04]">
+                সর্বশেষ সক্রিয়: <strong className="text-[#10231C] dark:text-white">{formatBnDate(selectedClub.lastActiveAt)}</strong>
               </div>
             </div>
 
@@ -4496,14 +4571,14 @@ export function SuperAdminDashboardPage() {
                 value={actionReason}
                 onChange={(e) => setActionReason(e.target.value)}
                 placeholder="অ্যাকশনের কারণ (অডিট লগে সংরক্ষিত হবে)"
-                className="min-h-[42px] w-full rounded-xl border border-slate-200 px-3 text-xs"
+                className="min-h-[42px] w-full rounded-xl border border-slate-200 bg-white px-3 text-xs text-[#10231C] dark:border-white/12 dark:bg-[#0D1C29] dark:text-white dark:placeholder:text-slate-500"
               />
               <div className="flex gap-2">
                 <select
                   value={newClubDistrict}
                   onChange={(e) => setNewClubDistrict(e.target.value)}
                   aria-label="ক্লাবের জেলা"
-                  className="min-h-[40px] flex-1 rounded-xl border border-slate-200 bg-white px-2 text-xs"
+                  className="min-h-[40px] flex-1 rounded-xl border border-slate-200 bg-white px-2 text-xs text-[#10231C] dark:border-white/12 dark:bg-[#0D1C29] dark:text-white"
                 >
                   <option value="">জেলা নির্বাচন করুন</option>
                   {Object.entries(BD_DIVISIONS_DISTRICTS).map(([division, districts]) => (
@@ -4519,7 +4594,7 @@ export function SuperAdminDashboardPage() {
                 <button
                   type="button"
                   onClick={() => void handleChangeClubDistrict(selectedClub)}
-                  className="rounded-xl border border-[#065F46]/25 bg-emerald-50 px-3 text-xs font-bold text-[#065F46] hover:bg-emerald-100"
+                  className="rounded-xl border border-[#065F46]/25 bg-emerald-50 px-3 text-xs font-bold text-[#065F46] hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-200 dark:hover:bg-emerald-500/25"
                 >
                   জেলা সংরক্ষণ
                 </button>
@@ -4528,7 +4603,7 @@ export function SuperAdminDashboardPage() {
                 <select
                   value={newClubPlanId}
                   onChange={(e) => setNewClubPlanId(e.target.value)}
-                  className="min-h-[40px] flex-1 rounded-xl border border-slate-200 px-2 text-xs"
+                  className="min-h-[40px] flex-1 rounded-xl border border-slate-200 bg-white px-2 text-xs text-[#10231C] dark:border-white/12 dark:bg-[#0D1C29] dark:text-white"
                 >
                   {plans.map((p) => (
                     <option key={p.id} value={p.id}>
@@ -4539,7 +4614,7 @@ export function SuperAdminDashboardPage() {
                 <button
                   type="button"
                   onClick={() => void handleChangeClubPlan(selectedClub)}
-                  className="rounded-xl bg-[#059669] px-3 text-xs font-bold text-white"
+                  className="rounded-xl bg-[#059669] px-3 text-xs font-bold text-white hover:bg-[#047857]"
                 >
                   প্ল্যান পরিবর্তন
                 </button>
@@ -4551,12 +4626,12 @@ export function SuperAdminDashboardPage() {
                   value={toBanglaDigits(extendDays)}
                   onChange={(e) => setExtendDays(toEnglishDigits(e.target.value).replace(/\D/g, ''))}
                   placeholder="যেমন: ৩০"
-                  className="min-h-[40px] flex-1 rounded-xl border border-slate-200 px-3 text-xs tabular-nums"
+                  className="min-h-[40px] flex-1 rounded-xl border border-slate-200 bg-white px-3 text-xs tabular-nums text-[#10231C] dark:border-white/12 dark:bg-[#0D1C29] dark:text-white dark:placeholder:text-slate-500"
                 />
                 <button
                   type="button"
                   onClick={() => void handleExtendExpiry(selectedClub)}
-                  className="rounded-xl bg-teal-700 px-3 text-xs font-bold text-white"
+                  className="rounded-xl bg-teal-700 px-3 text-xs font-bold text-white hover:bg-teal-800"
                 >
                   মেয়াদ বাড়ান (দিন)
                 </button>
@@ -4565,7 +4640,7 @@ export function SuperAdminDashboardPage() {
                 <button
                   type="button"
                   onClick={() => void handleToggleLifetimeFree(selectedClub)}
-                  className="inline-flex min-h-[40px] items-center gap-1 rounded-xl bg-emerald-100 px-3 text-xs font-bold text-[#065F46]"
+                  className="inline-flex min-h-[40px] items-center gap-1 rounded-xl bg-emerald-100 px-3 text-xs font-bold text-[#065F46] dark:bg-emerald-500/20 dark:text-emerald-200"
                 >
                   <Sparkles className="h-3.5 w-3.5" />
                   {selectedClub.lifetimeFree ? 'আজীবন ফ্রি বন্ধ' : 'আজীবন ফ্রি চালু'}
@@ -4574,7 +4649,7 @@ export function SuperAdminDashboardPage() {
                   <button
                     type="button"
                     onClick={() => void handleToggleSuspend(selectedClub)}
-                    className="inline-flex min-h-[40px] items-center gap-1 rounded-xl bg-rose-100 px-3 text-xs font-bold text-rose-800"
+                    className="inline-flex min-h-[40px] items-center gap-1 rounded-xl bg-rose-100 px-3 text-xs font-bold text-rose-800 dark:bg-rose-500/20 dark:text-rose-200"
                   >
                     <Ban className="h-3.5 w-3.5" />
                     {selectedClub.suspended ? 'পুনরায় সক্রিয়' : 'স্থগিত করুন'}
@@ -4582,7 +4657,7 @@ export function SuperAdminDashboardPage() {
                 )}
               </div>
               <div>
-                <label className="mb-1 block text-xs font-semibold text-[#47635A]">
+                <label className="mb-1 block text-xs font-semibold text-[#47635A] dark:text-slate-300">
                   প্রাইভেট নোট (শুধু সুপার অ্যাডমিন)
                 </label>
                 <div className="flex gap-2">
@@ -4590,12 +4665,12 @@ export function SuperAdminDashboardPage() {
                     type="text"
                     value={clubPrivateNote}
                     onChange={(e) => setClubPrivateNote(e.target.value)}
-                    className="min-h-[40px] flex-1 rounded-xl border border-slate-200 px-3 text-xs"
+                    className="min-h-[40px] flex-1 rounded-xl border border-slate-200 bg-white px-3 text-xs text-[#10231C] dark:border-white/12 dark:bg-[#0D1C29] dark:text-white"
                   />
                   <button
                     type="button"
                     onClick={() => void handleSaveClubNote(selectedClub)}
-                    className="rounded-xl bg-[#064E3B] px-3 text-xs font-bold text-white"
+                    className="rounded-xl bg-[#064E3B] px-3 text-xs font-bold text-white hover:bg-[#065F46] dark:bg-emerald-600"
                   >
                     সংরক্ষণ
                   </button>
@@ -4603,13 +4678,13 @@ export function SuperAdminDashboardPage() {
               </div>
 
               {/* Club-specific payment history */}
-              <div className="border-t border-slate-100 pt-3">
-                <p className="mb-2 text-xs font-bold text-[#064E3B]">পেমেন্ট ইতিহাস</p>
+              <div className="border-t border-slate-100 pt-3 dark:border-white/10">
+                <p className="mb-2 text-xs font-bold text-[#064E3B] dark:text-emerald-300">পেমেন্ট ইতিহাস</p>
                 {(() => {
                   const clubPays = payments.filter((p) => p.clubId === selectedClub.id);
                   if (clubPays.length === 0) {
                     return (
-                      <p className="rounded-xl bg-slate-50 p-3 text-center text-xs text-[#47635A]">
+                      <p className="rounded-xl bg-slate-50 p-3 text-center text-xs text-[#47635A] dark:bg-white/[0.04] dark:text-slate-400">
                         কোনো পেমেন্ট রেকর্ড নেই।
                       </p>
                     );
@@ -4619,13 +4694,13 @@ export function SuperAdminDashboardPage() {
                       {clubPays.map((p) => (
                         <div
                           key={p.id}
-                          className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2 text-xs"
+                          className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2 text-xs text-[#334B43] dark:bg-white/[0.04] dark:text-slate-300"
                         >
                           <span>
-                            <strong>{p.planName}</strong> ({p.billingCycle === 'yearly' ? 'বার্ষিক' : 'মাসিক'}) ·{' '}
+                            <strong className="text-[#10231C] dark:text-white">{p.planName}</strong> ({p.billingCycle === 'yearly' ? 'বার্ষিক' : 'মাসিক'}) ·{' '}
                             {PAYMENT_STATUS_BN[p.status] || p.status}
                           </span>
-                          <span className="font-bold text-[#065F46] tabular-nums">
+                          <span className="font-bold text-[#065F46] tabular-nums dark:text-emerald-300">
                             ৳{toBanglaDigits(p.amount)}
                           </span>
                         </div>
@@ -4641,26 +4716,26 @@ export function SuperAdminDashboardPage() {
 
       {/* User Disable/Enable Modal */}
       {disableTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-sm">
-          <form onSubmit={handleToggleUserDisabled} className="w-full max-w-md space-y-3 rounded-[24px] bg-white p-5 shadow-2xl">
-            <h2 className="text-lg font-bold text-[#064E3B]">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm">
+          <form onSubmit={handleToggleUserDisabled} className="w-full max-w-md space-y-3 rounded-3xl border border-[#10231C]/10 bg-white p-5 shadow-2xl dark:border-white/12 dark:bg-[#0B1722]">
+            <h2 className="text-lg font-bold text-[#064E3B] dark:text-white">
               {disableTarget.disabled ? 'ব্যবহারকারী পুনরায় সক্রিয় করুন' : 'ব্যবহারকারী বন্ধ করুন'}
             </h2>
-            <p className="text-xs text-[#47635A]">
-              <strong>{disableTarget.name}</strong> ({disableTarget.email})
+            <p className="text-xs text-[#47635A] dark:text-slate-300">
+              <strong className="text-[#10231C] dark:text-white">{disableTarget.name}</strong> ({disableTarget.email})
             </p>
             <input
               type="text"
               value={disableReason}
               onChange={(e) => setDisableReason(e.target.value)}
               placeholder={disableTarget.disabled ? 'কারণ (ঐচ্ছিক)' : 'বন্ধের কারণ লিখুন (বাধ্যতামূলক)'}
-              className="min-h-[44px] w-full rounded-xl border border-slate-200 px-3 text-xs"
+              className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-white px-3 text-xs text-[#10231C] dark:border-white/12 dark:bg-[#0D1C29] dark:text-white dark:placeholder:text-slate-500"
             />
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setDisableTarget(null)}
-                className="rounded-xl border px-4 py-2 text-xs font-semibold"
+                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-[#47635A] dark:border-white/15 dark:text-slate-200"
               >
                 বাতিল
               </button>
@@ -4679,34 +4754,34 @@ export function SuperAdminDashboardPage() {
 
       {/* Plan Editor / New Plan Modal */}
       {editingPlan && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-sm">
-          <form onSubmit={handleSavePlan} className="w-full max-w-md space-y-3 rounded-[24px] bg-white p-5 shadow-2xl">
-            <h2 className="text-lg font-bold text-[#064E3B]">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm">
+          <form onSubmit={handleSavePlan} className="w-full max-w-md space-y-3 rounded-3xl border border-[#10231C]/10 bg-white p-5 shadow-2xl dark:border-white/12 dark:bg-[#0B1722]">
+            <h2 className="text-lg font-bold text-[#064E3B] dark:text-white">
               {planModalMode === 'create' ? 'নতুন প্ল্যান' : 'প্ল্যান সম্পাদনা'}
             </h2>
             <div>
-              <label className="mb-1 block text-xs font-semibold text-[#47635A]">প্ল্যানের নাম</label>
+              <label className="mb-1 block text-xs font-semibold text-[#47635A] dark:text-slate-300">প্ল্যানের নাম</label>
               <input
                 type="text"
                 value={editingPlan.name || ''}
                 onChange={(e) => setEditingPlan((p) => ({ ...p, name: e.target.value }))}
                 placeholder="যেমন: Pro"
-                className="min-h-[44px] w-full rounded-xl border border-slate-200 px-3 text-sm"
+                className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-[#10231C] dark:border-white/12 dark:bg-[#0D1C29] dark:text-white dark:placeholder:text-slate-500"
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold text-[#47635A]">সংক্ষিপ্ত বিবরণ</label>
+              <label className="mb-1 block text-xs font-semibold text-[#47635A] dark:text-slate-300">সংক্ষিপ্ত বিবরণ</label>
               <input
                 type="text"
                 value={editingPlan.description || ''}
                 onChange={(e) => setEditingPlan((p) => ({ ...p, description: e.target.value }))}
                 placeholder="কার জন্য উপযোগী"
-                className="min-h-[42px] w-full rounded-xl border border-slate-200 px-3 text-xs"
+                className="min-h-[42px] w-full rounded-xl border border-slate-200 bg-white px-3 text-xs text-[#10231C] dark:border-white/12 dark:bg-[#0D1C29] dark:text-white dark:placeholder:text-slate-500"
               />
             </div>
             <div className="grid grid-cols-3 gap-2">
               <div>
-                <label className="mb-1 block text-[11px] font-semibold text-[#47635A]">মাসিক (৳)</label>
+                <label className="mb-1 block text-[11px] font-semibold text-[#47635A] dark:text-slate-300">মাসিক (৳)</label>
                 <input
                   type="text"
                   inputMode="numeric"
@@ -4717,11 +4792,11 @@ export function SuperAdminDashboardPage() {
                       monthlyPrice: Number(toEnglishDigits(e.target.value).replace(/\D/g, '') || 0),
                     }))
                   }
-                  className="min-h-[42px] w-full rounded-xl border border-slate-200 px-2 text-xs tabular-nums"
+                  className="min-h-[42px] w-full rounded-xl border border-slate-200 bg-white px-2 text-xs tabular-nums text-[#10231C] dark:border-white/12 dark:bg-[#0D1C29] dark:text-white"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-[11px] font-semibold text-[#47635A]">বার্ষিক (৳)</label>
+                <label className="mb-1 block text-[11px] font-semibold text-[#47635A] dark:text-slate-300">বার্ষিক (৳)</label>
                 <input
                   type="text"
                   inputMode="numeric"
@@ -4732,11 +4807,11 @@ export function SuperAdminDashboardPage() {
                       yearlyPrice: Number(toEnglishDigits(e.target.value).replace(/\D/g, '') || 0),
                     }))
                   }
-                  className="min-h-[42px] w-full rounded-xl border border-slate-200 px-2 text-xs tabular-nums"
+                  className="min-h-[42px] w-full rounded-xl border border-slate-200 bg-white px-2 text-xs tabular-nums text-[#10231C] dark:border-white/12 dark:bg-[#0D1C29] dark:text-white"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-[11px] font-semibold text-[#47635A]">সদস্য সীমা</label>
+                <label className="mb-1 block text-[11px] font-semibold text-[#47635A] dark:text-slate-300">সদস্য সীমা</label>
                 <input
                   type="text"
                   inputMode="numeric"
@@ -4747,11 +4822,11 @@ export function SuperAdminDashboardPage() {
                       memberLimit: Number(toEnglishDigits(e.target.value).replace(/\D/g, '') || 0),
                     }))
                   }
-                  className="min-h-[42px] w-full rounded-xl border border-slate-200 px-2 text-xs tabular-nums"
+                  className="min-h-[42px] w-full rounded-xl border border-slate-200 bg-white px-2 text-xs tabular-nums text-[#10231C] dark:border-white/12 dark:bg-[#0D1C29] dark:text-white"
                 />
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-50 p-3 text-xs">
+            <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-50 p-3 text-xs text-[#10231C] dark:bg-white/[0.04] dark:text-slate-200">
               {(
                 [
                   ['sms', 'SMS সুবিধা'],
@@ -4783,7 +4858,7 @@ export function SuperAdminDashboardPage() {
                 </label>
               ))}
             </div>
-            <label className="flex items-center gap-2 text-xs font-semibold">
+            <label className="flex items-center gap-2 text-xs font-semibold text-[#10231C] dark:text-slate-200">
               <input
                 type="checkbox"
                 checked={editingPlan.isActive ?? true}
@@ -4795,13 +4870,13 @@ export function SuperAdminDashboardPage() {
               <button
                 type="button"
                 onClick={() => setEditingPlan(null)}
-                className="rounded-xl border px-4 py-2 text-xs font-semibold"
+                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-[#47635A] dark:border-white/15 dark:text-slate-200"
               >
                 বাতিল
               </button>
               <button
                 type="submit"
-                className="rounded-xl bg-[#059669] px-4 py-2 text-xs font-bold text-white"
+                className="rounded-xl bg-[#059669] px-4 py-2 text-xs font-bold text-white hover:bg-[#047857]"
               >
                 সংরক্ষণ
               </button>
@@ -4812,13 +4887,13 @@ export function SuperAdminDashboardPage() {
 
       {/* Manual Payment Activation Modal */}
       {manualPayOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-sm">
-          <form onSubmit={handleManualActivate} className="w-full max-w-md space-y-3 rounded-[24px] bg-white p-5 shadow-2xl">
-            <h2 className="text-lg font-bold text-[#064E3B]">ম্যানুয়াল পেমেন্ট অ্যাক্টিভেশন</h2>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm">
+          <form onSubmit={handleManualActivate} className="w-full max-w-md space-y-3 rounded-3xl border border-[#10231C]/10 bg-white p-5 shadow-2xl dark:border-white/12 dark:bg-[#0B1722]">
+            <h2 className="text-lg font-bold text-[#064E3B] dark:text-white">ম্যানুয়াল পেমেন্ট অ্যাক্টিভেশন</h2>
             <select
               value={manualClubId}
               onChange={(e) => setManualClubId(e.target.value)}
-              className="min-h-[44px] w-full rounded-xl border border-slate-200 px-3 text-xs"
+              className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-white px-3 text-xs text-[#10231C] dark:border-white/12 dark:bg-[#0D1C29] dark:text-white"
             >
               <option value="">ক্লাব নির্বাচন করুন</option>
               {clubs
@@ -4833,7 +4908,7 @@ export function SuperAdminDashboardPage() {
               <select
                 value={manualPlanId}
                 onChange={(e) => setManualPlanId(e.target.value)}
-                className="min-h-[42px] rounded-xl border border-slate-200 px-2 text-xs"
+                className="min-h-[42px] rounded-xl border border-slate-200 bg-white px-2 text-xs text-[#10231C] dark:border-white/12 dark:bg-[#0D1C29] dark:text-white"
               >
                 {plans.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -4844,7 +4919,7 @@ export function SuperAdminDashboardPage() {
               <select
                 value={manualCycle}
                 onChange={(e) => setManualCycle(e.target.value as 'monthly' | 'yearly')}
-                className="min-h-[42px] rounded-xl border border-slate-200 px-2 text-xs"
+                className="min-h-[42px] rounded-xl border border-slate-200 bg-white px-2 text-xs text-[#10231C] dark:border-white/12 dark:bg-[#0D1C29] dark:text-white"
               >
                 <option value="monthly">মাসিক</option>
                 <option value="yearly">বার্ষিক</option>
@@ -4855,19 +4930,19 @@ export function SuperAdminDashboardPage() {
               value={manualReason}
               onChange={(e) => setManualReason(e.target.value)}
               placeholder="কারণ / রসিদ নম্বর লিখুন (বাধ্যতামূলক)"
-              className="min-h-[44px] w-full rounded-xl border border-slate-200 px-3 text-xs"
+              className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-white px-3 text-xs text-[#10231C] dark:border-white/12 dark:bg-[#0D1C29] dark:text-white dark:placeholder:text-slate-500"
             />
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setManualPayOpen(false)}
-                className="rounded-xl border px-4 py-2 text-xs font-semibold"
+                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-[#47635A] dark:border-white/15 dark:text-slate-200"
               >
                 বাতিল
               </button>
               <button
                 type="submit"
-                className="rounded-xl bg-[#059669] px-4 py-2 text-xs font-bold text-white"
+                className="rounded-xl bg-[#059669] px-4 py-2 text-xs font-bold text-white hover:bg-[#047857]"
               >
                 সক্রিয় করুন
               </button>
@@ -4896,7 +4971,7 @@ export function SuperAdminDashboardPage() {
       {/* Compact 5-item Mobile Bottom Nav */}
       <nav
         aria-label="সুপার অ্যাডমিন নেভিগেশন"
-        className="fixed bottom-0 left-0 right-0 z-30 grid grid-cols-5 border-t border-emerald-950/20 bg-[#022C22] px-1 py-1.5 text-white lg:hidden"
+        className="fixed bottom-0 left-0 right-0 z-30 grid grid-cols-5 border-t border-white/10 bg-[#06111D]/96 px-1 py-1.5 text-white backdrop-blur-md lg:hidden"
       >
         {(
           [
@@ -4914,7 +4989,9 @@ export function SuperAdminDashboardPage() {
               type="button"
               onClick={() => setTab(item.id)}
               className={`flex min-h-[46px] flex-col items-center justify-center rounded-xl text-[10px] font-semibold transition-colors ${
-                active ? 'bg-white/15 text-white' : 'text-emerald-200/75'
+                active
+                  ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/25'
+                  : 'text-slate-300/80'
               }`}
             >
               <Icon className="h-4.5 w-4.5" />
@@ -4925,7 +5002,7 @@ export function SuperAdminDashboardPage() {
         <button
           type="button"
           onClick={() => setMobileMenuOpen(true)}
-          className="flex min-h-[46px] flex-col items-center justify-center rounded-xl text-[10px] font-semibold text-emerald-200/75"
+          className="flex min-h-[46px] flex-col items-center justify-center rounded-xl text-[10px] font-semibold text-slate-300/80"
         >
           <Menu className="h-4.5 w-4.5" />
           <span className="mt-0.5">মেনু</span>

@@ -179,9 +179,6 @@ export function LandingPage({ initialSection }: LandingPageProps) {
             <Link to="/verify" className="hover:text-[#059669]">
               সদস্য কার্ড যাচাই
             </Link>
-            <Link to="/admin-login" className="hover:text-[#059669]">
-              অ্যাডমিন লগইন
-            </Link>
           </div>
         </div>
       </div>
@@ -774,9 +771,6 @@ export function LandingPage({ initialSection }: LandingPageProps) {
             </Link>
             <Link to="/committee-login" className="hover:text-[#059669]">
               কমিটি লগইন
-            </Link>
-            <Link to="/admin-login" className="hover:text-[#059669]">
-              অ্যাডমিন
             </Link>
             {platformSettings.supportMobile && (
               <a

@@ -78,11 +78,11 @@ const VARIANT_RAIL: Record<
     defaultRole: 'committee',
   },
   admin: {
-    meshGradient: 'from-[#070B19] via-[#0F172A] to-[#172554]',
-    mobileHeaderGradient: 'from-[#070B19] via-[#0F172A] to-[#1E3A8A]',
-    scrim: 'from-[#070B19]/97 via-[#0F172A]/86 to-[#070B19]/88',
-    orbPrimary: 'bg-amber-400/18',
-    orbSecondary: 'bg-blue-500/18',
+    meshGradient: 'from-[#040914] via-[#071522] to-[#062B24]',
+    mobileHeaderGradient: 'from-[#040914] via-[#071522] to-[#062B24]',
+    scrim: 'from-[#040914]/97 via-[#071522]/88 to-[#040914]/88',
+    orbPrimary: 'bg-amber-400/20',
+    orbSecondary: 'bg-emerald-500/20',
     headline: 'সুপার অ্যাডমিন নিয়ন্ত্রণ কক্ষ',
     roleLabel: 'সুপার অ্যাডমিন',
     pillCls: 'border-amber-400/45 bg-amber-500/15 text-amber-100',
@@ -190,8 +190,16 @@ export function AuthDesktopShell({
   const activeRoleMeta = ROLE_PILLS[activeRole];
   const MobileRoleIcon = activeRoleMeta.Icon;
 
+  const isAdmin = variant === 'admin';
+
   return (
-    <div className="relative z-10 min-h-dvh bg-[#F3F7F5] dark:bg-[#06130F] lg:flex">
+    <div
+      className={`relative z-10 min-h-dvh lg:flex ${
+        isAdmin
+          ? 'dark bg-[#050C17] text-slate-100'
+          : 'bg-[#F3F7F5] dark:bg-[#06130F]'
+      }`}
+    >
       {/* Desktop Left Mesh + Glow Orbs + Real Photo Overlay Rail (<= 40% width) */}
       <aside
         className={`relative hidden shrink-0 overflow-hidden bg-gradient-to-br text-white lg:flex lg:w-[38%] xl:w-[40%] lg:flex-col lg:justify-between ${rail.meshGradient}`}
@@ -257,7 +265,23 @@ export function AuthDesktopShell({
       </aside>
 
       {/* Right Column (Mobile Top Gradient Header + Overlapping Card + Desktop Centered Glass Card) */}
-      <div className="flex min-h-dvh flex-1 flex-col">
+      <div
+        className={`relative flex min-h-dvh flex-1 flex-col overflow-hidden ${
+          isAdmin ? 'bg-gradient-to-br from-[#060E1A] via-[#081722] to-[#061E1B]' : ''
+        }`}
+      >
+        {isAdmin && (
+          <>
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -right-24 top-10 h-80 w-80 rounded-full bg-emerald-500/10 blur-3xl"
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -bottom-24 left-12 h-72 w-72 rounded-full bg-amber-400/8 blur-3xl"
+            />
+          </>
+        )}
         {!wideForm && (
           <header
             className={`relative overflow-hidden bg-gradient-to-br px-4 pb-11 pt-5 text-white lg:hidden ${rail.mobileHeaderGradient}`}
@@ -602,9 +626,6 @@ export function AuthLoginSwitcher({
       : null,
     currentGate !== 'committee'
       ? { to: `${basePrefix}/committee-login`, label: 'কমিটি লগইন' }
-      : null,
-    currentGate !== 'admin' && !isSpecificClub
-      ? { to: '/admin-login', label: 'সুপার অ্যাডমিন' }
       : null,
     currentGate !== 'admin'
       ? { to: `${basePrefix}/signup`, label: 'নতুন অ্যাকাউন্ট' }
