@@ -212,7 +212,12 @@ export function LoginPage() {
           </p>
         )}
 
-        <PendingGoogleLinkPrompt />
+        <PendingGoogleLinkPrompt
+          onLinked={() => {
+            setLoginSuccess(true);
+            navigate(nextPath && nextPath.startsWith('/') ? nextPath : '/', { replace: true });
+          }}
+        />
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4" noValidate>
           {error && !pendingGoogleLink && <AuthErrorAlert message={error} />}
@@ -267,20 +272,28 @@ export function LoginPage() {
 
         <AuthDivider />
 
-        <div className="space-y-2.5">
+        {showFacebookLogin ? (
+          <div className="grid grid-cols-2 gap-2.5">
+            <AuthGoogleButton
+              onClick={() => void handleGoogle()}
+              disabled={submitting || facebookSubmitting}
+              loading={googleSubmitting}
+              label="Google"
+            />
+            <AuthFacebookButton
+              onClick={() => void handleFacebook()}
+              disabled={submitting || googleSubmitting}
+              loading={facebookSubmitting}
+              label="Facebook"
+            />
+          </div>
+        ) : (
           <AuthGoogleButton
             onClick={() => void handleGoogle()}
             disabled={submitting || facebookSubmitting}
             loading={googleSubmitting}
           />
-          {showFacebookLogin && (
-            <AuthFacebookButton
-              onClick={() => void handleFacebook()}
-              disabled={submitting || googleSubmitting}
-              loading={facebookSubmitting}
-            />
-          )}
-        </div>
+        )}
       </div>
     </AuthDesktopShell>
   );

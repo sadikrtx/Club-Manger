@@ -64,13 +64,19 @@ export function getFacebookAuthErrorMessage(error: unknown): string {
     case 'auth/unauthorized-domain':
     case 'auth/invalid-api-key':
     case 'auth/configuration-not-found':
-      return 'Facebook লগইন এখনো Firebase Console-এ সেটআপ করা হয়নি। অ্যাডমিনের সাথে যোগাযোগ করুন অথবা Google বা ইমেইল দিয়ে লগইন করুন।';
+    case 'auth/app-not-authorized':
+    case 'auth/invalid-oauth-provider':
+      return 'Facebook লগইন এখনো Firebase Console-এ সেটআপ করা হয়নি। Firebase Console → Authentication → Sign-in method → Facebook চালু করে App ID ও App Secret যুক্ত করুন, অথবা Google বা ইমেইল দিয়ে লগইন করুন।';
     case 'auth/popup-closed-by-user':
       return 'Facebook লগইন উইন্ডোটি বন্ধ করা হয়েছে।';
     case 'auth/popup-blocked':
       return 'ব্রাউজার পপ-আপ আটকে দিয়েছে। অনুগ্রহ করে পপ-আপ অনুমতি দিন।';
     case 'auth/account-exists-with-different-credential':
-      return 'এই ইমেইলটি অন্য একটি লগইন পদ্ধতিতে (Google বা ইমেইল) নিবন্ধিত আছে। সেটি দিয়ে প্রবেশ করুন।';
+      return 'এই ইমেইলটি ইতিমধ্যেই অন্য একটি লগইন পদ্ধতিতে (Google বা ইমেইল) নিবন্ধিত আছে। নিচে একই ইমেইল নিশ্চিত করে Facebook যুক্ত করুন।';
+    case 'auth/credential-already-in-use':
+      return 'এই Facebook অ্যাকাউন্টটি ইতিমধ্যেই অন্য একটি অ্যাকাউন্টে যুক্ত আছে।';
+    case 'auth/provider-already-linked':
+      return 'Facebook লগইন ইতিমধ্যেই আপনার অ্যাকাউন্টে যুক্ত আছে।';
     case 'auth/cancelled-popup-request':
       return 'আগের পপ-আপটি বাতিল হয়েছে। আবার চেষ্টা করুন।';
     default:

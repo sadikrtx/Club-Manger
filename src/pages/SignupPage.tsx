@@ -15,6 +15,7 @@ import {
 } from '../components/AuthDesktopShell';
 import { ActiveSessionSwitchBanner } from '../components/ActiveSessionSwitchBanner';
 import { BrandMark } from '../components/BrandMark';
+import { PendingGoogleLinkPrompt } from '../components/PendingGoogleLinkPrompt';
 import { useAuth } from '../context/AuthContext';
 import { usePlatform } from '../context/PlatformContext';
 import { usePublicClubBrand } from '../hooks/usePublicClubBrand';
@@ -53,7 +54,7 @@ export function SignupPage() {
   }
   const tabQuerySuffix = tabQueryParams.toString() ? `?${tabQueryParams.toString()}` : '';
 
-  const { signupWithEmail, loginWithGoogle, loginWithFacebook } = useAuth();
+  const { signupWithEmail, loginWithGoogle, loginWithFacebook, pendingGoogleLink } = useAuth();
   const [step, setStep] = useState<1 | 2>(1);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
@@ -252,6 +253,14 @@ export function SignupPage() {
           }}
         />
 
+        <PendingGoogleLinkPrompt
+          onLinked={async () => {
+            setSignupSuccess(true);
+            await attachPendingClubIfScoped();
+            navigate(nextPath && nextPath.startsWith('/') ? nextPath : '/', { replace: true });
+          }}
+        />
+
         {/* Compact 2-step progress bar */}
         <div
           className="mt-5 h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-emerald-950/90"
@@ -269,7 +278,7 @@ export function SignupPage() {
         </div>
 
         <form onSubmit={handleSubmit} className="mt-5 space-y-4" noValidate>
-          {error && <AuthErrorAlert message={error} />}
+          {error && !pendingGoogleLink && <AuthErrorAlert message={error} />}
 
           {step === 1 ? (
             <>
@@ -385,20 +394,28 @@ export function SignupPage() {
 
         <AuthDivider />
 
-        <div className="space-y-2.5">
+        {showFacebookLogin ? (
+          <div className="grid grid-cols-2 gap-2.5">
+            <AuthGoogleButton
+              onClick={() => void handleGoogle()}
+              disabled={submitting || facebookSubmitting}
+              loading={googleSubmitting}
+              label="Google"
+            />
+            <AuthFacebookButton
+              onClick={() => void handleFacebook()}
+              disabled={submitting || googleSubmitting}
+              loading={facebookSubmitting}
+              label="Facebook"
+            />
+          </div>
+        ) : (
           <AuthGoogleButton
             onClick={() => void handleGoogle()}
             disabled={submitting || facebookSubmitting}
             loading={googleSubmitting}
           />
-          {showFacebookLogin && (
-            <AuthFacebookButton
-              onClick={() => void handleFacebook()}
-              disabled={submitting || googleSubmitting}
-              loading={facebookSubmitting}
-            />
-          )}
-        </div>
+        )}
       </div>
     </AuthDesktopShell>
   );

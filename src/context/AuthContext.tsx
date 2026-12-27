@@ -11,6 +11,7 @@ import {
 import type { FirebaseError } from 'firebase/app';
 import {
   EmailAuthProvider,
+  FacebookAuthProvider,
   GoogleAuthProvider,
   createUserWithEmailAndPassword,
   fetchSignInMethodsForEmail,
@@ -92,12 +93,17 @@ interface PendingSetupDraft {
 export interface PendingGoogleLinkInfo {
   email: string;
   credential: OAuthCredential;
+  providerId?: 'google.com' | 'facebook.com';
+  providerLabel?: 'Google' | 'Facebook';
+  existingMethods?: string[];
 }
 
 export interface LoginProvidersInfo {
   hasPassword: boolean;
   hasGoogle: boolean;
   googleEmail: string;
+  hasFacebook: boolean;
+  facebookEmail: string;
   emailVerified: boolean;
   lastSignInTime: string | null;
 }
@@ -134,6 +140,7 @@ interface AuthContextValue {
   loginWithGoogle: (gate?: LoginGate) => Promise<void>;
   loginWithFacebook: (gate?: LoginGate) => Promise<void>;
   completePendingGoogleLink: (password: string) => Promise<void>;
+  completePendingGoogleLinkWithProvider: (method: 'google' | 'facebook') => Promise<void>;
   clearPendingGoogleLink: () => void;
   signupWithEmail: (input: SignupInput) => Promise<void>;
   signupAdminWithEmail: (input: { name: string; email: string; password: string }) => Promise<void>;
@@ -781,7 +788,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             ),
           );
           if (pendingCred && pendingEmail) {
-            setPendingGoogleLink({ email: pendingEmail, credential: pendingCred });
+            const existingMethods = await fetchSignInMethodsForEmail(auth, pendingEmail).catch(
+              () => [] as string[],
+            );
+            setPendingGoogleLink({
+              email: pendingEmail,
+              credential: pendingCred,
+              providerId: 'google.com',
+              providerLabel: 'Google',
+              existingMethods,
+            });
           }
         }
         throw err;
@@ -797,7 +813,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setLoginGate(gate);
       setGateNotice(null);
       setPendingGoogleLink(null);
-      await signInWithPopup(auth, facebookProvider);
+      try {
+        await signInWithPopup(auth, facebookProvider);
+      } catch (err) {
+        const code =
+          typeof err === 'object' && err !== null && 'code' in err
+            ? String((err as { code?: unknown }).code ?? '')
+            : '';
+        if (code === 'auth/account-exists-with-different-credential') {
+          const pendingCred = FacebookAuthProvider.credentialFromError(err as FirebaseError);
+          const pendingEmail = normalizeEmail(
+            String(
+              (err as { customData?: { email?: unknown } }).customData?.email ?? '',
+            ),
+          );
+          if (pendingCred && pendingEmail) {
+            const existingMethods = await fetchSignInMethodsForEmail(auth, pendingEmail).catch(
+              () => [] as string[],
+            );
+            setPendingGoogleLink({
+              email: pendingEmail,
+              credential: pendingCred,
+              providerId: 'facebook.com',
+              providerLabel: 'Facebook',
+              existingMethods,
+            });
+          }
+        }
+        throw err;
+      }
     },
     [setLoginGate, setGateNotice],
   );
@@ -805,7 +849,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const completePendingGoogleLink = useCallback(
     async (password: string) => {
       if (!pendingGoogleLink) {
-        throw new Error('কোনো অপেক্ষমাণ Google সংযোগ পাওয়া যায়নি।');
+        throw new Error('কোনো অপেক্ষমাণ অ্যাকাউন্ট সংযোগ পাওয়া যায়নি।');
       }
       await authPersistenceReady;
       const result = await signInWithEmailAndPassword(
@@ -813,6 +857,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         pendingGoogleLink.email,
         password,
       );
+      await linkWithCredential(result.user, pendingGoogleLink.credential);
+      await result.user.reload();
+      setPendingGoogleLink(null);
+      bumpAuthUser();
+    },
+    [pendingGoogleLink, bumpAuthUser],
+  );
+
+  const completePendingGoogleLinkWithProvider = useCallback(
+    async (method: 'google' | 'facebook') => {
+      if (!pendingGoogleLink) {
+        throw new Error('কোনো অপেক্ষমাণ অ্যাকাউন্ট সংযোগ পাওয়া যায়নি।');
+      }
+      await authPersistenceReady;
+      const provider = method === 'google' ? googleProvider : facebookProvider;
+      const methodLabel = method === 'google' ? 'Google' : 'Facebook';
+      const result = await signInWithPopup(auth, provider);
+      const signedInEmail = normalizeEmail(result.user.email || '');
+      if (signedInEmail && signedInEmail !== pendingGoogleLink.email) {
+        await signOut(auth).catch(() => {});
+        throw new Error(
+          `আপনি ভিন্ন ইমেইল (${signedInEmail}) বেছে নিয়েছেন। অ্যাকাউন্ট যুক্ত করতে ${pendingGoogleLink.email} ইমেইলের ${methodLabel} অ্যাকাউন্ট নির্বাচন করুন।`,
+        );
+      }
       await linkWithCredential(result.user, pendingGoogleLink.credential);
       await result.user.reload();
       setPendingGoogleLink(null);
@@ -1284,6 +1352,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         hasPassword: false,
         hasGoogle: false,
         googleEmail: '',
+        hasFacebook: false,
+        facebookEmail: '',
         emailVerified: false,
         lastSignInTime: null,
       };
@@ -1291,11 +1361,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // authVersion dependency ensures this recomputes right after reload/link/unlink
     void authVersion;
     const googleInfo = firebaseUser.providerData.find((p) => p.providerId === 'google.com');
+    const facebookInfo = firebaseUser.providerData.find((p) => p.providerId === 'facebook.com');
     const hasPassword = firebaseUser.providerData.some((p) => p.providerId === 'password');
     return {
       hasPassword,
       hasGoogle: Boolean(googleInfo),
       googleEmail: googleInfo?.email || '',
+      hasFacebook: Boolean(facebookInfo),
+      facebookEmail: facebookInfo?.email || '',
       emailVerified: Boolean(firebaseUser.emailVerified),
       lastSignInTime: firebaseUser.metadata?.lastSignInTime || null,
     };
@@ -1328,6 +1401,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       loginWithGoogle,
       loginWithFacebook,
       completePendingGoogleLink,
+      completePendingGoogleLinkWithProvider,
       clearPendingGoogleLink,
       signupWithEmail,
       signupAdminWithEmail,
@@ -1370,6 +1444,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       loginWithGoogle,
       loginWithFacebook,
       completePendingGoogleLink,
+      completePendingGoogleLinkWithProvider,
       clearPendingGoogleLink,
       signupWithEmail,
       signupAdminWithEmail,

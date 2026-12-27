@@ -4192,12 +4192,23 @@ export function SuperAdminDashboardPage() {
                     }
                     className="mt-0.5 h-4 w-4 accent-[#1877F2]"
                   />
-                  <span>
-                    <span className="block font-bold text-[#10231C] dark:text-white">
-                      Facebook লগইন চালু করুন (Firebase Auth)
+                  <span className="min-w-0 flex-1">
+                    <span className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-bold text-[#10231C] dark:text-white">
+                        Facebook লগইন চালু করুন (Firebase Auth)
+                      </span>
+                      <span
+                        className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${
+                          settingsDraft.facebookLoginEnabled
+                            ? 'bg-blue-100 text-[#1877F2] dark:bg-blue-500/20 dark:text-blue-200'
+                            : 'bg-slate-200/80 text-[#47635A] dark:bg-white/10 dark:text-slate-300'
+                        }`}
+                      >
+                        {settingsDraft.facebookLoginEnabled ? 'চালু' : 'বন্ধ'}
+                      </span>
                     </span>
                     <span className="mt-0.5 block text-[11px] text-[#47635A] dark:text-slate-400">
-                      লগইন ও নিবন্ধন পেজে Facebook বাটন দেখাবে। চালু করার আগে{' '}
+                      লগইন ও নিবন্ধন পেজে Google-এর পাশে Facebook বাটন দেখাবে। চালু করার আগে{' '}
                       <strong>Firebase Console → Authentication → Sign-in method → Facebook</strong>{' '}
                       সক্রিয় করে Meta App ID ও App Secret যুক্ত থাকতে হবে।
                     </span>
