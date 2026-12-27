@@ -197,10 +197,24 @@ export function PresidentDashboard({
         done: notices.length > 0,
         to: '/notices?add=1',
       },
+      {
+        id: 'public-page',
+        title: 'পাবলিক পেজ ও আমন্ত্রণ লিংক চালু করুন',
+        hint: 'নতুন সদস্যরা যেন QR বা লিংকে আবেদন করতে পারেন',
+        done: Boolean(clubProfile?.hasLogo),
+        to: '/public-page',
+      },
     ],
-    [clubProfile?.nameBn, clubProfile?.address, chandaSettings, members.length, notices.length],
+    [
+      clubProfile?.nameBn,
+      clubProfile?.address,
+      clubProfile?.hasLogo,
+      chandaSettings,
+      members.length,
+      notices.length,
+    ],
   );
-  const showSetupChecklist = setupSteps.some((s) => !s.done) && members.length < 8;
+  const showSetupChecklist = setupSteps.some((s) => !s.done);
 
   // 'আজ আমার কাজ' real items
   const workItems = useMemo<TodayActionItem[]>(() => {

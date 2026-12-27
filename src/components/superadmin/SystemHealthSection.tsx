@@ -176,7 +176,7 @@ export function SystemHealthSection({
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold">
           <span className="text-[#10231C] dark:text-white">নিরাপত্তা রুলস বাজেট</span>
           <span className="tabular-nums text-[#065F46] dark:text-emerald-300">
-            {toBanglaDigits(ESTIMATED_RULES_BYTES.toLocaleString('en-IN'))} বাইট / ২,৬২,১৪৪ বাইট
+            {toBanglaDigits(new Intl.NumberFormat('en-IN').format(ESTIMATED_RULES_BYTES))} বাইট / ২,৬২,১৪৪ বাইট
           </span>
         </div>
         <div className="h-3 overflow-hidden rounded-full bg-[#F4F7F6] dark:bg-white/10">

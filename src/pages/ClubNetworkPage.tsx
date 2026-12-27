@@ -3,8 +3,10 @@ import { Link } from 'react-router-dom';
 import { ExternalLink, Globe, MapPin, Search } from 'lucide-react';
 import { collection, getDocs, limit, query, where } from 'firebase/firestore';
 import { EmptyState } from '../components/DesignSystem';
+import { useAuth } from '../context/AuthContext';
+import { useSettings } from '../context/SettingsContext';
 import { db } from '../lib/firebase';
-import { toBanglaDigits } from '../lib/format';
+import { formatCount } from '../lib/format';
 
 interface PublicClubSummary {
   slug: string;
@@ -14,41 +16,101 @@ interface PublicClubSummary {
   tagline?: string;
   clubType?: string;
   enabled?: boolean;
+  memberCount?: number;
 }
 
 export function ClubNetworkPage() {
+  const { firebaseUser } = useAuth();
+  const { t, language } = useSettings();
   const [clubs, setClubs] = useState<PublicClubSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [districtFilter, setDistrictFilter] = useState('');
   const [search, setSearch] = useState('');
 
   useEffect(() => {
+    let active = true;
     void (async () => {
       try {
-        const snap = await getDocs(
-          query(collection(db, 'publicClubPages'), where('enabled', '==', true), limit(200)),
-        );
-        setClubs(
-          snap.docs.map((d) => ({
-            slug: d.id,
-            ...(d.data() as Omit<PublicClubSummary, 'slug'>),
-          })),
-        );
+        const merged = new Map<string, PublicClubSummary>();
+
+        // Always read active slugs (publicly listable per firestore.rules)
+        const slugsSnap = await getDocs(
+          query(collection(db, 'clubSlugs'), where('active', '==', true), limit(200)),
+        ).catch(() => null);
+
+        if (slugsSnap) {
+          for (const d of slugsSnap.docs) {
+            const data = d.data() as {
+              clubNameBn?: string;
+              clubNameEn?: string;
+              district?: string;
+              clubType?: string;
+              memberCount?: number;
+              active?: boolean;
+            };
+            if (data.active === false) continue;
+            merged.set(d.id, {
+              slug: d.id,
+              clubNameBn: data.clubNameBn,
+              clubNameEn: data.clubNameEn,
+              district: data.district,
+              clubType: data.clubType,
+              memberCount: data.memberCount,
+              enabled: true,
+            });
+          }
+        }
+
+        // Enrich with publicClubPages when signed in (rule allows list for signed-in users with enabled==true)
+        if (firebaseUser) {
+          const pubSnap = await getDocs(
+            query(collection(db, 'publicClubPages'), where('enabled', '==', true), limit(200)),
+          ).catch(() => null);
+          if (pubSnap) {
+            for (const d of pubSnap.docs) {
+              const data = d.data() as Omit<PublicClubSummary, 'slug'>;
+              const existing = merged.get(d.id);
+              merged.set(d.id, {
+                slug: d.id,
+                clubNameBn: data.clubNameBn || existing?.clubNameBn,
+                clubNameEn: data.clubNameEn || existing?.clubNameEn,
+                district: data.district || existing?.district,
+                tagline: data.tagline || existing?.tagline,
+                clubType: data.clubType || existing?.clubType,
+                memberCount: data.memberCount ?? existing?.memberCount,
+                enabled: true,
+              });
+            }
+          }
+        }
+
+        if (active) {
+          const list = Array.from(merged.values()).sort((a, b) =>
+            (a.clubNameBn || a.clubNameEn || a.slug).localeCompare(
+              b.clubNameBn || b.clubNameEn || b.slug,
+              language === 'en' ? 'en' : 'bn',
+            ),
+          );
+          setClubs(list);
+        }
       } catch {
-        setClubs([]);
+        if (active) setClubs([]);
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     })();
-  }, []);
+    return () => {
+      active = false;
+    };
+  }, [firebaseUser, language]);
 
   const districts = useMemo(() => {
     const s = new Set<string>();
     for (const c of clubs) {
       if (c.district?.trim()) s.add(c.district.trim());
     }
-    return Array.from(s).sort((a, b) => a.localeCompare(b, 'bn'));
-  }, [clubs]);
+    return Array.from(s).sort((a, b) => a.localeCompare(b, language === 'en' ? 'en' : 'bn'));
+  }, [clubs, language]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -66,9 +128,14 @@ export function ClubNetworkPage() {
     <div className="space-y-4 pb-10">
       <section className="glass-surface rounded-[22px] p-5 space-y-3">
         <div>
-          <h1 className="text-xl font-bold text-[#10231C]">ক্লাব নেটওয়ার্ক ডিরেক্টরি</h1>
+          <h1 className="text-xl font-bold text-[#10231C]">
+            {t('ক্লাব নেটওয়ার্ক ডিরেক্টরি', 'Club Network Directory')}
+          </h1>
           <p className="text-xs text-[#47635A]">
-            জেলা অনুযায়ী পাবলিক ক্লাব পেজ খুঁজুন ও পারস্পরিক যোগাযোগ বাড়ান ({toBanglaDigits(clubs.length)} টি সক্রিয় ক্লাব)
+            {t(
+              `জেলা অনুযায়ী পাবলিক ক্লাব পেজ খুঁজুন ও পারস্পরিক যোগাযোগ বাড়ান (${formatCount(clubs.length, 'bn')} টি সক্রিয় ক্লাব)`,
+              `Discover public club pages by district (${formatCount(clubs.length, 'en')} active clubs)`,
+            )}
           </p>
         </div>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
@@ -78,7 +145,7 @@ export function ClubNetworkPage() {
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="ক্লাবের নাম বা জেলা খুঁজুন..."
+              placeholder={t('ক্লাবের নাম বা জেলা খুঁজুন...', 'Search club name or district...')}
               className="min-h-[44px] w-full rounded-xl border border-[#10231C]/12 bg-white pl-10 pr-3 text-sm"
             />
           </div>
@@ -87,7 +154,7 @@ export function ClubNetworkPage() {
             onChange={(e) => setDistrictFilter(e.target.value)}
             className="min-h-[44px] rounded-xl border border-[#10231C]/12 bg-white px-3 text-sm"
           >
-            <option value="">সব জেলা</option>
+            <option value="">{t('সব জেলা', 'All districts')}</option>
             {districts.map((d) => (
               <option key={d} value={d}>{d}</option>
             ))}
@@ -104,9 +171,12 @@ export function ClubNetworkPage() {
       ) : filtered.length === 0 ? (
         <EmptyState
           icon={Globe}
-          title="কোনো পাবলিক ক্লাব পাওয়া যায়নি"
-          description="আপনার ক্লাবের পাবলিক পেজ চালু করলে অন্য ক্লাবগুলো এই ডিরেক্টরিতে আপনাকে খুঁজে পাবে।"
-          ctaLabel="পাবলিক পেজ সেটিংস"
+          title={t('কোনো পাবলিক ক্লাব পাওয়া যায়নি', 'No public clubs found')}
+          description={t(
+            'আপনার ক্লাবের পাবলিক পেজ চালু করলে অন্য ক্লাবগুলো এই ডিরেক্টরিতে আপনাকে খুঁজে পাবে।',
+            'Enable your club public page so other clubs can discover you in this directory.',
+          )}
+          ctaLabel={t('পাবলিক পেজ সেটিংস', 'Public Page Settings')}
           ctaTo="/public-page"
         />
       ) : (
@@ -114,7 +184,9 @@ export function ClubNetworkPage() {
           {filtered.map((c) => (
             <article key={c.slug} className="list-card flex flex-col justify-between rounded-[20px] p-4">
               <div>
-                <p className="text-base font-bold text-[#10231C]">{c.clubNameBn || c.clubNameEn || c.slug}</p>
+                <p className="text-base font-bold text-[#10231C]">
+                  {language === 'en' ? c.clubNameEn || c.clubNameBn || c.slug : c.clubNameBn || c.clubNameEn || c.slug}
+                </p>
                 {c.district && (
                   <p className="mt-0.5 inline-flex items-center gap-1 text-xs font-semibold text-[#059669]">
                     <MapPin className="h-3.5 w-3.5" />
@@ -127,7 +199,7 @@ export function ClubNetworkPage() {
                 to={`/c/${encodeURIComponent(c.slug)}`}
                 className="mt-3 inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-[#ECFDF5] text-xs font-bold text-[#065F46]"
               >
-                <span>পাবলিক পেজ দেখুন</span>
+                <span>{t('পাবলিক পেজ দেখুন', 'View public page')}</span>
                 <ExternalLink className="h-3.5 w-3.5" />
               </Link>
             </article>
@@ -137,3 +209,4 @@ export function ClubNetworkPage() {
     </div>
   );
 }
+

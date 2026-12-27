@@ -28,21 +28,11 @@ export function ForgotPasswordPage() {
   const oobCode = searchParams.get('oobCode') || '';
   const mode = searchParams.get('mode') || '';
   const rawGate = searchParams.get('gate');
-  const gate: 'member' | 'committee' | 'admin' =
-    rawGate === 'admin' ? 'admin' : rawGate === 'committee' ? 'committee' : 'member';
+  const gate: 'member' | 'admin' = rawGate === 'admin' ? 'admin' : 'member';
 
-  const loginPath =
-    gate === 'admin'
-      ? '/admin-login'
-      : gate === 'committee'
-        ? `${basePrefix}/committee-login`
-        : `${basePrefix}/login`;
+  const loginPath = gate === 'admin' ? '/admin-login' : `${basePrefix}/login`;
   const forgotPath =
-    gate === 'admin'
-      ? '/forgot-password?gate=admin'
-      : gate === 'committee'
-        ? `${basePrefix}/forgot-password?gate=committee`
-        : `${basePrefix}/forgot-password`;
+    gate === 'admin' ? '/forgot-password?gate=admin' : `${basePrefix}/forgot-password`;
   const isResetConfirmMode = Boolean(oobCode && (mode === 'resetPassword' || !mode));
 
   const [email, setEmail] = useState('');
@@ -146,7 +136,7 @@ export function ForgotPasswordPage() {
   const monogram = isClubCtx
     ? deriveClubMonogram(brand.nameEn, brand.nameBn)
     : undefined;
-  const shellVariant = gate === 'admin' ? 'admin' : gate === 'committee' ? 'committee' : 'default';
+  const shellVariant = gate === 'admin' ? 'admin' : 'default';
 
   return (
     <AuthDesktopShell

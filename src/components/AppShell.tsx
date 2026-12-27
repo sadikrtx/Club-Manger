@@ -61,7 +61,7 @@ import { resolveEffectiveClubId } from '../lib/clubScope';
 import { deriveClubMonogram } from '../lib/clubBranding';
 import { db } from '../lib/firebase';
 import { formatDateBnEn } from '../lib/finance';
-import { getLocalTodayIso, toBanglaDigits } from '../lib/format';
+import { formatCount, getLocalTodayIso, toBanglaDigits } from '../lib/format';
 import {
   canAccessRoute,
   isCommitteeRole as checkCommitteeRole,
@@ -194,7 +194,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { openVotingElections, openPolls } = useElection();
   const { pendingPhotos, complaints } = useGallery();
   const { matches, teams, players } = useSports();
-  const { t, language } = useSettings();
+  const { t, language, notifPrefs } = useSettings();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -252,6 +252,19 @@ export function AppShell({ children }: { children: ReactNode }) {
       }
       return next;
     });
+  };
+
+  const setAllGroupsCollapsed = (collapse: boolean) => {
+    const next: Record<string, boolean> = {};
+    for (const grp of ['activities', 'governance', 'admin_help', 'main', 'finance']) {
+      next[grp] = collapse;
+    }
+    setCollapsedGroups(next);
+    try {
+      window.localStorage.setItem('cm_sidebar_collapsed_v2', JSON.stringify(next));
+    } catch {
+      /* ignore */
+    }
   };
 
   const sidebarNavRef = useRef<HTMLElement>(null);
@@ -416,11 +429,12 @@ export function AppShell({ children }: { children: ReactNode }) {
       ? complaints.filter((c) => c.status === ComplaintStatus.NEW).length
       : 0);
 
-  // Bell badge includes unread notifications + role-gated pending approvals
+  // Bell badge includes unread notifications + role-gated pending approvals (aligned with NotificationsPage & notifPrefs)
   const pendingApprovalCount =
-    (isPresident ? pendingCount : 0) +
-    (isManager ? pendingApplicationsCount : 0);
-  const totalUnreadNotifCount = unreadNoticeCount + unreadClubNotifCount;
+    (notifPrefs.approvals && isPresident ? pendingCount : 0) +
+    (notifPrefs.approvals && isManager ? pendingApplicationsCount : 0);
+  const effectiveUnreadNoticeCount = notifPrefs.notices ? unreadNoticeCount : 0;
+  const totalUnreadNotifCount = effectiveUnreadNoticeCount + unreadClubNotifCount;
   const totalNotificationCount = totalUnreadNotifCount + pendingApprovalCount;
   const moreBadgeCount = totalNotificationCount;
 
@@ -662,62 +676,62 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const pageTitle =
     location.pathname.endsWith('/card') && location.pathname.startsWith('/members/')
-      ? 'সদস্য কার্ড'
+      ? t('সদস্য কার্ড', 'Member Card')
       : location.pathname.startsWith('/members/')
-        ? 'সদস্য প্রোফাইল'
+        ? t('সদস্য প্রোফাইল', 'Member Profile')
         : location.pathname.startsWith('/finance/funds/')
-          ? 'তহবিলের হিসাব'
+          ? t('তহবিলের হিসাব', 'Fund Ledger')
           : location.pathname === '/notices/decisions'
-            ? 'বাকি সিদ্ধান্ত'
+            ? t('বাকি সিদ্ধান্ত', 'Pending Decisions')
             : location.pathname.startsWith('/notices/')
-              ? 'নোটিশ'
+              ? t('নোটিশ', 'Notice')
               : location.pathname.startsWith('/meetings/')
-                ? 'সভার বিস্তারিত'
+                ? t('সভার বিস্তারিত', 'Meeting Details')
                 : location.pathname.startsWith('/events/')
-                  ? 'অনুষ্ঠানের বিস্তারিত'
+                  ? t('অনুষ্ঠানের বিস্তারিত', 'Event Details')
                   : location.pathname.startsWith('/sports/inventory/')
                     ? location.pathname === '/sports/inventory/issues'
-                      ? 'বাইরে আছে'
+                      ? t('বাইরে আছে', 'Issued Items')
                       : location.pathname === '/sports/inventory/buy'
-                        ? 'কিনতে হবে'
-                        : 'জিনিসের বিস্তারিত'
+                        ? t('কিনতে হবে', 'To Purchase')
+                        : t('জিনিসের বিস্তারিত', 'Item Details')
                     : location.pathname.startsWith('/sports/players/')
-                      ? 'খেলোয়াড় প্রোফাইল'
+                      ? t('খেলোয়াড় প্রোফাইল', 'Player Profile')
                       : location.pathname.startsWith('/sports/teams/')
-                        ? 'দলের বিস্তারিত'
+                        ? t('দলের বিস্তারিত', 'Team Details')
                         : location.pathname.startsWith('/sports/tournaments/')
                           ? location.pathname.includes('/fixtures/')
-                            ? 'ম্যাচের ফলাফল'
+                            ? t('ম্যাচের ফলাফল', 'Match Result')
                             : location.pathname.endsWith('/table')
-                              ? 'পয়েন্ট টেবিল'
+                              ? t('পয়েন্ট টেবিল', 'Points Table')
                               : location.pathname.endsWith('/teams')
-                                ? 'দল ও হিসাব'
+                                ? t('দল ও হিসাব', 'Teams & Fees')
                                 : location.pathname.endsWith('/awards')
-                                  ? 'পুরস্কার ও ফাইনাল'
-                                  : 'টুর্নামেন্ট'
+                                  ? t('পুরস্কার ও ফাইনাল', 'Awards & Final')
+                                  : t('টুর্নামেন্ট', 'Tournament')
                           : location.pathname.startsWith('/sports/matches/')
-                            ? 'ম্যাচের বিস্তারিত'
+                            ? t('ম্যাচের বিস্তারিত', 'Match Details')
                             : location.pathname.startsWith('/social/donors/')
-                              ? 'রক্তদাতা প্রোফাইল'
+                              ? t('রক্তদাতা প্রোফাইল', 'Donor Profile')
                               : location.pathname.startsWith('/social/aid/')
-                                ? 'সাহায্যের বিস্তারিত'
+                                ? t('সাহায্যের বিস্তারিত', 'Aid Case Details')
                                 : location.pathname.startsWith('/social/activities/')
-                                  ? 'কার্যক্রমের বিস্তারিত'
+                                  ? t('কার্যক্রমের বিস্তারিত', 'Activity Details')
                                   : location.pathname === '/chat/general'
-                                    ? 'সাধারণ চ্যাট'
+                                    ? t('সাধারণ চ্যাট', 'General Chat')
                                     : location.pathname === '/chat/committee'
                                       ? isCommittee
-                                        ? 'কমিটি চ্যাট'
-                                        : 'সাধারণ চ্যাট'
+                                        ? t('কমিটি চ্যাট', 'Committee Chat')
+                                        : t('সাধারণ চ্যাট', 'General Chat')
                                       : location.pathname.endsWith('/vote') &&
                                           location.pathname.startsWith('/elections/')
-                                        ? 'ভোট দিন'
+                                        ? t('ভোট দিন', 'Cast Vote')
                                         : location.pathname.startsWith('/elections/')
-                                          ? 'নির্বাচন'
+                                          ? t('নির্বাচন', 'Election')
                                           : location.pathname.startsWith('/polls/')
-                                            ? 'মতামত ভোট'
+                                            ? t('মতামত ভোট', 'Poll')
                                             : location.pathname.startsWith('/gallery/albums/')
-                                              ? 'অ্যালবাম'
+                                              ? t('অ্যালবাম', 'Album')
                                               : (() => {
                                                   const pair = ROUTE_TITLES[location.pathname];
                                                   if (!pair) return t('হোম', 'Home');
@@ -899,13 +913,35 @@ export function AppShell({ children }: { children: ReactNode }) {
           <nav
             ref={sidebarNavRef}
             className="min-h-0 flex-1 space-y-1.5 overflow-y-auto pb-4 pr-1"
-            aria-label="প্রধান মেনু"
+            aria-label={t('প্রধান মেনু', 'Main menu')}
           >
+            {/* Compact Expand / Collapse all bar */}
+            <div className="flex items-center justify-between px-2 pb-0.5 text-[10px] font-semibold text-[#47635A]">
+              <span className="truncate">{t('নেভিগেশন গ্রুপ', 'Menu groups')}</span>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setAllGroupsCollapsed(false)}
+                  className="rounded px-1 py-0.5 hover:bg-[#ECFDF5] hover:text-[#065F46]"
+                >
+                  {t('খুলুন', 'Expand')}
+                </button>
+                <span aria-hidden="true" className="opacity-35">·</span>
+                <button
+                  type="button"
+                  onClick={() => setAllGroupsCollapsed(true)}
+                  className="rounded px-1 py-0.5 hover:bg-[#ECFDF5] hover:text-[#065F46]"
+                >
+                  {t('গোটান', 'Collapse')}
+                </button>
+              </div>
+            </div>
+
             {pinnedItems.length > 0 && (
               <div className="pb-1">
                 <p className="mb-1 flex items-center gap-1.5 px-2.5 text-[10.5px] font-bold tracking-wide text-[#47635A]">
                   <Star className="h-3 w-3 fill-[#059669] text-[#059669]" aria-hidden="true" />
-                  <span>{t('পিন করা', 'Pinned')}</span>
+                  <span>{t('প্রিয় মেনু', 'Favorites')}</span>
                 </p>
                 <div className="space-y-0.5">
                   {pinnedItems.map((item) => {
@@ -933,16 +969,16 @@ export function AppShell({ children }: { children: ReactNode }) {
                                 active,
                               )}`}
                             >
-                              {badgeCount > 99 ? '৯৯+' : toBanglaDigits(badgeCount)}
+                              {badgeCount > 99 ? t('৯৯+', '99+') : formatCount(badgeCount, language)}
                             </span>
                           )}
                         </NavLink>
                         <button
                           type="button"
                           onClick={() => togglePin(item.to)}
-                          title="পিন সরান"
-                          aria-label={`${item.label} পিন সরান`}
-                          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-[#059669] opacity-60 transition-opacity hover:bg-[#ECFDF5] group-hover:opacity-100 focus:opacity-100"
+                          title={t('প্রিয় থেকে সরান', 'Remove from favorites')}
+                          aria-label={`${item.label} ${t('প্রিয় থেকে সরান', 'remove from favorites')}`}
+                          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-[#059669] opacity-65 transition-opacity hover:bg-[#ECFDF5] group-hover:opacity-100 focus:opacity-100"
                         >
                           <Star className="h-3 w-3 fill-[#059669]" />
                         </button>
@@ -968,9 +1004,14 @@ export function AppShell({ children }: { children: ReactNode }) {
                   >
                     <span className="truncate">{group.label}</span>
                     <span className="flex shrink-0 items-center gap-1.5">
+                      {isCollapsed && (
+                        <span className="text-[10px] font-semibold tabular-nums text-[#47635A]/65">
+                          {formatCount(groupItems.length, language)}
+                        </span>
+                      )}
                       {isCollapsed && groupBadgeSum > 0 && (
                         <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold leading-none text-amber-800 tabular-nums">
-                          {toBanglaDigits(groupBadgeSum)}
+                          {formatCount(groupBadgeSum, language)}
                         </span>
                       )}
                       <ChevronDown
@@ -1007,16 +1048,16 @@ export function AppShell({ children }: { children: ReactNode }) {
                                     active,
                                   )}`}
                                 >
-                                  {badgeCount > 99 ? '৯৯+' : toBanglaDigits(badgeCount)}
+                                  {badgeCount > 99 ? t('৯৯+', '99+') : formatCount(badgeCount, language)}
                                 </span>
                               )}
                             </NavLink>
                             <button
                               type="button"
                               onClick={() => togglePin(item.to)}
-                              title="পিন করুন"
-                              aria-label={`${item.label} পিন করুন`}
-                              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-[#47635A]/60 opacity-0 transition-opacity hover:bg-[#ECFDF5] group-hover:opacity-100 focus:opacity-100"
+                              title={t('প্রিয়তে রাখুন', 'Add to favorites')}
+                              aria-label={`${item.label} ${t('প্রিয়তে রাখুন', 'add to favorites')}`}
+                              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-[#47635A]/45 opacity-60 transition-opacity hover:bg-[#ECFDF5] hover:text-[#059669] md:opacity-0 md:group-hover:opacity-100 md:focus:opacity-100"
                             >
                               <Star className="h-3 w-3" />
                             </button>
@@ -1039,7 +1080,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 }}
                 className="flex w-full items-center justify-center gap-1 rounded-xl border border-[#059669]/20 bg-[#ECFDF5] py-1.5 text-[10.5px] font-bold text-[#065F46] transition-colors hover:bg-emerald-100 dark:border-emerald-300/20 dark:bg-emerald-950/70 dark:text-emerald-200"
               >
-                <span>নিচে আরও মেনু</span>
+                <span>{t('নিচে আরও মেনু', 'More menu below')}</span>
                 <ChevronDown className="h-3 w-3" />
               </button>
             </div>

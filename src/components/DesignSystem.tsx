@@ -117,10 +117,14 @@ export function SetupChecklistCard({
   steps,
   heading = 'ক্লাব সেটআপ',
   defaultExpanded = false,
+  subtitleExpanded = 'কয়েকটি ধাপ সম্পন্ন করলেই আপনার ক্লাব পুরোপুরি প্রস্তুত হবে',
+  subtitleCollapsed = 'পরবর্তী ধাপগুলো দেখতে ট্যাপ করুন',
 }: {
   steps: SetupStepItem[];
   heading?: string;
   defaultExpanded?: boolean;
+  subtitleExpanded?: string;
+  subtitleCollapsed?: string;
 }) {
   const [expanded, setExpanded] = useState(defaultExpanded);
   const completed = steps.filter((s) => s.done).length;
@@ -145,9 +149,7 @@ export function SetupChecklistCard({
             </span>
           </div>
           <p className="mt-0.5 truncate text-xs text-[#47635A]">
-            {expanded
-              ? 'কয়েকটি ধাপ সম্পন্ন করলেই আপনার ক্লাব পুরোপুরি প্রস্তুত হবে'
-              : 'পরবর্তী সেটআপ ধাপগুলো দেখতে ট্যাপ করুন'}
+            {expanded ? subtitleExpanded : subtitleCollapsed}
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">

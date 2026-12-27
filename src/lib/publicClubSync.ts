@@ -76,6 +76,7 @@ export async function syncPublicClubSnapshot(
         clubNameBn: input.clubNameBn || '',
         clubNameEn: input.clubNameEn || '',
         district: input.district || '',
+        enabled: true,
         committee,
         memberCount,
         updatedBy: input.updatedBy,

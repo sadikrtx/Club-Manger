@@ -1204,6 +1204,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       sessionStorage.removeItem(GATE_STORAGE_KEY);
       sessionStorage.removeItem(GATE_NOTICE_KEY);
       sessionStorage.removeItem('bgsc_next_path');
+      sessionStorage.removeItem('cm_next');
+      sessionStorage.removeItem('returnTo');
       sessionStorage.setItem('cm_clean_logout', '1');
     } catch {
       // ignore storage errors

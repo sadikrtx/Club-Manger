@@ -241,3 +241,51 @@ export function maskEmail(email?: string | null): string {
   return `${visible}***@${domain}`;
 }
 
+export type AppLang = 'bn' | 'en';
+
+/**
+ * Formats any numeric or digit string strictly by active UI language ('bn' -> Bangla digits, 'en' -> ASCII digits).
+ */
+export function formatDigits(input: string | number, lang: AppLang = 'bn'): string {
+  return lang === 'en' ? toEnglishDigits(input) : toBanglaDigits(input);
+}
+
+/**
+ * Formats integer counts by active UI language.
+ */
+export function formatCount(n: number, lang: AppLang = 'bn'): string {
+  const safe = Number.isFinite(n) ? Math.round(n) : 0;
+  return formatDigits(safe, lang);
+}
+
+/**
+ * Formats currency amount by active UI language using the single unified formatter.
+ */
+export function formatMoney(amount: number, lang: AppLang = 'bn'): string {
+  return lang === 'en' ? formatMoneyEn(amount) : formatMoneyBn(amount);
+}
+
+/**
+ * Formats percentage by active UI language.
+ */
+export function formatPercent(value: number, lang: AppLang = 'bn', decimals = 0): string {
+  const safe = Number.isFinite(value) ? value : 0;
+  const str = decimals > 0 ? safe.toFixed(decimals).replace(/\.0$/, '') : String(Math.round(safe));
+  return `${formatDigits(str, lang)}%`;
+}
+
+const EN_MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
+
+/**
+ * Formats a Date object as date + time strictly matching active UI language (e.g. "২৬ ডিসেম্বর ২০২৬, ০৩:১৫").
+ */
+export function formatDateTimeUnified(dt: Date, lang: AppLang = 'bn'): string {
+  if (!(dt instanceof Date) || Number.isNaN(dt.getTime())) return '';
+  const hh = String(dt.getHours()).padStart(2, '0');
+  const mm = String(dt.getMinutes()).padStart(2, '0');
+  if (lang === 'en') {
+    const day = String(dt.getDate()).padStart(2, '0');
+    return `${day} ${EN_MONTHS_SHORT[dt.getMonth()] ?? ''} ${dt.getFullYear()}, ${hh}:${mm}`;
+  }
+  return `${formatJsDateUnified(dt)}, ${toBanglaDigits(`${hh}:${mm}`)}`;
+}

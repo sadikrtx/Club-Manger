@@ -20,7 +20,6 @@ import { usePublicClubBrand } from '../hooks/usePublicClubBrand';
 import { getAuthErrorMessage } from '../lib/errors';
 import { auth, db } from '../lib/firebase';
 import { normalizeMobile, toEnglishDigits } from '../lib/members';
-import { ROLE_META, ROLE_ORDER, isClubRole } from '../lib/roles';
 import { ClubRole, FIELD_LIMITS } from '../types/club';
 import { OWNER_CLUB_ID } from '../types/platform';
 import { deriveClubMonogram } from '../lib/clubBranding';
@@ -38,7 +37,6 @@ export function SignupPage() {
   const [searchParams] = useSearchParams();
   const nextPath = searchParams.get('next');
   const inviteId = searchParams.get('invite') || '';
-  const initialRoleParam = searchParams.get('role');
   const brand = usePublicClubBrand(slug);
   const { platformLogoUrl } = usePlatform();
   const hasClubContext = Boolean(brand.slug && !brand.notFound);
@@ -52,11 +50,7 @@ export function SignupPage() {
   const [step, setStep] = useState<1 | 2>(1);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
-  const [requestedRole, setRequestedRole] = useState<ClubRole>(
-    isClubRole(initialRoleParam) && initialRoleParam !== ClubRole.PRESIDENT
-      ? initialRoleParam
-      : ClubRole.MEMBER,
-  );
+  const requestedRole = ClubRole.MEMBER;
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [fieldErrors, setFieldErrors] = useState<SignupFieldErrors>({});
@@ -283,27 +277,9 @@ export function SignupPage() {
               />
 
               {hasClubContext && (
-                <div>
-                  <label
-                    htmlFor="signup-role"
-                    className="mb-1.5 block text-xs font-semibold text-[#10231C] dark:text-emerald-100"
-                  >
-                    আবেদিত পদ (ঐচ্ছিক)
-                  </label>
-                  <select
-                    id="signup-role"
-                    value={requestedRole}
-                    onChange={(e) => setRequestedRole(e.target.value as ClubRole)}
-                    disabled={submitting || googleSubmitting}
-                    className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/12 bg-white/95 px-3.5 text-sm text-[#10231C] focus:border-[#059669] focus:outline-none focus:ring-4 focus:ring-[#059669]/15 dark:border-emerald-200/18 dark:bg-[#081712]/90 dark:text-emerald-50"
-                  >
-                    {ROLE_ORDER.filter((r) => r !== ClubRole.PRESIDENT).map((r) => (
-                      <option key={r} value={r}>
-                        {ROLE_META[r].label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <p className="rounded-2xl border border-emerald-200/80 bg-emerald-50/75 px-3.5 py-2.5 text-xs font-medium text-[#065F46] dark:border-emerald-500/25 dark:bg-emerald-950/40 dark:text-emerald-200">
+                  আবেদনের ধরন: <strong>সাধারণ সদস্য</strong> — ক্লাব অনুমোদনের পর কর্তৃপক্ষ প্রয়োজনমতো পদবি নির্ধারণ করবেন।
+                </p>
               )}
 
               <AuthPrimaryButton

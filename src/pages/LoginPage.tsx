@@ -132,13 +132,17 @@ export function LoginPage() {
       clubNameBn={brand.nameBn}
       logoUrl={logoUrl}
       monogram={monogram}
-      tagline={brand.isSpecificClub ? brand.tagline : 'সদস্যদের চাঁদা, নোটিশ ও কার্যক্রম এক জায়গায়।'}
+      tagline={
+        brand.isSpecificClub
+          ? brand.tagline
+          : 'সদস্য ও কমিটি — সবাই একই লগইন থেকে প্রবেশ করুন; স্বয়ংক্রিয়ভাবে নিজের পদের ড্যাশবোর্ড খুলবে।'
+      }
     >
       <AuthGateCard variant="default">
         <AuthGateHeader
           role="member"
-          title="সদস্য লগইন"
-          subtitle="ইমেইল বা মোবাইল দিয়ে প্রবেশ করুন"
+          title="ক্লাব লগইন"
+          subtitle="ইমেইল বা মোবাইল দিয়ে প্রবেশ করুন — পদ অনুযায়ী ড্যাশবোর্ড খুলবে"
         />
 
         <ActiveSessionSwitchBanner

@@ -13,6 +13,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
+import { SetupChecklistCard, type SetupStepItem } from '../../components/DesignSystem';
 import {
   DashboardCard,
   DashboardKpiTile,
@@ -195,6 +196,48 @@ export function MemberDashboard({
           { label: 'আমার অর্জন', to: '/achievements', icon: Award },
         ]}
       />
+
+      {(() => {
+        const memberSteps: SetupStepItem[] = [
+          {
+            id: 'profile-complete',
+            title: 'প্রোফাইল ও ফোন নম্বর সম্পূর্ণ করুন',
+            hint: 'আপনার নাম, রক্তের গ্রুপ ও যোগাযোগের তথ্য আপডেট রাখুন',
+            done: Boolean(profile?.name && (myMemberRecord?.mobile || profile?.phone)),
+            to: '/profile',
+          },
+          {
+            id: 'digital-card',
+            title: 'ডিজিটাল সদস্য কার্ড দেখে নিন',
+            hint: 'QR যাচাইযোগ্য সদস্য কার্ড সংরক্ষণ করুন',
+            done: Boolean(myMemberRecord?.memberNumber),
+            to: '/card',
+          },
+          {
+            id: 'notices-read',
+            title: 'ক্লাবের সাম্প্রতিক নোটিশ পড়ুন',
+            hint: 'গুরুত্বপূর্ণ ঘোষণা ও সভার তথ্য জেনে নিন',
+            done: unreadNoticeCount === 0,
+            to: '/notices',
+          },
+          {
+            id: 'dues-check',
+            title: 'মাসিক চাঁদার অবস্থা যাচাই করুন',
+            hint: 'আপনার পরিশোধিত ও বকেয়া চাঁদা দেখুন',
+            done: Boolean(myMemberRecord && myDueAmount === 0),
+            to: '/finance',
+          },
+        ];
+        if (!memberSteps.some((s) => !s.done)) return null;
+        return (
+          <SetupChecklistCard
+            steps={memberSteps}
+            heading="সদস্য প্রস্তুতি চেকলিস্ট"
+            subtitleExpanded="সহজ কয়েকটি ধাপ সম্পন্ন করে ক্লাবের সব সুবিধা ব্যবহার করুন"
+            subtitleCollapsed="আপনার বাকি ধাপগুলো দেখতে ট্যাপ করুন"
+          />
+        );
+      })()}
 
       {/* Personal KPI row */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

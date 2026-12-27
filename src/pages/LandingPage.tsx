@@ -237,15 +237,9 @@ export function LandingPage({ initialSection }: LandingPageProps) {
             </Link>
             <Link
               to="/login"
-              className="tap-scale flex min-h-[46px] items-center justify-center rounded-xl border border-[#10231C]/15 bg-white px-4 text-sm font-semibold text-[#10231C] hover:bg-[#F3F6F5] dark:border-white/15 dark:bg-white/5 dark:text-white dark:hover:bg-white/10"
+              className="tap-scale flex min-h-[46px] items-center justify-center rounded-xl border border-[#10231C]/15 bg-white px-4 text-sm font-semibold text-[#10231C] hover:bg-[#F3F6F5] sm:col-span-2 dark:border-white/15 dark:bg-white/5 dark:text-white dark:hover:bg-white/10"
             >
-              সদস্য লগইন
-            </Link>
-            <Link
-              to="/committee-login"
-              className="tap-scale flex min-h-[46px] items-center justify-center rounded-xl border border-[#10231C]/15 bg-white px-4 text-sm font-semibold text-[#10231C] hover:bg-[#F3F6F5] dark:border-white/15 dark:bg-white/5 dark:text-white dark:hover:bg-white/10"
-            >
-              কমিটি লগইন
+              ক্লাব লগইন (সদস্য ও কমিটি)
             </Link>
           </div>
 
@@ -307,7 +301,7 @@ export function LandingPage({ initialSection }: LandingPageProps) {
             </Link>
           </div>
           <p className="mt-6 text-xs text-[#47635A] dark:text-emerald-100/60">
-            © ২০২৬ {appName} ·{' '}
+            ©{' '}{toBanglaDigits(2026)}{' '}{appName} ·{' '}
             <a
               href="https://xadik-bd.web.app"
               target="_blank"
@@ -347,7 +341,7 @@ export function LandingPage({ initialSection }: LandingPageProps) {
           },
           {
             q: 'কমিটি ও সাধারণ সদস্যের লগইন কি আলাদা?',
-            a: 'হ্যাঁ। সাধারণ সদস্যরা সদস্য লগইন এবং সভাপতি ও কমিটির দায়িত্বপ্রাপ্তরা আলাদা কমিটি লগইন ব্যবহার করেন। প্রত্যেক পদবির অনুমতি আলাদাভাবে নির্ধারিত।',
+            a: 'না, সবার জন্য একই লগইন পাতা। আপনি ইমেইল বা মোবাইল দিয়ে লগইন করলেই আপনার নির্ধারিত পদ অনুযায়ী (সভাপতি, সম্পাদক, ক্যাশিয়ার বা সদস্য) ড্যাশবোর্ড স্বয়ংক্রিয়ভাবে খুলে যাবে।',
           },
           {
             q: 'নতুন সদস্য বা কমিটির জন্য কি আলাদা অ্যাকাউন্ট বানিয়ে দেওয়া যায়?',
@@ -543,7 +537,7 @@ export function LandingPage({ initialSection }: LandingPageProps) {
         <div className="grid grid-cols-1 items-stretch gap-8 rounded-[28px] border border-[#10231C]/8 bg-white p-6 sm:p-8 lg:grid-cols-12 lg:gap-12 lg:p-10 dark:border-white/10 dark:bg-[#0D1E18]">
           <div className="flex flex-col justify-center lg:col-span-6">
             <p className="text-xs font-semibold tracking-wide text-[#059669] dark:text-emerald-400">
-              কেন {appName}
+              কেন{' '}{appName}
             </p>
             <h2 className="mt-2.5 text-2xl font-bold leading-snug text-[#10231C] [text-wrap:balance] sm:text-3xl dark:text-white">
               {aboutTitle}
@@ -1022,8 +1016,8 @@ export function LandingPage({ initialSection }: LandingPageProps) {
               <QrCode className="h-3.5 w-3.5" aria-hidden="true" />
               <span>কার্ড যাচাই</span>
             </Link>
-            <Link to="/committee-login" className="hover:text-[#059669] dark:hover:text-emerald-400">
-              কমিটি লগইন
+            <Link to="/login" className="hover:text-[#059669] dark:hover:text-emerald-400">
+              লগইন
             </Link>
             {platformSettings.supportMobile && (
               <a
@@ -1058,7 +1052,7 @@ export function LandingPage({ initialSection }: LandingPageProps) {
         </div>
 
         <div className="mt-6 flex flex-col items-center justify-between gap-2 border-t border-[#10231C]/6 pb-4 pt-5 text-xs text-[#47635A] sm:flex-row dark:border-white/8 dark:text-emerald-100/60">
-          <p>© ২০২৬ {appName} · সর্বস্বত্ব সংরক্ষিত</p>
+          <p>©{' '}{toBanglaDigits(2026)}{' '}{appName} · সর্বস্বত্ব সংরক্ষিত</p>
           <p className="font-medium tracking-wide">
             Developed by{' '}
             <a

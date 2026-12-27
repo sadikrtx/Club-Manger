@@ -1,10 +1,20 @@
-import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
-import { doc, serverTimestamp, writeBatch } from 'firebase/firestore';
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import {
+  collection,
+  doc,
+  limit,
+  onSnapshot,
+  query,
+  serverTimestamp,
+  where,
+  writeBatch,
+} from 'firebase/firestore';
 import {
   Cake,
   Camera,
   CheckCircle2,
   Droplet,
+  History,
   IdCard,
   LogOut,
   Mail,
@@ -14,16 +24,19 @@ import {
   Trash2,
   User as UserIcon,
 } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { formatDateUnified } from '../lib/format';
 import { BottomSheet } from '../components/BottomSheet';
 import { LoginSecuritySection } from '../components/LoginSecuritySection';
 import { useAuth } from '../context/AuthContext';
 import { useOptionalMembers } from '../context/MembersContext';
+import { usePlatform } from '../context/PlatformContext';
+import { resolveEffectiveClubId } from '../lib/clubScope';
 import { db, handleFirestoreError } from '../lib/firebase';
 import { getSaveErrorMessage, normalizeEmail } from '../lib/errors';
 import { compressImageToDataUrl } from '../lib/image';
 import { normalizeMobile } from '../lib/members';
+import type { RoleChangeHistoryEntry } from '../lib/roleGovernance';
 import { ROLE_META, isClubRole } from '../lib/roles';
 import {
   BLOOD_GROUPS,
@@ -41,8 +54,10 @@ interface UserProfilePageProps {
 export function UserProfilePage({ onToast }: UserProfilePageProps) {
   const navigate = useNavigate();
   const { firebaseUser, profile, avatarUrl, logout } = useAuth();
+  const { activeClubId } = usePlatform();
   const membersCtx = useOptionalMembers();
   const members = membersCtx?.members ?? [];
+  const [myRoleHistory, setMyRoleHistory] = useState<RoleChangeHistoryEntry[]>([]);
   const [editOpen, setEditOpen] = useState(false);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
@@ -57,6 +72,30 @@ export function UserProfilePage({ onToast }: UserProfilePageProps) {
   const [formError, setFormError] = useState<string | null>(null);
   const [imgBroken, setImgBroken] = useState(false);
   const [logoutBusy, setLogoutBusy] = useState(false);
+
+  const currentClubId = resolveEffectiveClubId(activeClubId);
+  useEffect(() => {
+    if (!firebaseUser?.uid || !currentClubId) {
+      setMyRoleHistory([]);
+      return;
+    }
+    const q = query(
+      collection(db, 'roleChangeHistory'),
+      where('clubId', '==', currentClubId),
+      where('targetUid', '==', firebaseUser.uid),
+      limit(30),
+    );
+    return onSnapshot(
+      q,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<RoleChangeHistoryEntry, 'id'>) }))
+          .sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0));
+        setMyRoleHistory(list);
+      },
+      () => setMyRoleHistory([]),
+    );
+  }, [firebaseUser?.uid, currentClubId]);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const quickPhotoInputRef = useRef<HTMLInputElement>(null);
@@ -453,6 +492,63 @@ export function UserProfilePage({ onToast }: UserProfilePageProps) {
             </div>
           </div>
         </article>
+      </section>
+
+      {/* My Role History */}
+      <section className="list-card rounded-[24px] p-5 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-emerald-100 text-[#065F46]">
+              <History className="h-5 w-5" />
+            </div>
+            <div>
+              <h2 className="text-base font-bold text-[#10231C]">আমার পদবির ইতিহাস</h2>
+              <p className="text-xs text-[#47635A]">আপনার পদবি পরিবর্তন, ভারপ্রাপ্ত মেয়াদ ও কারণ।</p>
+            </div>
+          </div>
+          <Link to="/committee-history" className="text-xs font-semibold text-[#059669] hover:underline">
+            কমিটির ইতিহাস
+          </Link>
+        </div>
+
+        {myRoleHistory.length === 0 ? (
+          <p className="rounded-2xl border border-dashed border-[#10231C]/15 bg-[#F7FAF8] px-4 py-4 text-center text-xs text-[#47635A]">
+            এখনো কোনো পদবি পরিবর্তনের রেকর্ড নেই। বর্তমান পদবি: <strong>{roleMeta.label}</strong>।
+          </p>
+        ) : (
+          <div className="divide-y divide-[#10231C]/8 rounded-2xl border border-[#10231C]/10 bg-white/80">
+            {myRoleHistory.map((item) => {
+              const fromLabel = ROLE_META[item.fromRole]?.label || item.fromRole;
+              const toLabel = ROLE_META[item.toRole]?.label || item.toRole;
+              return (
+                <div key={item.id} className="space-y-1 p-3.5 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="font-bold text-[#10231C]">
+                      {fromLabel} → <span className="text-[#065F46]">{toLabel}</span>
+                      {item.isActing && (
+                        <span className="ml-1.5 rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
+                          ভারপ্রাপ্ত{item.actingUntil ? ` (${item.actingUntil})` : ''}
+                        </span>
+                      )}
+                    </p>
+                    {item.noticeId && (
+                      <Link to={`/notices/${item.noticeId}`} className="font-semibold text-[#059669] hover:underline">
+                        নোটিশ দেখুন
+                      </Link>
+                    )}
+                  </div>
+                  <p className="text-[#47635A]">কারণ: {item.reason}</p>
+                  {(item.termStart || item.termEnd) && (
+                    <p className="text-[11px] text-[#5B7068]">
+                      মেয়াদ: {item.termStart || '—'} → {item.termEnd || 'চলমান'}
+                    </p>
+                  )}
+                  <p className="text-[11px] text-[#5B7068]">ঘোষণাকারী: {item.changedByName}</p>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </section>
 
       {/* Login & Security (linking, password, Gmail transfer, verification) */}

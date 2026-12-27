@@ -49,9 +49,6 @@ const ROLE_OPTIONS: ClubRole[] = [
 ];
 
 function getDefaultApplicationRole(app: MemberApplicationRecord): ClubRole {
-  if (isClubRole(app.requestedRole) && app.requestedRole !== ClubRole.PRESIDENT) {
-    return app.requestedRole;
-  }
   return ClubRole.MEMBER;
 }
 
@@ -629,17 +626,21 @@ export function MemberApplicationsPage() {
         subtitle="স্ক্যান করে সরাসরি নতুন সদস্য আবেদন ফর্ম খুলবে"
       >
         <div className="space-y-4 text-center">
-          <div className="mx-auto inline-flex flex-col items-center rounded-3xl border border-[#059669]/20 bg-white p-5 shadow-sm">
+          <div className="mx-auto flex w-full max-w-[296px] flex-col items-center rounded-3xl border border-[#059669]/20 bg-white p-4 shadow-sm sm:p-5">
             {qrDataUrl ? (
-              <img src={qrDataUrl} alt="সদস্য আবেদন QR কোড" className="h-56 w-56 rounded-xl" />
+              <img
+                src={qrDataUrl}
+                alt="সদস্য আবেদন QR কোড"
+                className="aspect-square w-full max-w-[220px] rounded-xl object-contain"
+              />
             ) : (
-              <div className="flex h-56 w-56 items-center justify-center rounded-xl bg-emerald-50 text-xs text-[#47635A]">
+              <div className="flex aspect-square w-full max-w-[220px] items-center justify-center rounded-xl bg-emerald-50 text-xs text-[#47635A]">
                 QR তৈরি হচ্ছে…
               </div>
             )}
-            <p className="mt-3 text-sm font-bold text-[#065F46]">{clubDisplayName}</p>
+            <p className="mt-3 max-w-full truncate text-sm font-bold text-[#065F46]">{clubDisplayName}</p>
             <p className="mt-0.5 text-xs font-semibold text-[#10231C]">সদস্য হতে স্ক্যান করুন</p>
-            <p className="mt-0.5 max-w-[240px] truncate text-[11px] text-[#47635A]">{publicApplyUrl}</p>
+            <p className="mt-0.5 w-full truncate text-[11px] text-[#47635A]">{publicApplyUrl}</p>
           </div>
 
           <div className="flex flex-wrap justify-center gap-2">

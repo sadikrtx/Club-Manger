@@ -622,10 +622,7 @@ export function AuthLoginSwitcher({
 
   const options = [
     currentGate !== 'member'
-      ? { to: `${basePrefix}/login`, label: 'সদস্য লগইন' }
-      : null,
-    currentGate !== 'committee'
-      ? { to: `${basePrefix}/committee-login`, label: 'কমিটি লগইন' }
+      ? { to: `${basePrefix}/login`, label: 'ক্লাব লগইন' }
       : null,
     currentGate !== 'admin'
       ? { to: `${basePrefix}/signup`, label: 'নতুন অ্যাকাউন্ট' }

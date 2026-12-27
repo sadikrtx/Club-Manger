@@ -72,12 +72,6 @@ export function PublicApplicationPage() {
   const [bloodGroup, setBloodGroup] = useState<MemberBloodGroup | ''>('');
   const [address, setAddress] = useState('');
   const [profession, setProfession] = useState('');
-  const initialRoleParam = searchParams.get('role');
-  const [requestedRole, setRequestedRole] = useState<ClubRole>(
-    isClubRole(initialRoleParam) && initialRoleParam !== ClubRole.PRESIDENT
-      ? initialRoleParam
-      : ClubRole.MEMBER,
-  );
   const [reason, setReason] = useState('');
   const [photoDataUrl, setPhotoDataUrl] = useState<string | null>(null);
 
@@ -202,7 +196,7 @@ export function PublicApplicationPage() {
             clubNameBn: (brand.nameBn || 'ক্লাব').slice(0, 140),
             clubSlug: (brand.slug || effectiveSlug).slice(0, 80),
             role: 'member',
-            appliedRole: requestedRole,
+            appliedRole: 'member',
             status: 'pending',
             approverName: 'ক্লাব সভাপতি',
             ...(inviteId ? { inviteId: inviteId.slice(0, 128) } : {}),
@@ -225,7 +219,7 @@ export function PublicApplicationPage() {
           email: cleanEmail.slice(0, 128),
           bloodGroup,
           address: cleanAddress.slice(0, 300),
-          requestedRole,
+          requestedRole: ClubRole.MEMBER,
           note: [profession.trim(), reason.trim(), inviteId ? `invite:${inviteId}` : '']
             .filter(Boolean)
             .join(' · ')
@@ -266,7 +260,7 @@ export function PublicApplicationPage() {
         rejectReason: '',
         createdMemberId: '',
         createdMemberNumber: '',
-        requestedRole,
+        requestedRole: ClubRole.MEMBER,
         assignedRole: '',
         chandaStartMonth: '',
         createdAt: serverTimestamp(),
@@ -367,7 +361,7 @@ export function PublicApplicationPage() {
         <div className="flex items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/90 px-4 py-3 text-xs text-[#065F46]">
           <BrandMark logoUrl={logoUrl} monogram={deriveClubMonogram(clubNameEn, clubNameBn)} size="sm" className="!h-9 !w-9 shrink-0" />
           <div className="min-w-0 flex-1">
-            <p className="font-bold truncate">আবেদন যাচ্ছে: {clubNameBn}</p>
+            <p className="font-bold truncate">আবেদন যাচ্ছে:{' '}{clubNameBn}</p>
             <p className="text-[11px] text-[#47635A]">
               {inviteId
                 ? `আমন্ত্রণ লিংক সক্রিয়${searchParams.get('token') ? ` · কোড: ${searchParams.get('token')}` : ''}`
@@ -411,7 +405,7 @@ export function PublicApplicationPage() {
                 </Link>
               ) : (
                 <Link
-                  to={`${basePrefix}/signup?role=${encodeURIComponent(requestedRole)}${inviteId ? `&invite=${encodeURIComponent(inviteId)}` : ''}`}
+                  to={`${basePrefix}/signup${inviteId ? `?invite=${encodeURIComponent(inviteId)}` : ''}`}
                   className="tap-scale flex min-h-[50px] w-full items-center justify-center rounded-2xl bg-[#059669] px-4 text-sm font-bold text-white hover:bg-[#065F46]"
                 >
                   অ্যাকাউন্ট খুলে স্ট্যাটাস দেখুন
@@ -632,21 +626,10 @@ export function PublicApplicationPage() {
             </div>
 
             <div>
-              <label htmlFor="apply-role" className={labelCls}>
-                আবেদিত পদ (কোন পদের জন্য আবেদন করছেন)
-              </label>
-              <select
-                id="apply-role"
-                value={requestedRole}
-                onChange={(e) => setRequestedRole(e.target.value as ClubRole)}
-                className={inputCls()}
-              >
-                {ROLE_ORDER.filter((r) => r !== ClubRole.PRESIDENT).map((r) => (
-                  <option key={r} value={r}>
-                    {ROLE_META[r].label}
-                  </option>
-                ))}
-              </select>
+              <p className={labelCls}>আবেদনের ধরন</p>
+              <div className="flex min-h-[48px] items-center rounded-2xl border border-emerald-200 bg-emerald-50/75 px-3.5 text-xs font-semibold text-[#065F46]">
+                সাধারণ সদস্য — অনুমোদনের পর ক্লাব কর্তৃপক্ষ পদবি দেবেন
+              </div>
             </div>
 
             <div className="lg:col-span-2">

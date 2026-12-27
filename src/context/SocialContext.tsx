@@ -51,7 +51,7 @@ import { db, handleFirestoreError } from '../lib/firebase';
 import { resolveEffectiveClubId } from '../lib/clubScope';
 import { normalizeEmail } from '../lib/errors';
 import { formatDateBnEn } from '../lib/finance';
-import { toBanglaDigits } from '../lib/format';
+import { formatMoneyBn, toBanglaDigits } from '../lib/format';
 import { useAuth } from './AuthContext';
 import { useFinance } from './FinanceContext';
 import { useMembers } from './MembersContext';
@@ -1080,7 +1080,7 @@ export function SocialProvider({ children }: { children: ReactNode }) {
       if (noticeRef) {
         const noticeBody = [
           caseData.description || `${safePublicTitle}-এর জন্য সাহায্যের আবেদন।`,
-          caseData.targetAmount > 0 ? `লক্ষ্য পরিমাণ: ৳ ${toBanglaDigits(caseData.targetAmount.toLocaleString('en-US'))}` : '',
+          caseData.targetAmount > 0 ? `লক্ষ্য পরিমাণ: ${formatMoneyBn(caseData.targetAmount)}` : '',
           `বিস্তারিত দেখতে ও সাহায্য করতে অ্যাপের “সামাজিক কাজ → সাহায্য” অংশে যান।`,
         ]
           .filter(Boolean)

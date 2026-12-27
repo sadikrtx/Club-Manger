@@ -32,6 +32,7 @@ import { createSecondaryInvitedAuthUser, db } from '../lib/firebase';
 import { generateTemporaryPassword } from '../lib/clubBranding';
 import { getAuthErrorMessage } from '../lib/errors';
 import { isValidBdMobile, normalizeMobile } from '../lib/members';
+import { formatDateTimeUnified } from '../lib/format';
 import { ROLE_META } from '../lib/roles';
 import { ClubRole, COMMITTEE_ROLES } from '../types/club';
 import {
@@ -300,13 +301,7 @@ export function ClubInviteTools({
         const inviteToken = generateInviteToken();
         const expiresDate = new Date(Date.now() + expiryHours * 60 * 60 * 1000);
         const expiresAtIso = expiresDate.toISOString();
-        const expiresLabel = expiresDate.toLocaleString('bn-BD', {
-          day: 'numeric',
-          month: 'short',
-          year: 'numeric',
-          hour: '2-digit',
-          minute: '2-digit',
-        });
+        const expiresLabel = formatDateTimeUnified(expiresDate, 'bn');
 
         const createdAuth = await createSecondaryInvitedAuthUser({
           email: cleanEmail,
@@ -380,10 +375,7 @@ export function ClubInviteTools({
           updatedAt: serverTimestamp(),
         }).catch(() => {});
 
-        const isCommitteeRole = COMMITTEE_ROLES.includes(targetRole);
-        const loginUrl = isCommitteeRole
-          ? `${origin}/c/${clubSlug}/committee-login`
-          : `${origin}/c/${clubSlug}/login`;
+        const loginUrl = `${origin}/c/${clubSlug}/login`;
 
         setCreatedTempAccount({
           name: cleanName || cleanEmail.split('@')[0] || 'সদস্য',

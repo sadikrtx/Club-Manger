@@ -8,19 +8,24 @@ import {
   LogOut,
   ShieldX,
   Sparkles,
+  Trash2,
   UserCheck,
   Users,
 } from 'lucide-react';
+import { doc, serverTimestamp, updateDoc } from 'firebase/firestore';
 import { BrandMark } from '../components/BrandMark';
 import { JoinClubPage } from './JoinClubPage';
 import { useAuth } from '../context/AuthContext';
 import { usePlatform } from '../context/PlatformContext';
+import { useSettings } from '../context/SettingsContext';
+import { db } from '../lib/firebase';
 import { ROLE_META, isClubRole } from '../lib/roles';
 import { AccountStatus, ClubRole } from '../types/club';
 
 export function PortalHomePage() {
   const navigate = useNavigate();
   const { firebaseUser, profile, logout } = useAuth();
+  const { t } = useSettings();
   const {
     memberships,
     pendingMemberships,
@@ -28,10 +33,32 @@ export function PortalHomePage() {
     platformLogoUrl,
   } = usePlatform();
   const [loggingOut, setLoggingOut] = useState(false);
+  const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
+  const [cancellingId, setCancellingId] = useState<string | null>(null);
+  const [cancelFeedback, setCancelFeedback] = useState<string | null>(null);
 
-  const displayName = profile?.name || firebaseUser?.displayName || 'ব্যবহারকারী';
+  const displayName = profile?.name || firebaseUser?.displayName || t('ব্যবহারকারী', 'User');
   const displayEmail = profile?.email || firebaseUser?.email || '';
   const isAccountRejected = profile?.status === AccountStatus.REJECTED;
+
+  const handleCancelApplication = async (membershipId: string) => {
+    setCancellingId(membershipId);
+    setCancelFeedback(null);
+    try {
+      await updateDoc(doc(db, 'clubMemberships', membershipId), {
+        status: 'left',
+        updatedAt: serverTimestamp(),
+      });
+      setConfirmCancelId(null);
+      setCancelFeedback(t('আবেদনটি সফলভাবে বাতিল করা হয়েছে।', 'Application cancelled successfully.'));
+    } catch {
+      setCancelFeedback(
+        t('আবেদন বাতিল করা যায়নি। আবার চেষ্টা করুন।', 'Could not cancel application. Please try again.'),
+      );
+    } finally {
+      setCancellingId(null);
+    }
+  };
 
   const handleLogout = async () => {
     setLoggingOut(true);
@@ -199,16 +226,23 @@ export function PortalHomePage() {
                 </div>
               ) : (
                 <div className="mt-3.5 space-y-2.5">
+                  {cancelFeedback && (
+                    <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-[#065F46] dark:border-emerald-500/25 dark:bg-emerald-950/50 dark:text-emerald-200">
+                      {cancelFeedback}
+                    </div>
+                  )}
                   {pendingMemberships.map((m) => {
                     const appliedRoleKey = isClubRole(m.appliedRole || m.role)
                       ? (m.appliedRole || m.role)
                       : ClubRole.MEMBER;
-                    const appliedRoleLabel = ROLE_META[appliedRoleKey]?.label || 'সদস্য';
+                    const appliedRoleLabel = ROLE_META[appliedRoleKey]?.label || t('সদস্য', 'Member');
                     const rejected = m.status === 'rejected' || isAccountRejected;
+                    const isConfirming = confirmCancelId === m.id;
+                    const isBusy = cancellingId === m.id;
                     return (
                       <div
                         key={m.id}
-                        className="rounded-2xl border border-[#10231C]/10 bg-[#F7FAF8] p-3.5 dark:border-emerald-200/12 dark:bg-white/[0.04]"
+                        className="space-y-2 rounded-2xl border border-[#10231C]/10 bg-[#F7FAF8] p-3.5 dark:border-emerald-200/12 dark:bg-white/[0.04]"
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
@@ -216,11 +250,13 @@ export function PortalHomePage() {
                               {m.clubNameBn}
                             </p>
                             <p className="mt-1 text-xs font-semibold text-[#065F46] dark:text-emerald-300">
-                              আবেদিত পদ: {appliedRoleLabel}
+                              {t('আবেদিত পদ:', 'Applied role:')} {appliedRoleLabel}
                             </p>
                             <p className="mt-0.5 flex items-center gap-1 text-[11px] text-[#47635A] dark:text-emerald-100/70">
                               <UserCheck className="h-3.5 w-3.5 text-[#059669] dark:text-emerald-400" />
-                              <span>অনুমোদনকারী: {m.approverName || 'ক্লাব সভাপতি'}</span>
+                              <span>
+                                {t('অনুমোদনকারী:', 'Approver:')} {m.approverName || t('ক্লাব সভাপতি', 'Club President')}
+                              </span>
                             </p>
                           </div>
                           <span
@@ -233,16 +269,51 @@ export function PortalHomePage() {
                             {rejected ? (
                               <>
                                 <ShieldX className="h-3 w-3" />
-                                <span>প্রত্যাখ্যাত</span>
+                                <span>{t('প্রত্যাখ্যাত', 'Rejected')}</span>
                               </>
                             ) : (
                               <>
                                 <Clock className="h-3 w-3" />
-                                <span>অপেক্ষমাণ</span>
+                                <span>{t('অপেক্ষমাণ', 'Pending')}</span>
                               </>
                             )}
                           </span>
                         </div>
+
+                        {isConfirming ? (
+                          <div className="flex items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs dark:border-rose-500/30 dark:bg-rose-950/40">
+                            <span className="font-semibold text-rose-800 dark:text-rose-200">
+                              {t('আবেদন বাতিল করবেন?', 'Cancel this application?')}
+                            </span>
+                            <div className="flex shrink-0 items-center gap-1.5">
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => void handleCancelApplication(m.id)}
+                                className="rounded-lg bg-rose-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-rose-700 disabled:opacity-60"
+                              >
+                                {isBusy ? t('হচ্ছে…', 'Wait…') : t('হ্যাঁ, বাতিল', 'Yes, cancel')}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => setConfirmCancelId(null)}
+                                className="rounded-lg border border-[#10231C]/15 bg-white px-2.5 py-1 text-[11px] font-semibold text-[#47635A]"
+                              >
+                                {t('না', 'No')}
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmCancelId(m.id)}
+                            className="inline-flex min-h-[30px] items-center gap-1 rounded-lg px-1.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-50 dark:text-rose-300 dark:hover:bg-rose-950/40"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            <span>{t('আবেদন বাতিল করুন', 'Cancel application')}</span>
+                          </button>
+                        )}
                       </div>
                     );
                   })}

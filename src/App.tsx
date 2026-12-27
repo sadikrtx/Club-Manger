@@ -52,7 +52,6 @@ import { InventoryIssuesPage } from './pages/InventoryIssuesPage';
 import { InventoryItemDetailPage } from './pages/InventoryItemDetailPage';
 import { InventoryPage } from './pages/InventoryPage';
 import { LoginPage } from './pages/LoginPage';
-import { CommitteeLoginPage } from './pages/CommitteeLoginPage';
 import { MeetingDetailPage } from './pages/MeetingDetailPage';
 import { MemberProfilePage } from './pages/MemberProfilePage';
 import { MembersPage } from './pages/MembersPage';
@@ -257,6 +256,9 @@ function ApprovedEntryRedirect({ committeeOnly = false }: { committeeOnly?: bool
   useEffect(() => {
     try {
       sessionStorage.removeItem('bgsc_next_path');
+      sessionStorage.removeItem('cm_next');
+      sessionStorage.removeItem('returnTo');
+      sessionStorage.removeItem('cm_clean_logout');
     } catch {
       // ignore
     }
@@ -363,12 +365,7 @@ function AppRoutes() {
     );
   }
   if (path === '/committee-login') {
-    return (
-      <>
-        <CommitteeLoginPage />
-        <Toast toast={toast} onDismiss={() => setToast(null)} />
-      </>
-    );
+    return <Navigate to="/login" replace />;
   }
   if (path === '/signup') {
     return (
@@ -393,7 +390,7 @@ function AppRoutes() {
           <Route path="/c/:slug" element={<ClubSlugPublicPage />} />
           <Route path="/c/:slug/apply" element={<PublicApplicationPage />} />
           <Route path="/c/:slug/login" element={<LoginPage />} />
-          <Route path="/c/:slug/committee-login" element={<CommitteeLoginPage />} />
+          <Route path="/c/:slug/committee-login" element={<Navigate to="../login" relative="path" replace />} />
           <Route path="/c/:slug/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/c/:slug/signup" element={<SignupPage />} />
         </Routes>
@@ -402,7 +399,7 @@ function AppRoutes() {
     );
   }
 
-  // Signed-out users: landing, login, committee-login, signup, forgot-password, public QR verify & public application
+  // Signed-out users: unified /login gate for all club roles (Super Admin /admin-login stays hidden separate)
   if (!firebaseUser) {
     return (
       <>
@@ -414,8 +411,8 @@ function AppRoutes() {
           <Route path="/c/:slug/apply" element={<PublicApplicationPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/c/:slug/login" element={<LoginPage />} />
-          <Route path="/committee-login" element={<CommitteeLoginPage />} />
-          <Route path="/c/:slug/committee-login" element={<CommitteeLoginPage />} />
+          <Route path="/committee-login" element={<Navigate to="/login" replace />} />
+          <Route path="/c/:slug/committee-login" element={<Navigate to="../login" relative="path" replace />} />
           <Route path="/signup" element={<SignupPage />} />
           <Route path="/c/:slug/signup" element={<SignupPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />

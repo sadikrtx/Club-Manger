@@ -4,6 +4,7 @@ import QRCode from 'qrcode';
 import {
   ArrowLeft,
   Award,
+  Bell,
   CalendarHeart,
   Copy,
   Download,
@@ -41,6 +42,7 @@ interface PublicClubSnapshot {
   clubCode?: string;
   committee?: Array<{ name: string; roleLabel: string; photoUrl?: string }>;
   upcomingEvents?: Array<{ name: string; date: string; place?: string }>;
+  notices?: Array<{ title: string; date: string; summary?: string }>;
   gallery?: Array<{ title: string; imageUrl: string }>;
   achievements?: Array<{ title: string; recipientName: string; awardedDate: string }>;
   sponsors?: Array<{ name: string; logoDataUrl?: string }>;
@@ -394,13 +396,54 @@ export function ClubSlugPublicPage() {
           );
         })()}
 
+        {/* Public Notices */}
+        <section className="glass-surface space-y-3 rounded-[24px] p-5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Bell className="h-5 w-5 text-[#059669]" />
+              <h2 className="text-base font-bold text-[#10231C]">পাবলিক নোটিশ</h2>
+            </div>
+            {snapshot?.notices && snapshot.notices.length > 0 && (
+              <span className="text-xs font-bold text-[#065F46]">
+                {toBanglaDigits(snapshot.notices.length)} টি
+              </span>
+            )}
+          </div>
+          {snapshot?.notices && snapshot.notices.length > 0 ? (
+            <div className="space-y-2">
+              {snapshot.notices.map((n, idx) => (
+                <div key={`${n.title}_${idx}`} className="rounded-2xl border border-[#10231C]/8 bg-white/85 p-3.5">
+                  <p className="text-sm font-bold text-[#10231C]">{n.title}</p>
+                  {n.date && <p className="mt-0.5 text-[11px] font-semibold text-[#059669]">{n.date}</p>}
+                  {n.summary && <p className="mt-1 text-xs leading-relaxed text-[#47635A]">{n.summary}</p>}
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="rounded-2xl border border-dashed border-[#10231C]/15 bg-white/60 px-4 py-6 text-center">
+              <Bell className="mx-auto h-6 w-6 text-[#059669]/60" aria-hidden="true" />
+              <p className="mt-2 text-sm font-bold text-[#10231C]">এখনো কোনো পাবলিক নোটিশ নেই</p>
+              <p className="mt-0.5 text-xs text-[#47635A]">
+                ক্লাব কর্তৃপক্ষ নতুন পাবলিক নোটিশ প্রকাশ করলে এখানে দেখা যাবে।
+              </p>
+            </div>
+          )}
+        </section>
+
         {/* Upcoming Events */}
-        {snapshot?.upcomingEvents && snapshot.upcomingEvents.length > 0 && (
-          <section className="glass-surface space-y-3 rounded-[24px] p-5">
+        <section className="glass-surface space-y-3 rounded-[24px] p-5">
+          <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <CalendarHeart className="h-5 w-5 text-[#059669]" />
               <h2 className="text-base font-bold text-[#10231C]">আসন্ন অনুষ্ঠান</h2>
             </div>
+            {snapshot?.upcomingEvents && snapshot.upcomingEvents.length > 0 && (
+              <span className="text-xs font-bold text-[#065F46]">
+                {toBanglaDigits(snapshot.upcomingEvents.length)} টি
+              </span>
+            )}
+          </div>
+          {snapshot?.upcomingEvents && snapshot.upcomingEvents.length > 0 ? (
             <div className="space-y-2">
               {snapshot.upcomingEvents.map((ev, idx) => (
                 <div key={`${ev.name}_${idx}`} className="rounded-2xl border border-[#10231C]/8 bg-white/80 p-3.5">
@@ -412,8 +455,16 @@ export function ClubSlugPublicPage() {
                 </div>
               ))}
             </div>
-          </section>
-        )}
+          ) : (
+            <div className="rounded-2xl border border-dashed border-[#10231C]/15 bg-white/60 px-4 py-6 text-center">
+              <CalendarHeart className="mx-auto h-6 w-6 text-[#059669]/60" aria-hidden="true" />
+              <p className="mt-2 text-sm font-bold text-[#10231C]">এখনো কোনো আসন্ন অনুষ্ঠান নেই</p>
+              <p className="mt-0.5 text-xs text-[#47635A]">
+                ক্লাবের নতুন ইভেন্ট বা আয়োজনের তারিখ নির্ধারিত হলে এখানে প্রদর্শিত হবে।
+              </p>
+            </div>
+          )}
+        </section>
 
         {/* Gallery Highlights */}
         {snapshot?.gallery && snapshot.gallery.length > 0 && (
@@ -483,13 +534,19 @@ export function ClubSlugPublicPage() {
 
       <BottomSheet open={qrOpen} onClose={() => setQrOpen(false)} title="পাবলিক পেজ QR" subtitle={titleBn}>
         <div className="space-y-4 text-center">
-          <div className="mx-auto inline-flex flex-col items-center rounded-3xl border border-[#059669]/20 bg-white p-5">
+          <div className="mx-auto flex w-full max-w-[290px] flex-col items-center rounded-3xl border border-[#059669]/20 bg-white p-4 shadow-sm sm:p-5">
             {qrDataUrl ? (
-              <img src={qrDataUrl} alt="ক্লাব QR কোড" className="h-52 w-52 rounded-xl" />
+              <img
+                src={qrDataUrl}
+                alt="ক্লাব QR কোড"
+                className="aspect-square w-full max-w-[220px] rounded-xl object-contain"
+              />
             ) : (
-              <p className="py-20 text-xs text-[#47635A]">QR তৈরি হচ্ছে…</p>
+              <div className="flex aspect-square w-full max-w-[220px] items-center justify-center rounded-xl bg-emerald-50 text-xs text-[#47635A]">
+                QR তৈরি হচ্ছে…
+              </div>
             )}
-            <p className="mt-2 max-w-[240px] truncate text-xs text-[#47635A]">{pageUrl}</p>
+            <p className="mt-2.5 w-full truncate text-xs text-[#47635A]">{pageUrl}</p>
           </div>
           {qrDataUrl && (
             <a

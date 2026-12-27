@@ -1,21 +1,28 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Award, CalendarHeart, Megaphone, Plus } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Award, CalendarHeart, History, Megaphone, Plus } from 'lucide-react';
 import {
   addDoc,
   collection,
+  limit,
   onSnapshot,
   orderBy,
   query,
   serverTimestamp,
+  where,
   type Timestamp,
 } from 'firebase/firestore';
 import { BottomSheet } from '../components/BottomSheet';
 import { NoticeFormSheet } from '../components/NoticeFormSheet';
 import { db } from '../lib/firebase';
 import { useAuth } from '../context/AuthContext';
+import { usePlatform } from '../context/PlatformContext';
 import { useRoleView } from '../context/RoleViewContext';
 import { logClubAudit } from '../lib/audit';
+import { resolveEffectiveClubId } from '../lib/clubScope';
 import { getSaveErrorMessage } from '../lib/errors';
+import type { RoleChangeHistoryEntry } from '../lib/roleGovernance';
+import { ROLE_META } from '../lib/roles';
 import { ClubRole } from '../types/club';
 import { BanglaDateInput } from '../components/BanglaDateInput';
 
@@ -38,10 +45,13 @@ interface CommitteeHistoryPageProps {
 
 export function CommitteeHistoryPage({ onToast }: CommitteeHistoryPageProps) {
   const { profile, firebaseUser, clubProfile } = useAuth();
+  const { activeClubId } = usePlatform();
   const { effectiveRole } = useRoleView();
   const isPresident = effectiveRole === ClubRole.PRESIDENT;
+  const currentClubId = resolveEffectiveClubId(activeClubId);
 
   const [history, setHistory] = useState<CommitteeHistoryEntry[]>([]);
+  const [roleLogs, setRoleLogs] = useState<RoleChangeHistoryEntry[]>([]);
   const [formOpen, setFormOpen] = useState(false);
   const [noticeDraftOpen, setNoticeDraftOpen] = useState(false);
 
@@ -101,11 +111,26 @@ export function CommitteeHistoryPage({ onToast }: CommitteeHistoryPageProps) {
       },
       () => {},
     );
+    const u3 = onSnapshot(
+      query(
+        collection(db, 'roleChangeHistory'),
+        where('clubId', '==', currentClubId),
+        limit(60),
+      ),
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<RoleChangeHistoryEntry, 'id'>) }))
+          .sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0));
+        setRoleLogs(list);
+      },
+      () => setRoleLogs([]),
+    );
     return () => {
       u1();
       u2();
+      u3();
     };
-  }, []);
+  }, [currentClubId]);
 
   // Founding-day / anniversary calculation from clubProfile.establishedDate or foundedYear
   const anniversaryInfo = useMemo(() => {
@@ -231,6 +256,53 @@ export function CommitteeHistoryPage({ onToast }: CommitteeHistoryPageProps) {
           </button>
         )}
       </section>
+
+      {/* Automatic Role & Committee Change Log */}
+      {roleLogs.length > 0 && (
+        <section className="list-card rounded-[22px] p-5 space-y-3">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-emerald-100 text-[#065F46]">
+              <History className="h-5 w-5" />
+            </div>
+            <div>
+              <h2 className="text-base font-bold text-[#10231C]">স্বয়ংক্রিয় পদবি পরিবর্তন লগ</h2>
+              <p className="text-xs text-[#47635A]">সভাপতি কর্তৃক প্রতিটি পদবি নিয়োগ, পরিবর্তন ও ভারপ্রাপ্ত মেয়াদের রেকর্ড।</p>
+            </div>
+          </div>
+          <div className="divide-y divide-[#10231C]/8 rounded-2xl border border-[#10231C]/10 bg-white/85">
+            {roleLogs.map((log) => (
+              <div key={log.id} className="space-y-1 p-3.5 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="font-bold text-[#10231C]">
+                    {log.targetName}:{' '}
+                    <span className="text-[#47635A]">{ROLE_META[log.fromRole]?.label || log.fromRole}</span> →{' '}
+                    <span className="text-[#065F46]">{ROLE_META[log.toRole]?.label || log.toRole}</span>
+                    {log.isActing && (
+                      <span className="ml-1.5 rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
+                        ভারপ্রাপ্ত{log.actingUntil ? ` (${log.actingUntil})` : ''}
+                      </span>
+                    )}
+                  </p>
+                  {log.noticeId && (
+                    <Link to={`/notices/${log.noticeId}`} className="font-semibold text-[#059669] hover:underline">
+                      নোটিশ
+                    </Link>
+                  )}
+                </div>
+                <p className="text-[#47635A]">কারণ: {log.reason}</p>
+                {(log.termStart || log.termEnd) && (
+                  <p className="text-[11px] text-[#5B7068]">
+                    মেয়াদ: {log.termStart || '—'} → {log.termEnd || 'চলমান'}
+                  </p>
+                )}
+                {log.electionRef && (
+                  <p className="text-[11px] text-[#065F46]">সূত্র: {log.electionRef}</p>
+                )}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Timeline */}
       {history.length === 0 ? (

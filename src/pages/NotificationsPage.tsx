@@ -328,7 +328,8 @@ export function NotificationsPage({ onToast }: NotificationsPageProps) {
     onToast('success', `WhatsApp বার্তা প্রস্তুত হয়েছে (${toBanglaDigits(matchingDonors.length)} জন ${bloodGroup} দাতা)।`);
   };
 
-  const totalUnread = unreadNoticeCount + unreadClubNotifs.length;
+  const effectiveUnreadNotices = notifPrefs.notices ? unreadNoticeCount : 0;
+  const totalUnread = effectiveUnreadNotices + unreadClubNotifs.length;
   const pendingApprovalCount =
     (notifPrefs.approvals && isPresident ? pendingCount : 0) +
     (notifPrefs.approvals && isManager ? pendingApplicationsCount : 0);
