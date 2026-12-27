@@ -177,6 +177,50 @@ function readStoredGateNotice(): string | null {
   }
 }
 
+const CLEAN_LOGOUT_KEY = 'cm_clean_logout_until';
+const CLEAN_LOGOUT_TTL_MS = 5000;
+let cleanLogoutUntilMem = 0;
+
+export function markCleanLogout(): void {
+  const until = Date.now() + CLEAN_LOGOUT_TTL_MS;
+  cleanLogoutUntilMem = until;
+  try {
+    sessionStorage.removeItem(GATE_STORAGE_KEY);
+    sessionStorage.removeItem(GATE_NOTICE_KEY);
+    sessionStorage.removeItem('bgsc_next_path');
+    sessionStorage.removeItem('cm_next');
+    sessionStorage.removeItem('returnTo');
+    sessionStorage.removeItem('cm_clean_logout');
+    sessionStorage.setItem(CLEAN_LOGOUT_KEY, String(until));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function isCleanLogoutActive(): boolean {
+  const now = Date.now();
+  if (now < cleanLogoutUntilMem) return true;
+  try {
+    const raw = sessionStorage.getItem(CLEAN_LOGOUT_KEY);
+    const until = raw ? Number(raw) : 0;
+    if (until > now) return true;
+    if (raw) sessionStorage.removeItem(CLEAN_LOGOUT_KEY);
+  } catch {
+    // ignore storage errors
+  }
+  return false;
+}
+
+export function clearCleanLogout(): void {
+  cleanLogoutUntilMem = 0;
+  try {
+    sessionStorage.removeItem(CLEAN_LOGOUT_KEY);
+    sessionStorage.removeItem('cm_clean_logout');
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [authVersion, setAuthVersion] = useState(0);
@@ -703,6 +747,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const loginWithEmail = useCallback(
     async (email: string, password: string, gate: LoginGate = 'member') => {
+      clearCleanLogout();
       await authPersistenceReady;
       setLoginGate(gate);
       setGateNotice(null);
@@ -714,6 +759,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const loginWithGoogle = useCallback(
     async (gate: LoginGate = 'member') => {
+      clearCleanLogout();
       await authPersistenceReady;
       setLoginGate(gate);
       setGateNotice(null);
@@ -1200,16 +1246,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(async () => {
-    try {
-      sessionStorage.removeItem(GATE_STORAGE_KEY);
-      sessionStorage.removeItem(GATE_NOTICE_KEY);
-      sessionStorage.removeItem('bgsc_next_path');
-      sessionStorage.removeItem('cm_next');
-      sessionStorage.removeItem('returnTo');
-      sessionStorage.setItem('cm_clean_logout', '1');
-    } catch {
-      // ignore storage errors
-    }
+    markCleanLogout();
     setGateNoticeState(null);
     setLoginGateState('member');
     setPendingGoogleLink(null);

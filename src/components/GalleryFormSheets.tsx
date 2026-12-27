@@ -682,19 +682,36 @@ export function PhotoViewerModal({
     const shareText = photo.caption
       ? `${photo.caption} — ${activeClubLabel}`
       : `${activeClubLabel}-এর গ্যালারি ছবি`;
-    if (navigator.share) {
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {
-        const res = await fetch(displaySrc);
-        const blob = await res.blob();
-        const file = new File([blob], `${filePrefix}-${photo.id}.jpg`, { type: 'image/jpeg' });
-        if (navigator.canShare && navigator.canShare({ files: [file] })) {
-          await navigator.share({ title: album?.name || 'ক্লাব গ্যালারি', text: shareText, files: [file] });
-          return;
+        if (typeof navigator.canShare === 'function') {
+          const ctrl = new AbortController();
+          const timer = window.setTimeout(() => ctrl.abort(), 4000);
+          try {
+            const res = await fetch(displaySrc, { signal: ctrl.signal });
+            const blob = await res.blob();
+            const file = new File([blob], `${filePrefix}-${photo.id}.jpg`, { type: 'image/jpeg' });
+            if (navigator.canShare({ files: [file] })) {
+              await Promise.race([
+                navigator.share({ title: album?.name || 'ক্লাব গ্যালারি', text: shareText, files: [file] }),
+                new Promise<never>((_, rej) => window.setTimeout(() => rej(new Error('share_timeout')), 8000)),
+              ]);
+              onToast('success', 'ছবি শেয়ার করা হয়েছে।');
+              return;
+            }
+          } finally {
+            window.clearTimeout(timer);
+          }
         }
-        await navigator.share({ title: album?.name || 'ক্লাব গ্যালারি', text: shareText });
+        await Promise.race([
+          navigator.share({ title: album?.name || 'ক্লাব গ্যালারি', text: shareText }),
+          new Promise<never>((_, rej) => window.setTimeout(() => rej(new Error('share_timeout')), 8000)),
+        ]);
+        onToast('success', 'ছবির তথ্য শেয়ার করা হয়েছে।');
         return;
-      } catch {
-        // User cancelled or unsupported file share; fall through silently
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') return;
+        // Fall through to clipboard copy fallback
       }
     }
     try {

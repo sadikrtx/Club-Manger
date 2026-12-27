@@ -21,6 +21,7 @@ import { getSaveErrorMessage } from '../lib/errors';
 import { renderMemberCardPngBlob } from '../lib/memberCardCanvas';
 import { formatDateEn, getBloodGroupLabel } from '../lib/members';
 import { ROLE_META } from '../lib/roles';
+import { copyTextSafe, withTimeout } from '../lib/share';
 import {
   MemberStatus,
   OFFICIAL_CLUB_NAME_BN,
@@ -217,47 +218,76 @@ export function MemberCardPage({ ownOnly = false }: { ownOnly?: boolean }) {
   };
 
   const handleShare = async () => {
-    if (!verifyUrl) return;
+    if (!verifyUrl || busyAction !== null) return;
     setBusyAction('share');
     try {
-      const blob = await renderMemberCardPngBlob({
-        member: targetMember,
-        photoUrl,
-        clubNameEn,
-        clubNameBn,
-        clubLogoUrl: hasLogo ? clubLogoUrl : null,
-        verifyUrl,
-      });
-      const file = new File([blob], `${targetMember.memberNumber}-card.png`, {
-        type: 'image/png',
-      });
-      if (
-        typeof navigator !== 'undefined' &&
-        navigator.canShare &&
-        navigator.canShare({ files: [file] })
-      ) {
-        await navigator.share({
-          title: `${targetMember.name} — সদস্য কার্ড`,
-          text: `${clubNameBn} (${targetMember.memberNumber})`,
-          files: [file],
-        });
-        showToast('success', 'কার্ড শেয়ার করা হয়েছে।');
-      } else if (typeof navigator !== 'undefined' && navigator.share) {
-        await navigator.share({
+      const canUseNativeShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+      if (!canUseNativeShare) {
+        const copied = await copyTextSafe(verifyUrl);
+        showToast(
+          copied ? 'success' : 'error',
+          copied ? 'যাচাই লিংক কপি হয়েছে।' : 'শেয়ার বা কপি করা যায়নি।',
+        );
+        return;
+      }
+
+      if (typeof navigator.canShare === 'function') {
+        try {
+          const blob = await withTimeout(
+            renderMemberCardPngBlob({
+              member: targetMember,
+              photoUrl,
+              clubNameEn,
+              clubNameBn,
+              clubLogoUrl: hasLogo ? clubLogoUrl : null,
+              verifyUrl,
+            }),
+            5500,
+            'card_render_timeout',
+          );
+          const file = new File([blob], `${targetMember.memberNumber}-card.png`, {
+            type: 'image/png',
+          });
+          if (navigator.canShare({ files: [file] })) {
+            await withTimeout(
+              navigator.share({
+                title: `${targetMember.name} — সদস্য কার্ড`,
+                text: `${clubNameBn} (${targetMember.memberNumber})`,
+                files: [file],
+              }),
+              8000,
+              'share_timeout',
+            );
+            showToast('success', 'কার্ড শেয়ার করা হয়েছে।');
+            return;
+          }
+        } catch (fileErr) {
+          if (fileErr instanceof Error && fileErr.name === 'AbortError') return;
+          // Fall through to URL share or clipboard copy
+        }
+      }
+
+      await withTimeout(
+        navigator.share({
           title: `${targetMember.name} — সদস্য কার্ড`,
           text: `${clubNameBn} (${targetMember.memberNumber})`,
           url: verifyUrl,
-        });
-      } else {
-        await navigator.clipboard.writeText(verifyUrl);
-        showToast('success', 'যাচাই লিংক কপি হয়েছে।');
-      }
+        }),
+        8000,
+        'share_timeout',
+      );
+      showToast('success', 'কার্ডের লিংক শেয়ার করা হয়েছে।');
     } catch (err) {
       if (err instanceof Error && err.name === 'AbortError') return;
-      try {
-        await navigator.clipboard.writeText(verifyUrl);
-        showToast('success', 'যাচাই লিংক কপি হয়েছে।');
-      } catch {
+      const copied = await copyTextSafe(verifyUrl);
+      if (copied) {
+        showToast(
+          'success',
+          err instanceof Error && err.message === 'share_timeout'
+            ? 'শেয়ার ডায়ালগ সাড়া দেয়নি — যাচাই লিংক কপি হয়েছে।'
+            : 'যাচাই লিংক কপি হয়েছে।',
+        );
+      } else {
         showToast('error', 'শেয়ার করা যায়নি।');
       }
     } finally {
@@ -498,7 +528,7 @@ export function MemberCardPage({ ownOnly = false }: { ownOnly?: boolean }) {
               className="tap-scale flex min-h-[48px] items-center justify-center gap-2 rounded-2xl border border-[#065F46]/20 bg-white px-4 text-[14px] font-bold text-[#065F46] shadow-sm hover:bg-emerald-50 disabled:opacity-60"
             >
               <Share2 className="h-4 w-4" />
-              <span>শেয়ার করুন</span>
+              <span>{busyAction === 'share' ? 'শেয়ার হচ্ছে…' : 'শেয়ার করুন'}</span>
             </button>
             <button
               type="button"

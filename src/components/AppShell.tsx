@@ -45,7 +45,7 @@ import { BrandMark } from './BrandMark';
 import { ClubSwitcher } from './ClubSwitcher';
 import { PWAInstallButton } from './PWAInstallButton';
 import { CommandPalette, type CommandPaletteRoute, type CommandPaletteSportHit } from './CommandPalette';
-import { useAuth } from '../context/AuthContext';
+import { markCleanLogout, useAuth } from '../context/AuthContext';
 import { useRoleView } from '../context/RoleViewContext';
 import { usePlatform } from '../context/PlatformContext';
 import { useCardApplication } from '../context/CardApplicationContext';
@@ -1111,6 +1111,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <button
             type="button"
             onClick={() => {
+              markCleanLogout();
               navigate('/login', { replace: true });
               void logout();
             }}

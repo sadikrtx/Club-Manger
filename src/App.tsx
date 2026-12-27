@@ -8,7 +8,7 @@ import { AuthGateSkeleton, type AuthShellVariant } from './components/AuthDeskto
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { FirstLoginPasswordGate } from './components/FirstLoginPasswordGate';
 import { Toast, type ToastMessage } from './components/Toast';
-import { AuthProvider, useAuth } from './context/AuthContext';
+import { AuthProvider, isCleanLogoutActive, useAuth } from './context/AuthContext';
 import { RoleViewProvider, useRoleView } from './context/RoleViewContext';
 import { SettingsProvider } from './context/SettingsContext';
 import { PlatformProvider, usePlatform } from './context/PlatformContext';
@@ -220,17 +220,8 @@ function getRedirectTarget(search: string): string | null {
 function AuthGateFallback() {
   const location = useLocation();
   const path = location.pathname;
-  let wasCleanLogout = false;
-  try {
-    wasCleanLogout = sessionStorage.getItem('cm_clean_logout') === '1';
-    if (wasCleanLogout) {
-      sessionStorage.removeItem('cm_clean_logout');
-    }
-  } catch {
-    // ignore storage errors
-  }
 
-  if (wasCleanLogout) {
+  if (isCleanLogoutActive()) {
     return <Navigate to="/login" replace />;
   }
 

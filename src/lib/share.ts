@@ -57,3 +57,56 @@ export function buildBloodNeedBroadcastText(params: {
     .filter(Boolean)
     .join('\n');
 }
+
+/**
+ * Resolves/rejects with a timeout error if a promise hangs (e.g. iframe navigator.share or slow fetch).
+ */
+export function withTimeout<T>(promise: Promise<T>, ms: number, label = 'timeout'): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = window.setTimeout(() => reject(new Error(label)), ms);
+    promise.then(
+      (value) => {
+        window.clearTimeout(timer);
+        resolve(value);
+      },
+      (err) => {
+        window.clearTimeout(timer);
+        reject(err);
+      },
+    );
+  });
+}
+
+/**
+ * Copies text reliably even inside restricted iframes where navigator.clipboard may be blocked.
+ */
+export async function copyTextSafe(text: string): Promise<boolean> {
+  try {
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      await withTimeout(navigator.clipboard.writeText(text), 2000, 'clipboard_timeout');
+      return true;
+    }
+  } catch {
+    // Fall through to legacy textarea copy
+  }
+  try {
+    if (typeof document === 'undefined') return false;
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.left = '-9999px';
+    ta.style.top = '0';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    ta.setSelectionRange(0, text.length);
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+

@@ -132,9 +132,24 @@ export function ClubNetworkPage() {
             {t('ক্লাব নেটওয়ার্ক ডিরেক্টরি', 'Club Network Directory')}
           </h1>
           <p className="text-xs text-[#47635A]">
-            {t(
-              `জেলা অনুযায়ী পাবলিক ক্লাব পেজ খুঁজুন ও পারস্পরিক যোগাযোগ বাড়ান (${formatCount(clubs.length, 'bn')} টি সক্রিয় ক্লাব)`,
-              `Discover public club pages by district (${formatCount(clubs.length, 'en')} active clubs)`,
+            {loading ? (
+              <span className="inline-flex flex-wrap items-center gap-1.5">
+                <span>
+                  {t(
+                    'জেলা অনুযায়ী পাবলিক ক্লাব পেজ খুঁজুন ও পারস্পরিক যোগাযোগ বাড়ান',
+                    'Discover public club pages by district',
+                  )}
+                </span>
+                <span
+                  className="inline-block h-3.5 w-24 animate-pulse rounded-md bg-emerald-200/70 align-middle"
+                  aria-label={t('লোড হচ্ছে…', 'Loading…')}
+                />
+              </span>
+            ) : (
+              t(
+                `জেলা অনুযায়ী পাবলিক ক্লাব পেজ খুঁজুন ও পারস্পরিক যোগাযোগ বাড়ান (${formatCount(clubs.length, 'bn')} টি সক্রিয় ক্লাব)`,
+                `Discover public club pages by district (${formatCount(clubs.length, 'en')} active clubs)`,
+              )
             )}
           </p>
         </div>

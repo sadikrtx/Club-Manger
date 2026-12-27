@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { LogIn, Mail } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
@@ -16,7 +16,7 @@ import {
 } from '../components/AuthDesktopShell';
 import { ActiveSessionSwitchBanner } from '../components/ActiveSessionSwitchBanner';
 import { PendingGoogleLinkPrompt } from '../components/PendingGoogleLinkPrompt';
-import { useAuth } from '../context/AuthContext';
+import { isCleanLogoutActive, useAuth } from '../context/AuthContext';
 import { usePlatform } from '../context/PlatformContext';
 import { usePublicClubBrand } from '../hooks/usePublicClubBrand';
 import { getAuthErrorMessage } from '../lib/errors';
@@ -37,11 +37,21 @@ export function LoginPage() {
 
   const { loginWithEmail, loginWithGoogle, pendingGoogleLink } = useAuth();
   const [searchParams] = useSearchParams();
-  const nextPath = searchParams.get('next');
-  const reason = searchParams.get('reason');
-  const noticeMessage =
-    reason === 'expired'
-      ? 'সেশন শেষ হয়েছে। আবার লগইন করুন।'
+  const cleanLogout = isCleanLogoutActive();
+  const nextPath = cleanLogout ? null : searchParams.get('next');
+  const reason = cleanLogout ? null : searchParams.get('reason');
+  const hasRawParams = Boolean(searchParams.get('next') || searchParams.get('reason'));
+
+  useEffect(() => {
+    if (cleanLogout && hasRawParams) {
+      navigate(basePrefix ? `${basePrefix}/login` : '/login', { replace: true });
+    }
+  }, [cleanLogout, hasRawParams, navigate, basePrefix]);
+
+  const noticeMessage = cleanLogout
+    ? null
+    : reason === 'expired'
+      ? 'সেশন শেষ হয়েছে। আবার লগইন করুন।'
       : reason === 'auth' || nextPath
         ? 'প্রবেশের আগে লগইন করুন।'
         : null;

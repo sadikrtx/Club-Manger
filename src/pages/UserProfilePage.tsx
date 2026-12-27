@@ -28,7 +28,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { formatDateUnified } from '../lib/format';
 import { BottomSheet } from '../components/BottomSheet';
 import { LoginSecuritySection } from '../components/LoginSecuritySection';
-import { useAuth } from '../context/AuthContext';
+import { markCleanLogout, useAuth } from '../context/AuthContext';
 import { useOptionalMembers } from '../context/MembersContext';
 import { usePlatform } from '../context/PlatformContext';
 import { resolveEffectiveClubId } from '../lib/clubScope';
@@ -114,6 +114,7 @@ export function UserProfilePage({ onToast }: UserProfilePageProps) {
 
   const handleLogoutClick = async () => {
     setLogoutBusy(true);
+    markCleanLogout();
     navigate('/login', { replace: true });
     try {
       await logout();

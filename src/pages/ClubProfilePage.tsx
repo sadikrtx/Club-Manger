@@ -21,6 +21,7 @@ import { db, handleFirestoreError } from '../lib/firebase';
 import { getSaveErrorMessage } from '../lib/errors';
 import { compressImageToDataUrl } from '../lib/image';
 import { deriveClubMonogram } from '../lib/clubBranding';
+import { formatCount, toBanglaDigits } from '../lib/format';
 import {
   ClubRole,
   FIELD_LIMITS,
@@ -267,11 +268,11 @@ export function ClubProfilePage({ onToast }: ClubProfilePageProps) {
             </p>
             <div className="mt-3 flex flex-wrap items-center justify-center gap-2 text-xs font-semibold text-white/95">
               <span className="rounded-full bg-white/18 px-3 py-1 tabular-nums">
-                মোট সদস্য: {activeMemberCount} জন
+                মোট সদস্য: {formatCount(activeMemberCount, 'bn')} জন
               </span>
               {saved.foundedDate && (
                 <span className="rounded-full bg-white/18 px-3 py-1">
-                  প্রতিষ্ঠা: {saved.foundedDate}
+                  প্রতিষ্ঠা: {toBanglaDigits(saved.foundedDate)}
                 </span>
               )}
             </div>
@@ -347,7 +348,7 @@ export function ClubProfilePage({ onToast }: ClubProfilePageProps) {
             <div className="min-w-0">
               <h2 className="text-sm font-semibold text-[#47635A]">প্রতিষ্ঠার তারিখ</h2>
               <p className="mt-1 break-words text-base font-semibold leading-snug text-[#10231C]">
-                {saved.foundedDate ? saved.foundedDate : 'এখনো যুক্ত করা হয়নি'}
+                {saved.foundedDate ? toBanglaDigits(saved.foundedDate) : 'এখনো যুক্ত করা হয়নি'}
               </p>
             </div>
           </div>
@@ -366,7 +367,7 @@ export function ClubProfilePage({ onToast }: ClubProfilePageProps) {
             </p>
             {saved.bkashNumber && (
               <p className="mt-3 rounded-xl bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-800">
-                ক্লাবের bKash নম্বর: <span className="tabular-nums">{saved.bkashNumber}</span>
+                ক্লাবের bKash নম্বর: <span className="tabular-nums">{toBanglaDigits(saved.bkashNumber)}</span>
               </p>
             )}
           </div>

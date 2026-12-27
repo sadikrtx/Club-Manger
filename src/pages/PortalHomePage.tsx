@@ -15,7 +15,7 @@ import {
 import { doc, serverTimestamp, updateDoc } from 'firebase/firestore';
 import { BrandMark } from '../components/BrandMark';
 import { JoinClubPage } from './JoinClubPage';
-import { useAuth } from '../context/AuthContext';
+import { markCleanLogout, useAuth } from '../context/AuthContext';
 import { usePlatform } from '../context/PlatformContext';
 import { useSettings } from '../context/SettingsContext';
 import { db } from '../lib/firebase';
@@ -62,6 +62,7 @@ export function PortalHomePage() {
 
   const handleLogout = async () => {
     setLoggingOut(true);
+    markCleanLogout();
     navigate('/login', { replace: true });
     try {
       await logout();

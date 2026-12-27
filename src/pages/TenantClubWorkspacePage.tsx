@@ -47,7 +47,7 @@ import {
 import { BrandMark } from '../components/BrandMark';
 import { ClubInviteTools } from '../components/ClubInviteTools';
 import { ClubSwitcher } from '../components/ClubSwitcher';
-import { useAuth } from '../context/AuthContext';
+import { markCleanLogout, useAuth } from '../context/AuthContext';
 import { usePlatform } from '../context/PlatformContext';
 import { db } from '../lib/firebase';
 import { deriveClubMonogram, deriveMemberPrefix } from '../lib/clubBranding';
@@ -1020,6 +1020,7 @@ export function TenantClubWorkspacePage() {
           <button
             type="button"
             onClick={() => {
+              markCleanLogout();
               navigate('/login', { replace: true });
               void logout();
             }}
@@ -2450,6 +2451,7 @@ export function TenantClubWorkspacePage() {
               <button
                 type="button"
                 onClick={() => {
+                  markCleanLogout();
                   navigate('/login', { replace: true });
                   void logout();
                 }}

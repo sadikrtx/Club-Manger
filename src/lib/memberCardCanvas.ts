@@ -7,16 +7,24 @@ import {
   type MemberRecord,
 } from '../types/club';
 
-function loadImg(src: string): Promise<HTMLImageElement | null> {
+function loadImg(src: string, timeoutMs = 3000): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
     if (!src) {
       resolve(null);
       return;
     }
+    let settled = false;
+    const finish = (result: HTMLImageElement | null) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      resolve(result);
+    };
+    const timer = window.setTimeout(() => finish(null), timeoutMs);
     const img = new Image();
     img.crossOrigin = 'anonymous';
-    img.onload = () => resolve(img);
-    img.onerror = () => resolve(null);
+    img.onload = () => finish(img);
+    img.onerror = () => finish(null);
     img.src = src;
   });
 }
@@ -60,7 +68,10 @@ export async function renderMemberCardPngBlob(
 ): Promise<Blob> {
   if (typeof document !== 'undefined' && document.fonts?.ready) {
     try {
-      await document.fonts.ready;
+      await Promise.race([
+        document.fonts.ready,
+        new Promise<void>((resolve) => window.setTimeout(resolve, 1500)),
+      ]);
     } catch {
       // ignore
     }
@@ -281,8 +292,17 @@ export async function renderMemberCardPngBlob(
   );
 
   return new Promise<Blob>((resolve, reject) => {
+    let settled = false;
+    const timer = window.setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      reject(new Error('png_export_timeout'));
+    }, 5000);
     canvas.toBlob(
       (blob) => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timer);
         if (blob) resolve(blob);
         else reject(new Error('png_export_failed'));
       },

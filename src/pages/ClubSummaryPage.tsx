@@ -16,6 +16,7 @@ import { useGallery } from '../context/GalleryContext';
 import { useMembers } from '../context/MembersContext';
 import { ROLE_META } from '../lib/roles';
 import { deriveClubMonogram } from '../lib/clubBranding';
+import { formatCount, toBanglaDigits } from '../lib/format';
 import {
   ClubRole,
   COMMITTEE_ROLES,
@@ -81,7 +82,7 @@ export function ClubSummaryPage({
   const statItems = [
     {
       label: 'সক্রিয় সদস্য',
-      value: `${clubSummaryStats.totalMembers}`,
+      value: formatCount(clubSummaryStats.totalMembers, 'bn'),
       suffix: 'জন',
       icon: Users,
       bg: 'bg-emerald-50 text-emerald-700 border-emerald-200/70',
@@ -89,7 +90,7 @@ export function ClubSummaryPage({
     },
     {
       label: 'জয়ী ম্যাচ',
-      value: `${clubSummaryStats.matchesWon}`,
+      value: formatCount(clubSummaryStats.matchesWon, 'bn'),
       suffix: 'টি',
       icon: Trophy,
       bg: 'bg-emerald-50 text-emerald-800 border-emerald-200/70',
@@ -97,7 +98,7 @@ export function ClubSummaryPage({
     },
     {
       label: 'চ্যাম্পিয়ন টুর্নামেন্ট',
-      value: `${clubSummaryStats.tournamentsWon}`,
+      value: formatCount(clubSummaryStats.tournamentsWon, 'bn'),
       suffix: 'টি',
       icon: ShieldCheck,
       bg: 'bg-amber-50 text-amber-900 border-amber-300/70',
@@ -105,7 +106,7 @@ export function ClubSummaryPage({
     },
     {
       label: 'সামাজিক কাজ',
-      value: `${clubSummaryStats.socialCount}`,
+      value: formatCount(clubSummaryStats.socialCount, 'bn'),
       suffix: 'টি',
       icon: HeartHandshake,
       bg: 'bg-rose-50 text-rose-800 border-rose-200/70',
@@ -113,7 +114,7 @@ export function ClubSummaryPage({
     },
     {
       label: 'পুরস্কার ও সম্মাননা',
-      value: `${clubSummaryStats.awardsCount}`,
+      value: formatCount(clubSummaryStats.awardsCount, 'bn'),
       suffix: 'টি',
       icon: Award,
       bg: 'bg-yellow-50 text-amber-950 border-amber-300/80',
@@ -155,7 +156,7 @@ export function ClubSummaryPage({
             {saved.foundedDate && (
               <span className="inline-flex items-center gap-1.5 rounded-full bg-white/18 px-3 py-1">
                 <Calendar className="h-3.5 w-3.5" />
-                <span>প্রতিষ্ঠা: {saved.foundedDate}</span>
+                <span>প্রতিষ্ঠা: {toBanglaDigits(saved.foundedDate)}</span>
               </span>
             )}
             {saved.address && (
@@ -223,7 +224,7 @@ export function ClubSummaryPage({
                 >
                   <div className="min-w-0">
                     <p className="truncate text-sm font-bold text-[#10231C]">{m.name}</p>
-                    <p className="text-xs text-[#47635A] tabular-nums">{m.memberNumber}</p>
+                    <p className="text-xs text-[#47635A] tabular-nums">{toBanglaDigits(m.memberNumber)}</p>
                   </div>
                   {meta && (
                     <span

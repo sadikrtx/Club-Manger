@@ -29,6 +29,7 @@ import {
 } from '../lib/finance';
 import { getBloodGroupLabel } from '../lib/members';
 import { ROLE_META, isClubRole } from '../lib/roles';
+import { copyTextSafe } from '../lib/share';
 import { ClubRole, OFFICIAL_CLUB_NAME_BN } from '../types/club';
 import { OWNER_CLUB_SLUG } from '../types/platform';
 import {
@@ -79,6 +80,7 @@ export function MemberApplicationsPage() {
   const [introBusy, setIntroBusy] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState('');
+  const [qrError, setQrError] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
   const { activeClub, isOwnerClubActive } = usePlatform();
@@ -94,13 +96,18 @@ export function MemberApplicationsPage() {
   useEffect(() => {
     if (!qrOpen || qrDataUrl) return;
     let active = true;
+    setQrError(false);
     void QRCode.toDataURL(publicApplyUrl, {
       width: 360,
       margin: 2,
       color: { dark: '#065F46', light: '#FFFFFF' },
-    }).then((url) => {
-      if (active) setQrDataUrl(url);
-    });
+    })
+      .then((url) => {
+        if (active) setQrDataUrl(url);
+      })
+      .catch(() => {
+        if (active) setQrError(true);
+      });
     return () => {
       active = false;
     };
@@ -141,10 +148,10 @@ export function MemberApplicationsPage() {
   };
 
   const handleCopyLink = async () => {
-    try {
-      await navigator.clipboard.writeText(publicApplyUrl);
+    const ok = await copyTextSafe(publicApplyUrl);
+    if (ok) {
       showToast('success', 'আবেদন লিংক কপি হয়েছে।');
-    } catch {
+    } else {
       showToast('error', 'লিংক কপি করা যায়নি।');
     }
   };
@@ -633,6 +640,20 @@ export function MemberApplicationsPage() {
                 alt="সদস্য আবেদন QR কোড"
                 className="aspect-square w-full max-w-[220px] rounded-xl object-contain"
               />
+            ) : qrError ? (
+              <div className="flex aspect-square w-full max-w-[220px] flex-col items-center justify-center gap-2 rounded-xl bg-rose-50 p-4 text-xs text-rose-700">
+                <span>QR তৈরি করা যায়নি।</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQrError(false);
+                    setQrDataUrl('');
+                  }}
+                  className="rounded-lg bg-white px-3 py-1.5 font-bold text-rose-800 shadow-xs"
+                >
+                  আবার চেষ্টা করুন
+                </button>
+              </div>
             ) : (
               <div className="flex aspect-square w-full max-w-[220px] items-center justify-center rounded-xl bg-emerald-50 text-xs text-[#47635A]">
                 QR তৈরি হচ্ছে…
@@ -654,6 +675,14 @@ export function MemberApplicationsPage() {
                 <span>QR ডাউনলোড করুন</span>
               </a>
             )}
+            <button
+              type="button"
+              onClick={() => void handleCopyLink()}
+              className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl border border-[#10231C]/12 bg-white px-5 text-sm font-bold text-[#10231C] hover:bg-emerald-50"
+            >
+              <Copy className="h-4 w-4 text-[#059669]" />
+              <span>লিংক কপি</span>
+            </button>
             <a
               href={`https://wa.me/?text=${encodeURIComponent(`আমাদের ক্লাবে সদস্য হতে আবেদন করুন: ${publicApplyUrl}`)}`}
               target="_blank"

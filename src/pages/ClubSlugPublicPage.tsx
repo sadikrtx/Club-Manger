@@ -27,7 +27,7 @@ import { db } from '../lib/firebase';
 import { deriveClubMonogram } from '../lib/clubBranding';
 import { toBanglaDigits } from '../lib/format';
 import { ROLE_META } from '../lib/roles';
-import { buildWhatsAppShareUrl } from '../lib/share';
+import { buildWhatsAppShareUrl, copyTextSafe } from '../lib/share';
 import { COMMITTEE_ROLES, OFFICIAL_CLUB_NAME_BN, OFFICIAL_CLUB_NAME_EN } from '../types/club';
 import { CLUB_TYPE_LABELS, OWNER_CLUB_ID, OWNER_CLUB_SLUG, type ClubSlugRecord } from '../types/platform';
 
@@ -66,6 +66,7 @@ export function ClubSlugPublicPage() {
 
   const [qrOpen, setQrOpen] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState('');
+  const [qrError, setQrError] = useState(false);
   const [copied, setCopied] = useState(false);
 
   const pageUrl =
@@ -163,13 +164,18 @@ export function ClubSlugPublicPage() {
   useEffect(() => {
     if (!qrOpen || qrDataUrl) return;
     let active = true;
+    setQrError(false);
     void QRCode.toDataURL(pageUrl, {
       width: 320,
       margin: 2,
       color: { dark: '#065F46', light: '#FFFFFF' },
-    }).then((url) => {
-      if (active) setQrDataUrl(url);
-    });
+    })
+      .then((url) => {
+        if (active) setQrDataUrl(url);
+      })
+      .catch(() => {
+        if (active) setQrError(true);
+      });
     return () => {
       active = false;
     };
@@ -214,12 +220,10 @@ export function ClubSlugPublicPage() {
   }
 
   const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(pageUrl);
+    const ok = await copyTextSafe(pageUrl);
+    if (ok) {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // ignore
     }
   };
 
@@ -541,6 +545,20 @@ export function ClubSlugPublicPage() {
                 alt="ক্লাব QR কোড"
                 className="aspect-square w-full max-w-[220px] rounded-xl object-contain"
               />
+            ) : qrError ? (
+              <div className="flex aspect-square w-full max-w-[220px] flex-col items-center justify-center gap-2 rounded-xl bg-rose-50 p-4 text-xs text-rose-700">
+                <span>QR তৈরি করা যায়নি।</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQrError(false);
+                    setQrDataUrl('');
+                  }}
+                  className="rounded-lg bg-white px-3 py-1.5 font-bold text-rose-800 shadow-xs"
+                >
+                  আবার চেষ্টা করুন
+                </button>
+              </div>
             ) : (
               <div className="flex aspect-square w-full max-w-[220px] items-center justify-center rounded-xl bg-emerald-50 text-xs text-[#47635A]">
                 QR তৈরি হচ্ছে…
@@ -548,16 +566,26 @@ export function ClubSlugPublicPage() {
             )}
             <p className="mt-2.5 w-full truncate text-xs text-[#47635A]">{pageUrl}</p>
           </div>
-          {qrDataUrl && (
-            <a
-              href={qrDataUrl}
-              download={`${cleanSlug}-qr.png`}
-              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#059669] px-5 text-sm font-bold text-white"
+          <div className="flex flex-wrap justify-center gap-2">
+            {qrDataUrl && (
+              <a
+                href={qrDataUrl}
+                download={`${cleanSlug}-qr.png`}
+                className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#059669] px-5 text-sm font-bold text-white"
+              >
+                <Download className="h-4 w-4" />
+                <span>QR ডাউনলোড</span>
+              </a>
+            )}
+            <button
+              type="button"
+              onClick={() => void handleCopy()}
+              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl border border-[#059669]/25 bg-emerald-50 px-5 text-sm font-bold text-[#065F46]"
             >
-              <Download className="h-4 w-4" />
-              <span>QR ডাউনলোড</span>
-            </a>
-          )}
+              <Copy className="h-4 w-4" />
+              <span>{copied ? 'লিংক কপি হয়েছে' : 'লিংক কপি'}</span>
+            </button>
+          </div>
         </div>
       </BottomSheet>
     </AuthDesktopShell>
