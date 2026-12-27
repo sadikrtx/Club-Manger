@@ -28,7 +28,7 @@ export function LoginPage() {
   const { slug } = useParams<{ slug?: string }>();
   const navigate = useNavigate();
   const brand = usePublicClubBrand(slug);
-  const { platformLogoUrl, platformSettings } = usePlatform();
+  const { platformLogoUrl } = usePlatform();
   const basePrefix = brand.slug ? `/c/${brand.slug}` : '';
   const logoUrl = brand.isSpecificClub ? brand.logoUrl : platformLogoUrl;
   const monogram = brand.isSpecificClub
@@ -72,7 +72,6 @@ export function LoginPage() {
   const [facebookSubmitting, setFacebookSubmitting] = useState(false);
 
   const anyBusy = submitting || googleSubmitting || facebookSubmitting;
-  const showFacebookLogin = Boolean(platformSettings.facebookLoginEnabled);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -272,28 +271,20 @@ export function LoginPage() {
 
         <AuthDivider />
 
-        {showFacebookLogin ? (
-          <div className="grid grid-cols-2 gap-2.5">
-            <AuthGoogleButton
-              onClick={() => void handleGoogle()}
-              disabled={submitting || facebookSubmitting}
-              loading={googleSubmitting}
-              label="Google"
-            />
-            <AuthFacebookButton
-              onClick={() => void handleFacebook()}
-              disabled={submitting || googleSubmitting}
-              loading={facebookSubmitting}
-              label="Facebook"
-            />
-          </div>
-        ) : (
+        <div className="flex items-center justify-center gap-4">
           <AuthGoogleButton
             onClick={() => void handleGoogle()}
             disabled={submitting || facebookSubmitting}
             loading={googleSubmitting}
+            iconOnly
           />
-        )}
+          <AuthFacebookButton
+            onClick={() => void handleFacebook()}
+            disabled={submitting || googleSubmitting}
+            loading={facebookSubmitting}
+            iconOnly
+          />
+        </div>
       </div>
     </AuthDesktopShell>
   );

@@ -40,7 +40,7 @@ export function SignupPage() {
   const nextPath = searchParams.get('next');
   const inviteId = searchParams.get('invite') || '';
   const brand = usePublicClubBrand(slug);
-  const { platformLogoUrl, platformSettings } = usePlatform();
+  const { platformLogoUrl } = usePlatform();
   const hasClubContext = Boolean(brand.slug && !brand.notFound);
   const basePrefix = brand.slug ? `/c/${brand.slug}` : '';
   const logoUrl = brand.isSpecificClub ? brand.logoUrl : platformLogoUrl;
@@ -69,7 +69,6 @@ export function SignupPage() {
   const [facebookSubmitting, setFacebookSubmitting] = useState(false);
 
   const anyBusy = submitting || googleSubmitting || facebookSubmitting;
-  const showFacebookLogin = Boolean(platformSettings.facebookLoginEnabled);
 
   const attachPendingClubIfScoped = async () => {
     const user = auth.currentUser;
@@ -394,28 +393,20 @@ export function SignupPage() {
 
         <AuthDivider />
 
-        {showFacebookLogin ? (
-          <div className="grid grid-cols-2 gap-2.5">
-            <AuthGoogleButton
-              onClick={() => void handleGoogle()}
-              disabled={submitting || facebookSubmitting}
-              loading={googleSubmitting}
-              label="Google"
-            />
-            <AuthFacebookButton
-              onClick={() => void handleFacebook()}
-              disabled={submitting || googleSubmitting}
-              loading={facebookSubmitting}
-              label="Facebook"
-            />
-          </div>
-        ) : (
+        <div className="flex items-center justify-center gap-4">
           <AuthGoogleButton
             onClick={() => void handleGoogle()}
             disabled={submitting || facebookSubmitting}
             loading={googleSubmitting}
+            iconOnly
           />
-        )}
+          <AuthFacebookButton
+            onClick={() => void handleFacebook()}
+            disabled={submitting || googleSubmitting}
+            loading={facebookSubmitting}
+            iconOnly
+          />
+        </div>
       </div>
     </AuthDesktopShell>
   );
