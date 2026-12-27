@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowLeft,
   Camera,
   CheckCircle2,
+  LogIn,
   Send,
   Trash2,
 } from 'lucide-react';
@@ -19,14 +20,15 @@ import {
 import { AuthDesktopShell } from '../components/AuthDesktopShell';
 import { BrandMark } from '../components/BrandMark';
 import { useAuth } from '../context/AuthContext';
+import { usePlatform } from '../context/PlatformContext';
 import { usePublicClubBrand } from '../hooks/usePublicClubBrand';
 import { db } from '../lib/firebase';
 import { compressImageToDataUrl } from '../lib/image';
 import { isValidBdMobile, normalizeMobile, toEnglishDigits } from '../lib/members';
 import { deriveClubMonogram } from '../lib/clubBranding';
-import { ROLE_META, ROLE_ORDER, isClubRole } from '../lib/roles';
 import { JoinClubPage } from './JoinClubPage';
 import {
+  AccountStatus,
   ClubRole,
   MEMBER_BLOOD_GROUPS,
   type MemberBloodGroup,
@@ -55,13 +57,49 @@ const labelCls = 'mb-1.5 block text-[13px] font-semibold text-[#10231C]';
  */
 export function PublicApplicationPage() {
   const { slug } = useParams<{ slug?: string }>();
+  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const inviteId = searchParams.get('invite') || '';
-  const { firebaseUser } = useAuth();
+  const { firebaseUser, profile } = useAuth();
+  const { memberships, switchClub } = usePlatform();
   const effectiveSlug = slug?.trim().toLowerCase() || (searchParams.get('slug') || '').trim().toLowerCase();
   const brand = usePublicClubBrand(effectiveSlug || undefined);
   const isTenantClub = Boolean(brand.slug && !brand.isOwnerClub && brand.clubId);
   const basePrefix = brand.slug ? `/c/${brand.slug}` : '';
+  const targetClubIdResolved = isTenantClub && brand.clubId
+    ? brand.clubId
+    : brand.isOwnerClub
+      ? OWNER_CLUB_ID
+      : '';
+  const hasApprovedOwnerClubProfile =
+    Boolean(firebaseUser) &&
+    profile?.status === AccountStatus.APPROVED &&
+    Boolean(profile?.role);
+  const isMemberOfThisClub = Boolean(
+    firebaseUser &&
+      ((brand.isOwnerClub && hasApprovedOwnerClubProfile) ||
+        memberships.some(
+          (m) =>
+            m.status === 'active' &&
+            ((targetClubIdResolved && m.clubId === targetClubIdResolved) ||
+              (effectiveSlug && (m.clubSlug || '').trim().toLowerCase() === effectiveSlug)),
+        )),
+  );
+  const handleEnterOwnClub = () => {
+    const enterId =
+      targetClubIdResolved ||
+      memberships.find(
+        (m) =>
+          m.status === 'active' &&
+          effectiveSlug &&
+          (m.clubSlug || '').trim().toLowerCase() === effectiveSlug,
+      )?.clubId ||
+      (brand.isOwnerClub ? OWNER_CLUB_ID : '');
+    if (enterId) {
+      switchClub(enterId);
+      navigate(enterId === OWNER_CLUB_ID ? '/home' : '/club-app');
+    }
+  };
 
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [clubInfo, setClubInfo] = useState<PublicClubInfo | null>(null);
@@ -184,9 +222,31 @@ export function PublicApplicationPage() {
         setSubmitting(false);
         return;
       }
+
+      // Live guard: prevent self-apply if already active member/owner of this club
+      if (firebaseUser) {
+        if (isMemberOfThisClub) {
+          setError('আপনি ইতিমধ্যেই এই ক্লাবের সদস্য। নিজের ক্লাবে নতুন করে আবেদন করা যাবে না।');
+          setSubmitting(false);
+          return;
+        }
+        const existingMemSnap = await getDoc(
+          doc(db, 'clubMemberships', `${firebaseUser.uid}_${targetClubId}`),
+        ).catch(() => null);
+        if (existingMemSnap?.exists() && existingMemSnap.data()?.status === 'active') {
+          setError('আপনি ইতিমধ্যেই এই ক্লাবের সদস্য। নিজের ক্লাবে নতুন করে আবেদন করা যাবে না।');
+          setSubmitting(false);
+          return;
+        }
+      }
+
       const writePendingMembershipIfSignedIn = async () => {
         if (!firebaseUser) return;
         const memRef = doc(db, 'clubMemberships', `${firebaseUser.uid}_${targetClubId}`);
+        const existingMem = await getDoc(memRef).catch(() => null);
+        if (existingMem?.exists() && existingMem.data()?.status === 'active') {
+          return;
+        }
         await setDoc(
           memRef,
           {
@@ -205,7 +265,7 @@ export function PublicApplicationPage() {
           },
           { merge: true },
         ).catch(() => {
-          // non-blocking if user already active member
+          // non-blocking if blocked by self-apply rule
         });
       };
 
@@ -278,7 +338,9 @@ export function PublicApplicationPage() {
       const code = (err as { code?: string })?.code || '';
       if (code === 'permission-denied') {
         setError(
-          'এই মোবাইল নম্বর দিয়ে ইতিমধ্যেই একটি আবেদন অপেক্ষমাণ আছে অথবা তথ্য যাচাইয়ে সমস্যা হয়েছে।',
+          isMemberOfThisClub
+            ? 'আপনি ইতিমধ্যেই এই ক্লাবের সদস্য। নিজের ক্লাবে আবেদন করা যাবে না।'
+            : 'এই আবেদনটি গ্রহণ করা যায়নি। আপনি ইতিমধ্যেই এই ক্লাবের সদস্য হতে পারেন অথবা একই মোবাইল নম্বরে একটি আবেদন অপেক্ষমাণ আছে।',
         );
       } else {
         setError('আবেদন পাঠানো যায়নি। ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।');
@@ -314,6 +376,53 @@ export function PublicApplicationPage() {
     (brand.isOwnerClub && clubInfo?.applicationIntro?.trim()) ||
     brand.tagline ||
     DEFAULT_APPLICATION_INTRO;
+
+  if (isMemberOfThisClub) {
+    return (
+      <AuthDesktopShell
+        clubNameBn={clubNameBn}
+        clubNameEn={clubNameEn}
+        logoUrl={logoUrl}
+        tagline="আপনি ইতিমধ্যেই এই ক্লাবের সদস্য।"
+      >
+        <div className="glass-surface mx-auto max-w-md space-y-4 rounded-[26px] p-6 text-center">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-100 text-[#059669]">
+            <CheckCircle2 className="h-7 w-7" />
+          </div>
+          <div>
+            <h1 className="text-xl font-bold text-[#10231C]">আপনি এই ক্লাবের সদস্য</h1>
+            <p className="mt-1.5 text-sm leading-relaxed text-[#47635A]">
+              নিজের বা বর্তমান ক্লাবে (<span className="font-bold text-[#065F46]">{clubNameBn}</span>) নতুন করে আবেদন করার প্রয়োজন নেই।
+            </p>
+          </div>
+          <div className="flex flex-col gap-2.5 pt-1">
+            <button
+              type="button"
+              onClick={handleEnterOwnClub}
+              className="tap-scale inline-flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl bg-[#059669] px-5 text-sm font-bold text-white shadow-sm hover:bg-[#065F46]"
+            >
+              <LogIn className="h-4 w-4" />
+              <span>ঢুকুন</span>
+            </button>
+            <div className="flex gap-2">
+              <Link
+                to={basePrefix || '/join'}
+                className="tap-scale inline-flex min-h-[44px] flex-1 items-center justify-center rounded-2xl border border-[#10231C]/12 bg-white px-3 text-xs font-semibold text-[#10231C]"
+              >
+                ক্লাব পেজ
+              </Link>
+              <Link
+                to="/join"
+                className="tap-scale inline-flex min-h-[44px] flex-1 items-center justify-center rounded-2xl border border-[#10231C]/12 bg-white px-3 text-xs font-semibold text-[#47635A]"
+              >
+                অন্য ক্লাব খুঁজুন
+              </Link>
+            </div>
+          </div>
+        </div>
+      </AuthDesktopShell>
+    );
+  }
 
   return (
     <AuthDesktopShell

@@ -76,8 +76,11 @@ export function SignupPage() {
     if (!user || !hasClubContext || !brand.slug) return;
     const targetClubId = brand.isOwnerClub ? OWNER_CLUB_ID : brand.clubId;
     if (!targetClubId) return;
+    const memRef = doc(db, 'clubMemberships', `${user.uid}_${targetClubId}`);
+    const existing = await import('firebase/firestore').then(({ getDoc }) => getDoc(memRef)).catch(() => null);
+    if (existing?.exists() && existing.data()?.status === 'active') return;
     await setDoc(
-      doc(db, 'clubMemberships', `${user.uid}_${targetClubId}`),
+      memRef,
       {
         id: `${user.uid}_${targetClubId}`,
         uid: user.uid,

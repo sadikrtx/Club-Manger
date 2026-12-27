@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import QRCode from 'qrcode';
 import {
   ArrowLeft,
@@ -23,12 +23,14 @@ import { AuthDesktopShell } from '../components/AuthDesktopShell';
 import { BrandMark } from '../components/BrandMark';
 import { BottomSheet } from '../components/BottomSheet';
 import { SkeletonCards } from '../components/SkeletonCards';
+import { useAuth } from '../context/AuthContext';
+import { usePlatform } from '../context/PlatformContext';
 import { db } from '../lib/firebase';
 import { deriveClubMonogram } from '../lib/clubBranding';
 import { toBanglaDigits } from '../lib/format';
 import { ROLE_META } from '../lib/roles';
 import { buildWhatsAppShareUrl, copyTextSafe } from '../lib/share';
-import { COMMITTEE_ROLES, OFFICIAL_CLUB_NAME_BN, OFFICIAL_CLUB_NAME_EN } from '../types/club';
+import { AccountStatus, COMMITTEE_ROLES, OFFICIAL_CLUB_NAME_BN, OFFICIAL_CLUB_NAME_EN } from '../types/club';
 import { CLUB_TYPE_LABELS, OWNER_CLUB_ID, OWNER_CLUB_SLUG, type ClubSlugRecord } from '../types/platform';
 
 interface PublicClubSnapshot {
@@ -55,7 +57,10 @@ interface PublicClubSnapshot {
  */
 export function ClubSlugPublicPage() {
   const { slug = '' } = useParams<{ slug: string }>();
+  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const { firebaseUser, profile } = useAuth();
+  const { memberships, switchClub } = usePlatform();
   const inviteId = searchParams.get('invite') || '';
   const cleanSlug = slug.trim().toLowerCase();
 
@@ -232,6 +237,31 @@ export function ClubSlugPublicPage() {
   const district = snapshot?.district || clubSlugInfo.district;
   const memberCount = snapshot?.memberCount ?? clubSlugInfo.memberCount ?? 0;
   const clubCode = snapshot?.clubCode || clubSlugInfo.clubCode || '';
+  const hasApprovedOwnerClubProfile =
+    Boolean(firebaseUser) &&
+    profile?.status === AccountStatus.APPROVED &&
+    Boolean(profile?.role);
+  const resolvedClubId = clubSlugInfo.clubId || (cleanSlug === OWNER_CLUB_SLUG ? OWNER_CLUB_ID : '');
+  const isMemberOfThisClub = Boolean(
+    firebaseUser &&
+      ((cleanSlug === OWNER_CLUB_SLUG && hasApprovedOwnerClubProfile) ||
+        memberships.some(
+          (m) =>
+            m.status === 'active' &&
+            ((resolvedClubId && m.clubId === resolvedClubId) ||
+              (m.clubSlug || '').trim().toLowerCase() === cleanSlug),
+        )),
+  );
+  const handleEnterClub = () => {
+    const targetId =
+      resolvedClubId ||
+      memberships.find((m) => m.status === 'active' && (m.clubSlug || '').trim().toLowerCase() === cleanSlug)?.clubId ||
+      (cleanSlug === OWNER_CLUB_SLUG ? OWNER_CLUB_ID : '');
+    if (targetId) {
+      switchClub(targetId);
+      navigate(targetId === OWNER_CLUB_ID ? '/home' : '/club-app');
+    }
+  };
 
   return (
     <AuthDesktopShell
@@ -250,15 +280,34 @@ export function ClubSlugPublicPage() {
             <ArrowLeft className="h-3.5 w-3.5" />
             <span>অন্য ক্লাব খুঁজুন</span>
           </Link>
-          <Link to={loginPath} className="inline-flex items-center gap-1 font-bold text-[#059669] hover:underline">
-            <LogIn className="h-3.5 w-3.5" />
-            <span>সদস্য লগইন</span>
-          </Link>
+          {isMemberOfThisClub ? (
+            <button
+              type="button"
+              onClick={handleEnterClub}
+              className="inline-flex items-center gap-1 font-bold text-[#059669] hover:underline"
+            >
+              <LogIn className="h-3.5 w-3.5" />
+              <span>ঢুকুন</span>
+            </button>
+          ) : (
+            <Link to={loginPath} className="inline-flex items-center gap-1 font-bold text-[#059669] hover:underline">
+              <LogIn className="h-3.5 w-3.5" />
+              <span>সদস্য লগইন</span>
+            </Link>
+          )}
         </div>
 
         {inviteId && (
           <div className="rounded-2xl border border-[#059669]/25 bg-[#ECFDF5] px-4 py-3 text-xs font-semibold text-[#065F46]">
-            আপনাকে <strong>{titleBn}</strong>-এ যোগ দেওয়ার জন্য আমন্ত্রণ জানানো হয়েছে। নিচের &ldquo;সদস্য আবেদন&rdquo; বোতামে ট্যাপ করুন।
+            {isMemberOfThisClub ? (
+              <>
+                আপনি ইতিমধ্যেই <strong>{titleBn}</strong>-এর সদস্য। নিচের &ldquo;ঢুকুন&rdquo; বোতামে ট্যাপ করে ক্লাবে প্রবেশ করুন।
+              </>
+            ) : (
+              <>
+                আপনাকে <strong>{titleBn}</strong>-এ যোগ দেওয়ার জন্য আমন্ত্রণ জানানো হয়েছে। নিচের &ldquo;সদস্য আবেদন&rdquo; বোতামে ট্যাপ করুন।
+              </>
+            )}
           </div>
         )}
 
@@ -309,20 +358,33 @@ export function ClubSlugPublicPage() {
             </div>
 
             <div className="flex flex-col gap-2.5 pt-2 sm:flex-row sm:justify-center">
-              <Link
-                to={applyPath}
-                className="tap-scale inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#059669] px-6 text-sm font-bold text-white shadow-sm hover:bg-[#065F46]"
-              >
-                <UserPlus className="h-4 w-4" />
-                <span>সদস্য আবেদন করুন</span>
-              </Link>
-              <Link
-                to={loginPath}
-                className="tap-scale inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-[#10231C]/15 bg-white px-5 text-sm font-semibold text-[#10231C] hover:bg-[#F3F6F5]"
-              >
-                <LogIn className="h-4 w-4 text-[#059669]" />
-                <span>ইতিমধ্যেই সদস্য? লগইন</span>
-              </Link>
+              {isMemberOfThisClub ? (
+                <button
+                  type="button"
+                  onClick={handleEnterClub}
+                  className="tap-scale inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#059669] px-7 text-sm font-bold text-white shadow-sm hover:bg-[#065F46]"
+                >
+                  <LogIn className="h-4 w-4" />
+                  <span>ঢুকুন</span>
+                </button>
+              ) : (
+                <>
+                  <Link
+                    to={applyPath}
+                    className="tap-scale inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#059669] px-6 text-sm font-bold text-white shadow-sm hover:bg-[#065F46]"
+                  >
+                    <UserPlus className="h-4 w-4" />
+                    <span>সদস্য আবেদন করুন</span>
+                  </Link>
+                  <Link
+                    to={loginPath}
+                    className="tap-scale inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-[#10231C]/15 bg-white px-5 text-sm font-semibold text-[#10231C] hover:bg-[#F3F6F5]"
+                  >
+                    <LogIn className="h-4 w-4 text-[#059669]" />
+                    <span>ইতিমধ্যেই সদস্য? লগইন</span>
+                  </Link>
+                </>
+              )}
             </div>
 
             <div className="flex flex-wrap justify-center gap-2 border-t border-[#10231C]/8 pt-4">

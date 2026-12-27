@@ -213,7 +213,9 @@ export function PortalHomePage() {
                 আপনার ক্লাব যাত্রা শুরু করুন
               </h1>
               <p className="mt-1 max-w-xl text-xs leading-relaxed text-emerald-50/90 sm:text-sm">
-                এখনো কোনো ক্লাবে সক্রিয় সদস্যপদ নেই। নিজের নতুন ক্লাব খুলুন অথবা নাম, কোড, QR বা ইনভাইট লিংক দিয়ে পছন্দের ক্লাবে যোগ দিন।
+                {memberships.length > 0
+                  ? 'আপনার বর্তমান ক্লাবে প্রবেশ করুন অথবা নতুন অন্য কোনো ক্লাবে যোগ দিন।'
+                  : 'এখনো কোনো ক্লাবে সক্রিয় সদস্যপদ নেই। নিজের নতুন ক্লাব খুলুন অথবা নাম, কোড, QR বা ইনভাইট লিংক দিয়ে পছন্দের ক্লাবে যোগ দিন।'}
               </p>
             </div>
 
@@ -231,7 +233,7 @@ export function PortalHomePage() {
                   to="/club-app"
                   className="tap-scale inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl border border-white/35 bg-white/15 px-4 text-sm font-bold text-white hover:bg-white/25"
                 >
-                  <span>আমার ক্লাবে যান</span>
+                  <span>ঢুকুন</span>
                 </Link>
               )}
             </div>

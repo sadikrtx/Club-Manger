@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Hash,
   Link2,
+  LogIn,
   QrCode,
   Search,
   UserPlus,
@@ -20,12 +21,16 @@ import {
   AuthPrimaryButton,
   IconInputField,
 } from '../components/AuthDesktopShell';
+import { useAuth } from '../context/AuthContext';
 import { usePlatform } from '../context/PlatformContext';
 import { db } from '../lib/firebase';
 import { toBanglaDigits } from '../lib/format';
+import { AccountStatus } from '../types/club';
 import { ALL_BD_DISTRICTS } from '../types/features2';
 import {
   CLUB_TYPE_LABELS,
+  OWNER_CLUB_ID,
+  OWNER_CLUB_SLUG,
   parseClubJoinInput,
   type ClubCodeRecord,
   type ClubSlugRecord,
@@ -50,7 +55,52 @@ const SLIDE_POS: Record<JoinTab, string> = {
 export function JoinClubPage({ embedded = false }: { embedded?: boolean }) {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { platformSettings, platformLogoUrl } = usePlatform();
+  const { firebaseUser, profile } = useAuth();
+  const { platformSettings, platformLogoUrl, memberships, switchClub } = usePlatform();
+
+  const hasApprovedOwnerClubProfile =
+    Boolean(firebaseUser) &&
+    profile?.status === AccountStatus.APPROVED &&
+    Boolean(profile?.role);
+
+  const memberClubIds = useMemo(() => {
+    const s = new Set<string>();
+    for (const m of memberships) {
+      if (m.status === 'active' && m.clubId) s.add(m.clubId);
+    }
+    if (hasApprovedOwnerClubProfile) s.add(OWNER_CLUB_ID);
+    return s;
+  }, [memberships, hasApprovedOwnerClubProfile]);
+
+  const memberSlugs = useMemo(() => {
+    const s = new Set<string>();
+    for (const m of memberships) {
+      if (m.status === 'active' && m.clubSlug) s.add(m.clubSlug.trim().toLowerCase());
+    }
+    if (hasApprovedOwnerClubProfile) s.add(OWNER_CLUB_SLUG);
+    return s;
+  }, [memberships, hasApprovedOwnerClubProfile]);
+
+  const isOwnOrMemberClub = (clubId?: string, slug?: string) => {
+    if (clubId && memberClubIds.has(clubId)) return true;
+    const cleanSlug = (slug || '').trim().toLowerCase();
+    if (cleanSlug && memberSlugs.has(cleanSlug)) return true;
+    return false;
+  };
+
+  const enterClub = (clubId?: string, slug?: string) => {
+    const cleanSlug = (slug || '').trim().toLowerCase();
+    const targetId =
+      clubId ||
+      memberships.find((m) => m.status === 'active' && m.clubSlug?.trim().toLowerCase() === cleanSlug)?.clubId ||
+      (cleanSlug === OWNER_CLUB_SLUG ? OWNER_CLUB_ID : '');
+    if (targetId) {
+      switchClub(targetId);
+      navigate(targetId === OWNER_CLUB_ID ? '/home' : '/club-app');
+    } else if (cleanSlug) {
+      navigate(`/c/${cleanSlug}`);
+    }
+  };
 
   const initialCode = searchParams.get('code') || '';
   const initialSlug = searchParams.get('slug') || '';
@@ -67,6 +117,7 @@ export function JoinClubPage({ embedded = false }: { embedded?: boolean }) {
   const [lookupBusy, setLookupBusy] = useState(false);
   const [lookupError, setLookupError] = useState<string | null>(null);
   const [matchedClub, setMatchedClub] = useState<{
+    clubId?: string;
     slug: string;
     clubNameBn: string;
     clubNameEn: string;
@@ -123,6 +174,7 @@ export function JoinClubPage({ embedded = false }: { embedded?: boolean }) {
           const data = codeSnap.data() as ClubCodeRecord;
           if (data.active) {
             setMatchedClub({
+              clubId: data.clubId,
               slug: data.slug,
               clubNameBn: data.clubNameBn,
               clubNameEn: data.clubNameEn,
@@ -143,6 +195,7 @@ export function JoinClubPage({ embedded = false }: { embedded?: boolean }) {
           const data = slugSnap.data() as ClubSlugRecord;
           if (data.active) {
             setMatchedClub({
+              clubId: data.clubId,
               slug: data.slug,
               clubNameBn: data.clubNameBn,
               clubNameEn: data.clubNameEn,
@@ -225,9 +278,15 @@ export function JoinClubPage({ embedded = false }: { embedded?: boolean }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab, qrActive]);
 
+  const joinableClubs = useMemo(
+    () => clubs.filter((c) => !isOwnOrMemberClub(c.clubId, c.slug)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [clubs, memberClubIds, memberSlugs],
+  );
+
   const filteredClubs = useMemo(() => {
     const q = searchText.trim().toLowerCase();
-    return clubs.filter((c) => {
+    return joinableClubs.filter((c) => {
       if (districtFilter && (c.district || '').trim() !== districtFilter) return false;
       if (!q) return true;
       return (
@@ -238,15 +297,15 @@ export function JoinClubPage({ embedded = false }: { embedded?: boolean }) {
         (c.clubCode || '').toLowerCase().includes(q)
       );
     });
-  }, [clubs, searchText, districtFilter]);
+  }, [joinableClubs, searchText, districtFilter]);
 
   const availableDistricts = useMemo(() => {
     const set = new Set<string>();
-    for (const c of clubs) {
+    for (const c of joinableClubs) {
       if (c.district?.trim()) set.add(c.district.trim());
     }
     return [...set].sort((a, b) => a.localeCompare(b, 'bn'));
-  }, [clubs]);
+  }, [joinableClubs]);
 
   const handleCodeSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -305,51 +364,65 @@ export function JoinClubPage({ embedded = false }: { embedded?: boolean }) {
         })}
       </div>
 
-      {matchedClub && (
-        <div className="auth-card-enter space-y-3 rounded-2xl border border-[#059669]/30 bg-emerald-50/85 p-4 dark:border-emerald-400/25 dark:bg-emerald-950/55">
-          <div className="flex items-start justify-between gap-2">
-            <div className="flex min-w-0 items-start gap-2.5">
-              <span className="auth-check-pop mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-[#059669] text-white">
-                <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-              </span>
-              <div className="min-w-0">
-                <h2 className="truncate text-base font-bold text-[#065F46] dark:text-emerald-200">
-                  {matchedClub.clubNameBn}
-                </h2>
-                <p className="mt-0.5 text-xs text-[#47635A] dark:text-emerald-100/75">
-                  {matchedClub.district}
-                  {matchedClub.memberCount ? ` · ${toBanglaDigits(matchedClub.memberCount)} সদস্য` : ''}
-                  {' · সদস্য আবেদন'}
-                </p>
+      {matchedClub && (() => {
+        const matchedIsMember = isOwnOrMemberClub(matchedClub.clubId, matchedClub.slug);
+        return (
+          <div className="auth-card-enter space-y-3 rounded-2xl border border-[#059669]/30 bg-emerald-50/85 p-4 dark:border-emerald-400/25 dark:bg-emerald-950/55">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex min-w-0 items-start gap-2.5">
+                <span className="auth-check-pop mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-[#059669] text-white">
+                  <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <h2 className="truncate text-base font-bold text-[#065F46] dark:text-emerald-200">
+                    {matchedClub.clubNameBn}
+                  </h2>
+                  <p className="mt-0.5 text-xs text-[#47635A] dark:text-emerald-100/75">
+                    {matchedClub.district}
+                    {matchedClub.memberCount ? ` · ${toBanglaDigits(matchedClub.memberCount)} সদস্য` : ''}
+                    {matchedIsMember ? ' · আপনার ক্লাব' : ' · সদস্য আবেদন'}
+                  </p>
+                </div>
               </div>
+              <button
+                type="button"
+                onClick={() => setMatchedClub(null)}
+                className="flex h-8 w-8 items-center justify-center rounded-xl text-[#47635A] transition-colors hover:bg-white/80 dark:text-emerald-200/75 dark:hover:bg-white/10"
+                aria-label="বন্ধ করুন"
+              >
+                <X className="h-4 w-4" />
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => setMatchedClub(null)}
-              className="flex h-8 w-8 items-center justify-center rounded-xl text-[#47635A] transition-colors hover:bg-white/80 dark:text-emerald-200/75 dark:hover:bg-white/10"
-              aria-label="বন্ধ করুন"
-            >
-              <X className="h-4 w-4" />
-            </button>
+            <div className="flex gap-2">
+              {matchedIsMember ? (
+                <button
+                  type="button"
+                  onClick={() => enterClub(matchedClub.clubId, matchedClub.slug)}
+                  className="inline-flex min-h-[46px] flex-1 items-center justify-center gap-1.5 rounded-2xl bg-gradient-to-r from-[#059669] to-[#047857] px-4 text-xs font-semibold text-white shadow-md shadow-[#059669]/20 transition-all hover:-translate-y-0.5"
+                >
+                  <LogIn className="h-4 w-4" />
+                  <span>ঢুকুন</span>
+                </button>
+              ) : (
+                <Link
+                  to={`/c/${matchedClub.slug}/apply${matchedClub.inviteId ? `?invite=${encodeURIComponent(matchedClub.inviteId)}` : ''}`}
+                  className="inline-flex min-h-[46px] flex-1 items-center justify-center gap-1.5 rounded-2xl bg-gradient-to-r from-[#059669] to-[#047857] px-4 text-xs font-semibold text-white shadow-md shadow-[#059669]/20 transition-all hover:-translate-y-0.5"
+                >
+                  <UserPlus className="h-4 w-4" />
+                  <span>আবেদন করুন</span>
+                </Link>
+              )}
+              <Link
+                to={`/c/${matchedClub.slug}${matchedClub.inviteId ? `?invite=${encodeURIComponent(matchedClub.inviteId)}` : ''}`}
+                className="inline-flex min-h-[46px] items-center justify-center gap-1 rounded-2xl border border-[#10231C]/12 bg-white px-3.5 text-xs font-semibold text-[#10231C] transition-colors hover:bg-[#F3F6F5] dark:border-emerald-200/15 dark:bg-white/10 dark:text-emerald-50 dark:hover:bg-white/15"
+              >
+                <span>দেখুন</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
           </div>
-          <div className="flex gap-2">
-            <Link
-              to={`/c/${matchedClub.slug}/apply${matchedClub.inviteId ? `?invite=${encodeURIComponent(matchedClub.inviteId)}` : ''}`}
-              className="inline-flex min-h-[46px] flex-1 items-center justify-center gap-1.5 rounded-2xl bg-gradient-to-r from-[#059669] to-[#047857] px-4 text-xs font-semibold text-white shadow-md shadow-[#059669]/20 transition-all hover:-translate-y-0.5"
-            >
-              <UserPlus className="h-4 w-4" />
-              <span>আবেদন করুন</span>
-            </Link>
-            <Link
-              to={`/c/${matchedClub.slug}${matchedClub.inviteId ? `?invite=${encodeURIComponent(matchedClub.inviteId)}` : ''}`}
-              className="inline-flex min-h-[46px] items-center justify-center gap-1 rounded-2xl border border-[#10231C]/12 bg-white px-3.5 text-xs font-semibold text-[#10231C] transition-colors hover:bg-[#F3F6F5] dark:border-emerald-200/15 dark:bg-white/10 dark:text-emerald-50 dark:hover:bg-white/15"
-            >
-              <span>দেখুন</span>
-              <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
-          </div>
-        </div>
-      )}
+        );
+      })()}
 
       {tab === 'search' && (
         <div className="space-y-3">
@@ -395,9 +468,23 @@ export function JoinClubPage({ embedded = false }: { embedded?: boolean }) {
               ))}
             </div>
           ) : filteredClubs.length === 0 ? (
-            <p className="rounded-2xl border border-dashed border-[#10231C]/15 px-4 py-6 text-center text-xs text-[#47635A] dark:border-emerald-200/18 dark:text-emerald-100/65">
-              কোনো ক্লাব পাওয়া যায়নি।
-            </p>
+            <div className="space-y-3 rounded-2xl border border-dashed border-[#10231C]/15 px-4 py-6 text-center text-xs text-[#47635A] dark:border-emerald-200/18 dark:text-emerald-100/65">
+              <p>
+                {clubs.length > 0 && joinableClubs.length === 0 && !searchText && !districtFilter
+                  ? 'আপনি ইতিমধ্যেই তালিকাভুক্ত সব ক্লাবের সদস্য।'
+                  : 'যোগ দেওয়ার মতো কোনো ক্লাব পাওয়া যায়নি।'}
+              </p>
+              {clubs.length > 0 && joinableClubs.length === 0 && memberClubIds.size > 0 && (
+                <button
+                  type="button"
+                  onClick={() => enterClub(Array.from(memberClubIds)[0])}
+                  className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-[#059669] px-4 text-xs font-semibold text-white hover:bg-[#065F46]"
+                >
+                  <LogIn className="h-3.5 w-3.5" />
+                  <span>ঢুকুন</span>
+                </button>
+              )}
+            </div>
           ) : (
             <>
               <div className="max-h-[300px] divide-y divide-[#10231C]/8 overflow-y-auto rounded-2xl border border-[#10231C]/10 bg-white/95 dark:divide-emerald-200/10 dark:border-emerald-200/12 dark:bg-[#081712]/85">

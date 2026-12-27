@@ -1,15 +1,19 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { ExternalLink, Globe, MapPin, Search } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { ExternalLink, Globe, LogIn, MapPin, Search } from 'lucide-react';
 import { collection, getDocs, limit, query, where } from 'firebase/firestore';
 import { EmptyState } from '../components/DesignSystem';
 import { useAuth } from '../context/AuthContext';
+import { usePlatform } from '../context/PlatformContext';
 import { useSettings } from '../context/SettingsContext';
 import { db } from '../lib/firebase';
 import { formatCount } from '../lib/format';
+import { AccountStatus } from '../types/club';
+import { OWNER_CLUB_ID, OWNER_CLUB_SLUG } from '../types/platform';
 
 interface PublicClubSummary {
   slug: string;
+  clubId?: string;
   clubNameBn?: string;
   clubNameEn?: string;
   district?: string;
@@ -20,7 +24,9 @@ interface PublicClubSummary {
 }
 
 export function ClubNetworkPage() {
-  const { firebaseUser } = useAuth();
+  const navigate = useNavigate();
+  const { firebaseUser, profile } = useAuth();
+  const { memberships, switchClub } = usePlatform();
   const { t, language } = useSettings();
   const [clubs, setClubs] = useState<PublicClubSummary[]>([]);
   const [loading, setLoading] = useState(true);
@@ -41,6 +47,7 @@ export function ClubNetworkPage() {
         if (slugsSnap) {
           for (const d of slugsSnap.docs) {
             const data = d.data() as {
+              clubId?: string;
               clubNameBn?: string;
               clubNameEn?: string;
               district?: string;
@@ -51,6 +58,7 @@ export function ClubNetworkPage() {
             if (data.active === false) continue;
             merged.set(d.id, {
               slug: d.id,
+              clubId: data.clubId,
               clubNameBn: data.clubNameBn,
               clubNameEn: data.clubNameEn,
               district: data.district,
@@ -72,6 +80,7 @@ export function ClubNetworkPage() {
               const existing = merged.get(d.id);
               merged.set(d.id, {
                 slug: d.id,
+                clubId: data.clubId || existing?.clubId,
                 clubNameBn: data.clubNameBn || existing?.clubNameBn,
                 clubNameEn: data.clubNameEn || existing?.clubNameEn,
                 district: data.district || existing?.district,
@@ -196,29 +205,71 @@ export function ClubNetworkPage() {
         />
       ) : (
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
-          {filtered.map((c) => (
-            <article key={c.slug} className="list-card flex flex-col justify-between rounded-[20px] p-4">
-              <div>
-                <p className="text-base font-bold text-[#10231C]">
-                  {language === 'en' ? c.clubNameEn || c.clubNameBn || c.slug : c.clubNameBn || c.clubNameEn || c.slug}
-                </p>
-                {c.district && (
-                  <p className="mt-0.5 inline-flex items-center gap-1 text-xs font-semibold text-[#059669]">
-                    <MapPin className="h-3.5 w-3.5" />
-                    <span>{c.district}</span>
-                  </p>
-                )}
-                {c.tagline && <p className="mt-1.5 text-xs text-[#47635A] line-clamp-2">{c.tagline}</p>}
-              </div>
-              <Link
-                to={`/c/${encodeURIComponent(c.slug)}`}
-                className="mt-3 inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-[#ECFDF5] text-xs font-bold text-[#065F46]"
-              >
-                <span>{t('পাবলিক পেজ দেখুন', 'View public page')}</span>
-                <ExternalLink className="h-3.5 w-3.5" />
-              </Link>
-            </article>
-          ))}
+          {filtered.map((c) => {
+            const hasApprovedOwner =
+              Boolean(firebaseUser) &&
+              profile?.status === AccountStatus.APPROVED &&
+              Boolean(profile?.role);
+            const cleanSlug = (c.slug || '').trim().toLowerCase();
+            const matchedMem = memberships.find(
+              (m) =>
+                m.status === 'active' &&
+                ((c.clubId && m.clubId === c.clubId) ||
+                  (m.clubSlug || '').trim().toLowerCase() === cleanSlug),
+            );
+            const isMember = Boolean(
+              matchedMem || (cleanSlug === OWNER_CLUB_SLUG && hasApprovedOwner),
+            );
+            const targetClubId =
+              matchedMem?.clubId ||
+              c.clubId ||
+              (cleanSlug === OWNER_CLUB_SLUG ? OWNER_CLUB_ID : '');
+            return (
+              <article key={c.slug} className="list-card flex flex-col justify-between rounded-[20px] p-4">
+                <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="text-base font-bold text-[#10231C]">
+                      {language === 'en' ? c.clubNameEn || c.clubNameBn || c.slug : c.clubNameBn || c.clubNameEn || c.slug}
+                    </p>
+                    {isMember && (
+                      <span className="shrink-0 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-bold text-[#065F46]">
+                        {t('আপনার ক্লাব', 'Joined')}
+                      </span>
+                    )}
+                  </div>
+                  {c.district && (
+                    <p className="mt-0.5 inline-flex items-center gap-1 text-xs font-semibold text-[#059669]">
+                      <MapPin className="h-3.5 w-3.5" />
+                      <span>{c.district}</span>
+                    </p>
+                  )}
+                  {c.tagline && <p className="mt-1.5 text-xs text-[#47635A] line-clamp-2">{c.tagline}</p>}
+                </div>
+                <div className="mt-3 flex gap-2">
+                  {isMember && targetClubId && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        switchClub(targetClubId);
+                        navigate(targetClubId === OWNER_CLUB_ID ? '/home' : '/club-app');
+                      }}
+                      className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#059669] px-3 text-xs font-bold text-white hover:bg-[#065F46]"
+                    >
+                      <LogIn className="h-3.5 w-3.5" />
+                      <span>{t('ঢুকুন', 'Enter')}</span>
+                    </button>
+                  )}
+                  <Link
+                    to={`/c/${encodeURIComponent(c.slug)}`}
+                    className={`inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-[#ECFDF5] px-3 text-xs font-bold text-[#065F46] ${isMember ? '' : 'w-full'}`}
+                  >
+                    <span>{t('পাবলিক পেজ দেখুন', 'View public page')}</span>
+                    <ExternalLink className="h-3.5 w-3.5" />
+                  </Link>
+                </div>
+              </article>
+            );
+          })}
         </div>
       )}
     </div>
