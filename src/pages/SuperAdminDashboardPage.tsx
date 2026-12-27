@@ -1797,6 +1797,7 @@ export function SuperAdminDashboardPage() {
           sellModeEnabled: nextSellMode,
           pricingVisible: nextPricingVisible,
           facebookLoginEnabled: Boolean(settingsDraft.facebookLoginEnabled),
+          maxClubsPerOwner: Math.max(1, Math.min(50, Math.floor(Number(settingsDraft.maxClubsPerOwner || 1)))),
           landingHeroEyebrow: settingsDraft.landingHeroEyebrow.trim(),
           landingHeroCtaLabel: settingsDraft.landingHeroCtaLabel.trim(),
           landingMemberFreeNote: settingsDraft.landingMemberFreeNote.trim(),
@@ -4215,6 +4216,33 @@ export function SuperAdminDashboardPage() {
                     </span>
                   </span>
                 </label>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#10231C]/12 bg-[#F6FAF8] p-3.5 text-xs dark:border-white/10 dark:bg-white/[0.04]">
+                  <div className="min-w-0 flex-1">
+                    <p className="font-bold text-[#10231C] dark:text-white">
+                      প্রতি ব্যবহারকারী সর্বোচ্চ ক্লাব তৈরির সীমা
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-[#47635A] dark:text-slate-400">
+                      ডিফল্ট ১টি। অ্যাডমিন চাইলে যেকোনো সময় বাড়িয়ে একাধিক ক্লাব খোলার অনুমতি দিতে পারবেন।
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <input
+                      type="number"
+                      min={1}
+                      max={50}
+                      value={settingsDraft.maxClubsPerOwner ?? 1}
+                      onChange={(e) =>
+                        setSettingsDraft((p) => ({
+                          ...p,
+                          maxClubsPerOwner: Math.max(1, Math.min(50, Number(e.target.value) || 1)),
+                        }))
+                      }
+                      className="min-h-[40px] w-20 rounded-xl border border-[#10231C]/15 bg-white px-3 text-center text-sm font-bold tabular-nums text-[#10231C] dark:border-white/15 dark:bg-[#0D241B] dark:text-white"
+                    />
+                    <span className="text-[11px] font-semibold text-[#47635A] dark:text-slate-300">টি ক্লাব</span>
+                  </div>
+                </div>
               </div>
 
               {/* Hero Banner Upload & Reset */}

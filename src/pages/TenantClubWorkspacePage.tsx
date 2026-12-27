@@ -49,6 +49,8 @@ import { BrandMark } from '../components/BrandMark';
 import { ClubFeedView } from '../components/ClubFeedView';
 import { ClubInviteTools } from '../components/ClubInviteTools';
 import { ClubSwitcher } from '../components/ClubSwitcher';
+import { MonthlyRolePerformanceReport } from '../components/MonthlyRolePerformanceReport';
+import { TenantRoleHistoryAndTransfer } from '../components/TenantRoleHistoryAndTransfer';
 import { XadikFooter } from '../components/XadikFooter';
 import { markCleanLogout, useAuth } from '../context/AuthContext';
 import { usePlatform } from '../context/PlatformContext';
@@ -73,7 +75,7 @@ import {
   type TenantNotice,
 } from '../types/platform';
 
-type TenantTab = 'home' | 'feed' | 'members' | 'finance' | 'notices' | 'chat' | 'settings';
+type TenantTab = 'home' | 'feed' | 'members' | 'finance' | 'notices' | 'chat' | 'committee' | 'settings';
 
 export function TenantClubWorkspacePage() {
   const { firebaseUser, profile, logout } = useAuth();
@@ -82,6 +84,8 @@ export function TenantClubWorkspacePage() {
     plans,
     activeClub,
     activeClubId,
+    activeClubLoading,
+    platformReady,
     activeMembership,
     activeClubStatus,
     activeDaysRemaining,
@@ -445,7 +449,19 @@ export function TenantClubWorkspacePage() {
 
   const totalBalance = totalIncome - totalExpense;
 
-  if (!activeClub || !firebaseUser) {
+  if (!firebaseUser || !platformReady || (activeClubId && !activeClub) || (activeClubLoading && !activeClub)) {
+    return (
+      <div className="relative z-10 flex min-h-dvh items-center justify-center px-4">
+        <div className="glass-surface w-full max-w-sm rounded-[24px] p-7 text-center">
+          <div className="mx-auto h-10 w-10 animate-spin rounded-full border-3 border-[#059669]/20 border-t-[#059669]" />
+          <p className="mt-4 text-sm font-bold text-[#10231C]">আপনার ক্লাব লোড হচ্ছে…</p>
+          <p className="mt-1 text-xs text-[#47635A]">অনুগ্রহ করে একটু অপেক্ষা করুন</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!activeClub) {
     return (
       <div className="relative z-10 flex min-h-dvh items-center justify-center px-4">
         <div className="glass-surface w-full max-w-md rounded-[24px] p-6 text-center">
@@ -964,6 +980,7 @@ export function TenantClubWorkspacePage() {
     { id: 'finance', label: isCommitteeView ? 'হিসাব' : 'আমার চাঁদা', icon: Wallet },
     { id: 'notices', label: 'নোটিশ', icon: Megaphone },
     { id: 'chat', label: 'চ্যাট', icon: MessageCircle },
+    { id: 'committee', label: 'কমিটি ও রিপোর্ট', icon: ShieldCheck },
     { id: 'settings', label: 'সেটিংস', icon: Settings },
   ];
 
@@ -2091,6 +2108,22 @@ export function TenantClubWorkspacePage() {
           />
         )}
 
+        {/* COMMITTEE HISTORY, ROLE TRANSFER & MONTHLY PERFORMANCE REPORT */}
+        {tab === 'committee' && (
+          <div className="space-y-5">
+            <TenantRoleHistoryAndTransfer
+              club={activeClub}
+              members={members}
+              isPresident={isPresident}
+              onNotice={showNotice}
+            />
+            <MonthlyRolePerformanceReport
+              clubId={activeClub.id}
+              clubNameBn={activeClub.nameBn}
+            />
+          </div>
+        )}
+
         {/* NOTICES TAB */}
         {tab === 'notices' && (
           <div className="space-y-4">
@@ -2447,6 +2480,14 @@ export function TenantClubWorkspacePage() {
                   <p className="mt-1 text-xs text-[#47635A]">
                     ক্লাবে আপনার নির্ধারিত পদ: <strong className="text-[#065F46]">{ROLE_META[effectiveRole].label}</strong> · মাসিক চাঁদার হার: <strong>৳{toBanglaDigits(activeClub.chandaAmount || 0)}</strong>
                   </p>
+                  <button
+                    type="button"
+                    onClick={() => setTab('committee')}
+                    className="tap-scale mt-3 inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#059669]/25 bg-emerald-50 px-3.5 text-xs font-bold text-[#065F46]"
+                  >
+                    <ShieldCheck className="h-4 w-4" />
+                    <span>কমিটির ইতিহাস ও মাসিক রিপোর্ট</span>
+                  </button>
                 </section>
                 <div className="glass-surface flex items-center justify-between gap-3 rounded-2xl p-4">
                   <p className="text-xs text-[#47635A]">

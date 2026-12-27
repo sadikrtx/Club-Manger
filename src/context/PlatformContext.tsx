@@ -82,6 +82,7 @@ interface PlatformContextValue {
   pendingMemberships: ClubMembership[];
   activeClubId: string;
   activeClub: ClubRecord | null;
+  activeClubLoading: boolean;
   activeMembership: ClubMembership | null;
   isOwnerClubActive: boolean;
   activeClubStatus: ReturnType<typeof getEffectiveClubStatus> | null;
@@ -184,6 +185,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
   const [pendingMemberships, setPendingMemberships] = useState<ClubMembership[]>([]);
   const [activeClubId, setActiveClubId] = useState<string>(() => readStoredActiveClubId());
   const [activeClubDoc, setActiveClubDoc] = useState<ClubRecord | null>(null);
+  const [activeClubLoading, setActiveClubLoading] = useState(false);
   const [superAdminRecord, setSuperAdminRecord] = useState<SuperAdminRecord | null>(null);
   const [superAdminEmailEntry, setSuperAdminEmailEntry] = useState<SuperAdminEmailEntry | null>(null);
   const [superAdminBootstrap, setSuperAdminBootstrap] = useState<SuperAdminBootstrapState | null>(null);
@@ -194,6 +196,12 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
   const [readBroadcastIds, setReadBroadcastIds] = useState<Set<string>>(new Set());
   const [membershipsLoaded, setMembershipsLoaded] = useState(false);
   const migratedRef = useRef(false);
+  const recentlyCreatedClubRef = useRef<{
+    clubId: string;
+    club: ClubRecord;
+    membership: ClubMembership;
+    expiresAt: number;
+  } | null>(null);
 
   const hasApprovedOwnerClubProfile =
     Boolean(firebaseUser) &&
@@ -511,7 +519,17 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
           id: d.id,
           ...(d.data() as Omit<ClubMembership, 'id'>),
         }));
-        setMemberships(all.filter((m) => m.status === 'active'));
+        const liveList = all.filter((m) => m.status === 'active');
+        const recent = recentlyCreatedClubRef.current;
+        if (
+          recent &&
+          Date.now() < recent.expiresAt &&
+          !liveList.some((m) => m.clubId === recent.clubId)
+        ) {
+          setMemberships([recent.membership, ...liveList]);
+        } else {
+          setMemberships(liveList);
+        }
         setPendingMemberships(all.filter((m) => m.status === 'pending' || m.status === 'rejected'));
         setMembershipsLoaded(true);
       },
@@ -524,19 +542,33 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
     return unsub;
   }, [firebaseUser]);
 
-  // Pick default active club cleanly
+  // Pick default active club cleanly without wiping a freshly created club
   useEffect(() => {
     if (!firebaseUser) {
       setActiveClubId('');
       return;
     }
+    const recent = recentlyCreatedClubRef.current;
+    const recentActive =
+      recent && Date.now() < recent.expiresAt ? recent.clubId : '';
     const stored = readStoredActiveClubId();
     const validStored =
       (stored === OWNER_CLUB_ID && hasApprovedOwnerClubProfile) ||
-      memberships.some((m) => m.clubId === stored);
+      memberships.some((m) => m.clubId === stored) ||
+      (Boolean(stored) && (stored === recentActive || stored === activeClubDoc?.id));
 
     if (validStored && stored) {
       if (activeClubId !== stored) setActiveClubId(stored);
+      return;
+    }
+
+    if (recentActive) {
+      if (activeClubId !== recentActive) setActiveClubId(recentActive);
+      writeStoredActiveClubId(recentActive);
+      return;
+    }
+
+    if (!membershipsLoaded) {
       return;
     }
 
@@ -550,13 +582,22 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
     } else {
       setActiveClubId('');
     }
-  }, [firebaseUser, hasApprovedOwnerClubProfile, memberships, activeClubId]);
+  }, [firebaseUser, hasApprovedOwnerClubProfile, memberships, membershipsLoaded, activeClubId, activeClubDoc?.id]);
 
   // Listen to active club document
   useEffect(() => {
     if (!firebaseUser || !activeClubId) {
       setActiveClubDoc(null);
+      setActiveClubLoading(false);
       return;
+    }
+    const recent = recentlyCreatedClubRef.current;
+    const hasRecentMatch = Boolean(recent && recent.clubId === activeClubId && Date.now() < recent.expiresAt);
+    if (hasRecentMatch && recent) {
+      setActiveClubDoc((prev) => (prev?.id === activeClubId ? prev : recent.club));
+      setActiveClubLoading(false);
+    } else {
+      setActiveClubLoading(true);
     }
     const unsub = onSnapshot(
       doc(db, 'clubs', activeClubId),
@@ -566,18 +607,27 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
             id: snap.id,
             ...(snap.data() as Omit<ClubRecord, 'id'>),
           });
+          setActiveClubLoading(false);
         } else if (activeClubId === OWNER_CLUB_ID) {
           setActiveClubDoc(makeFallbackOwnerClub());
+          setActiveClubLoading(false);
+        } else if (hasRecentMatch && recent) {
+          setActiveClubDoc(recent.club);
+          setActiveClubLoading(false);
         } else {
           setActiveClubDoc(null);
+          setActiveClubLoading(false);
         }
       },
       () => {
         if (activeClubId === OWNER_CLUB_ID) {
           setActiveClubDoc(makeFallbackOwnerClub());
+        } else if (hasRecentMatch && recent) {
+          setActiveClubDoc(recent.club);
         } else {
           setActiveClubDoc(null);
         }
+        setActiveClubLoading(false);
       },
     );
     return unsub;
@@ -624,7 +674,11 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
 
   const activeClub = useMemo<ClubRecord | null>(() => {
     if (!activeClubId) return null;
-    if (activeClubDoc) return activeClubDoc;
+    if (activeClubDoc && activeClubDoc.id === activeClubId) return activeClubDoc;
+    const recent = recentlyCreatedClubRef.current;
+    if (recent && recent.clubId === activeClubId && Date.now() < recent.expiresAt) {
+      return recent.club;
+    }
     if (activeClubId === OWNER_CLUB_ID) return makeFallbackOwnerClub();
     return null;
   }, [activeClubId, activeClubDoc]);
@@ -780,6 +834,11 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const isSuperAdmin = Boolean(
+    firebaseUser &&
+      (superAdminRecord?.active || (firebaseUser.emailVerified && superAdminEmailEntry?.active)),
+  );
+
   const createClub = useCallback(
     async (input: CreateClubInput): Promise<ClubRecord> => {
       if (!firebaseUser) {
@@ -798,6 +857,19 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       }
       if (!mobile || mobile.length < 10) {
         throw new Error('সঠিক মোবাইল নম্বর লিখুন।');
+      }
+
+      // Enforce Super Admin maxClubsPerOwner limit (Super Admins are exempt)
+      if (!isSuperAdmin) {
+        const limitMax = Math.max(1, Number(platformSettings.maxClubsPerOwner || 1));
+        const ownedCount = memberships.filter(
+          (m) => m.status === 'active' && m.role === ClubRole.PRESIDENT && m.clubId !== OWNER_CLUB_ID,
+        ).length;
+        if (ownedCount >= limitMax) {
+          throw new Error(
+            `একটি অ্যাকাউন্ট থেকে সর্বোচ্চ ${limitMax}টি ক্লাব খোলা যাবে। অতিরিক্ত ক্লাব খুলতে অ্যাডমিনের অনুমতি নিন।`,
+          );
+        }
       }
 
       // Compute unique slug
@@ -842,6 +914,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
         presidentName: presidentName.slice(0, 100),
         presidentEmail: presidentEmail.slice(0, 128),
         presidentMobile: mobile.slice(0, 30),
+        createdByUid: firebaseUser.uid,
         isOwnerClub: false,
         lifetimeFree: false,
         planId: chosenPlan.id,
@@ -942,6 +1015,43 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       });
 
       await batch.commit();
+      const createdRecord = {
+        ...clubPayload,
+        trialEndsAt,
+        lastActiveAt: null,
+      } as unknown as ClubRecord;
+
+      const optimisticMembership: ClubMembership = {
+        id: `${firebaseUser.uid}_${clubId}`,
+        uid: firebaseUser.uid,
+        clubId,
+        clubNameBn: nameBn.slice(0, 140),
+        clubSlug: slug,
+        role: ClubRole.PRESIDENT,
+        status: 'active',
+        memberId: memberRef.id,
+        memberNumber: 'CLB-001',
+        userName: presidentName.slice(0, 100),
+        userEmail: presidentEmail.slice(0, 128),
+      };
+
+      // Populate optimistic cache BEFORE navigate so dashboard loads immediately with zero blank flash
+      recentlyCreatedClubRef.current = {
+        clubId,
+        club: createdRecord,
+        membership: optimisticMembership,
+        expiresAt: Date.now() + 15000,
+      };
+      writeStoredActiveClubId(clubId);
+      setActiveClubDoc(createdRecord);
+      setActiveClubLoading(false);
+      setMemberships((prev) => [
+        optimisticMembership,
+        ...prev.filter((m) => m.clubId !== clubId),
+      ]);
+      setActiveClubId(clubId);
+
+      // Sync public snapshot in the background (non-blocking)
       void syncPublicClubSnapshot({
         slug,
         clubId,
@@ -959,15 +1069,10 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
         updatedBy: firebaseUser.uid,
         createIfMissing: true,
       });
-      switchClub(clubId);
 
-      return {
-        ...clubPayload,
-        trialEndsAt,
-        lastActiveAt: null,
-      } as unknown as ClubRecord;
+      return createdRecord;
     },
-    [firebaseUser, profile, plans, switchClub],
+    [firebaseUser, profile, plans, memberships, isSuperAdmin, platformSettings.maxClubsPerOwner],
   );
 
   const leaveClub = useCallback(
@@ -1100,10 +1205,6 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
   const superAdminUnverifiedEmail = Boolean(
     firebaseUser && !firebaseUser.emailVerified && !superAdminRecord?.active,
   );
-  const isSuperAdmin = Boolean(
-    firebaseUser &&
-      (superAdminRecord?.active || (firebaseUser.emailVerified && superAdminEmailEntry?.active)),
-  );
   const [platformReadyTimeout, setPlatformReadyTimeout] = useState(false);
   useEffect(() => {
     const id = window.setTimeout(() => setPlatformReadyTimeout(true), 2500);
@@ -1128,6 +1229,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       pendingMemberships,
       activeClubId,
       activeClub,
+      activeClubLoading,
       activeMembership,
       isOwnerClubActive,
       activeClubStatus,
@@ -1161,6 +1263,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       pendingMemberships,
       activeClubId,
       activeClub,
+      activeClubLoading,
       activeMembership,
       isOwnerClubActive,
       activeClubStatus,

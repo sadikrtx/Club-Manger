@@ -58,6 +58,8 @@ export function UserProfilePage({ onToast }: UserProfilePageProps) {
   const membersCtx = useOptionalMembers();
   const members = membersCtx?.members ?? [];
   const [myRoleHistory, setMyRoleHistory] = useState<RoleChangeHistoryEntry[]>([]);
+  const [myPostCount, setMyPostCount] = useState(0);
+  const [myCommentCount, setMyCommentCount] = useState(0);
   const [editOpen, setEditOpen] = useState(false);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
@@ -96,6 +98,28 @@ export function UserProfilePage({ onToast }: UserProfilePageProps) {
       () => setMyRoleHistory([]),
     );
   }, [firebaseUser?.uid, currentClubId]);
+
+  useEffect(() => {
+    if (!firebaseUser?.uid) {
+      setMyPostCount(0);
+      setMyCommentCount(0);
+      return;
+    }
+    const uPosts = onSnapshot(
+      query(collection(db, 'clubPosts'), where('authorUid', '==', firebaseUser.uid), limit(100)),
+      (snap) => setMyPostCount(snap.size),
+      () => setMyPostCount(0),
+    );
+    const uComments = onSnapshot(
+      query(collection(db, 'clubPostComments'), where('authorUid', '==', firebaseUser.uid), limit(100)),
+      (snap) => setMyCommentCount(snap.size),
+      () => setMyCommentCount(0),
+    );
+    return () => {
+      uPosts();
+      uComments();
+    };
+  }, [firebaseUser?.uid]);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const quickPhotoInputRef = useRef<HTMLInputElement>(null);
@@ -550,6 +574,17 @@ export function UserProfilePage({ onToast }: UserProfilePageProps) {
             })}
           </div>
         )}
+
+        <div className="grid grid-cols-2 gap-2.5 border-t border-[#10231C]/8 pt-3">
+          <div className="rounded-2xl bg-[#F7FAF8] px-3.5 py-2.5">
+            <p className="text-[11px] font-semibold text-[#47635A]">আমার প্রকাশিত পোস্ট (রিড-অনলি)</p>
+            <p className="mt-0.5 text-lg font-bold tabular-nums text-[#065F46]">{myPostCount}</p>
+          </div>
+          <div className="rounded-2xl bg-[#F7FAF8] px-3.5 py-2.5">
+            <p className="text-[11px] font-semibold text-[#47635A]">আমার মন্তব্য (রিড-অনলি)</p>
+            <p className="mt-0.5 text-lg font-bold tabular-nums text-[#065F46]">{myCommentCount}</p>
+          </div>
+        </div>
       </section>
 
       {/* Login & Security (linking, password, Gmail transfer, verification) */}

@@ -28,17 +28,14 @@ import {
 import { toBanglaDigits } from '../lib/format';
 import { isValidBdMobile } from '../lib/members';
 import { BD_DIVISIONS_DISTRICTS } from '../types/features2';
-import {
-  CLUB_TYPE_LABELS,
-  type ClubType,
-  slugifyClubName,
-} from '../types/platform';
+import { CLUB_TYPE_LABELS, OWNER_CLUB_ID, type ClubType, slugifyClubName } from '../types/platform';
+import { ClubRole } from '../types/club';
 
 const CLUB_TYPES: ClubType[] = ['sports', 'social', 'student', 'mixed'];
 
 export function CreateClubPage() {
   const { firebaseUser, profile } = useAuth();
-  const { platformSettings, platformLogoUrl, plans, createClub } = usePlatform();
+  const { platformSettings, platformLogoUrl, plans, memberships, isSuperAdmin, createClub } = usePlatform();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -66,6 +63,12 @@ export function CreateClubPage() {
   const [logoBusy, setLogoBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  const maxClubsAllowed = Math.max(1, Number(platformSettings.maxClubsPerOwner || 1));
+  const ownedClubCount = memberships.filter(
+    (m) => m.status === 'active' && m.role === ClubRole.PRESIDENT && m.clubId !== OWNER_CLUB_ID,
+  ).length;
+  const reachedClubLimit = Boolean(firebaseUser && !isSuperAdmin && ownedClubCount >= maxClubsAllowed);
 
   const theme = getClubThemePreset(themeColor);
   const previewSlug = slugifyClubName(customSlug || nameEn || 'my-club');
@@ -121,7 +124,7 @@ export function CreateClubPage() {
     }
     setSubmitting(true);
     try {
-      await createClub({
+      const created = await createClub({
         nameBn,
         nameEn,
         district,
@@ -133,7 +136,7 @@ export function CreateClubPage() {
         logoDataUrl: logoDataUrl || undefined,
         themeColor,
       });
-      navigate('/club-app', { replace: true });
+      navigate('/club-app', { replace: true, state: { justCreatedClubId: created.id } });
     } catch (err) {
       setError(
         err instanceof Error
@@ -272,6 +275,30 @@ export function CreateClubPage() {
                 className="flex min-h-[50px] w-full items-center justify-center rounded-2xl border border-[#10231C]/12 bg-white px-5 text-sm font-semibold text-[#10231C] hover:bg-[#F3F6F5] dark:border-emerald-200/15 dark:bg-white/6 dark:text-emerald-50"
               >
                 লগইন করুন
+              </Link>
+            </div>
+          </div>
+        ) : reachedClubLimit ? (
+          <div className="mx-auto mt-8 max-w-md rounded-[26px] border border-amber-200 bg-white p-6 text-center shadow-sm dark:border-amber-500/30 dark:bg-[#0B1F17]">
+            <Building2 className="mx-auto h-10 w-10 text-amber-600" />
+            <h2 className="mt-3 text-lg font-bold text-[#10231C] dark:text-white">
+              ক্লাব তৈরির সীমা পূর্ণ হয়েছে
+            </h2>
+            <p className="mt-1.5 text-sm text-[#47635A] dark:text-emerald-100/75">
+              বর্তমানে একটি অ্যাকাউন্ট থেকে সর্বোচ্চ {toBanglaDigits(maxClubsAllowed)}টি ক্লাব খোলা যাবে। অতিরিক্ত ক্লাব খুলতে সুপার অ্যাডমিনের অনুমতি নিন।
+            </p>
+            <div className="mt-5 flex flex-col gap-2.5">
+              <Link
+                to="/club-app"
+                className="flex min-h-[48px] w-full items-center justify-center rounded-2xl bg-[#059669] px-5 text-sm font-bold text-white"
+              >
+                আমার ক্লাবে যান
+              </Link>
+              <Link
+                to="/portal"
+                className="flex min-h-[46px] w-full items-center justify-center rounded-2xl border border-[#10231C]/12 bg-white px-5 text-sm font-semibold text-[#10231C]"
+              >
+                পোর্টালে ফিরুন
               </Link>
             </div>
           </div>

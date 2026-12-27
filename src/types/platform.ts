@@ -117,6 +117,7 @@ export interface ClubRecord {
   presidentName: string;
   presidentEmail: string;
   presidentMobile: string;
+  createdByUid?: string;
   isOwnerClub: boolean;
   lifetimeFree: boolean;
   planId: string;
@@ -341,6 +342,7 @@ export interface PlatformSettings {
   sellModeEnabled: boolean;
   pricingVisible: boolean;
   facebookLoginEnabled: boolean;
+  maxClubsPerOwner: number;
   landingHeroEyebrow: string;
   landingHeroCtaLabel: string;
   landingMemberFreeNote: string;
@@ -391,6 +393,7 @@ export const DEFAULT_PLATFORM_SETTINGS: PlatformSettings = {
   sellModeEnabled: false,
   pricingVisible: false,
   facebookLoginEnabled: false,
+  maxClubsPerOwner: 1,
   landingHeroEyebrow: 'এখন সবার জন্য সম্পূর্ণ ফ্রি ও উন্মুক্ত',
   landingHeroCtaLabel: 'শুরু করুন',
   landingMemberFreeNote:

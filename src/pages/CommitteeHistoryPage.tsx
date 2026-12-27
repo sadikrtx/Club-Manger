@@ -25,6 +25,7 @@ import type { RoleChangeHistoryEntry } from '../lib/roleGovernance';
 import { ROLE_META } from '../lib/roles';
 import { ClubRole } from '../types/club';
 import { BanglaDateInput } from '../components/BanglaDateInput';
+import { MonthlyRolePerformanceReport } from '../components/MonthlyRolePerformanceReport';
 
 interface CommitteeHistoryEntry {
   id: string;
@@ -433,6 +434,11 @@ export function CommitteeHistoryPage({ onToast }: CommitteeHistoryPageProps) {
           </button>
         </form>
       </BottomSheet>
+
+      <MonthlyRolePerformanceReport
+        clubId={currentClubId}
+        clubNameBn={clubProfile?.nameBn || 'ক্লাব'}
+      />
 
       <NoticeFormSheet
         open={noticeDraftOpen}
