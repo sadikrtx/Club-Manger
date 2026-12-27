@@ -8,6 +8,7 @@ import {
   Clock,
   LogOut,
   Mail,
+  Newspaper,
   Phone,
   ShieldX,
   Sparkles,
@@ -373,6 +374,30 @@ export function PortalHomePage() {
                   >
                     <Building2 className="h-4 w-4" />
                     <span>নতুন ক্লাব তৈরি করুন</span>
+                  </Link>
+                </div>
+              </div>
+            </section>
+
+            {/* Public Clubs News Feed Entry */}
+            <section className="rounded-[24px] border border-[#10231C]/10 bg-white p-5 shadow-sm dark:border-emerald-200/12 dark:bg-[#0B1F17]">
+              <div className="flex items-start gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300">
+                  <Newspaper className="h-5 w-5" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <h2 className="text-base font-bold text-[#10231C] dark:text-white">
+                    নিউজ ফিড
+                  </h2>
+                  <p className="mt-0.5 text-xs text-[#47635A] dark:text-emerald-100/70">
+                    পাবলিক ক্লাবগুলোর সাম্প্রতিক পোস্ট, অনুষ্ঠান ও কার্যক্রম দেখুন।
+                  </p>
+                  <Link
+                    to="/feed"
+                    className="tap-scale mt-3 inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#10231C]/12 bg-[#F7FAF8] px-4 text-xs font-bold text-[#065F46] hover:bg-emerald-50 dark:border-emerald-200/15 dark:bg-white/6 dark:text-emerald-200"
+                  >
+                    <span>ফিড দেখুন</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
                   </Link>
                 </div>
               </div>

@@ -17,6 +17,7 @@ import {
   LogOut,
   Megaphone,
   MessageCircle,
+  Newspaper,
   Plus,
   QrCode,
   Search,
@@ -45,6 +46,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { BrandMark } from '../components/BrandMark';
+import { ClubFeedView } from '../components/ClubFeedView';
 import { ClubInviteTools } from '../components/ClubInviteTools';
 import { ClubSwitcher } from '../components/ClubSwitcher';
 import { XadikFooter } from '../components/XadikFooter';
@@ -71,7 +73,7 @@ import {
   type TenantNotice,
 } from '../types/platform';
 
-type TenantTab = 'home' | 'members' | 'finance' | 'notices' | 'chat' | 'settings';
+type TenantTab = 'home' | 'feed' | 'members' | 'finance' | 'notices' | 'chat' | 'settings';
 
 export function TenantClubWorkspacePage() {
   const { firebaseUser, profile, logout } = useAuth();
@@ -953,6 +955,7 @@ export function TenantClubWorkspacePage() {
 
   const navItems: Array<{ id: TenantTab; label: string; icon: typeof Home }> = [
     { id: 'home', label: 'হোম', icon: Home },
+    { id: 'feed', label: 'ফিড', icon: Newspaper },
     {
       id: 'members',
       label: isCommitteeView ? 'সদস্য' : 'আমার কার্ড',
@@ -967,13 +970,18 @@ export function TenantClubWorkspacePage() {
   const statusLabel = activeClubStatus
     ? SUBSCRIPTION_STATUS_LABELS[activeClubStatus]
     : 'সক্রিয়';
+  const clubAccent = activeClub.themeColor || '#059669';
 
   return (
     <div className="relative z-10 min-h-dvh pb-[calc(6.25rem+env(safe-area-inset-bottom))] lg:pb-8 lg:pl-[260px]">
       {/* Desktop Sidebar */}
       <aside className="glass-surface fixed bottom-3 left-3 top-3 z-30 hidden w-[236px] flex-col rounded-[24px] p-4 lg:flex">
         <div className="flex items-center gap-2.5">
-          <BrandMark monogram={deriveClubMonogram(activeClub.nameEn, activeClub.nameBn)} size="sm" />
+          <BrandMark
+            logoUrl={activeClub.logoDataUrl || undefined}
+            monogram={deriveClubMonogram(activeClub.nameEn, activeClub.nameBn)}
+            size="sm"
+          />
           <div className="min-w-0">
             <p className="truncate text-sm font-bold text-[#065F46]">{activeClub.nameBn}</p>
             <p className="truncate text-[11px] text-[#47635A]">
@@ -997,9 +1005,10 @@ export function TenantClubWorkspacePage() {
                 onClick={() => setTab(item.id)}
                 className={`tap-scale flex min-h-[42px] w-full items-center gap-2.5 rounded-xl px-3 text-sm font-semibold ${
                   active
-                    ? 'bg-[#059669] text-white shadow-sm'
+                    ? 'text-white shadow-sm'
                     : 'text-[#47635A] hover:bg-white/85 hover:text-[#10231C]'
                 }`}
+                style={active ? { backgroundColor: clubAccent } : undefined}
               >
                 <Icon className="h-4.5 w-4.5 shrink-0" />
                 <span>{item.label}</span>
@@ -1037,7 +1046,12 @@ export function TenantClubWorkspacePage() {
       <header className="glass-surface sticky top-0 z-30 flex flex-col gap-2 rounded-b-[18px] px-4 py-2.5 lg:hidden">
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
-            <BrandMark monogram={deriveClubMonogram(activeClub.nameEn, activeClub.nameBn)} size="sm" className="!h-8 !w-8" />
+            <BrandMark
+              logoUrl={activeClub.logoDataUrl || undefined}
+              monogram={deriveClubMonogram(activeClub.nameEn, activeClub.nameBn)}
+              size="sm"
+              className="!h-8 !w-8"
+            />
             <span className="truncate text-sm font-bold text-[#065F46]">
               {activeClub.nameBn}
             </span>
@@ -2064,6 +2078,17 @@ export function TenantClubWorkspacePage() {
               </>
             )}
           </div>
+        )}
+
+        {/* FEED TAB */}
+        {tab === 'feed' && (
+          <ClubFeedView
+            clubId={activeClub.id}
+            clubNameBn={activeClub.nameBn}
+            clubSlug={activeClub.slug}
+            clubLogoUrl={activeClub.logoDataUrl || ''}
+            userRole={effectiveRole}
+          />
         )}
 
         {/* NOTICES TAB */}

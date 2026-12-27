@@ -132,6 +132,8 @@ export interface ClubRecord {
   memberCount: number;
   lastActiveAt?: Timestamp | null;
   hasLogo: boolean;
+  logoDataUrl?: string;
+  themeColor?: string;
   chandaAmount: number;
   approvalThreshold: number;
   clubCode?: string;
@@ -151,6 +153,8 @@ export interface ClubSlugRecord {
   memberCount?: number;
   presidentName?: string;
   hasLogo: boolean;
+  logoDataUrl?: string;
+  themeColor?: string;
   isOwnerClub: boolean;
   active: boolean;
   createdAt?: Timestamp;

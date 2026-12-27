@@ -61,6 +61,7 @@ import { NoticesMeetingsPage } from './pages/NoticesMeetingsPage';
 import { PendingApprovalPage } from './pages/PendingApprovalPage';
 import { PendingDecisionsPage } from './pages/PendingDecisionsPage';
 import { DataDeletionPage } from './pages/DataDeletionPage';
+import { NewsFeedPage } from './pages/NewsFeedPage';
 import { PortalHomePage } from './pages/PortalHomePage';
 import { PrivacyPolicyPage } from './pages/PrivacyPolicyPage';
 import { ReportsPage } from './pages/ReportsPage';
@@ -189,6 +190,7 @@ const KNOWN_PROTECTED_PREFIXES = [
   '/network',
   '/constitution',
   '/portal',
+  '/feed',
   '/pending',
   '/club-app',
 ];
@@ -514,6 +516,7 @@ function AppRoutes() {
           <Route path="/verify/:token" element={<PublicVerifyPage />} />
           <Route path="/apply" element={<PublicApplicationPage />} />
           <Route path="/portal" element={<PortalHomePage />} />
+          <Route path="/feed" element={<NewsFeedPage standalone />} />
           <Route path="/pending" element={<PendingApprovalPage />} />
           <Route path="/club-app" element={<TenantClubWorkspacePage />} />
           <Route path="/profile" element={<UserProfilePage onToast={showToast} />} />
@@ -540,6 +543,7 @@ function AppRoutes() {
           <Route path="/verify/:token" element={<PublicVerifyPage />} />
           <Route path="/apply" element={<PublicApplicationPage />} />
           <Route path="/portal" element={<PortalHomePage />} />
+          <Route path="/feed" element={<NewsFeedPage standalone />} />
           <Route path="/pending" element={<PendingApprovalPage />} />
           <Route path="/profile" element={<UserProfilePage onToast={showToast} />} />
           <Route path="/" element={<Navigate to={defaultEntry} replace />} />
@@ -630,6 +634,7 @@ function AppRoutes() {
               <Route path="/verify/:token" element={<PublicVerifyPage />} />
               <Route path="/apply" element={<PublicApplicationPage />} />
               <Route path="/home" element={<HomePage />} />
+              <Route path="/feed" element={<NewsFeedPage />} />
               <Route
                 path="/members"
                 element={<MembersPage onToast={showToast} />}

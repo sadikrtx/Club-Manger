@@ -65,6 +65,8 @@ export interface CreateClubInput {
   desiredSlug?: string;
   planId?: string;
   billingCycle?: 'monthly' | 'yearly';
+  logoDataUrl?: string;
+  themeColor?: string;
 }
 
 interface PlatformContextValue {
@@ -855,7 +857,9 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
         privateNote: '',
         memberCount: 1,
         lastActiveAt: serverTimestamp(),
-        hasLogo: false,
+        hasLogo: Boolean(input.logoDataUrl),
+        ...(input.logoDataUrl ? { logoDataUrl: input.logoDataUrl } : {}),
+        ...(input.themeColor ? { themeColor: input.themeColor.slice(0, 16) } : {}),
         chandaAmount: 100,
         approvalThreshold: 500,
         archived: false,
@@ -874,7 +878,9 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
         clubType: input.clubType,
         memberCount: 1,
         presidentName: presidentName.slice(0, 100),
-        hasLogo: false,
+        hasLogo: Boolean(input.logoDataUrl),
+        ...(input.logoDataUrl ? { logoDataUrl: input.logoDataUrl } : {}),
+        ...(input.themeColor ? { themeColor: input.themeColor.slice(0, 16) } : {}),
         isOwnerClub: false,
         active: true,
         createdAt: serverTimestamp(),

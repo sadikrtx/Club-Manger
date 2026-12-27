@@ -74,6 +74,8 @@ export function JoinClubPage({ embedded = false }: { embedded?: boolean }) {
     clubType?: string;
     memberCount?: number;
     clubCode?: string;
+    logoDataUrl?: string;
+    themeColor?: string;
     inviteId?: string;
   } | null>(null);
 
@@ -148,6 +150,8 @@ export function JoinClubPage({ embedded = false }: { embedded?: boolean }) {
               clubType: data.clubType,
               memberCount: data.memberCount,
               clubCode: data.clubCode,
+              logoDataUrl: data.logoDataUrl,
+              themeColor: data.themeColor,
               inviteId: inviteId || undefined,
             });
             return;
@@ -315,6 +319,7 @@ export function JoinClubPage({ embedded = false }: { embedded?: boolean }) {
                 <p className="mt-0.5 text-xs text-[#47635A] dark:text-emerald-100/75">
                   {matchedClub.district}
                   {matchedClub.memberCount ? ` · ${toBanglaDigits(matchedClub.memberCount)} সদস্য` : ''}
+                  {' · সদস্য আবেদন'}
                 </p>
               </div>
             </div>
@@ -394,33 +399,50 @@ export function JoinClubPage({ embedded = false }: { embedded?: boolean }) {
               কোনো ক্লাব পাওয়া যায়নি।
             </p>
           ) : (
-            <div className="max-h-[300px] divide-y divide-[#10231C]/8 overflow-y-auto rounded-2xl border border-[#10231C]/10 bg-white/95 dark:divide-emerald-200/10 dark:border-emerald-200/12 dark:bg-[#081712]/85">
-              {filteredClubs.map((c) => (
-                <div
-                  key={c.slug}
-                  className="flex items-center justify-between gap-3 px-3.5 py-3 transition-colors hover:bg-[#F3F8F5] dark:hover:bg-white/5"
-                >
-                  <Link to={`/c/${c.slug}`} className="flex min-w-0 flex-1 items-center gap-3">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-500/20 to-teal-500/15 text-sm font-bold text-[#065F46] dark:text-emerald-300">
-                      {(c.clubNameBn || 'ক').trim().charAt(0)}
-                    </div>
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-[#10231C] dark:text-white">{c.clubNameBn}</p>
-                      <p className="truncate text-xs text-[#47635A] dark:text-emerald-100/65">
-                        {c.district || 'বাংলাদেশ'}
-                        {c.clubType ? ` · ${CLUB_TYPE_LABELS[c.clubType] || 'ক্লাব'}` : ''}
-                      </p>
-                    </div>
-                  </Link>
-                  <Link
-                    to={`/c/${c.slug}/apply`}
-                    className="inline-flex min-h-[36px] shrink-0 items-center rounded-xl bg-gradient-to-r from-[#059669] to-[#047857] px-3 text-xs font-semibold text-white shadow-xs transition-transform hover:-translate-y-0.5 active:scale-95"
+            <>
+              <div className="max-h-[300px] divide-y divide-[#10231C]/8 overflow-y-auto rounded-2xl border border-[#10231C]/10 bg-white/95 dark:divide-emerald-200/10 dark:border-emerald-200/12 dark:bg-[#081712]/85">
+                {filteredClubs.map((c) => (
+                  <div
+                    key={c.slug}
+                    className="flex items-center justify-between gap-3 px-3.5 py-3 transition-colors hover:bg-[#F3F8F5] dark:hover:bg-white/5"
                   >
-                    আবেদন
-                  </Link>
-                </div>
-              ))}
-            </div>
+                    <Link to={`/c/${c.slug}`} className="flex min-w-0 flex-1 items-center gap-3">
+                      {c.logoDataUrl ? (
+                        <img
+                          src={c.logoDataUrl}
+                          alt={c.clubNameBn}
+                          className="h-10 w-10 shrink-0 rounded-xl border border-[#10231C]/10 object-cover"
+                        />
+                      ) : (
+                        <div
+                          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-sm font-bold text-white shadow-xs"
+                          style={{ backgroundColor: c.themeColor || '#059669' }}
+                        >
+                          {(c.clubNameBn || 'ক').trim().charAt(0)}
+                        </div>
+                      )}
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-[#10231C] dark:text-white">{c.clubNameBn}</p>
+                        <p className="truncate text-xs text-[#47635A] dark:text-emerald-100/65">
+                          {c.district || 'বাংলাদেশ'}
+                          {c.clubType ? ` · ${CLUB_TYPE_LABELS[c.clubType] || 'ক্লাব'}` : ''}
+                          {c.memberCount ? ` · ${toBanglaDigits(c.memberCount)} সদস্য` : ''}
+                        </p>
+                      </div>
+                    </Link>
+                    <Link
+                      to={`/c/${c.slug}/apply`}
+                      className="inline-flex min-h-[38px] shrink-0 items-center rounded-xl bg-gradient-to-r from-[#059669] to-[#047857] px-3.5 text-xs font-semibold text-white shadow-xs transition-transform hover:-translate-y-0.5 active:scale-95"
+                    >
+                      আবেদন
+                    </Link>
+                  </div>
+                ))}
+              </div>
+              <p className="text-center text-[11px] font-medium text-[#47635A] dark:text-emerald-100/60">
+                সকল আবেদন সাধারণ সদস্য হিসেবে পাঠানো হয়।
+              </p>
+            </>
           )}
         </div>
       )}

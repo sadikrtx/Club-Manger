@@ -27,6 +27,7 @@ import {
   Megaphone,
   MessageCircle,
   MoreHorizontal,
+  Newspaper,
   Package,
   Plus,
   Search,
@@ -157,6 +158,7 @@ const ROUTE_TITLES: Record<string, [string, string]> = {
   '/training': ['প্রশিক্ষণ ও কোর্স', 'Training & Courses'],
   '/relief': ['ত্রাণ সমন্বয়', 'Relief Drives'],
   '/network': ['ক্লাব নেটওয়ার্ক', 'Club Network'],
+  '/feed': ['নিউজ ফিড', 'News Feed'],
   '/constitution': ['ক্লাবের গঠনতন্ত্র', 'Constitution'],
 };
 
@@ -513,6 +515,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       label: t('প্রধান', 'Main'),
       items: [
         { to: '/home', label: t('হোম', 'Home'), icon: Home },
+        { to: '/feed', label: t('নিউজ ফিড', 'News Feed'), icon: Newspaper, matchPrefixes: ['/feed'] },
         ...(role === ClubRole.MEMBER
           ? [{ to: '/card', label: t('আমার কার্ড', 'My Card'), icon: CreditCard, matchPrefixes: ['/card'] }]
           : []),

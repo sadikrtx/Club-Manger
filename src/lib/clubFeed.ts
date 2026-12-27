@@ -1,0 +1,336 @@
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  increment,
+  limit,
+  query,
+  serverTimestamp,
+  where,
+  writeBatch,
+  updateDoc,
+  setDoc,
+} from 'firebase/firestore';
+import { db } from './firebase';
+import { toBanglaDigits } from './format';
+import { OWNER_CLUB_ID } from '../types/platform';
+import type { ClubPost, ClubPostSourceType, ClubPostVisibility } from '../types/feed';
+
+export interface CreateClubPostInput {
+  id?: string;
+  clubId: string;
+  clubNameBn: string;
+  clubSlug: string;
+  clubLogoUrl?: string;
+  authorUid: string;
+  authorName: string;
+  authorRole: string;
+  visibility: ClubPostVisibility;
+  sourceType: ClubPostSourceType;
+  sourceId?: string;
+  title?: string;
+  text: string;
+  photoDataUrl?: string;
+}
+
+export async function publishClubPost(input: CreateClubPostInput): Promise<string> {
+  const postRef = input.id
+    ? doc(db, 'clubPosts', input.id)
+    : doc(collection(db, 'clubPosts'));
+
+  const payload = {
+    id: postRef.id,
+    clubId: input.clubId,
+    clubNameBn: (input.clubNameBn || '').trim().slice(0, 140),
+    clubSlug: (input.clubSlug || '').trim().slice(0, 80),
+    clubLogoUrl: (input.clubLogoUrl || '').trim(),
+    authorUid: input.authorUid,
+    authorName: (input.authorName || 'কমিটি').trim().slice(0, 120),
+    authorRole: (input.authorRole || 'member').trim().slice(0, 40),
+    visibility: input.visibility,
+    sourceType: input.sourceType,
+    sourceId: (input.sourceId || '').trim().slice(0, 128),
+    title: (input.title || '').trim().slice(0, 160),
+    text: (input.text || '').trim().slice(0, 2000),
+    photoDataUrl: (input.photoDataUrl || '').trim(),
+    likeCount: 0,
+    commentCount: 0,
+    archived: false,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  await setDoc(postRef, payload);
+  return postRef.id;
+}
+
+export async function togglePostLike(
+  postId: string,
+  uid: string,
+  currentlyLiked: boolean,
+): Promise<boolean> {
+  const likeRef = doc(db, 'clubPostLikes', `${postId}_${uid}`);
+  const postRef = doc(db, 'clubPosts', postId);
+  const batch = writeBatch(db);
+
+  if (currentlyLiked) {
+    batch.delete(likeRef);
+    batch.update(postRef, {
+      likeCount: increment(-1),
+      updatedAt: serverTimestamp(),
+    });
+    await batch.commit();
+    return false;
+  }
+
+  batch.set(likeRef, {
+    postId,
+    uid,
+    createdAt: serverTimestamp(),
+  });
+  batch.update(postRef, {
+    likeCount: increment(1),
+    updatedAt: serverTimestamp(),
+  });
+  await batch.commit();
+  return true;
+}
+
+export async function addPostComment(input: {
+  postId: string;
+  clubId: string;
+  authorUid: string;
+  authorName: string;
+  authorRole: string;
+  text: string;
+}): Promise<string> {
+  const cleanText = input.text.trim().slice(0, 800);
+  if (!cleanText) throw new Error('মন্তব্য লিখুন।');
+
+  const commentRef = doc(collection(db, 'clubPostComments'));
+  const postRef = doc(db, 'clubPosts', input.postId);
+  const batch = writeBatch(db);
+
+  batch.set(commentRef, {
+    id: commentRef.id,
+    postId: input.postId,
+    clubId: input.clubId,
+    authorUid: input.authorUid,
+    authorName: (input.authorName || 'সদস্য').trim().slice(0, 120),
+    authorRole: (input.authorRole || 'member').trim().slice(0, 40),
+    text: cleanText,
+    archived: false,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  batch.update(postRef, {
+    commentCount: increment(1),
+    updatedAt: serverTimestamp(),
+  });
+  await batch.commit();
+  return commentRef.id;
+}
+
+/** Soft moderation only — never hard-deletes posts. */
+export async function archiveClubPost(
+  postId: string,
+  archivedBy: string,
+  reason = '',
+): Promise<void> {
+  await updateDoc(doc(db, 'clubPosts', postId), {
+    archived: true,
+    archivedBy,
+    archivedReason: reason.trim().slice(0, 300),
+    archivedAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+}
+
+/** Soft moderation only — never hard-deletes comments. */
+export async function archivePostComment(
+  commentId: string,
+  archivedBy: string,
+  reason = '',
+): Promise<void> {
+  await updateDoc(doc(db, 'clubPostComments', commentId), {
+    archived: true,
+    archivedBy,
+    archivedReason: reason.trim().slice(0, 300),
+    updatedAt: serverTimestamp(),
+  });
+}
+
+export function buildPostShareUrl(post: Pick<ClubPost, 'id' | 'clubSlug'>): string {
+  const origin =
+    typeof window !== 'undefined' && window.location?.origin
+      ? window.location.origin
+      : 'https://clubmanager-bd.web.app';
+  const base = post.clubSlug ? `/c/${post.clubSlug}` : '/feed';
+  return `${origin}${base}?post=${encodeURIComponent(post.id)}`;
+}
+
+export function buildWhatsAppShareUrl(post: ClubPost): string {
+  const url = buildPostShareUrl(post);
+  const snippet = (post.title || post.text || '').trim().slice(0, 140);
+  const msg = `${post.clubNameBn}: ${snippet}\n${url}`;
+  return `https://wa.me/?text=${encodeURIComponent(msg)}`;
+}
+
+function makeAutoPostId(clubId: string, sourceType: ClubPostSourceType, sourceId: string): string {
+  const safe = `${clubId}_${sourceType}_${sourceId}`.replace(/[^a-zA-Z0-9_-]/g, '_');
+  return `auto_${safe}`.slice(0, 120);
+}
+
+const FUND_MILESTONES = [10000, 25000, 50000, 100000, 250000, 500000];
+
+/**
+ * Reads REAL club records (events, sports matches, social activities, fund milestones)
+ * and publishes idempotent auto-activity posts when they haven't been posted yet.
+ * Never creates fake or sample data.
+ */
+export async function syncAutoActivityPosts(params: {
+  clubId: string;
+  clubNameBn: string;
+  clubSlug: string;
+  clubLogoUrl?: string;
+  authorUid: string;
+  authorName: string;
+  authorRole: string;
+  defaultVisibility?: ClubPostVisibility;
+}): Promise<number> {
+  const visibility: ClubPostVisibility = params.defaultVisibility || 'public';
+  let created = 0;
+
+  const tryPublish = async (
+    sourceType: ClubPostSourceType,
+    sourceId: string,
+    title: string,
+    text: string,
+  ) => {
+    const id = makeAutoPostId(params.clubId, sourceType, sourceId);
+    const ref = doc(db, 'clubPosts', id);
+    const existing = await getDoc(ref).catch(() => null);
+    if (existing?.exists()) return;
+    await publishClubPost({
+      id,
+      clubId: params.clubId,
+      clubNameBn: params.clubNameBn,
+      clubSlug: params.clubSlug,
+      clubLogoUrl: params.clubLogoUrl,
+      authorUid: params.authorUid,
+      authorName: params.authorName,
+      authorRole: params.authorRole,
+      visibility,
+      sourceType,
+      sourceId,
+      title,
+      text,
+    });
+    created += 1;
+  };
+
+  if (params.clubId === OWNER_CLUB_ID) {
+    // 1. Real Events
+    const eventsSnap = await getDocs(query(collection(db, 'events'), limit(8))).catch(() => null);
+    for (const d of eventsSnap?.docs || []) {
+      const ev = d.data() as { name?: string; title?: string; date?: string; venue?: string; description?: string };
+      const title = (ev.name || ev.title || '').trim();
+      if (!title) continue;
+      const parts = [
+        ev.date ? `তারিখ: ${ev.date}` : '',
+        ev.venue ? `স্থান: ${ev.venue}` : '',
+        ev.description ? ev.description.slice(0, 300) : '',
+      ].filter(Boolean);
+      await tryPublish('event', d.id, title, parts.join('\n') || `${title} — ক্লাবের আসন্ন/সম্পন্ন অনুষ্ঠান।`);
+    }
+
+    // 2. Real Sports Matches
+    const matchSnap = await getDocs(query(collection(db, 'matches'), limit(8))).catch(() => null);
+    for (const d of matchSnap?.docs || []) {
+      const m = d.data() as {
+        title?: string;
+        teamA?: string;
+        teamB?: string;
+        scoreA?: number | string;
+        scoreB?: number | string;
+        resultSummary?: string;
+        date?: string;
+        venue?: string;
+        status?: string;
+      };
+      if (m.status && m.status !== 'completed') continue;
+      const headline = (m.title || [m.teamA, m.teamB].filter(Boolean).join(' বনাম ')).trim();
+      if (!headline) continue;
+      const score =
+        m.scoreA !== undefined && m.scoreB !== undefined
+          ? `স্কোর: ${toBanglaDigits(m.scoreA)} - ${toBanglaDigits(m.scoreB)}`
+          : '';
+      const text = [m.resultSummary || score, m.date ? `তারিখ: ${m.date}` : '', m.venue ? `মাঠ: ${m.venue}` : '']
+        .filter(Boolean)
+        .join('\n');
+      await tryPublish('match', d.id, headline, text || `${headline} ম্যাচ সম্পন্ন হয়েছে।`);
+    }
+
+    // 3. Real Social Activities
+    const socialSnap = await getDocs(query(collection(db, 'socialActivities'), limit(8))).catch(() => null);
+    for (const d of socialSnap?.docs || []) {
+      const s = d.data() as { title?: string; description?: string; location?: string; date?: string };
+      const title = (s.title || '').trim();
+      if (!title) continue;
+      const text = [
+        s.date ? `তারিখ: ${s.date}` : '',
+        s.location ? `স্থান: ${s.location}` : '',
+        s.description ? s.description.slice(0, 300) : '',
+      ]
+        .filter(Boolean)
+        .join('\n');
+      await tryPublish('social', d.id, title, text || `${title} — ক্লাবের সামাজিক কার্যক্রম।`);
+    }
+
+    // 4. Real Fund Milestone
+    const fundsSnap = await getDocs(collection(db, 'funds')).catch(() => null);
+    let totalBalance = 0;
+    for (const d of fundsSnap?.docs || []) {
+      totalBalance += Number((d.data() as { balance?: number }).balance || 0);
+    }
+    const reached = [...FUND_MILESTONES].reverse().find((m) => totalBalance >= m);
+    if (reached) {
+      await tryPublish(
+        'milestone',
+        `fund_${reached}`,
+        `তহবিল মাইলফলক: ৳${toBanglaDigits(reached)}+`,
+        `সদস্যদের সম্মিলিত অবদানে আমাদের ক্লাবের মোট তহবিল ৳${toBanglaDigits(reached)} অতিক্রম করেছে।`,
+      );
+    }
+    return created;
+  }
+
+  // Tenant club real records
+  const tenantFundsSnap = await getDocs(collection(db, 'clubs', params.clubId, 'funds')).catch(() => null);
+  let tenantBalance = 0;
+  for (const d of tenantFundsSnap?.docs || []) {
+    tenantBalance += Number((d.data() as { balance?: number }).balance || 0);
+  }
+  const tenantReached = [...FUND_MILESTONES].reverse().find((m) => tenantBalance >= m);
+  if (tenantReached) {
+    await tryPublish(
+      'milestone',
+      `fund_${tenantReached}`,
+      `তহবিল মাইলফলক: ৳${toBanglaDigits(tenantReached)}+`,
+      `সদস্যদের সম্মিলিত অবদানে ${params.clubNameBn}-এর তহবিল ৳${toBanglaDigits(tenantReached)} অতিক্রম করেছে।`,
+    );
+  }
+
+  const noticeSnap = await getDocs(
+    query(collection(db, 'clubs', params.clubId, 'notices'), where('pinned', '==', true), limit(5)),
+  ).catch(() => null);
+  for (const d of noticeSnap?.docs || []) {
+    const n = d.data() as { title?: string; body?: string };
+    const title = (n.title || '').trim();
+    if (!title) continue;
+    await tryPublish('event', `notice_${d.id}`, title, (n.body || '').trim().slice(0, 500) || title);
+  }
+
+  return created;
+}
