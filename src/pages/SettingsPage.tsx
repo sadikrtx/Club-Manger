@@ -28,7 +28,8 @@ export function SettingsPage({ onToast }: SettingsPageProps) {
   } = useSettings();
   const { profile, firebaseUser } = useAuth();
   const { effectiveRole } = useRoleView();
-  const { activeClub } = usePlatform();
+  const { activeClub, platformSettings } = usePlatform();
+  const sellModeEnabled = Boolean(platformSettings.sellModeEnabled);
   const isPresident = isPresidentOnly(effectiveRole);
   const effectiveStatus = activeClub ? getEffectiveClubStatus(activeClub) : null;
   const daysLeft = activeClub ? getDaysRemaining(activeClub) : null;
@@ -103,7 +104,11 @@ export function SettingsPage({ onToast }: SettingsPageProps) {
               { id: 'appearance', bn: 'ভাষা ও থিম', en: 'Language & Theme' },
               { id: 'notifications', bn: 'বিজ্ঞপ্তি', en: 'Notifications' },
               ...(isPresident
-                ? [{ id: 'billing' as const, bn: 'প্ল্যান ও ব্যাকআপ', en: 'Plan & Backup' }]
+                ? [
+                    sellModeEnabled
+                      ? { id: 'billing' as const, bn: 'প্ল্যান ও ব্যাকআপ', en: 'Plan & Backup' }
+                      : { id: 'billing' as const, bn: 'ব্যাকআপ ও এক্সপোর্ট', en: 'Backup & Export' },
+                  ]
                 : []),
             ] as const
           ).map((item) => (
@@ -289,7 +294,7 @@ export function SettingsPage({ onToast }: SettingsPageProps) {
       {/* Club Plan / Billing Summary & Data Export — President only */}
       {isPresident && (section === 'all' || section === 'billing') && (
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        {activeClub && effectiveStatus && (
+        {sellModeEnabled && activeClub && effectiveStatus && (
           <section className="list-card rounded-[22px] p-5 space-y-3">
             <div className="flex items-center gap-3">
               <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-100 text-[#065F46]">

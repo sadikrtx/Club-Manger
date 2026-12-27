@@ -683,14 +683,19 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
     return null;
   }, [activeClubId, activeClubDoc]);
 
-  const activeClubStatus = useMemo(
-    () => (activeClub ? getEffectiveClubStatus(activeClub) : null),
-    [activeClub],
-  );
+  const sellModeEnabled = Boolean(platformSettings.sellModeEnabled);
+
+  const activeClubStatus = useMemo(() => {
+    if (!activeClub) return null;
+    if (!sellModeEnabled) {
+      return activeClub.suspended ? 'suspended' : 'lifetime_free';
+    }
+    return getEffectiveClubStatus(activeClub);
+  }, [activeClub, sellModeEnabled]);
 
   const activeDaysRemaining = useMemo(
-    () => (activeClub ? getDaysRemaining(activeClub) : null),
-    [activeClub],
+    () => (activeClub && sellModeEnabled ? getDaysRemaining(activeClub) : null),
+    [activeClub, sellModeEnabled],
   );
 
   const visibleBroadcasts = useMemo(() => {
@@ -698,6 +703,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
     return broadcasts.filter((b) => {
       if (readBroadcastIds.has(b.id)) return false;
       if (b.segment === 'all') return true;
+      if (!sellModeEnabled) return false;
       if (b.segment === 'trial') return activeClubStatus === 'trial';
       if (b.segment === 'expiring') {
         return (
@@ -708,7 +714,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       if (b.segment === 'plan') return b.targetPlanId === activeClub.planId;
       return false;
     });
-  }, [broadcasts, readBroadcastIds, activeClub, activeClubStatus, activeDaysRemaining]);
+  }, [broadcasts, readBroadcastIds, activeClub, activeClubStatus, activeDaysRemaining, sellModeEnabled]);
 
   const dismissBroadcast = useCallback(
     async (broadcastId: string) => {

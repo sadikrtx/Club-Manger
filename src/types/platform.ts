@@ -138,6 +138,8 @@ export interface ClubRecord {
   chandaAmount: number;
   approvalThreshold: number;
   clubCode?: string;
+  about?: string;
+  foundedDate?: string;
   archived?: boolean;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;

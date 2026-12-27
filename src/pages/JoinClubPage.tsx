@@ -478,7 +478,7 @@ export function JoinClubPage({ embedded = false }: { embedded?: boolean }) {
                 <button
                   type="button"
                   onClick={() => enterClub(Array.from(memberClubIds)[0])}
-                  className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-[#059669] px-4 text-xs font-semibold text-white hover:bg-[#065F46]"
+                  className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-[#059669] px-4 text-xs font-semibold text-white hover:bg-[#065F46]"
                 >
                   <LogIn className="h-3.5 w-3.5" />
                   <span>ঢুকুন</span>
@@ -519,7 +519,7 @@ export function JoinClubPage({ embedded = false }: { embedded?: boolean }) {
                     </Link>
                     <Link
                       to={`/c/${c.slug}/apply`}
-                      className="inline-flex min-h-[38px] shrink-0 items-center rounded-xl bg-gradient-to-r from-[#059669] to-[#047857] px-3.5 text-xs font-semibold text-white shadow-xs transition-transform hover:-translate-y-0.5 active:scale-95"
+                      className="inline-flex min-h-[44px] shrink-0 items-center rounded-xl bg-gradient-to-r from-[#059669] to-[#047857] px-3.5 text-xs font-semibold text-white shadow-xs transition-transform hover:-translate-y-0.5 active:scale-95"
                     >
                       আবেদন
                     </Link>

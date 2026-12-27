@@ -23,7 +23,11 @@ interface PublicClubSummary {
   memberCount?: number;
 }
 
-export function ClubNetworkPage() {
+export function ClubNetworkPage({
+  onOpenPublicPage,
+}: {
+  onOpenPublicPage?: () => void;
+} = {}) {
   const navigate = useNavigate();
   const { firebaseUser, profile } = useAuth();
   const { memberships, switchClub } = usePlatform();
@@ -201,7 +205,8 @@ export function ClubNetworkPage() {
             'Enable your club public page so other clubs can discover you in this directory.',
           )}
           ctaLabel={t('পাবলিক পেজ সেটিংস', 'Public Page Settings')}
-          ctaTo="/public-page"
+          ctaTo={onOpenPublicPage ? undefined : '/public-page'}
+          onCtaClick={onOpenPublicPage}
         />
       ) : (
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">

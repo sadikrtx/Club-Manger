@@ -184,14 +184,14 @@ export function PortalHomePage() {
             <div className="hidden text-right sm:block">
               <p className="text-xs font-bold text-[#10231C] dark:text-white">{displayName}</p>
               <p className="max-w-[180px] truncate text-[11px] text-[#47635A] dark:text-emerald-100/65">
-                {displayEmail || displayPhone || t('ফেসবুক অ্যাকাউন্ট', 'Facebook account')}
+                {displayEmail || displayPhone || t('সদস্য অ্যাকাউন্ট', 'Member account')}
               </p>
             </div>
             <button
               type="button"
               disabled={loggingOut}
               onClick={() => void handleLogout()}
-              className="tap-scale inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 text-xs font-bold text-rose-700 hover:bg-rose-100 disabled:opacity-60 dark:border-rose-500/25 dark:bg-rose-950/40 dark:text-rose-300"
+              className="tap-scale inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 text-xs font-bold text-rose-700 hover:bg-rose-100 disabled:opacity-60 dark:border-rose-500/25 dark:bg-rose-950/40 dark:text-rose-300"
             >
               <LogOut className="h-3.5 w-3.5 shrink-0" />
               <span>{loggingOut ? 'লগআউট…' : 'লগআউট'}</span>
@@ -396,7 +396,7 @@ export function PortalHomePage() {
                   </p>
                   <Link
                     to="/feed"
-                    className="tap-scale mt-3 inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#10231C]/12 bg-[#F7FAF8] px-4 text-xs font-bold text-[#065F46] hover:bg-emerald-50 dark:border-emerald-200/15 dark:bg-white/6 dark:text-emerald-200"
+                    className="tap-scale mt-3 inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#10231C]/12 bg-[#F7FAF8] px-4 text-xs font-bold text-[#065F46] hover:bg-emerald-50 dark:border-emerald-200/15 dark:bg-white/6 dark:text-emerald-200"
                   >
                     <span>ফিড দেখুন</span>
                     <ArrowRight className="h-3.5 w-3.5" />

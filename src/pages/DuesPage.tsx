@@ -62,7 +62,8 @@ export function DuesPage({ onToast }: DuesPageProps) {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { firebaseUser, profile, clubProfile } = useAuth();
-  const { activeClubId } = usePlatform();
+  const { activeClubId, platformSettings } = usePlatform();
+  const sellModeEnabled = Boolean(platformSettings.sellModeEnabled);
   const { members, photoMap } = useMembers();
   const {
     chandaLedgers,
@@ -336,7 +337,7 @@ export function DuesPage({ onToast }: DuesPageProps) {
   }, [searchParams, setSearchParams, firebaseUser, profile, clubProfile, clubNameBn, canManageFinance, onToast]);
 
   const startOnlineDuesPayment = async (memberId: string, memberName: string, month: string, amount: number) => {
-    if (!firebaseUser || onlineBusy) return;
+    if (!sellModeEnabled || !firebaseUser || onlineBusy) return;
     setOnlineBusy(true);
     try {
       const token = await firebaseUser.getIdToken();
@@ -825,22 +826,24 @@ export function DuesPage({ onToast }: DuesPageProps) {
                               <Upload className="h-4 w-4" />
                               <span>bKash/Nagad প্রমাণ</span>
                             </button>
-                            <button
-                              type="button"
-                              disabled={onlineBusy}
-                              onClick={() =>
-                                void startOnlineDuesPayment(
-                                  member.id,
-                                  member.name,
-                                  firstDueItem.month,
-                                  firstDueItem.due,
-                                )
-                              }
-                              className="tap-scale flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-white px-3 text-xs font-bold text-[#065F46] disabled:opacity-60"
-                            >
-                              <CreditCard className="h-4 w-4" />
-                              <span>অনলাইন</span>
-                            </button>
+                            {sellModeEnabled && (
+                              <button
+                                type="button"
+                                disabled={onlineBusy}
+                                onClick={() =>
+                                  void startOnlineDuesPayment(
+                                    member.id,
+                                    member.name,
+                                    firstDueItem.month,
+                                    firstDueItem.due,
+                                  )
+                                }
+                                className="tap-scale flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-white px-3 text-xs font-bold text-[#065F46] disabled:opacity-60"
+                              >
+                                <CreditCard className="h-4 w-4" />
+                                <span>অনলাইন</span>
+                              </button>
+                            )}
                           </>
                         )}
                         {canSendDirect && (

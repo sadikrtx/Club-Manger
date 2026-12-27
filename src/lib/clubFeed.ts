@@ -306,7 +306,71 @@ export async function syncAutoActivityPosts(params: {
     return created;
   }
 
-  // Tenant club real records
+  // Tenant club real records (events, sports matches, social activities, fund milestones, pinned notices)
+  const tenantEventsSnap = await getDocs(
+    query(collection(db, 'clubs', params.clubId, 'events'), limit(6)),
+  ).catch(() => null);
+  for (const d of tenantEventsSnap?.docs || []) {
+    const ev = d.data() as { title?: string; date?: string; venue?: string; description?: string; status?: string };
+    if (ev.status === 'cancelled') continue;
+    const title = (ev.title || '').trim();
+    if (!title) continue;
+    const text = [
+      ev.date ? `তারিখ: ${ev.date}` : '',
+      ev.venue ? `স্থান: ${ev.venue}` : '',
+      ev.description ? ev.description.slice(0, 300) : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+    await tryPublish('event', d.id, title, text || `${title} — ক্লাবের অনুষ্ঠান।`);
+  }
+
+  const tenantSportsSnap = await getDocs(
+    query(collection(db, 'clubs', params.clubId, 'sports'), limit(6)),
+  ).catch(() => null);
+  for (const d of tenantSportsSnap?.docs || []) {
+    const m = d.data() as {
+      title?: string;
+      teamA?: string;
+      teamB?: string;
+      scoreA?: string;
+      scoreB?: string;
+      resultSummary?: string;
+      date?: string;
+      venue?: string;
+      status?: string;
+    };
+    if (m.status !== 'completed') continue;
+    const headline = (m.title || [m.teamA, m.teamB].filter(Boolean).join(' বনাম ')).trim();
+    if (!headline) continue;
+    const score =
+      m.scoreA !== undefined && m.scoreB !== undefined && m.scoreA !== '' && m.scoreB !== ''
+        ? `স্কোর: ${toBanglaDigits(m.scoreA)} - ${toBanglaDigits(m.scoreB)}`
+        : '';
+    const text = [m.resultSummary || score, m.date ? `তারিখ: ${m.date}` : '', m.venue ? `মাঠ: ${m.venue}` : '']
+      .filter(Boolean)
+      .join('\n');
+    await tryPublish('match', d.id, headline, text || `${headline} ম্যাচ সম্পন্ন হয়েছে।`);
+  }
+
+  const tenantSocialSnap = await getDocs(
+    query(collection(db, 'clubs', params.clubId, 'social'), limit(6)),
+  ).catch(() => null);
+  for (const d of tenantSocialSnap?.docs || []) {
+    const s = d.data() as { kind?: string; title?: string; description?: string; location?: string; date?: string };
+    if (s.kind && s.kind !== 'activity') continue;
+    const title = (s.title || '').trim();
+    if (!title) continue;
+    const text = [
+      s.date ? `তারিখ: ${s.date}` : '',
+      s.location ? `স্থান: ${s.location}` : '',
+      s.description ? s.description.slice(0, 300) : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+    await tryPublish('social', d.id, title, text || `${title} — ক্লাবের সামাজিক কার্যক্রম।`);
+  }
+
   const tenantFundsSnap = await getDocs(collection(db, 'clubs', params.clubId, 'funds')).catch(() => null);
   let tenantBalance = 0;
   for (const d of tenantFundsSnap?.docs || []) {
