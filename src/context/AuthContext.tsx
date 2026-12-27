@@ -50,6 +50,7 @@ import {
   auth,
   authPersistenceReady,
   db,
+  facebookProvider,
   googleProvider,
   handleFirestoreError,
 } from '../lib/firebase';
@@ -131,6 +132,7 @@ interface AuthContextValue {
   setLoginGate: (gate: LoginGate) => void;
   loginWithEmail: (email: string, password: string, gate?: LoginGate) => Promise<void>;
   loginWithGoogle: (gate?: LoginGate) => Promise<void>;
+  loginWithFacebook: (gate?: LoginGate) => Promise<void>;
   completePendingGoogleLink: (password: string) => Promise<void>;
   clearPendingGoogleLink: () => void;
   signupWithEmail: (input: SignupInput) => Promise<void>;
@@ -788,6 +790,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [setLoginGate, setGateNotice],
   );
 
+  const loginWithFacebook = useCallback(
+    async (gate: LoginGate = 'member') => {
+      clearCleanLogout();
+      await authPersistenceReady;
+      setLoginGate(gate);
+      setGateNotice(null);
+      setPendingGoogleLink(null);
+      await signInWithPopup(auth, facebookProvider);
+    },
+    [setLoginGate, setGateNotice],
+  );
+
   const completePendingGoogleLink = useCallback(
     async (password: string) => {
       if (!pendingGoogleLink) {
@@ -1312,6 +1326,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setLoginGate,
       loginWithEmail,
       loginWithGoogle,
+      loginWithFacebook,
       completePendingGoogleLink,
       clearPendingGoogleLink,
       signupWithEmail,
@@ -1353,6 +1368,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setLoginGate,
       loginWithEmail,
       loginWithGoogle,
+      loginWithFacebook,
       completePendingGoogleLink,
       clearPendingGoogleLink,
       signupWithEmail,

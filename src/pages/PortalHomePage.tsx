@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { doc, serverTimestamp, updateDoc } from 'firebase/firestore';
 import { BrandMark } from '../components/BrandMark';
+import { XadikFooter } from '../components/XadikFooter';
 import { JoinClubPage } from './JoinClubPage';
 import { markCleanLogout, useAuth } from '../context/AuthContext';
 import { usePlatform } from '../context/PlatformContext';
@@ -323,6 +324,7 @@ export function PortalHomePage() {
             </section>
           </div>
         </div>
+        <XadikFooter className="mt-10" />
       </main>
     </div>
   );

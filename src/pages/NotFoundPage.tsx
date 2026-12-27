@@ -1,13 +1,14 @@
 import { Link } from 'react-router-dom';
 import { Home, LogIn, SearchX } from 'lucide-react';
+import { XadikFooter } from '../components/XadikFooter';
 import { useAuth } from '../context/AuthContext';
 
 export function NotFoundPage() {
   const { firebaseUser } = useAuth();
 
   return (
-    <div className="relative z-10 flex min-h-dvh items-center justify-center px-4 py-8">
-      <div className="glass-surface w-full max-w-sm rounded-[26px] p-6 text-center sm:p-8">
+    <div className="relative z-10 flex min-h-dvh flex-col justify-between px-4 pb-4 pt-8">
+      <div className="mx-auto my-auto glass-surface w-full max-w-sm rounded-[26px] p-6 text-center sm:p-8">
         <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-[#065F46]">
           <SearchX className="h-8 w-8" />
         </div>
@@ -36,6 +37,7 @@ export function NotFoundPage() {
           )}
         </div>
       </div>
+      <XadikFooter className="mt-6" />
     </div>
   );
 }

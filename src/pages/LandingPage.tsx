@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { collection, getDocs, limit, query, where } from 'firebase/firestore';
 import { BrandMark } from '../components/BrandMark';
+import { XadikFooter } from '../components/XadikFooter';
 import { usePlatform } from '../context/PlatformContext';
 import { db } from '../lib/firebase';
 import { formatMemberLimitBn, getPlanNameBn, toBanglaDigits } from '../lib/format';
@@ -165,9 +166,13 @@ export function LandingPage({ initialSection }: LandingPageProps) {
     (sellModeEnabled
       ? 'বাংলাদেশের ক্লাব ও সংগঠনের ডিজিটাল পোর্টাল'
       : DEFAULT_PLATFORM_SETTINGS.landingHeroEyebrow);
+  const rawHeroCtaLabel = (platformSettings.landingHeroCtaLabel || '').trim();
   const heroCtaLabel =
-    (platformSettings.landingHeroCtaLabel || '').trim() ||
-    (sellModeEnabled ? 'ক্লাব চালু করুন' : DEFAULT_PLATFORM_SETTINGS.landingHeroCtaLabel);
+    rawHeroCtaLabel && rawHeroCtaLabel !== 'নতুন ক্লাব খুলুন'
+      ? rawHeroCtaLabel
+      : sellModeEnabled
+        ? 'ক্লাব চালু করুন'
+        : DEFAULT_PLATFORM_SETTINGS.landingHeroCtaLabel;
   const memberFreeNote =
     (platformSettings.landingMemberFreeNote || '').trim() ||
     DEFAULT_PLATFORM_SETTINGS.landingMemberFreeNote;
@@ -243,26 +248,12 @@ export function LandingPage({ initialSection }: LandingPageProps) {
             </Link>
           </div>
 
-          <div className="mt-6 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 border-t border-[#10231C]/8 pt-4 text-xs text-[#47635A] dark:border-white/10 dark:text-emerald-100/65">
+          <div className="mt-6 border-t border-[#10231C]/8 pt-4 text-center text-xs text-[#47635A] dark:border-white/10 dark:text-emerald-100/65">
             <Link to="/verify" className="hover:text-[#059669]">
               সদস্য কার্ড যাচাই
             </Link>
-            <span aria-hidden="true">·</span>
-            <a
-              href="https://xadik-bd.web.app"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="font-semibold text-[#47635A] transition-colors hover:text-[#059669] dark:text-emerald-100/75"
-            >
-              Developed by{' '}
-              <span className="font-bold">
-                <span className="bg-gradient-to-r from-[#059669] via-[#10B981] to-[#0D9488] bg-clip-text font-extrabold text-transparent">
-                  X
-                </span>
-                ADIK
-              </span>
-            </a>
           </div>
+          <XadikFooter className="mt-3 pb-0" />
         </div>
       </div>
     );
@@ -301,22 +292,9 @@ export function LandingPage({ initialSection }: LandingPageProps) {
             </Link>
           </div>
           <p className="mt-6 text-xs text-[#47635A] dark:text-emerald-100/60">
-            ©{' '}{toBanglaDigits(2026)}{' '}{appName} ·{' '}
-            <a
-              href="https://xadik-bd.web.app"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="font-medium hover:text-[#059669]"
-            >
-              Developed by{' '}
-              <span className="font-bold text-[#065F46] dark:text-emerald-400">
-                <span className="bg-gradient-to-r from-[#059669] via-[#10B981] to-[#0D9488] bg-clip-text font-extrabold text-transparent">
-                  X
-                </span>
-                ADIK
-              </span>
-            </a>
+            ©{' '}{toBanglaDigits(2026)}{' '}{appName}
           </p>
+          <XadikFooter className="mt-2 pb-0" />
         </div>
       </div>
     );
@@ -449,7 +427,7 @@ export function LandingPage({ initialSection }: LandingPageProps) {
           {/* Single Dominant Primary Action + Quiet Secondary Link */}
           <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:items-center">
             <Link
-              to="/create-club"
+              to="/login"
               className="tap-scale inline-flex min-h-[50px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[#059669] px-6 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#065F46] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#059669] focus-visible:ring-offset-2"
             >
               <Building2 className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -984,7 +962,7 @@ export function LandingPage({ initialSection }: LandingPageProps) {
           </div>
           <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
             <Link
-              to="/create-club"
+              to="/login"
               className="tap-scale inline-flex min-h-[50px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-white px-6 text-sm font-bold text-[#064E3B] hover:bg-emerald-50"
             >
               <span>{heroCtaLabel}</span>
@@ -1051,23 +1029,10 @@ export function LandingPage({ initialSection }: LandingPageProps) {
           </div>
         </div>
 
-        <div className="mt-6 flex flex-col items-center justify-between gap-2 border-t border-[#10231C]/6 pb-4 pt-5 text-xs text-[#47635A] sm:flex-row dark:border-white/8 dark:text-emerald-100/60">
+        <div className="mt-6 border-t border-[#10231C]/6 pt-5 text-center text-xs text-[#47635A] sm:text-left dark:border-white/8 dark:text-emerald-100/60">
           <p>©{' '}{toBanglaDigits(2026)}{' '}{appName} · সর্বস্বত্ব সংরক্ষিত</p>
-          <p className="font-medium tracking-wide">
-            Developed by{' '}
-            <a
-              href="https://xadik-bd.web.app"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="font-bold text-[#065F46] transition-opacity hover:opacity-85 dark:text-emerald-300"
-            >
-              <span className="bg-gradient-to-r from-[#059669] via-[#10B981] to-[#0D9488] bg-clip-text font-extrabold text-transparent">
-                X
-              </span>
-              ADIK
-            </a>
-          </p>
         </div>
+        <XadikFooter className="mt-2 pb-20 sm:pb-2" />
       </footer>
 
       {/* Compact Sticky Mobile CTA Bar (<= 12% viewport height) */}

@@ -8,6 +8,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
+import { XadikFooter } from '../components/XadikFooter';
 import { db } from '../lib/firebase';
 import { getBloodGroupLabel } from '../lib/members';
 import { ROLE_META } from '../lib/roles';
@@ -187,6 +188,7 @@ export function PublicVerifyPage() {
           </article>
         )}
       </div>
+      <XadikFooter className="mt-8" />
     </div>
   );
 }

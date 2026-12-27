@@ -52,6 +52,32 @@ export function getAuthErrorMessage(error: unknown): string {
   }
 }
 
+export function getFacebookAuthErrorMessage(error: unknown): string {
+  const code =
+    typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code?: unknown }).code ?? '')
+      : '';
+
+  switch (code) {
+    case 'auth/operation-not-allowed':
+    case 'auth/auth-domain-config-required':
+    case 'auth/unauthorized-domain':
+    case 'auth/invalid-api-key':
+    case 'auth/configuration-not-found':
+      return 'Facebook লগইন এখনো Firebase Console-এ সেটআপ করা হয়নি। অ্যাডমিনের সাথে যোগাযোগ করুন অথবা Google বা ইমেইল দিয়ে লগইন করুন।';
+    case 'auth/popup-closed-by-user':
+      return 'Facebook লগইন উইন্ডোটি বন্ধ করা হয়েছে।';
+    case 'auth/popup-blocked':
+      return 'ব্রাউজার পপ-আপ আটকে দিয়েছে। অনুগ্রহ করে পপ-আপ অনুমতি দিন।';
+    case 'auth/account-exists-with-different-credential':
+      return 'এই ইমেইলটি অন্য একটি লগইন পদ্ধতিতে (Google বা ইমেইল) নিবন্ধিত আছে। সেটি দিয়ে প্রবেশ করুন।';
+    case 'auth/cancelled-popup-request':
+      return 'আগের পপ-আপটি বাতিল হয়েছে। আবার চেষ্টা করুন।';
+    default:
+      return getAuthErrorMessage(error);
+  }
+}
+
 export function getSaveErrorMessage(error: unknown): string {
   const msg = error instanceof Error ? error.message : String(error ?? '');
   if (msg.toLowerCase().includes('quota exceeded')) {

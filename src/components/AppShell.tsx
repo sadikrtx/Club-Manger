@@ -45,6 +45,7 @@ import { BrandMark } from './BrandMark';
 import { ClubSwitcher } from './ClubSwitcher';
 import { PWAInstallButton } from './PWAInstallButton';
 import { CommandPalette, type CommandPaletteRoute, type CommandPaletteSportHit } from './CommandPalette';
+import { XadikFooter } from './XadikFooter';
 import { markCleanLogout, useAuth } from '../context/AuthContext';
 import { useRoleView } from '../context/RoleViewContext';
 import { usePlatform } from '../context/PlatformContext';
@@ -1634,6 +1635,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               </div>
             )}
             {children}
+            <XadikFooter className="mt-8 pb-2" />
           </div>
         </main>
       </div>

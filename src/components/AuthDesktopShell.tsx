@@ -19,6 +19,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { BrandMark } from './BrandMark';
+import { XadikFooter } from './XadikFooter';
 import { DEFAULT_PLATFORM_SETTINGS } from '../types/platform';
 import heroClubImg from '../assets/images/club_hero_community_1798129671060.jpg';
 
@@ -36,6 +37,8 @@ interface AuthDesktopShellProps {
   bottomSlot?: ReactNode;
   variant?: AuthShellVariant;
   mobileRole?: GateRoleType;
+  hideRolePill?: boolean;
+  hideFooter?: boolean;
 }
 
 const VARIANT_RAIL: Record<
@@ -184,6 +187,8 @@ export function AuthDesktopShell({
   bottomSlot,
   variant = 'default',
   mobileRole,
+  hideRolePill = false,
+  hideFooter = false,
 }: AuthDesktopShellProps) {
   const rail = VARIANT_RAIL[variant] ?? VARIANT_RAIL.default;
   const activeRole = mobileRole ?? rail.defaultRole;
@@ -200,74 +205,92 @@ export function AuthDesktopShell({
           : 'bg-[#F3F7F5] dark:bg-[#06130F]'
       }`}
     >
-      {/* Desktop Left Mesh + Glow Orbs + Real Photo Overlay Rail (<= 40% width) */}
+      {/* Desktop Left Photo Rail (<= 42% width) */}
       <aside
-        className={`relative hidden shrink-0 overflow-hidden bg-gradient-to-br text-white lg:flex lg:w-[38%] xl:w-[40%] lg:flex-col lg:justify-between ${rail.meshGradient}`}
+        className={`relative hidden shrink-0 overflow-hidden bg-gradient-to-br text-white lg:flex lg:w-[40%] xl:w-[42%] lg:flex-col lg:justify-between ${rail.meshGradient}`}
       >
         <img
           src={heroClubImg}
           alt={clubNameBn}
           referrerPolicy="no-referrer"
-          className="absolute inset-0 h-full w-full object-cover object-center opacity-55 mix-blend-luminosity"
+          className={`absolute inset-0 h-full w-full object-cover object-center ${
+            hideRolePill ? 'opacity-45' : 'opacity-55 mix-blend-luminosity'
+          }`}
         />
         <div
           aria-hidden="true"
           className={`absolute inset-0 bg-gradient-to-t ${rail.scrim}`}
         />
-        <div aria-hidden="true" className="auth-dot-pattern absolute inset-0 opacity-45" />
-        <div
-          aria-hidden="true"
-          className={`pointer-events-none absolute -left-20 -top-20 h-72 w-72 rounded-full blur-3xl ${rail.orbPrimary}`}
-        />
-        <div
-          aria-hidden="true"
-          className={`pointer-events-none absolute -bottom-16 -right-16 h-80 w-80 rounded-full blur-3xl ${rail.orbSecondary}`}
-        />
+        {!hideRolePill && (
+          <>
+            <div aria-hidden="true" className="auth-dot-pattern absolute inset-0 opacity-45" />
+            <div
+              aria-hidden="true"
+              className={`pointer-events-none absolute -left-20 -top-20 h-72 w-72 rounded-full blur-3xl ${rail.orbPrimary}`}
+            />
+            <div
+              aria-hidden="true"
+              className={`pointer-events-none absolute -bottom-16 -right-16 h-80 w-80 rounded-full blur-3xl ${rail.orbSecondary}`}
+            />
+          </>
+        )}
 
-        {/* Top Logo Glass Chip */}
-        <div className="relative p-9 xl:p-11">
-          <div className="inline-flex max-w-full items-center gap-3 rounded-2xl border border-white/20 bg-white/12 px-3.5 py-2 shadow-lg backdrop-blur-md">
-            <div className="rounded-xl bg-white p-1 shadow-xs">
+        {/* Top Brand Mark */}
+        <div className="relative p-10 xl:p-12">
+          <div className="inline-flex max-w-full items-center gap-3">
+            <div className="rounded-xl bg-white p-1 shadow-sm">
               <BrandMark logoUrl={logoUrl} monogram={monogram} size="sm" className="!h-8 !w-8" alt={clubNameBn} />
             </div>
-            <span className="truncate text-base font-bold tracking-tight text-white">{clubNameBn}</span>
+            <span className="truncate text-lg font-bold tracking-tight text-white">{clubNameBn}</span>
           </div>
         </div>
 
-        {/* Bottom Big Bangla Headline + 3 Mini Trust Points */}
-        <div className="relative mt-auto space-y-6 p-9 xl:p-11">
+        {/* Bottom Headline + Subtle Tagline */}
+        <div className="relative mt-auto space-y-6 p-10 xl:p-12">
           <div>
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold backdrop-blur-sm ${rail.pillCls}`}
+            {!hideRolePill && (
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold backdrop-blur-sm ${rail.pillCls}`}
+              >
+                <MobileRoleIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{activeRoleMeta.label}</span>
+              </span>
+            )}
+            <h2
+              className={`max-w-md text-3xl font-bold leading-snug text-white [text-wrap:balance] xl:text-[38px] ${
+                hideRolePill ? '' : 'mt-4'
+              }`}
             >
-              <MobileRoleIcon className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{activeRoleMeta.label}</span>
-            </span>
-            <h2 className="mt-4 max-w-md text-3xl font-bold leading-snug text-white [text-wrap:balance] xl:text-[38px]">
-              {rail.headline}
+              {hideRolePill ? clubNameBn : rail.headline}
             </h2>
-            <p className="mt-2.5 max-w-md text-sm leading-relaxed text-white/85">
+            <p className="mt-2.5 max-w-md text-sm leading-relaxed text-white/80">
               {tagline}
             </p>
           </div>
 
-          <ul className="space-y-2 border-t border-white/15 pt-4 text-xs font-medium text-white/90">
-            {TRUST_POINTS.map(({ Icon, text }) => (
-              <li key={text} className="flex items-center gap-2.5">
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-white/12 text-emerald-200 backdrop-blur-xs">
-                  <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-                </span>
-                <span>{text}</span>
-              </li>
-            ))}
-          </ul>
+          {!hideRolePill && (
+            <ul className="space-y-2 border-t border-white/15 pt-4 text-xs font-medium text-white/90">
+              {TRUST_POINTS.map(({ Icon, text }) => (
+                <li key={text} className="flex items-center gap-2.5">
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-white/12 text-emerald-200 backdrop-blur-xs">
+                    <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                  </span>
+                  <span>{text}</span>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       </aside>
 
-      {/* Right Column (Mobile Top Gradient Header + Overlapping Card + Desktop Centered Glass Card) */}
+      {/* Right Column (Mobile Header + Clean Sheet / Desktop Centered Form) */}
       <div
-        className={`relative flex min-h-dvh flex-1 flex-col overflow-hidden ${
-          isAdmin ? 'bg-gradient-to-br from-[#060E1A] via-[#081722] to-[#061E1B]' : ''
+        className={`relative flex min-h-dvh flex-1 flex-col overflow-x-hidden ${
+          isAdmin
+            ? 'bg-gradient-to-br from-[#060E1A] via-[#081722] to-[#061E1B]'
+            : hideRolePill
+              ? 'bg-[#FFFFFF] lg:bg-[#F6F8F7] dark:bg-[#071510]'
+              : ''
         }`}
       >
         {isAdmin && (
@@ -284,48 +307,83 @@ export function AuthDesktopShell({
         )}
         {!wideForm && (
           <header
-            className={`relative overflow-hidden bg-gradient-to-br px-4 pb-11 pt-5 text-white lg:hidden ${rail.mobileHeaderGradient}`}
+            className={`relative overflow-hidden bg-gradient-to-br text-white lg:hidden ${rail.mobileHeaderGradient} ${
+              hideRolePill ? 'px-5 pb-12 pt-9' : 'px-4 pb-11 pt-5'
+            }`}
           >
-            <div aria-hidden="true" className="auth-dot-pattern absolute inset-0 opacity-35" />
+            {!hideRolePill && (
+              <>
+                <div aria-hidden="true" className="auth-dot-pattern absolute inset-0 opacity-35" />
+                <div
+                  aria-hidden="true"
+                  className={`pointer-events-none absolute -right-10 -top-10 h-36 w-36 rounded-full blur-2xl ${rail.orbPrimary}`}
+                />
+              </>
+            )}
             <div
-              aria-hidden="true"
-              className={`pointer-events-none absolute -right-10 -top-10 h-36 w-36 rounded-full blur-2xl ${rail.orbPrimary}`}
-            />
-            <div className="relative mx-auto flex max-w-[440px] items-center justify-between gap-3">
-              <div className="inline-flex min-w-0 items-center gap-2.5 rounded-2xl border border-white/20 bg-white/12 px-3 py-1.5 backdrop-blur-md">
-                <div className="rounded-lg bg-white p-0.5 shadow-xs">
-                  <BrandMark logoUrl={logoUrl} monogram={monogram} size="sm" className="!h-7 !w-7" alt={clubNameBn} />
-                </div>
-                <span className="truncate text-sm font-bold text-white">{clubNameBn}</span>
-              </div>
-              <span
-                className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold backdrop-blur-md ${rail.pillCls}`}
+              className={`relative mx-auto flex max-w-[440px] items-center gap-3 ${
+                hideRolePill ? 'justify-center' : 'justify-between'
+              }`}
+            >
+              <div
+                className={
+                  hideRolePill
+                    ? 'inline-flex min-w-0 items-center gap-3'
+                    : 'inline-flex min-w-0 items-center gap-2.5 rounded-2xl border border-white/20 bg-white/12 px-3 py-1.5 backdrop-blur-md'
+                }
               >
-                <MobileRoleIcon className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{activeRoleMeta.label}</span>
-              </span>
+                <div className={hideRolePill ? 'rounded-xl bg-white p-1 shadow-sm' : 'rounded-lg bg-white p-0.5 shadow-xs'}>
+                  <BrandMark
+                    logoUrl={logoUrl}
+                    monogram={monogram}
+                    size="sm"
+                    className={hideRolePill ? '!h-8 !w-8' : '!h-7 !w-7'}
+                    alt={clubNameBn}
+                  />
+                </div>
+                <span className={`truncate font-bold text-white ${hideRolePill ? 'text-lg' : 'text-sm'}`}>
+                  {clubNameBn}
+                </span>
+              </div>
+              {!hideRolePill && (
+                <span
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold backdrop-blur-md ${rail.pillCls}`}
+                >
+                  <MobileRoleIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{activeRoleMeta.label}</span>
+                </span>
+              )}
             </div>
           </header>
         )}
 
         <main
-          className={`flex flex-1 flex-col justify-between px-4 pb-6 lg:justify-center lg:px-10 lg:py-10 ${
-            wideForm ? 'pt-6 sm:py-10' : '-mt-6 pt-0 lg:mt-0'
+          className={`flex flex-1 flex-col justify-between lg:px-10 lg:pb-4 lg:pt-10 ${
+            wideForm
+              ? 'px-4 pb-2 pt-6 sm:pt-10'
+              : hideRolePill
+                ? '-mt-6 px-0 pb-2 pt-0 lg:mt-0'
+                : '-mt-6 px-4 pb-2 pt-0 lg:mt-0'
           }`}
         >
           <div
             className={`mx-auto my-auto w-full ${
-              wideForm ? 'max-w-[540px] lg:max-w-[600px]' : 'max-w-[424px] sm:max-w-[440px]'
+              wideForm
+                ? 'max-w-[540px] lg:max-w-[600px]'
+                : hideRolePill
+                  ? 'max-w-full lg:max-w-[420px]'
+                  : 'max-w-[424px] sm:max-w-[440px]'
             }`}
           >
             {children}
-            {!wideForm && (
-              <p className="mt-5 text-center text-[11px] font-medium text-[#47635A]/80 dark:text-emerald-100/50">
-                © ২০২৬ {DEFAULT_PLATFORM_SETTINGS.appName} · নিরাপদ ডিজিটাল ক্লাব প্ল্যাটফর্ম
-              </p>
-            )}
           </div>
           {bottomSlot}
+          {!hideFooter && (
+            <XadikFooter
+              tone={isAdmin ? 'dark' : 'auto'}
+              className={hideRolePill ? 'mt-4 px-5 lg:mt-6 lg:px-0' : 'mt-5'}
+            />
+          )}
         </main>
       </div>
     </div>
@@ -596,6 +654,82 @@ export function AuthGoogleButton({
       )}
       <span>{label}</span>
     </button>
+  );
+}
+
+export function AuthFacebookButton({
+  onClick,
+  disabled = false,
+  loading = false,
+  label = 'Facebook দিয়ে চালিয়ে যান',
+}: {
+  onClick: () => void;
+  disabled?: boolean;
+  loading?: boolean;
+  label?: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled || loading}
+      className="flex min-h-[50px] w-full items-center justify-center gap-2.5 rounded-2xl border border-[#1877F2]/25 bg-[#1877F2] px-4 text-sm font-semibold text-white shadow-xs transition-all duration-150 hover:bg-[#166FE5] active:scale-[0.99] disabled:opacity-60"
+    >
+      {loading ? (
+        <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/35 border-t-white" />
+      ) : (
+        <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" />
+        </svg>
+      )}
+      <span>{label}</span>
+    </button>
+  );
+}
+
+export function AuthEntryTabs({
+  activeTab,
+  basePrefix = '',
+  querySuffix = '',
+}: {
+  activeTab: 'login' | 'signup';
+  basePrefix?: string;
+  querySuffix?: string;
+}) {
+  const loginTo = `${basePrefix}/login${querySuffix}`;
+  const signupTo = `${basePrefix}/signup${querySuffix}`;
+
+  return (
+    <div
+      role="tablist"
+      aria-label="লগইন বা নতুন অ্যাকাউন্ট"
+      className="mt-5 grid grid-cols-2 rounded-2xl bg-[#EEF3F1] p-1 dark:bg-white/[0.06]"
+    >
+      <Link
+        to={loginTo}
+        role="tab"
+        aria-selected={activeTab === 'login'}
+        className={`flex min-h-[40px] items-center justify-center rounded-xl px-3 text-sm font-semibold transition-all duration-150 ${
+          activeTab === 'login'
+            ? 'bg-white text-[#065F46] shadow-xs dark:bg-[#113126] dark:text-emerald-200'
+            : 'text-[#47635A] hover:text-[#10231C] dark:text-emerald-100/65 dark:hover:text-white'
+        }`}
+      >
+        লগইন
+      </Link>
+      <Link
+        to={signupTo}
+        role="tab"
+        aria-selected={activeTab === 'signup'}
+        className={`flex min-h-[40px] items-center justify-center rounded-xl px-3 text-sm font-semibold transition-all duration-150 ${
+          activeTab === 'signup'
+            ? 'bg-white text-[#065F46] shadow-xs dark:bg-[#113126] dark:text-emerald-200'
+            : 'text-[#47635A] hover:text-[#10231C] dark:text-emerald-100/65 dark:hover:text-white'
+        }`}
+      >
+        নতুন অ্যাকাউন্ট
+      </Link>
+    </div>
   );
 }
 

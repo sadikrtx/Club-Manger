@@ -64,6 +64,7 @@ import {
 import { BanglaDateInput } from '../components/BanglaDateInput';
 import { BanglaTimeInput } from '../components/BanglaTimeInput';
 import { BrandMark } from '../components/BrandMark';
+import { XadikFooter } from '../components/XadikFooter';
 import { CHART_COLORS, DonutChart } from '../components/Charts';
 import { LoginSecuritySection } from '../components/LoginSecuritySection';
 import { SkeletonCards, SkeletonGrid } from '../components/SkeletonCards';
@@ -1795,6 +1796,7 @@ export function SuperAdminDashboardPage() {
             settingsDraft.landingOffMessage.trim() || DEFAULT_PLATFORM_SETTINGS.landingOffMessage,
           sellModeEnabled: nextSellMode,
           pricingVisible: nextPricingVisible,
+          facebookLoginEnabled: Boolean(settingsDraft.facebookLoginEnabled),
           landingHeroEyebrow: settingsDraft.landingHeroEyebrow.trim(),
           landingHeroCtaLabel: settingsDraft.landingHeroCtaLabel.trim(),
           landingMemberFreeNote: settingsDraft.landingMemberFreeNote.trim(),
@@ -4181,6 +4183,26 @@ export function SuperAdminDashboardPage() {
                     </span>
                   </label>
                 </div>
+                <label className="flex cursor-pointer items-start gap-2.5 rounded-2xl border border-[#10231C]/12 bg-[#F6FAF8] p-3.5 text-xs dark:border-white/10 dark:bg-white/[0.04]">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(settingsDraft.facebookLoginEnabled)}
+                    onChange={(e) =>
+                      setSettingsDraft((p) => ({ ...p, facebookLoginEnabled: e.target.checked }))
+                    }
+                    className="mt-0.5 h-4 w-4 accent-[#1877F2]"
+                  />
+                  <span>
+                    <span className="block font-bold text-[#10231C] dark:text-white">
+                      Facebook লগইন চালু করুন (Firebase Auth)
+                    </span>
+                    <span className="mt-0.5 block text-[11px] text-[#47635A] dark:text-slate-400">
+                      লগইন ও নিবন্ধন পেজে Facebook বাটন দেখাবে। চালু করার আগে{' '}
+                      <strong>Firebase Console → Authentication → Sign-in method → Facebook</strong>{' '}
+                      সক্রিয় করে Meta App ID ও App Secret যুক্ত থাকতে হবে।
+                    </span>
+                  </span>
+                </label>
               </div>
 
               {/* Hero Banner Upload & Reset */}
@@ -4740,6 +4762,7 @@ export function SuperAdminDashboardPage() {
             />
           </div>
         )}
+        <XadikFooter tone="dark" className="mt-8" />
       </main>
 
       {/* Broadcast Preview Modal */}

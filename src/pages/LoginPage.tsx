@@ -5,21 +5,21 @@ import { doc, getDoc } from 'firebase/firestore';
 import {
   AuthDesktopShell,
   AuthDivider,
+  AuthEntryTabs,
   AuthErrorAlert,
-  AuthGateCard,
-  AuthGateHeader,
+  AuthFacebookButton,
   AuthGoogleButton,
-  AuthLoginSwitcher,
   AuthPrimaryButton,
   IconInputField,
   PasswordField,
 } from '../components/AuthDesktopShell';
 import { ActiveSessionSwitchBanner } from '../components/ActiveSessionSwitchBanner';
+import { BrandMark } from '../components/BrandMark';
 import { PendingGoogleLinkPrompt } from '../components/PendingGoogleLinkPrompt';
 import { isCleanLogoutActive, useAuth } from '../context/AuthContext';
 import { usePlatform } from '../context/PlatformContext';
 import { usePublicClubBrand } from '../hooks/usePublicClubBrand';
-import { getAuthErrorMessage } from '../lib/errors';
+import { getAuthErrorMessage, getFacebookAuthErrorMessage } from '../lib/errors';
 import { db } from '../lib/firebase';
 import { isValidBdMobile, normalizeMobile } from '../lib/members';
 import { deriveClubMonogram } from '../lib/clubBranding';
@@ -28,19 +28,25 @@ export function LoginPage() {
   const { slug } = useParams<{ slug?: string }>();
   const navigate = useNavigate();
   const brand = usePublicClubBrand(slug);
-  const { platformLogoUrl } = usePlatform();
+  const { platformLogoUrl, platformSettings } = usePlatform();
   const basePrefix = brand.slug ? `/c/${brand.slug}` : '';
   const logoUrl = brand.isSpecificClub ? brand.logoUrl : platformLogoUrl;
   const monogram = brand.isSpecificClub
     ? deriveClubMonogram(brand.nameEn, brand.nameBn)
     : undefined;
 
-  const { loginWithEmail, loginWithGoogle, pendingGoogleLink } = useAuth();
+  const { loginWithEmail, loginWithGoogle, loginWithFacebook, pendingGoogleLink } = useAuth();
   const [searchParams] = useSearchParams();
   const cleanLogout = isCleanLogoutActive();
   const nextPath = cleanLogout ? null : searchParams.get('next');
   const reason = cleanLogout ? null : searchParams.get('reason');
   const hasRawParams = Boolean(searchParams.get('next') || searchParams.get('reason'));
+
+  const tabQueryParams = new URLSearchParams();
+  if (nextPath && nextPath.startsWith('/')) {
+    tabQueryParams.set('next', nextPath);
+  }
+  const tabQuerySuffix = tabQueryParams.toString() ? `?${tabQueryParams.toString()}` : '';
 
   useEffect(() => {
     if (cleanLogout && hasRawParams) {
@@ -63,6 +69,10 @@ export function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
   const [loginSuccess, setLoginSuccess] = useState(false);
   const [googleSubmitting, setGoogleSubmitting] = useState(false);
+  const [facebookSubmitting, setFacebookSubmitting] = useState(false);
+
+  const anyBusy = submitting || googleSubmitting || facebookSubmitting;
+  const showFacebookLogin = Boolean(platformSettings.facebookLoginEnabled);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -95,12 +105,12 @@ export function LoginPage() {
         const mobileNorm = normalizeMobile(cleanIdentifier);
         const snap = await getDoc(doc(db, 'phoneLoginIndex', mobileNorm));
         if (!snap.exists()) {
-          setError('এই মোবাইল নম্বরে কোনো অ্যাকাউন্ট পাওয়া যায়নি।');
+          setError('এই মোবাইল নম্বরে কোনো অ্যাকাউন্ট পাওয়া যায়নি।');
           return;
         }
         const data = snap.data() as { email?: string };
         if (!data.email) {
-          setError('এই নম্বরে ইমেইল যুক্ত নেই। ইমেইল দিয়ে চেষ্টা করুন।');
+          setError('এই নম্বরে ইমেইল যুক্ত নেই। ইমেইল দিয়ে চেষ্টা করুন।');
           return;
         }
         resolvedEmail = data.email;
@@ -136,23 +146,55 @@ export function LoginPage() {
     }
   };
 
+  const handleFacebook = async () => {
+    setError(null);
+    setFacebookSubmitting(true);
+    try {
+      await loginWithFacebook('member');
+      setLoginSuccess(true);
+      navigate(nextPath && nextPath.startsWith('/') ? nextPath : '/', { replace: true });
+    } catch (err) {
+      const msg = getFacebookAuthErrorMessage(err);
+      if (msg) setError(msg);
+    } finally {
+      setFacebookSubmitting(false);
+    }
+  };
+
   return (
     <AuthDesktopShell
       variant="default"
+      hideRolePill
       clubNameBn={brand.nameBn}
       logoUrl={logoUrl}
       monogram={monogram}
       tagline={
         brand.isSpecificClub
           ? brand.tagline
-          : 'সদস্য ও কমিটি — সবাই একই লগইন থেকে প্রবেশ করুন; স্বয়ংক্রিয়ভাবে নিজের পদের ড্যাশবোর্ড খুলবে।'
+          : 'ক্লাবের সদস্য, হিসাব ও কার্যক্রম এক জায়গায়।'
       }
     >
-      <AuthGateCard variant="default">
-        <AuthGateHeader
-          role="member"
-          title="ক্লাব লগইন"
-          subtitle="ইমেইল বা মোবাইল দিয়ে প্রবেশ করুন — পদ অনুযায়ী ড্যাশবোর্ড খুলবে"
+      <div className="mx-auto w-full rounded-t-[28px] bg-white px-6 pb-8 pt-8 dark:bg-[#0A1B15] lg:max-w-[420px] lg:rounded-3xl lg:border lg:border-[#10231C]/8 lg:p-9 lg:shadow-[0_12px_40px_-20px_rgba(6,78,59,0.16)] lg:dark:border-white/10 lg:dark:bg-[#0C2019]">
+        {/* Centered Header: logo center top (desktop; mobile shows centered header logo) + clean heading */}
+        <div className="flex flex-col items-center text-center">
+          <div className="mb-3.5 hidden lg:flex">
+            <BrandMark
+              logoUrl={logoUrl}
+              monogram={monogram}
+              size="md"
+              className="!h-12 !w-12"
+              alt={brand.nameBn}
+            />
+          </div>
+          <h1 className="text-[26px] font-bold leading-tight tracking-tight text-[#10231C] dark:text-white">
+            ক্লাব লগইন
+          </h1>
+        </div>
+
+        <AuthEntryTabs
+          activeTab="login"
+          basePrefix={basePrefix}
+          querySuffix={tabQuerySuffix}
         />
 
         <ActiveSessionSwitchBanner
@@ -165,14 +207,14 @@ export function LoginPage() {
         />
 
         {noticeMessage && (
-          <p className="mt-4 rounded-2xl border border-amber-200 bg-amber-50/90 px-3.5 py-2.5 text-xs font-semibold text-amber-900 dark:border-amber-500/30 dark:bg-amber-950/50 dark:text-amber-200">
+          <p className="mt-4 rounded-xl border border-amber-200 bg-amber-50/90 px-3.5 py-2.5 text-center text-xs font-semibold text-amber-900 dark:border-amber-500/30 dark:bg-amber-950/50 dark:text-amber-200">
             {noticeMessage}
           </p>
         )}
 
         <PendingGoogleLinkPrompt />
 
-        <form onSubmit={handleSubmit} className="mt-5 space-y-4" noValidate>
+        <form onSubmit={handleSubmit} className="mt-6 space-y-4" noValidate>
           {error && !pendingGoogleLink && <AuthErrorAlert message={error} />}
 
           <IconInputField
@@ -187,7 +229,7 @@ export function LoginPage() {
               if (error) setError(null);
             }}
             placeholder="name@example.com বা 017XXXXXXXX"
-            disabled={submitting || googleSubmitting}
+            disabled={anyBusy}
             error={fieldErrors.identifier}
           />
 
@@ -200,7 +242,7 @@ export function LoginPage() {
               if (fieldErrors.password) setFieldErrors((p) => ({ ...p, password: undefined }));
               if (error) setError(null);
             }}
-            disabled={submitting || googleSubmitting}
+            disabled={anyBusy}
             error={fieldErrors.password}
             rightAction={
               <Link
@@ -214,7 +256,7 @@ export function LoginPage() {
 
           <AuthPrimaryButton
             type="submit"
-            disabled={googleSubmitting}
+            disabled={googleSubmitting || facebookSubmitting}
             loading={submitting}
             success={loginSuccess}
             icon={LogIn}
@@ -225,18 +267,21 @@ export function LoginPage() {
 
         <AuthDivider />
 
-        <AuthGoogleButton
-          onClick={() => void handleGoogle()}
-          disabled={submitting}
-          loading={googleSubmitting}
-        />
-
-        <AuthLoginSwitcher
-          currentGate="member"
-          basePrefix={basePrefix}
-          isSpecificClub={brand.isSpecificClub}
-        />
-      </AuthGateCard>
+        <div className="space-y-2.5">
+          <AuthGoogleButton
+            onClick={() => void handleGoogle()}
+            disabled={submitting || facebookSubmitting}
+            loading={googleSubmitting}
+          />
+          {showFacebookLogin && (
+            <AuthFacebookButton
+              onClick={() => void handleFacebook()}
+              disabled={submitting || googleSubmitting}
+              loading={facebookSubmitting}
+            />
+          )}
+        </div>
+      </div>
     </AuthDesktopShell>
   );
 }

@@ -2,6 +2,7 @@ import { getApps, initializeApp } from 'firebase/app';
 import {
   browserSessionPersistence,
   createUserWithEmailAndPassword,
+  FacebookAuthProvider,
   getAuth,
   GoogleAuthProvider,
   inMemoryPersistence,
@@ -28,6 +29,9 @@ export const authPersistenceReady = setPersistence(auth, browserSessionPersisten
 );
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
+export const facebookProvider = new FacebookAuthProvider();
+facebookProvider.addScope('email');
+facebookProvider.setCustomParameters({ display: 'popup' });
 
 /**
  * Creates a real Firebase Auth account using an isolated in-memory secondary app

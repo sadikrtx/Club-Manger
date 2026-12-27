@@ -1,23 +1,24 @@
 import { useState, type FormEvent } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Mail, Phone, User, UserPlus } from 'lucide-react';
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import {
   AuthDesktopShell,
   AuthDivider,
+  AuthEntryTabs,
   AuthErrorAlert,
-  AuthGateCard,
-  AuthGateHeader,
+  AuthFacebookButton,
   AuthGoogleButton,
   AuthPrimaryButton,
   IconInputField,
   PasswordField,
 } from '../components/AuthDesktopShell';
 import { ActiveSessionSwitchBanner } from '../components/ActiveSessionSwitchBanner';
+import { BrandMark } from '../components/BrandMark';
 import { useAuth } from '../context/AuthContext';
 import { usePlatform } from '../context/PlatformContext';
 import { usePublicClubBrand } from '../hooks/usePublicClubBrand';
-import { getAuthErrorMessage } from '../lib/errors';
+import { getAuthErrorMessage, getFacebookAuthErrorMessage } from '../lib/errors';
 import { auth, db } from '../lib/firebase';
 import { normalizeMobile, toEnglishDigits } from '../lib/members';
 import { ClubRole, FIELD_LIMITS } from '../types/club';
@@ -38,7 +39,7 @@ export function SignupPage() {
   const nextPath = searchParams.get('next');
   const inviteId = searchParams.get('invite') || '';
   const brand = usePublicClubBrand(slug);
-  const { platformLogoUrl } = usePlatform();
+  const { platformLogoUrl, platformSettings } = usePlatform();
   const hasClubContext = Boolean(brand.slug && !brand.notFound);
   const basePrefix = brand.slug ? `/c/${brand.slug}` : '';
   const logoUrl = brand.isSpecificClub ? brand.logoUrl : platformLogoUrl;
@@ -46,7 +47,13 @@ export function SignupPage() {
     ? deriveClubMonogram(brand.nameEn, brand.nameBn)
     : undefined;
 
-  const { signupWithEmail, loginWithGoogle } = useAuth();
+  const tabQueryParams = new URLSearchParams();
+  if (nextPath && nextPath.startsWith('/')) {
+    tabQueryParams.set('next', nextPath);
+  }
+  const tabQuerySuffix = tabQueryParams.toString() ? `?${tabQueryParams.toString()}` : '';
+
+  const { signupWithEmail, loginWithGoogle, loginWithFacebook } = useAuth();
   const [step, setStep] = useState<1 | 2>(1);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
@@ -58,6 +65,10 @@ export function SignupPage() {
   const [submitting, setSubmitting] = useState(false);
   const [signupSuccess, setSignupSuccess] = useState(false);
   const [googleSubmitting, setGoogleSubmitting] = useState(false);
+  const [facebookSubmitting, setFacebookSubmitting] = useState(false);
+
+  const anyBusy = submitting || googleSubmitting || facebookSubmitting;
+  const showFacebookLogin = Boolean(platformSettings.facebookLoginEnabled);
 
   const attachPendingClubIfScoped = async () => {
     const user = auth.currentUser;
@@ -180,32 +191,56 @@ export function SignupPage() {
     }
   };
 
+  const handleFacebook = async () => {
+    setError(null);
+    setFacebookSubmitting(true);
+    try {
+      await loginWithFacebook();
+      setSignupSuccess(true);
+      await attachPendingClubIfScoped();
+      navigate(nextPath && nextPath.startsWith('/') ? nextPath : '/', { replace: true });
+    } catch (err) {
+      const msg = getFacebookAuthErrorMessage(err);
+      if (msg) setError(msg);
+    } finally {
+      setFacebookSubmitting(false);
+    }
+  };
+
   return (
     <AuthDesktopShell
-      variant="signup"
+      variant="default"
+      hideRolePill
       clubNameBn={brand.nameBn}
       logoUrl={logoUrl}
       monogram={monogram}
       tagline={
         hasClubContext
           ? `${brand.nameBn}-এ সদস্য নিবন্ধন।`
-          : 'সাইন আপের পর ক্লাবে যোগ দিন বা নতুন ক্লাব খুলুন।'
+          : 'ক্লাবের সদস্য, হিসাব ও কার্যক্রম এক জায়গায়।'
       }
     >
-      <AuthGateCard variant="signup">
-        <AuthGateHeader
-          role="signup"
-          title="নতুন অ্যাকাউন্ট"
-          subtitle={
-            hasClubContext
-              ? `${brand.nameBn}-এ যোগ দিতে নিবন্ধন করুন`
-              : step === 1
-                ? 'শুরুতে আপনার নাম ও মোবাইল দিন'
-                : 'লগইনের জন্য ইমেইল ও পাসওয়ার্ড দিন'
-          }
-          brandName={brand.nameBn}
-          logoUrl={logoUrl}
-          monogram={monogram}
+      <div className="mx-auto w-full rounded-t-[28px] bg-white px-6 pb-8 pt-8 dark:bg-[#0A1B15] lg:max-w-[420px] lg:rounded-3xl lg:border lg:border-[#10231C]/8 lg:p-9 lg:shadow-[0_12px_40px_-20px_rgba(6,78,59,0.16)] lg:dark:border-white/10 lg:dark:bg-[#0C2019]">
+        {/* Centered Header: logo center top (desktop; mobile shows centered header logo) + clean heading */}
+        <div className="flex flex-col items-center text-center">
+          <div className="mb-3.5 hidden lg:flex">
+            <BrandMark
+              logoUrl={logoUrl}
+              monogram={monogram}
+              size="md"
+              className="!h-12 !w-12"
+              alt={brand.nameBn}
+            />
+          </div>
+          <h1 className="text-[26px] font-bold leading-tight tracking-tight text-[#10231C] dark:text-white">
+            নতুন অ্যাকাউন্ট
+          </h1>
+        </div>
+
+        <AuthEntryTabs
+          activeTab="signup"
+          basePrefix={basePrefix}
+          querySuffix={tabQuerySuffix}
         />
 
         <ActiveSessionSwitchBanner
@@ -217,9 +252,9 @@ export function SignupPage() {
           }}
         />
 
-        {/* Animated 2-step progress bar */}
+        {/* Compact 2-step progress bar */}
         <div
-          className="mt-4 h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-emerald-950/90"
+          className="mt-5 h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-emerald-950/90"
           role="progressbar"
           aria-valuemin={1}
           aria-valuemax={2}
@@ -252,7 +287,7 @@ export function SignupPage() {
                   if (error) setError(null);
                 }}
                 placeholder="আপনার নাম লিখুন"
-                disabled={submitting || googleSubmitting}
+                disabled={anyBusy}
                 error={fieldErrors.name}
               />
 
@@ -271,7 +306,7 @@ export function SignupPage() {
                   if (error) setError(null);
                 }}
                 placeholder="017XXXXXXXX"
-                disabled={submitting || googleSubmitting}
+                disabled={anyBusy}
                 error={fieldErrors.phone}
                 inputClassName="tabular-nums"
               />
@@ -285,7 +320,7 @@ export function SignupPage() {
               <AuthPrimaryButton
                 type="button"
                 onClick={handleNextStep}
-                disabled={submitting || googleSubmitting}
+                disabled={anyBusy}
                 icon={ArrowRight}
                 label="পরবর্তী"
               />
@@ -306,7 +341,7 @@ export function SignupPage() {
                   if (error) setError(null);
                 }}
                 placeholder="name@example.com"
-                disabled={submitting || googleSubmitting}
+                disabled={anyBusy}
                 error={fieldErrors.email}
               />
 
@@ -321,7 +356,7 @@ export function SignupPage() {
                 }}
                 placeholder="কমপক্ষে ৬ অক্ষর"
                 autoComplete="new-password"
-                disabled={submitting || googleSubmitting}
+                disabled={anyBusy}
                 error={fieldErrors.password}
               />
 
@@ -329,7 +364,7 @@ export function SignupPage() {
                 <button
                   type="button"
                   onClick={() => setStep(1)}
-                  disabled={submitting || googleSubmitting}
+                  disabled={anyBusy}
                   className="inline-flex min-h-[50px] items-center justify-center gap-1 rounded-2xl border border-[#10231C]/12 bg-white/95 px-4 text-sm font-semibold text-[#47635A] shadow-xs transition-all hover:bg-[#F3F6F5] active:scale-[0.98] disabled:opacity-60 dark:border-emerald-200/15 dark:bg-white/6 dark:text-emerald-100 dark:hover:bg-white/10"
                 >
                   <ArrowLeft className="h-4 w-4" />
@@ -338,7 +373,7 @@ export function SignupPage() {
                 <AuthPrimaryButton
                   loading={submitting}
                   success={signupSuccess}
-                  disabled={googleSubmitting}
+                  disabled={googleSubmitting || facebookSubmitting}
                   icon={UserPlus}
                   label="অ্যাকাউন্ট খুলুন"
                   loadingLabel="তৈরি হচ্ছে…"
@@ -350,19 +385,21 @@ export function SignupPage() {
 
         <AuthDivider />
 
-        <AuthGoogleButton
-          onClick={() => void handleGoogle()}
-          disabled={submitting}
-          loading={googleSubmitting}
-        />
-
-        <div className="mt-6 border-t border-[#10231C]/10 pt-4 text-center text-xs text-[#47635A] dark:border-emerald-200/12 dark:text-emerald-100/70">
-          আগেই অ্যাকাউন্ট আছে?{' '}
-          <Link to={`${basePrefix}/login`} className="font-semibold text-[#059669] hover:underline dark:text-emerald-400">
-            লগইন করুন
-          </Link>
+        <div className="space-y-2.5">
+          <AuthGoogleButton
+            onClick={() => void handleGoogle()}
+            disabled={submitting || facebookSubmitting}
+            loading={googleSubmitting}
+          />
+          {showFacebookLogin && (
+            <AuthFacebookButton
+              onClick={() => void handleFacebook()}
+              disabled={submitting || googleSubmitting}
+              loading={facebookSubmitting}
+            />
+          )}
         </div>
-      </AuthGateCard>
+      </div>
     </AuthDesktopShell>
   );
 }

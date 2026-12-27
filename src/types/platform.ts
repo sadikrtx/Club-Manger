@@ -336,6 +336,7 @@ export interface PlatformSettings {
   landingEnabled: boolean;
   sellModeEnabled: boolean;
   pricingVisible: boolean;
+  facebookLoginEnabled: boolean;
   landingHeroEyebrow: string;
   landingHeroCtaLabel: string;
   landingMemberFreeNote: string;
@@ -385,8 +386,9 @@ export const DEFAULT_PLATFORM_SETTINGS: PlatformSettings = {
   landingEnabled: true,
   sellModeEnabled: false,
   pricingVisible: false,
+  facebookLoginEnabled: false,
   landingHeroEyebrow: 'এখন সবার জন্য সম্পূর্ণ ফ্রি ও উন্মুক্ত',
-  landingHeroCtaLabel: 'নতুন ক্লাব খুলুন',
+  landingHeroCtaLabel: 'শুরু করুন',
   landingMemberFreeNote:
     'ক্লাব সদস্যরা সবসময় সম্পূর্ণ ফ্রি — কোনো ক্লাবে যোগ দিতে বা ব্যবহার করতে সদস্যদের কখনো কোনো ফি দিতে হয় না।',
   landingAboutTitle: 'প্রতিটি ক্লাবের জন্য আলাদা, নিরাপদ ও পূর্ণাঙ্গ ডিজিটাল ব্যবস্থাপনা',

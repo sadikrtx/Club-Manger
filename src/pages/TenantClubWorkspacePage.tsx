@@ -47,6 +47,7 @@ import {
 import { BrandMark } from '../components/BrandMark';
 import { ClubInviteTools } from '../components/ClubInviteTools';
 import { ClubSwitcher } from '../components/ClubSwitcher';
+import { XadikFooter } from '../components/XadikFooter';
 import { markCleanLogout, useAuth } from '../context/AuthContext';
 import { usePlatform } from '../context/PlatformContext';
 import { db } from '../lib/firebase';
@@ -2463,6 +2464,7 @@ export function TenantClubWorkspacePage() {
             </div>
           </div>
         )}
+        <XadikFooter className="mt-10" />
       </main>
 
       {/* Mobile Floating Glass Bottom Navigation */}

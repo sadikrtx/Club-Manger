@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, QrCode, Search, ShieldCheck } from 'lucide-react';
 import { BrandMark } from '../components/BrandMark';
+import { XadikFooter } from '../components/XadikFooter';
 import { usePlatform } from '../context/PlatformContext';
 import { DEFAULT_PLATFORM_SETTINGS } from '../types/platform';
 
@@ -116,6 +117,7 @@ export function PublicVerifyIndexPage() {
             লগইন
           </Link>
         </div>
+        <XadikFooter className="pt-2" />
       </div>
     </div>
   );
