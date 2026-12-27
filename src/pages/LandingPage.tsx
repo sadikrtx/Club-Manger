@@ -997,6 +997,12 @@ export function LandingPage({ initialSection }: LandingPageProps) {
             <Link to="/login" className="hover:text-[#059669] dark:hover:text-emerald-400">
               লগইন
             </Link>
+            <Link to="/privacy" className="hover:text-[#059669] dark:hover:text-emerald-400">
+              গোপনীয়তা নীতি
+            </Link>
+            <Link to="/data-deletion" className="hover:text-[#059669] dark:hover:text-emerald-400">
+              ডেটা মুছে ফেলার নির্দেশনা
+            </Link>
             {platformSettings.supportMobile && (
               <a
                 href={`tel:${platformSettings.supportMobile}`}
@@ -1032,7 +1038,7 @@ export function LandingPage({ initialSection }: LandingPageProps) {
         <div className="mt-6 border-t border-[#10231C]/6 pt-5 text-center text-xs text-[#47635A] sm:text-left dark:border-white/8 dark:text-emerald-100/60">
           <p>©{' '}{toBanglaDigits(2026)}{' '}{appName} · সর্বস্বত্ব সংরক্ষিত</p>
         </div>
-        <XadikFooter className="mt-2 pb-20 sm:pb-2" />
+        <XadikFooter hideLegalLinks className="mt-2 pb-20 sm:pb-2" />
       </footer>
 
       {/* Compact Sticky Mobile CTA Bar (<= 12% viewport height) */}

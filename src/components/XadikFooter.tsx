@@ -1,13 +1,21 @@
+import { Link } from 'react-router-dom';
+
 interface XadikFooterProps {
   className?: string;
   tone?: 'auto' | 'light' | 'dark';
+  hideLegalLinks?: boolean;
 }
 
 /**
- * Quiet, single-line developer credit footer with flanking hairlines
- * and the code-rendered gradient-X XADIK wordmark.
+ * Quiet, single-line developer credit footer with flanking hairlines,
+ * optional legal links (/privacy, /data-deletion), and the code-rendered
+ * gradient-X XADIK wordmark.
  */
-export function XadikFooter({ className = '', tone = 'auto' }: XadikFooterProps) {
+export function XadikFooter({
+  className = '',
+  tone = 'auto',
+  hideLegalLinks = false,
+}: XadikFooterProps) {
   const lineCls =
     tone === 'dark'
       ? 'bg-white/12'
@@ -22,6 +30,13 @@ export function XadikFooter({ className = '', tone = 'auto' }: XadikFooterProps)
         ? 'text-[#47635A]/80'
         : 'text-[#47635A]/80 dark:text-emerald-100/55';
 
+  const linkCls =
+    tone === 'dark'
+      ? 'text-slate-300/70 hover:text-emerald-200'
+      : tone === 'light'
+        ? 'text-[#47635A]/80 hover:text-[#065F46]'
+        : 'text-[#47635A]/80 hover:text-[#065F46] dark:text-emerald-100/60 dark:hover:text-emerald-300';
+
   const wordmarkCls =
     tone === 'dark'
       ? 'text-emerald-200 hover:text-emerald-100'
@@ -31,9 +46,23 @@ export function XadikFooter({ className = '', tone = 'auto' }: XadikFooterProps)
 
   return (
     <footer
-      aria-label="Developer credit"
+      aria-label="Footer"
       className={`print:hidden w-full py-4 ${className}`}
     >
+      {!hideLegalLinks && (
+        <nav
+          aria-label="আইনি তথ্য"
+          className={`mb-2.5 flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-[11px] font-medium ${textCls}`}
+        >
+          <Link to="/privacy" className={`transition-colors hover:underline ${linkCls}`}>
+            গোপনীয়তা নীতি
+          </Link>
+          <span aria-hidden="true">·</span>
+          <Link to="/data-deletion" className={`transition-colors hover:underline ${linkCls}`}>
+            ডেটা মুছে ফেলার নির্দেশনা
+          </Link>
+        </nav>
+      )}
       <div className="mx-auto flex w-full max-w-5xl items-center gap-3 px-1">
         <span aria-hidden="true" className={`h-px flex-1 ${lineCls}`} />
         <p className={`shrink-0 whitespace-nowrap text-[11px] font-medium tracking-[0.02em] ${textCls}`}>

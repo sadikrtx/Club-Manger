@@ -3,23 +3,28 @@ import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
   Building2,
+  CheckCircle2,
   ClipboardList,
   Clock,
   LogOut,
+  Mail,
+  Phone,
   ShieldX,
   Sparkles,
   Trash2,
   UserCheck,
   Users,
 } from 'lucide-react';
-import { doc, serverTimestamp, updateDoc } from 'firebase/firestore';
+import { doc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import { BrandMark } from '../components/BrandMark';
 import { XadikFooter } from '../components/XadikFooter';
 import { JoinClubPage } from './JoinClubPage';
 import { markCleanLogout, useAuth } from '../context/AuthContext';
 import { usePlatform } from '../context/PlatformContext';
 import { useSettings } from '../context/SettingsContext';
+import { isValidEmail, normalizeEmail } from '../lib/errors';
 import { db } from '../lib/firebase';
+import { isValidBdMobile, normalizeMobile, toEnglishDigits } from '../lib/members';
 import { ROLE_META, isClubRole } from '../lib/roles';
 import { AccountStatus, ClubRole } from '../types/club';
 
@@ -37,10 +42,90 @@ export function PortalHomePage() {
   const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
   const [cancelFeedback, setCancelFeedback] = useState<string | null>(null);
+  const [contactEmail, setContactEmail] = useState('');
+  const [contactPhone, setContactPhone] = useState('');
+  const [contactSaving, setContactSaving] = useState(false);
+  const [contactError, setContactError] = useState<string | null>(null);
+  const [contactSaved, setContactSaved] = useState(false);
 
   const displayName = profile?.name || firebaseUser?.displayName || t('ব্যবহারকারী', 'User');
-  const displayEmail = profile?.email || firebaseUser?.email || '';
+  const displayEmail = (profile?.email || firebaseUser?.email || '').trim();
+  const displayPhone = (profile?.phone || '').trim();
+  const missingEmail = !displayEmail;
+  const missingPhone = !displayPhone;
+  const showContactPrompt = Boolean(firebaseUser && profile && (missingEmail || missingPhone));
   const isAccountRejected = profile?.status === AccountStatus.REJECTED;
+
+  const handleSaveContact = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!firebaseUser || !profile) return;
+    setContactError(null);
+    setContactSaved(false);
+
+    const nextEmailRaw = missingEmail ? normalizeEmail(contactEmail) : displayEmail;
+    const nextPhoneRaw = missingPhone ? toEnglishDigits(contactPhone).trim() : displayPhone;
+
+    if (missingEmail && nextEmailRaw && !isValidEmail(nextEmailRaw)) {
+      setContactError(t('সঠিক ইমেইল ঠিকানা লিখুন।', 'Enter a valid email address.'));
+      return;
+    }
+    if (missingPhone && nextPhoneRaw && !isValidBdMobile(nextPhoneRaw)) {
+      setContactError(
+        t('সঠিক ১১ সংখ্যার মোবাইল নম্বর লিখুন (01XXXXXXXXX)।', 'Enter a valid 11-digit mobile number.'),
+      );
+      return;
+    }
+    if (missingEmail && missingPhone && !nextEmailRaw && !nextPhoneRaw) {
+      setContactError(
+        t('কমপক্ষে ইমেইল অথবা মোবাইল নম্বর লিখুন।', 'Please provide at least an email or mobile number.'),
+      );
+      return;
+    }
+    if (missingEmail && !missingPhone && !nextEmailRaw) {
+      setContactError(t('আপনার ইমেইল ঠিকানা লিখুন।', 'Please enter your email address.'));
+      return;
+    }
+    if (missingPhone && !missingEmail && !nextPhoneRaw) {
+      setContactError(t('আপনার মোবাইল নম্বর লিখুন।', 'Please enter your mobile number.'));
+      return;
+    }
+
+    setContactSaving(true);
+    try {
+      const payload: Record<string, unknown> = {
+        updatedAt: serverTimestamp(),
+      };
+      if (missingEmail && nextEmailRaw) {
+        payload.email = nextEmailRaw.slice(0, 128);
+      }
+      if (missingPhone && nextPhoneRaw) {
+        payload.phone = nextPhoneRaw.slice(0, 30);
+      }
+      await updateDoc(doc(db, 'users', firebaseUser.uid), payload);
+      const mobileNorm = normalizeMobile(nextPhoneRaw);
+      if (/^01[3-9]\d{8}$/.test(mobileNorm) && nextEmailRaw) {
+        await setDoc(
+          doc(db, 'phoneLoginIndex', mobileNorm),
+          {
+            mobileNorm,
+            uid: firebaseUser.uid,
+            email: nextEmailRaw.slice(0, 128),
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true },
+        ).catch(() => {});
+      }
+      setContactSaved(true);
+      setContactEmail('');
+      setContactPhone('');
+    } catch {
+      setContactError(
+        t('তথ্য সংরক্ষণ করা যায়নি। আবার চেষ্টা করুন।', 'Could not save contact info. Please try again.'),
+      );
+    } finally {
+      setContactSaving(false);
+    }
+  };
 
   const handleCancelApplication = async (membershipId: string) => {
     setCancellingId(membershipId);
@@ -98,7 +183,7 @@ export function PortalHomePage() {
             <div className="hidden text-right sm:block">
               <p className="text-xs font-bold text-[#10231C] dark:text-white">{displayName}</p>
               <p className="max-w-[180px] truncate text-[11px] text-[#47635A] dark:text-emerald-100/65">
-                {displayEmail}
+                {displayEmail || displayPhone || t('ফেসবুক অ্যাকাউন্ট', 'Facebook account')}
               </p>
             </div>
             <button
@@ -151,6 +236,102 @@ export function PortalHomePage() {
             </div>
           </div>
         </section>
+
+        {showContactPrompt && (
+          <section className="rounded-[24px] border border-amber-200 bg-amber-50/80 p-4 shadow-sm sm:p-5 dark:border-amber-500/30 dark:bg-amber-950/35">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div>
+                <h2 className="text-sm font-bold text-amber-950 sm:text-base dark:text-amber-100">
+                  {t('যোগাযোগের তথ্য যোগ করুন', 'Add contact information')}
+                </h2>
+                <p className="mt-0.5 text-xs text-amber-900/85 dark:text-amber-100/75">
+                  {missingEmail && missingPhone
+                    ? t(
+                        'আপনার অ্যাকাউন্টে ইমেইল ও মোবাইল নম্বর নেই। ক্লাবে আবেদন ও যোগাযোগের জন্য যুক্ত করুন।',
+                        'Your account has no email or mobile number yet. Add them for club updates.',
+                      )
+                    : missingEmail
+                      ? t(
+                          'আপনার অ্যাকাউন্টে ইমেইল নেই। নোটিশ ও যোগাযোগের জন্য ইমেইল যুক্ত করুন।',
+                          'Your account has no email yet. Add one for club updates.',
+                        )
+                      : t(
+                          'ক্লাব কর্তৃপক্ষের যোগাযোগের জন্য আপনার মোবাইল নম্বর যুক্ত করুন।',
+                          'Add your mobile number so club admins can reach you.',
+                        )}
+                </p>
+              </div>
+              {contactSaved && (
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-1 text-[11px] font-bold text-[#065F46] dark:bg-emerald-500/20 dark:text-emerald-200">
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  {t('সংরক্ষিত হয়েছে', 'Saved')}
+                </span>
+              )}
+            </div>
+
+            <form
+              onSubmit={(e) => void handleSaveContact(e)}
+              className="mt-3.5 flex flex-col gap-2.5 sm:flex-row sm:items-end"
+              noValidate
+            >
+              {missingEmail && (
+                <label className="min-w-0 flex-1 text-xs font-semibold text-[#10231C] dark:text-emerald-50">
+                  <span className="mb-1 flex items-center gap-1.5">
+                    <Mail className="h-3.5 w-3.5 text-amber-700 dark:text-amber-300" />
+                    {t('ইমেইল', 'Email')}
+                  </span>
+                  <input
+                    type="email"
+                    inputMode="email"
+                    autoComplete="email"
+                    value={contactEmail}
+                    onChange={(e) => {
+                      setContactEmail(e.target.value);
+                      if (contactError) setContactError(null);
+                    }}
+                    placeholder="name@example.com"
+                    disabled={contactSaving}
+                    className="min-h-[44px] w-full rounded-xl border border-amber-300/70 bg-white px-3 text-sm text-[#10231C] focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20 dark:border-amber-500/30 dark:bg-[#0B1F17] dark:text-white"
+                  />
+                </label>
+              )}
+              {missingPhone && (
+                <label className="min-w-0 flex-1 text-xs font-semibold text-[#10231C] dark:text-emerald-50">
+                  <span className="mb-1 flex items-center gap-1.5">
+                    <Phone className="h-3.5 w-3.5 text-amber-700 dark:text-amber-300" />
+                    {t('মোবাইল নম্বর', 'Mobile number')}
+                  </span>
+                  <input
+                    type="tel"
+                    inputMode="tel"
+                    autoComplete="tel"
+                    value={contactPhone}
+                    onChange={(e) => {
+                      setContactPhone(e.target.value);
+                      if (contactError) setContactError(null);
+                    }}
+                    placeholder="017XXXXXXXX"
+                    disabled={contactSaving}
+                    className="min-h-[44px] w-full rounded-xl border border-amber-300/70 bg-white px-3 text-sm tabular-nums text-[#10231C] focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20 dark:border-amber-500/30 dark:bg-[#0B1F17] dark:text-white"
+                  />
+                </label>
+              )}
+              <button
+                type="submit"
+                disabled={contactSaving}
+                className="tap-scale inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-xl bg-[#059669] px-5 text-xs font-bold text-white shadow-xs hover:bg-[#065F46] disabled:opacity-60"
+              >
+                {contactSaving ? t('সংরক্ষণ হচ্ছে…', 'Saving…') : t('সংরক্ষণ করুন', 'Save')}
+              </button>
+            </form>
+
+            {contactError && (
+              <p className="mt-2 text-xs font-semibold text-rose-700 dark:text-rose-300">
+                {contactError}
+              </p>
+            )}
+          </section>
+        )}
 
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1.25fr_0.95fr]">
           {/* Left: Join a Club (Search / Code / Link / QR) */}

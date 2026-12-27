@@ -60,7 +60,9 @@ import { NoticeDetailPage } from './pages/NoticeDetailPage';
 import { NoticesMeetingsPage } from './pages/NoticesMeetingsPage';
 import { PendingApprovalPage } from './pages/PendingApprovalPage';
 import { PendingDecisionsPage } from './pages/PendingDecisionsPage';
+import { DataDeletionPage } from './pages/DataDeletionPage';
 import { PortalHomePage } from './pages/PortalHomePage';
+import { PrivacyPolicyPage } from './pages/PrivacyPolicyPage';
 import { ReportsPage } from './pages/ReportsPage';
 import { SignupPage } from './pages/SignupPage';
 import { AidCaseDetailPage } from './pages/AidCaseDetailPage';
@@ -324,6 +326,22 @@ function AppRoutes() {
     return (
       <>
         <LandingPage initialSection="pricing" />
+        <Toast toast={toast} onDismiss={() => setToast(null)} />
+      </>
+    );
+  }
+  if (path === '/privacy') {
+    return (
+      <>
+        <PrivacyPolicyPage />
+        <Toast toast={toast} onDismiss={() => setToast(null)} />
+      </>
+    );
+  }
+  if (path === '/data-deletion') {
+    return (
+      <>
+        <DataDeletionPage />
         <Toast toast={toast} onDismiss={() => setToast(null)} />
       </>
     );
