@@ -40,7 +40,7 @@ export function SignupPage() {
   const nextPath = searchParams.get('next');
   const inviteId = searchParams.get('invite') || '';
   const brand = usePublicClubBrand(slug);
-  const { platformLogoUrl } = usePlatform();
+  const { platformLogoUrl, platformSettings } = usePlatform();
   const hasClubContext = Boolean(brand.slug && !brand.notFound);
   const basePrefix = brand.slug ? `/c/${brand.slug}` : '';
   const logoUrl = brand.isSpecificClub ? brand.logoUrl : platformLogoUrl;
@@ -69,6 +69,7 @@ export function SignupPage() {
   const [facebookSubmitting, setFacebookSubmitting] = useState(false);
 
   const anyBusy = submitting || googleSubmitting || facebookSubmitting;
+  const showFacebookLogin = Boolean(platformSettings.facebookLoginEnabled);
 
   const attachPendingClubIfScoped = async () => {
     const user = auth.currentUser;
@@ -400,12 +401,14 @@ export function SignupPage() {
             loading={googleSubmitting}
             iconOnly
           />
-          <AuthFacebookButton
-            onClick={() => void handleFacebook()}
-            disabled={submitting || googleSubmitting}
-            loading={facebookSubmitting}
-            iconOnly
-          />
+          {showFacebookLogin && (
+            <AuthFacebookButton
+              onClick={() => void handleFacebook()}
+              disabled={submitting || googleSubmitting}
+              loading={facebookSubmitting}
+              iconOnly
+            />
+          )}
         </div>
       </div>
     </AuthDesktopShell>

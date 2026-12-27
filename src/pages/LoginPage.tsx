@@ -28,7 +28,7 @@ export function LoginPage() {
   const { slug } = useParams<{ slug?: string }>();
   const navigate = useNavigate();
   const brand = usePublicClubBrand(slug);
-  const { platformLogoUrl } = usePlatform();
+  const { platformLogoUrl, platformSettings } = usePlatform();
   const basePrefix = brand.slug ? `/c/${brand.slug}` : '';
   const logoUrl = brand.isSpecificClub ? brand.logoUrl : platformLogoUrl;
   const monogram = brand.isSpecificClub
@@ -72,6 +72,7 @@ export function LoginPage() {
   const [facebookSubmitting, setFacebookSubmitting] = useState(false);
 
   const anyBusy = submitting || googleSubmitting || facebookSubmitting;
+  const showFacebookLogin = Boolean(platformSettings.facebookLoginEnabled);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -278,12 +279,14 @@ export function LoginPage() {
             loading={googleSubmitting}
             iconOnly
           />
-          <AuthFacebookButton
-            onClick={() => void handleFacebook()}
-            disabled={submitting || googleSubmitting}
-            loading={facebookSubmitting}
-            iconOnly
-          />
+          {showFacebookLogin && (
+            <AuthFacebookButton
+              onClick={() => void handleFacebook()}
+              disabled={submitting || googleSubmitting}
+              loading={facebookSubmitting}
+              iconOnly
+            />
+          )}
         </div>
       </div>
     </AuthDesktopShell>

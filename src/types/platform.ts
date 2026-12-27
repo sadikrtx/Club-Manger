@@ -386,7 +386,7 @@ export const DEFAULT_PLATFORM_SETTINGS: PlatformSettings = {
   landingEnabled: true,
   sellModeEnabled: false,
   pricingVisible: false,
-  facebookLoginEnabled: true,
+  facebookLoginEnabled: false,
   landingHeroEyebrow: 'এখন সবার জন্য সম্পূর্ণ ফ্রি ও উন্মুক্ত',
   landingHeroCtaLabel: 'শুরু করুন',
   landingMemberFreeNote:

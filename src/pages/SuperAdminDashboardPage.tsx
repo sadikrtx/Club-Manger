@@ -4208,7 +4208,8 @@ export function SuperAdminDashboardPage() {
                       </span>
                     </span>
                     <span className="mt-0.5 block text-[11px] text-[#47635A] dark:text-slate-400">
-                      লগইন ও নিবন্ধন পেজে Google-এর নিচে নীল Facebook বাটন সবসময় দেখাবে। সফল লগইনের জন্য{' '}
+                      ডিফল্টভাবে লুকানো থাকে (শুধু Google দেখায়)। চালু করলে লগইন ও নিবন্ধন পেজে Google-এর পাশে
+                      Facebook আইকন বাটন দেখাবে। সফল লগইনের জন্য{' '}
                       <strong>Firebase Console → Authentication → Sign-in method → Facebook</strong>{' '}
                       সক্রিয় করে Meta App ID ও App Secret যুক্ত থাকতে হবে।
                     </span>
