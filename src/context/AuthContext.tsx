@@ -200,6 +200,8 @@ export function markCleanLogout(): void {
     sessionStorage.removeItem('cm_next');
     sessionStorage.removeItem('returnTo');
     sessionStorage.removeItem('cm_clean_logout');
+    sessionStorage.removeItem('bgsc_active_club_id');
+    localStorage.removeItem('bgsc_active_club_id');
     sessionStorage.setItem(CLEAN_LOGOUT_KEY, String(until));
   } catch {
     // ignore storage errors

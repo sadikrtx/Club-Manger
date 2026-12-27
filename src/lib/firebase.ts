@@ -1,6 +1,6 @@
 import { getApps, initializeApp } from 'firebase/app';
 import {
-  browserSessionPersistence,
+  browserLocalPersistence,
   createUserWithEmailAndPassword,
   FacebookAuthProvider,
   getAuth,
@@ -22,9 +22,9 @@ export const db =
     ? getFirestore(app, firebaseConfig.firestoreDatabaseId)
     : getFirestore(app);
 export const auth = getAuth(app);
-export const authPersistenceReady = setPersistence(auth, browserSessionPersistence).catch(
+export const authPersistenceReady = setPersistence(auth, browserLocalPersistence).catch(
   (error) => {
-    console.warn('Session persistence setup failed:', error);
+    console.warn('Local persistence setup failed:', error);
   },
 );
 export const googleProvider = new GoogleAuthProvider();

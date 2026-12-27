@@ -148,9 +148,22 @@ function makeFallbackOwnerClub(presidentEmail = '', presidentName = ''): ClubRec
 
 function readStoredActiveClubId(): string {
   try {
-    return sessionStorage.getItem(ACTIVE_CLUB_KEY) || '';
+    return localStorage.getItem(ACTIVE_CLUB_KEY) || sessionStorage.getItem(ACTIVE_CLUB_KEY) || '';
   } catch {
     return '';
+  }
+}
+
+function writeStoredActiveClubId(clubId: string): void {
+  try {
+    if (clubId) {
+      localStorage.setItem(ACTIVE_CLUB_KEY, clubId);
+    } else {
+      localStorage.removeItem(ACTIVE_CLUB_KEY);
+    }
+    sessionStorage.removeItem(ACTIVE_CLUB_KEY);
+  } catch {
+    // ignore
   }
 }
 
@@ -527,19 +540,11 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
 
     if (hasApprovedOwnerClubProfile) {
       setActiveClubId(OWNER_CLUB_ID);
-      try {
-        sessionStorage.setItem(ACTIVE_CLUB_KEY, OWNER_CLUB_ID);
-      } catch {
-        // ignore
-      }
+      writeStoredActiveClubId(OWNER_CLUB_ID);
     } else if (memberships.length > 0) {
       const next = memberships[0].clubId;
       setActiveClubId(next);
-      try {
-        sessionStorage.setItem(ACTIVE_CLUB_KEY, next);
-      } catch {
-        // ignore
-      }
+      writeStoredActiveClubId(next);
     } else {
       setActiveClubId('');
     }
@@ -683,11 +688,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
 
   const switchClub = useCallback((clubId: string) => {
     setActiveClubId(clubId);
-    try {
-      sessionStorage.setItem(ACTIVE_CLUB_KEY, clubId);
-    } catch {
-      // ignore
-    }
+    writeStoredActiveClubId(clubId);
   }, []);
 
   // Additive migration ONLY for Banbaria Genius Student Club (never deletes/alters Banbaria data)
