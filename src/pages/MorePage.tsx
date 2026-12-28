@@ -206,6 +206,12 @@ export function MorePage() {
           icon: FolderOpen,
         },
         {
+          to: '/sports/inventory',
+          title: 'ইনভেন্টরি / জিনিসপত্র',
+          subtitle: 'ছবি, স্টক, অবস্থা, ইস্যু ও ফেরত',
+          icon: Package,
+        },
+        {
           to: '/assets',
           title: 'ক্লাব সম্পদ',
           subtitle: 'চেয়ার, সাউন্ড সিস্টেম ও সম্পদের ইস্যু/ফেরত',

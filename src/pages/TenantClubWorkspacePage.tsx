@@ -916,8 +916,6 @@ export function TenantClubWorkspacePage() {
     } else if (next === 'tournaments') {
       setTab('sports');
       setSportsSubTab('tournaments');
-    } else if (next === 'inventory') {
-      setTab('assets');
     } else if (next === 'committee') {
       setTab(isPresident ? 'approvals' : 'clubProfile');
     } else if (next === 'tools') {
@@ -1524,6 +1522,7 @@ export function TenantClubWorkspacePage() {
         { id: 'vault', label: 'নথি ও আর্কাইভ', icon: FolderOpen },
         { id: 'constitution', label: 'গঠনতন্ত্র', icon: FileCheck2 },
         { id: 'certificates', label: 'সার্টিফিকেট ও ID', icon: CreditCard },
+        { id: 'inventory', label: 'ইনভেন্টরি / জিনিসপত্র', icon: Package },
         { id: 'assets', label: 'ক্লাব সম্পদ', icon: Package },
         { id: 'library', label: 'লাইব্রেরি', icon: BookOpen },
       ],
@@ -2857,6 +2856,23 @@ export function TenantClubWorkspacePage() {
               showNotice={showNotice}
             />
           </div>
+        )}
+
+        {/* INVENTORY TAB */}
+        {visibleTab === 'inventory' && (
+          <TenantInventorySocialSection
+            mode="inventory"
+            club={activeClub}
+            uid={firebaseUser.uid}
+            userName={currentUserName}
+            userRole={effectiveRole}
+            isReadOnly={isReadOnly}
+            accessCan={getEffectiveTabCrud(clubAccess.config, effectiveRole, firebaseUser.uid, 'inventory')}
+            members={members}
+            inventory={inventory}
+            socialItems={socialItems}
+            showNotice={showNotice}
+          />
         )}
 
         {/* SOCIAL WORK TAB */}

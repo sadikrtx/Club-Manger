@@ -50,17 +50,6 @@ export function PermissionsMatrixPage() {
 
   return (
     <div className="space-y-4 pb-8">
-      {!isPresident && (
-        <section className="glass-surface rounded-[24px] p-4 sm:p-5">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-100 text-[#065F46]">
-              <ShieldCheck className="h-5 w-5" />
-            </div>
-            <h1 className="text-lg font-bold text-[#10231C]">আমার অনুমতি</h1>
-          </div>
-        </section>
-      )}
-
       {firebaseUser && (
         <AccessControlPanel
           clubId={OWNER_CLUB_ID}

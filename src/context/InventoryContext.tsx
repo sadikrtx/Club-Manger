@@ -18,8 +18,10 @@ import {
 } from 'firebase/firestore';
 import { db, handleFirestoreError } from '../lib/firebase';
 import { isClubRole } from '../lib/roles';
+import { useClubAccess } from '../lib/accessControl';
 import { useAuth } from './AuthContext';
 import { AccountStatus, ClubRole, OperationType } from '../types/club';
+import { OWNER_CLUB_ID } from '../types/platform';
 import {
   ExpenseRequestStatus,
   FINANCE_LIMITS,
@@ -176,14 +178,12 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
   );
   const isPresident = isApproved && role === ClubRole.PRESIDENT;
 
+  const { can: accessCan } = useClubAccess(OWNER_CLUB_ID, role, uid);
+
   const canEditInventory =
     isApproved &&
     role !== null &&
-    [
-      ClubRole.PRESIDENT,
-      ClubRole.GENERAL_SECRETARY,
-      ClubRole.SPORTS_SECRETARY,
-    ].includes(role);
+    (accessCan('inventory', 'create') || accessCan('inventory', 'edit'));
 
   const canAdminInventory =
     isApproved &&

@@ -11,6 +11,7 @@ import {
 } from 'firebase/firestore';
 import { ClubRole } from '../types/club';
 import { db } from './firebase';
+import { ROLE_META } from './roles';
 
 export type AccessAction = 'view' | 'create' | 'edit' | 'approve';
 
@@ -53,7 +54,7 @@ export const ACCESS_TABS: AccessTabMeta[] = [
   { key: 'events', label: 'অনুষ্ঠান', collections: ['events'] },
   { key: 'sports', label: 'খেলাধুলা', collections: ['sports', 'tournaments'] },
   { key: 'social', label: 'সামাজিক কাজ', collections: ['social'] },
-  { key: 'inventory', label: 'সম্পদ ও জিনিসপত্র', collections: ['inventory'] },
+  { key: 'inventory', label: 'ইনভেন্টরি / জিনিসপত্র', collections: ['inventory'] },
   { key: 'chat', label: 'চ্যাট', collections: ['chatMessages'] },
   { key: 'feed', label: 'নিউজ ফিড', collections: ['clubPosts'] },
   { key: 'gallery', label: 'গ্যালারি', collections: ['gallery'] },
@@ -63,11 +64,13 @@ export const ACCESS_TABS: AccessTabMeta[] = [
 ];
 
 export type AccessCrudMatrix = Record<string, Record<string, CrudPermission>>;
+export type RoleAccessOverrides = Record<string, Record<string, Partial<CrudPermission>>>;
 export type MemberAccessOverrides = Record<string, Record<string, Partial<CrudPermission>>>;
 
 export interface ClubAccessConfig {
   clubId: string;
   crud: AccessCrudMatrix;
+  roleOverrides: RoleAccessOverrides;
   memberOverrides: MemberAccessOverrides;
   memberNames: Record<string, string>;
   updatedBy?: string;
@@ -191,24 +194,45 @@ export function mergeAccessConfig(
 ): ClubAccessConfig {
   const crud = buildDefaultAccessCrud();
 
+  const sanitizeTabOverrides = (
+    tabMap: unknown,
+  ): Record<string, Partial<CrudPermission>> => {
+    const cleanTabMap: Record<string, Partial<CrudPermission>> = {};
+    if (!tabMap || typeof tabMap !== 'object') return cleanTabMap;
+    const rawMap = tabMap as Record<string, Partial<CrudPermission> | undefined>;
+    for (const tab of ACCESS_TABS) {
+      const entry = rawMap[tab.key];
+      if (!entry || typeof entry !== 'object') continue;
+      const clean: Partial<CrudPermission> = {};
+      if (entry.view === true) clean.view = true;
+      if (entry.create === true) clean.create = true;
+      if (entry.edit === true) clean.edit = true;
+      if (entry.approve === true) clean.approve = true;
+      if (Object.keys(clean).length > 0) {
+        cleanTabMap[tab.key] = clean;
+      }
+    }
+    return cleanTabMap;
+  };
+
+  // Extra access granted per portal/role (President stays full access; basic role stays locked).
+  const roleOverrides: RoleAccessOverrides = {};
+  if (raw?.roleOverrides && typeof raw.roleOverrides === 'object') {
+    for (const roleKey of ACCESS_ROLES) {
+      if (roleKey === ClubRole.PRESIDENT) continue;
+      const cleanTabMap = sanitizeTabOverrides(raw.roleOverrides[roleKey]);
+      if (Object.keys(cleanTabMap).length > 0) {
+        roleOverrides[roleKey] = cleanTabMap;
+      }
+    }
+  }
+
   // Only keep explicit extra grants (`true`) — basic role rights stay locked forever.
   const memberOverrides: MemberAccessOverrides = {};
   if (raw?.memberOverrides && typeof raw.memberOverrides === 'object') {
     for (const [uid, tabMap] of Object.entries(raw.memberOverrides)) {
-      if (!uid || !tabMap || typeof tabMap !== 'object') continue;
-      const cleanTabMap: Record<string, Partial<CrudPermission>> = {};
-      for (const tab of ACCESS_TABS) {
-        const entry = tabMap[tab.key];
-        if (!entry || typeof entry !== 'object') continue;
-        const clean: Partial<CrudPermission> = {};
-        if (entry.view === true) clean.view = true;
-        if (entry.create === true) clean.create = true;
-        if (entry.edit === true) clean.edit = true;
-        if (entry.approve === true) clean.approve = true;
-        if (Object.keys(clean).length > 0) {
-          cleanTabMap[tab.key] = clean;
-        }
-      }
+      if (!uid) continue;
+      const cleanTabMap = sanitizeTabOverrides(tabMap);
       if (Object.keys(cleanTabMap).length > 0) {
         memberOverrides[uid] = cleanTabMap;
       }
@@ -227,11 +251,23 @@ export function mergeAccessConfig(
   return {
     clubId,
     crud,
+    roleOverrides,
     memberOverrides,
     memberNames,
     updatedBy: raw?.updatedBy,
     updatedAt: raw?.updatedAt,
   };
+}
+
+export function hasExtraGrantForRole(
+  config: ClubAccessConfig | null | undefined,
+  role: string | null | undefined,
+  moduleKey: string,
+  action: AccessAction,
+): boolean {
+  const roleKey = normalizeAccessRoleKey(role);
+  if (roleKey === ClubRole.PRESIDENT) return false;
+  return config?.roleOverrides?.[roleKey]?.[moduleKey]?.[action] === true;
 }
 
 export function hasExtraGrantForMember(
@@ -245,7 +281,7 @@ export function hasExtraGrantForMember(
 }
 
 /**
- * Effective permission = Locked Basic Role OR President-granted Extra Access.
+ * Effective permission = Locked Basic Role OR President-granted Role Extra Access OR Person Extra Access.
  * Basic roles are never removed.
  */
 export function resolveAccessPermission(
@@ -257,7 +293,10 @@ export function resolveAccessPermission(
 ): boolean {
   if (role === ClubRole.PRESIDENT) return true;
   if (isBasicRolePermissionLocked(role, moduleKey, action)) return true;
-  return hasExtraGrantForMember(config, uid, moduleKey, action);
+  return (
+    hasExtraGrantForRole(config, role, moduleKey, action) ||
+    hasExtraGrantForMember(config, uid, moduleKey, action)
+  );
 }
 
 export function getEffectiveTabCrud(
@@ -279,6 +318,23 @@ export function getEffectiveTabCrud(
   };
 }
 
+export function countRoleExtraGrants(
+  overrides: RoleAccessOverrides,
+  role: ClubRole,
+): number {
+  const tabMap = overrides[role];
+  if (!tabMap) return 0;
+  let total = 0;
+  for (const entry of Object.values(tabMap)) {
+    if (!entry) continue;
+    if (entry.view === true) total += 1;
+    if (entry.create === true) total += 1;
+    if (entry.edit === true) total += 1;
+    if (entry.approve === true) total += 1;
+  }
+  return total;
+}
+
 export function countMemberExtraGrants(
   overrides: MemberAccessOverrides,
   uid: string,
@@ -294,6 +350,90 @@ export function countMemberExtraGrants(
     if (entry.approve === true) total += 1;
   }
   return total;
+}
+
+export async function setRoleExtraAccessGrant(params: {
+  clubId: string;
+  actorUid: string;
+  actorName: string;
+  targetRole: ClubRole;
+  moduleKey: string;
+  action: AccessAction;
+  grant: boolean;
+  currentConfig: ClubAccessConfig | null;
+}): Promise<void> {
+  const roleKey = normalizeAccessRoleKey(params.targetRole);
+  if (roleKey === ClubRole.PRESIDENT) {
+    throw new Error('সভাপতির অনুমতি পরিবর্তন করা যাবে না।');
+  }
+  if (isBasicRolePermissionLocked(roleKey, params.moduleKey, params.action)) {
+    throw new Error('মৌলিক পদবির অনুমতি লক করা আছে।');
+  }
+
+  const moduleMeta = ACCESS_TABS.find((t) => t.key === params.moduleKey);
+  const actionMeta = ACCESS_ACTIONS.find((a) => a.key === params.action);
+  if (!moduleMeta || !actionMeta) {
+    throw new Error('অবৈধ মডিউল বা অনুমতি।');
+  }
+
+  const nextOverrides: RoleAccessOverrides = {
+    ...(params.currentConfig?.roleOverrides ?? {}),
+  };
+  const nextTabMap: Record<string, Partial<CrudPermission>> = {
+    ...(nextOverrides[roleKey] ?? {}),
+  };
+  const nextEntry: Partial<CrudPermission> = {
+    ...(nextTabMap[params.moduleKey] ?? {}),
+  };
+
+  if (params.grant) {
+    nextEntry[params.action] = true;
+    if (params.action !== 'view' && !isBasicRolePermissionLocked(roleKey, params.moduleKey, 'view')) {
+      nextEntry.view = true;
+    }
+  } else {
+    delete nextEntry[params.action];
+  }
+
+  if (Object.keys(nextEntry).length === 0) {
+    delete nextTabMap[params.moduleKey];
+  } else {
+    nextTabMap[params.moduleKey] = nextEntry;
+  }
+
+  if (Object.keys(nextTabMap).length === 0) {
+    delete nextOverrides[roleKey];
+  } else {
+    nextOverrides[roleKey] = nextTabMap;
+  }
+
+  await setDoc(
+    doc(db, 'clubPermissionMatrix', params.clubId),
+    {
+      clubId: params.clubId,
+      roleOverrides: nextOverrides,
+      updatedBy: params.actorUid,
+      updatedAt: serverTimestamp(),
+    },
+    { merge: true },
+  );
+
+  const roleLabel = ROLE_META[roleKey]?.label || roleKey;
+  const logRef = doc(collection(db, 'accessGrantLogs'));
+  await setDoc(logRef, {
+    id: logRef.id,
+    clubId: params.clubId,
+    actorUid: params.actorUid,
+    actorName: params.actorName.slice(0, 100),
+    targetUid: `role_${roleKey}`,
+    targetName: roleLabel.slice(0, 100),
+    moduleKey: params.moduleKey,
+    moduleLabel: moduleMeta.label,
+    action: params.action,
+    actionLabel: actionMeta.label,
+    change: params.grant ? 'grant' : 'revoke',
+    createdAt: serverTimestamp(),
+  });
 }
 
 export async function setMemberExtraAccessGrant(params: {
@@ -430,8 +570,9 @@ export function useClubAccess(
 
   const hasExplicitGrant = useMemo(
     () => (moduleKey: string, action: AccessAction) =>
+      hasExtraGrantForRole(config, role, moduleKey, action) ||
       hasExtraGrantForMember(config, uid, moduleKey, action),
-    [config, uid],
+    [config, role, uid],
   );
 
   return { config, loading, can, hasExplicitGrant };

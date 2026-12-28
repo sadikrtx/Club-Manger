@@ -6,6 +6,7 @@ import {
   History,
   Lock,
   Search,
+  Shield,
   ShieldCheck,
   Users,
 } from 'lucide-react';
@@ -18,10 +19,13 @@ import {
   ACCESS_ROLES,
   ACCESS_TABS,
   countMemberExtraGrants,
+  countRoleExtraGrants,
   hasExtraGrantForMember,
+  hasExtraGrantForRole,
   isBasicRolePermissionLocked,
   normalizeAccessRoleKey,
   setMemberExtraAccessGrant,
+  setRoleExtraAccessGrant,
   useClubAccess,
   useClubAccessGrantLogs,
   type AccessAction,
@@ -47,16 +51,27 @@ interface AccessControlPanelProps {
   onNotice?: (type: 'success' | 'error', text: string) => void;
 }
 
-interface PendingRevoke {
-  targetUid: string;
-  targetName: string;
-  moduleKey: string;
-  moduleLabel: string;
-  action: AccessAction;
-  actionLabel: string;
-}
+type PendingRevoke =
+  | {
+      kind: 'member';
+      targetUid: string;
+      targetName: string;
+      moduleKey: string;
+      moduleLabel: string;
+      action: AccessAction;
+      actionLabel: string;
+    }
+  | {
+      kind: 'role';
+      targetRole: ClubRole;
+      targetName: string;
+      moduleKey: string;
+      moduleLabel: string;
+      action: AccessAction;
+      actionLabel: string;
+    };
 
-type PanelTab = 'members' | 'logs';
+type PanelTab = 'portals' | 'members' | 'logs';
 
 function initials(name: string): string {
   const parts = (name || 'U').trim().split(/\s+/);
@@ -92,7 +107,10 @@ export function AccessControlPanel({
   const { config, loading } = useClubAccess(clubId, currentRole, currentUid);
   const logs = useClubAccessGrantLogs(clubId, isPresident);
 
-  const [panelTab, setPanelTab] = useState<PanelTab>('members');
+  const [panelTab, setPanelTab] = useState<PanelTab>('portals');
+  const [selectedPortalRole, setSelectedPortalRole] = useState<ClubRole>(
+    isPresident ? ClubRole.MEMBER : normalizeAccessRoleKey(currentRole),
+  );
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState<string>('all');
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
@@ -143,14 +161,14 @@ export function AccessControlPanel({
     });
   }, [normalizedMembers, search, roleFilter]);
 
-  const applyToggle = async (
+  const applyMemberToggle = async (
     targetUid: string,
     targetName: string,
     moduleKey: string,
     action: AccessAction,
     grant: boolean,
   ) => {
-    const key = `${targetUid}_${moduleKey}_${action}`;
+    const key = `m_${targetUid}_${moduleKey}_${action}`;
     setBusyKey(key);
     try {
       await setMemberExtraAccessGrant({
@@ -178,58 +196,289 @@ export function AccessControlPanel({
     }
   };
 
-  // Non-president: strictly read-only personal summary
-  if (!isPresident) {
-    const myRoleKey = normalizeAccessRoleKey(currentRole);
+  const applyRoleToggle = async (
+    targetRole: ClubRole,
+    moduleKey: string,
+    action: AccessAction,
+    grant: boolean,
+  ) => {
+    const key = `r_${targetRole}_${moduleKey}_${action}`;
+    setBusyKey(key);
+    try {
+      await setRoleExtraAccessGrant({
+        clubId,
+        actorUid: currentUid,
+        actorName: currentUserName || 'সভাপতি',
+        targetRole,
+        moduleKey,
+        action,
+        grant,
+        currentConfig: config,
+      });
+      showToast(
+        'success',
+        grant ? 'পদবিতে অতিরিক্ত অনুমতি দেওয়া হয়েছে' : 'অতিরিক্ত অনুমতি বাতিল করা হয়েছে',
+      );
+    } catch (err) {
+      showToast(
+        'error',
+        err instanceof Error && err.message ? err.message : 'সংরক্ষণ ব্যর্থ হয়েছে',
+      );
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const renderPortalRoleMatrix = (roleKey: ClubRole, allowEdit: boolean) => {
+    const isPresRole = roleKey === ClubRole.PRESIDENT;
+    const roleLabel = ROLE_META[roleKey]?.label || '';
+    const extraCount = isPresRole ? 0 : countRoleExtraGrants(config?.roleOverrides ?? {}, roleKey);
+
     return (
-      <div className="space-y-4">
-        <section className="glass-surface rounded-[24px] p-4 sm:p-5">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-100 text-[#065F46]">
-                <ShieldCheck className="h-5 w-5" />
-              </div>
-              <h2 className="text-base font-bold text-[#10231C]">আমার অনুমতি</h2>
-            </div>
-            <span className="inline-flex items-center gap-1 rounded-xl bg-slate-200 px-3 py-1 text-xs font-bold text-slate-700">
+      <section className="glass-surface overflow-hidden rounded-[24px] p-4 sm:p-5">
+        <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-xl bg-slate-200 px-3 py-1.5 text-xs font-bold text-slate-800">
               <Lock className="h-3.5 w-3.5" />
-              <span>{ROLE_META[myRoleKey]?.label}</span>
+              <span>{roleLabel}</span>
+            </span>
+            {isPresRole && (
+              <span className="rounded-xl bg-emerald-100 px-2.5 py-1 text-[11px] font-bold text-[#065F46]">
+                পূর্ণ অধিকার
+              </span>
+            )}
+            {extraCount > 0 && (
+              <span className="rounded-xl bg-[#059669] px-2.5 py-1 text-[11px] font-bold text-white">
+                +{toBanglaDigits(extraCount)} অতিরিক্ত
+              </span>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 text-[11px] font-semibold">
+            <span className="inline-flex items-center gap-1.5 text-slate-600">
+              <span className="inline-flex h-5 w-5 items-center justify-center rounded-md bg-slate-200 text-slate-700">
+                <Lock className="h-3 w-3" />
+              </span>
+              <span>মৌলিক (লক)</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5 text-[#065F46]">
+              <span className="inline-flex h-5 w-5 items-center justify-center rounded-md bg-[#059669] text-white">
+                <Check className="h-3 w-3" />
+              </span>
+              <span>অতিরিক্ত</span>
             </span>
           </div>
-        </section>
+        </div>
 
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+        {/* Desktop Matrix Table */}
+        <div className="hidden overflow-x-auto rounded-2xl border border-[#065F46]/10 bg-white md:block">
+          <table className="w-full border-collapse text-left text-xs">
+            <thead>
+              <tr className="border-b border-[#065F46]/10 bg-[#F7FAF9] text-[#47635A]">
+                <th className="px-4 py-3 font-bold">ট্যাব / মডিউল</th>
+                {ACCESS_ACTIONS.map((act) => (
+                  <th key={act.key} className="px-3 py-3 text-center font-bold">
+                    {act.label}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {ACCESS_TABS.map((mod) => (
+                <tr key={mod.key} className="border-b border-[#065F46]/8 last:border-b-0">
+                  <td className="px-4 py-2.5 font-bold text-[#10231C]">{mod.label}</td>
+                  {ACCESS_ACTIONS.map((act) => {
+                    const locked = isBasicRolePermissionLocked(roleKey, mod.key, act.key);
+                    const extraOn =
+                      !locked && hasExtraGrantForRole(config, roleKey, mod.key, act.key);
+                    const key = `r_${roleKey}_${mod.key}_${act.key}`;
+                    const busy = busyKey === key;
+
+                    if (locked) {
+                      return (
+                        <td key={act.key} className="px-3 py-2 text-center">
+                          <span className="inline-flex h-9 w-20 items-center justify-center gap-1 rounded-xl border border-slate-300 bg-slate-200 text-[11px] font-bold text-slate-700">
+                            <Lock className="h-3 w-3" />
+                            <span>লক</span>
+                          </span>
+                        </td>
+                      );
+                    }
+
+                    if (!allowEdit || isPresRole) {
+                      return (
+                        <td key={act.key} className="px-3 py-2 text-center">
+                          <span
+                            className={`inline-flex h-9 w-20 items-center justify-center gap-1 rounded-xl border text-[11px] font-bold ${
+                              extraOn
+                                ? 'border-[#059669] bg-[#059669] text-white'
+                                : 'border-slate-200 bg-slate-50 text-slate-300'
+                            }`}
+                          >
+                            {extraOn ? <Check className="h-3.5 w-3.5" /> : '—'}
+                          </span>
+                        </td>
+                      );
+                    }
+
+                    return (
+                      <td key={act.key} className="px-3 py-2 text-center">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => {
+                            if (extraOn) {
+                              setPendingRevoke({
+                                kind: 'role',
+                                targetRole: roleKey,
+                                targetName: roleLabel,
+                                moduleKey: mod.key,
+                                moduleLabel: mod.label,
+                                action: act.key,
+                                actionLabel: act.label,
+                              });
+                            } else {
+                              void applyRoleToggle(roleKey, mod.key, act.key, true);
+                            }
+                          }}
+                          className={`tap-scale inline-flex h-9 w-20 items-center justify-center gap-1 rounded-xl border text-[11px] font-bold transition ${
+                            extraOn
+                              ? 'border-[#059669] bg-[#059669] text-white shadow-sm'
+                              : 'border-slate-200 bg-white text-slate-500 hover:border-[#059669]/40 hover:bg-emerald-50/60'
+                          } disabled:opacity-65`}
+                        >
+                          {busy ? (
+                            '...'
+                          ) : extraOn ? (
+                            <>
+                              <Check className="h-3.5 w-3.5" />
+                              <span>চালু</span>
+                            </>
+                          ) : (
+                            <span>বন্ধ</span>
+                          )}
+                        </button>
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Mobile Cards */}
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 md:hidden">
           {ACCESS_TABS.map((mod) => (
-            <article key={mod.key} className="list-card rounded-[20px] p-3.5">
-              <h3 className="text-sm font-bold text-[#10231C]">{mod.label}</h3>
-              <div className="mt-2.5 grid grid-cols-4 gap-1.5">
+            <article
+              key={mod.key}
+              className="rounded-2xl border border-[#065F46]/10 bg-white p-3"
+            >
+              <p className="mb-2 text-xs font-bold text-[#10231C]">{mod.label}</p>
+              <div className="grid grid-cols-4 gap-1.5">
                 {ACCESS_ACTIONS.map((act) => {
-                  const locked = isBasicRolePermissionLocked(myRoleKey, mod.key, act.key);
-                  const extra = !locked && hasExtraGrantForMember(config, currentUid, mod.key, act.key);
+                  const locked = isBasicRolePermissionLocked(roleKey, mod.key, act.key);
+                  const extraOn =
+                    !locked && hasExtraGrantForRole(config, roleKey, mod.key, act.key);
+                  const key = `r_${roleKey}_${mod.key}_${act.key}`;
+                  const busy = busyKey === key;
+
+                  if (locked) {
+                    return (
+                      <div
+                        key={act.key}
+                        className="flex min-h-[42px] flex-col items-center justify-center rounded-xl border border-slate-300 bg-slate-200 text-[10px] font-bold text-slate-700"
+                      >
+                        <Lock className="mb-0.5 h-3 w-3" />
+                        <span>{act.shortLabel}</span>
+                      </div>
+                    );
+                  }
+
                   return (
-                    <div
+                    <button
                       key={act.key}
-                      className={`flex min-h-[38px] flex-col items-center justify-center rounded-xl border text-[10px] font-bold ${
-                        locked
-                          ? 'border-slate-300 bg-slate-200 text-slate-700'
-                          : extra
-                            ? 'border-[#059669] bg-[#059669] text-white'
-                            : 'border-slate-200 bg-slate-50 text-slate-300'
-                      }`}
+                      type="button"
+                      disabled={!allowEdit || isPresRole || busy}
+                      onClick={() => {
+                        if (!allowEdit || isPresRole) return;
+                        if (extraOn) {
+                          setPendingRevoke({
+                            kind: 'role',
+                            targetRole: roleKey,
+                            targetName: roleLabel,
+                            moduleKey: mod.key,
+                            moduleLabel: mod.label,
+                            action: act.key,
+                            actionLabel: act.label,
+                          });
+                        } else {
+                          void applyRoleToggle(roleKey, mod.key, act.key, true);
+                        }
+                      }}
+                      className={`tap-scale flex min-h-[42px] flex-col items-center justify-center rounded-xl border text-[10px] font-bold transition ${
+                        extraOn
+                          ? 'border-[#059669] bg-[#059669] text-white shadow-sm'
+                          : allowEdit && !isPresRole
+                            ? 'border-slate-200 bg-white text-slate-500 hover:border-[#059669]/40 hover:bg-emerald-50/60'
+                            : 'cursor-default border-slate-200 bg-slate-50 text-slate-300'
+                      } disabled:opacity-70`}
                     >
-                      {locked ? (
-                        <Lock className="h-3 w-3" />
-                      ) : extra ? (
-                        <Check className="h-3 w-3" />
-                      ) : null}
-                      <span>{act.shortLabel}</span>
-                    </div>
+                      {extraOn && <Check className="mb-0.5 h-3 w-3" />}
+                      <span>{busy ? '...' : act.shortLabel}</span>
+                    </button>
                   );
                 })}
               </div>
             </article>
           ))}
         </div>
+      </section>
+    );
+  };
+
+  // Non-president: strictly read-only Portal/Role breakdown + personal summary
+  if (!isPresident) {
+    const myRoleKey = normalizeAccessRoleKey(currentRole);
+    return (
+      <div className="space-y-4">
+        <section className="glass-surface rounded-[24px] p-4 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-100 text-[#065F46]">
+                <ShieldCheck className="h-5 w-5" />
+              </div>
+              <h2 className="text-base font-bold text-[#10231C]">পোর্টাল ও অনুমতি</h2>
+            </div>
+            <span className="inline-flex items-center gap-1 rounded-xl bg-slate-200 px-3 py-1 text-xs font-bold text-slate-700">
+              <Lock className="h-3.5 w-3.5" />
+              <span>{ROLE_META[myRoleKey]?.label}</span>
+            </span>
+          </div>
+
+          <div className="mt-3.5 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+            {ACCESS_ROLES.map((r) => {
+              const active = selectedPortalRole === r;
+              return (
+                <button
+                  key={r}
+                  type="button"
+                  onClick={() => setSelectedPortalRole(r)}
+                  className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border px-2.5 text-xs font-bold transition ${
+                    active
+                      ? 'border-[#059669] bg-[#059669] text-white'
+                      : 'border-[#065F46]/12 bg-white text-[#47635A] hover:text-[#10231C]'
+                  }`}
+                >
+                  <Lock className="h-3 w-3 shrink-0" />
+                  <span className="truncate">{ROLE_META[r].label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        {renderPortalRoleMatrix(selectedPortalRole, false)}
       </div>
     );
   }
@@ -246,11 +495,23 @@ export function AccessControlPanel({
             <h2 className="text-lg font-bold text-[#10231C]">অ্যাক্সেস কন্ট্রোল</h2>
           </div>
 
-          <div className="inline-flex rounded-2xl border border-[#065F46]/12 bg-white p-1">
+          <div className="inline-flex flex-wrap rounded-2xl border border-[#065F46]/12 bg-white p-1">
+            <button
+              type="button"
+              onClick={() => setPanelTab('portals')}
+              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3 text-xs font-bold transition ${
+                panelTab === 'portals'
+                  ? 'bg-[#059669] text-white'
+                  : 'text-[#47635A] hover:text-[#10231C]'
+              }`}
+            >
+              <Shield className="h-3.5 w-3.5" />
+              <span>পোর্টাল / পদবি ({toBanglaDigits(ACCESS_ROLES.length)})</span>
+            </button>
             <button
               type="button"
               onClick={() => setPanelTab('members')}
-              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-bold transition ${
+              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3 text-xs font-bold transition ${
                 panelTab === 'members'
                   ? 'bg-[#059669] text-white'
                   : 'text-[#47635A] hover:text-[#10231C]'
@@ -262,7 +523,7 @@ export function AccessControlPanel({
             <button
               type="button"
               onClick={() => setPanelTab('logs')}
-              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-bold transition ${
+              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3 text-xs font-bold transition ${
                 panelTab === 'logs'
                   ? 'bg-[#059669] text-white'
                   : 'text-[#47635A] hover:text-[#10231C]'
@@ -283,6 +544,44 @@ export function AccessControlPanel({
             }`}
           >
             {toast.text}
+          </div>
+        )}
+
+        {panelTab === 'portals' && (
+          <div className="mt-3.5 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+            {ACCESS_ROLES.map((r) => {
+              const active = selectedPortalRole === r;
+              const extra =
+                r === ClubRole.PRESIDENT
+                  ? 0
+                  : countRoleExtraGrants(config?.roleOverrides ?? {}, r);
+              return (
+                <button
+                  key={r}
+                  type="button"
+                  onClick={() => setSelectedPortalRole(r)}
+                  className={`flex min-h-[48px] flex-col items-start justify-center rounded-xl border px-3 py-2 text-left transition ${
+                    active
+                      ? 'border-[#059669] bg-[#059669] text-white shadow-sm'
+                      : 'border-[#065F46]/12 bg-white text-[#10231C] hover:border-[#059669]/40'
+                  }`}
+                >
+                  <span className="flex w-full items-center justify-between gap-1 text-xs font-bold">
+                    <span className="truncate">{ROLE_META[r].label}</span>
+                    <Lock className={`h-3 w-3 shrink-0 ${active ? 'text-white/80' : 'text-slate-400'}`} />
+                  </span>
+                  {extra > 0 && (
+                    <span
+                      className={`mt-0.5 text-[10px] font-bold ${
+                        active ? 'text-emerald-100' : 'text-[#059669]'
+                      }`}
+                    >
+                      +{toBanglaDigits(extra)} অতিরিক্ত
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </div>
         )}
 
@@ -345,7 +644,15 @@ export function AccessControlPanel({
         )}
       </section>
 
-      {panelTab === 'logs' ? (
+      {panelTab === 'portals' ? (
+        loading && !config ? (
+          <div className="glass-surface rounded-[24px] p-6 text-center text-xs font-semibold text-[#47635A]">
+            লোড হচ্ছে...
+          </div>
+        ) : (
+          renderPortalRoleMatrix(selectedPortalRole, true)
+        )
+      ) : panelTab === 'logs' ? (
         <section className="glass-surface rounded-[24px] p-4 sm:p-5">
           {logs.length === 0 ? (
             <p className="py-6 text-center text-xs font-semibold text-[#47635A]">
@@ -452,11 +759,11 @@ export function AccessControlPanel({
                     <div className="mb-3 flex flex-wrap items-center gap-2">
                       <span className="inline-flex items-center gap-1.5 rounded-xl bg-slate-200 px-3 py-1 text-xs font-bold text-slate-700">
                         <Lock className="h-3.5 w-3.5" />
-                        <span>মৌলিক পদবি: {ROLE_META[m.roleKey]?.label}</span>
+                        <span>{ROLE_META[m.roleKey]?.label}</span>
                       </span>
                       {!m.uid && (
                         <span className="rounded-xl bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-800">
-                          অ্যাকাউন্ট যুক্ত নেই
+                          লগইন নেই
                         </span>
                       )}
                       {isTargetPresident && (
@@ -476,11 +783,13 @@ export function AccessControlPanel({
                           <div className="grid grid-cols-4 gap-1.5">
                             {ACCESS_ACTIONS.map((act) => {
                               const locked = isBasicRolePermissionLocked(m.roleKey, mod.key, act.key);
+                              const roleExtra =
+                                !locked && hasExtraGrantForRole(config, m.roleKey, mod.key, act.key);
                               const extraOn =
                                 Boolean(m.uid) &&
                                 !locked &&
                                 hasExtraGrantForMember(config, m.uid, mod.key, act.key);
-                              const key = `${m.uid || m.rowKey}_${mod.key}_${act.key}`;
+                              const key = `m_${m.uid || m.rowKey}_${mod.key}_${act.key}`;
                               const busy = busyKey === key;
 
                               if (locked) {
@@ -495,6 +804,18 @@ export function AccessControlPanel({
                                 );
                               }
 
+                              if (roleExtra && !extraOn) {
+                                return (
+                                  <div
+                                    key={act.key}
+                                    className="flex min-h-[42px] flex-col items-center justify-center rounded-xl border border-emerald-300 bg-emerald-50 text-[10px] font-bold text-[#065F46]"
+                                  >
+                                    <Check className="mb-0.5 h-3 w-3" />
+                                    <span>{act.shortLabel}</span>
+                                  </div>
+                                );
+                              }
+
                               return (
                                 <button
                                   key={act.key}
@@ -504,6 +825,7 @@ export function AccessControlPanel({
                                     if (!m.uid) return;
                                     if (extraOn) {
                                       setPendingRevoke({
+                                        kind: 'member',
                                         targetUid: m.uid,
                                         targetName: m.name,
                                         moduleKey: mod.key,
@@ -512,7 +834,7 @@ export function AccessControlPanel({
                                         actionLabel: act.label,
                                       });
                                     } else {
-                                      void applyToggle(m.uid, m.name, mod.key, act.key, true);
+                                      void applyMemberToggle(m.uid, m.name, mod.key, act.key, true);
                                     }
                                   }}
                                   className={`tap-scale flex min-h-[42px] flex-col items-center justify-center rounded-xl border text-[10px] font-bold transition ${
@@ -567,13 +889,22 @@ export function AccessControlPanel({
                 onClick={() => {
                   const target = pendingRevoke;
                   setPendingRevoke(null);
-                  void applyToggle(
-                    target.targetUid,
-                    target.targetName,
-                    target.moduleKey,
-                    target.action,
-                    false,
-                  );
+                  if (target.kind === 'role') {
+                    void applyRoleToggle(
+                      target.targetRole,
+                      target.moduleKey,
+                      target.action,
+                      false,
+                    );
+                  } else {
+                    void applyMemberToggle(
+                      target.targetUid,
+                      target.targetName,
+                      target.moduleKey,
+                      target.action,
+                      false,
+                    );
+                  }
                 }}
                 className="min-h-[44px] rounded-xl bg-rose-600 text-xs font-bold text-white"
               >

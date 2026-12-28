@@ -145,7 +145,7 @@ export function InventoryPage({ onToast }: InventoryPageProps) {
             <Trophy className="h-5 w-5" />
           </div>
           <div className="min-w-0">
-            <h1 className="truncate text-lg font-bold text-[#10231C]">খেলার জিনিসপত্র</h1>
+            <h1 className="truncate text-lg font-bold text-[#10231C]">ইনভেন্টরি / জিনিসপত্র</h1>
             <p className="truncate text-xs text-[#47635A]">
               মজুদ, নেওয়া–ফেরত, কেনাকাটা ও মেরামতের হিসাব
             </p>

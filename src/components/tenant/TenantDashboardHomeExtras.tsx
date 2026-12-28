@@ -173,6 +173,7 @@ export function TenantDashboardHomeExtras({
     { id: 'events', label: 'অনুষ্ঠান', sub: 'বাজেট ও স্বেচ্ছাসেবক', icon: CalendarHeart },
     { id: 'chat', label: 'ক্লাব চ্যাট', sub: 'সাধারণ ও কমিটি কক্ষ', icon: MessageCircle },
     { id: 'sports', label: 'খেলাধুলা ও টুর্নামেন্ট', sub: 'ম্যাচ সূচি ও ফলাফল', icon: Trophy },
+    { id: 'inventory', label: 'ইনভেন্টরি / জিনিসপত্র', sub: 'ছবি, স্টক, অবস্থা, ইস্যু ও ফেরত', icon: Package },
     { id: 'assets', label: 'ক্লাব সম্পদ', sub: 'সরঞ্জাম, স্টক ও ইস্যু', icon: Package },
     { id: 'social', label: 'সামাজিক কাজ', sub: 'রক্তদাতা ও মানবিক সহায়তা', icon: HeartHandshake },
     { id: 'elections', label: 'নির্বাচন ও পোল', sub: 'ভোট গ্রহণ ও মতামত জরিপ', icon: Vote },

@@ -73,6 +73,11 @@ export function TenantInventorySocialSection({
   socialItems,
   showNotice,
 }: Props) {
+  const canCreateInventory = accessCan
+    ? accessCan.create
+    : userRole === ClubRole.PRESIDENT ||
+      userRole === ClubRole.GENERAL_SECRETARY ||
+      userRole === ClubRole.SPORTS_SECRETARY;
   const canEditInventory = accessCan
     ? accessCan.create || accessCan.edit || accessCan.delete
     : userRole === ClubRole.PRESIDENT ||
@@ -388,7 +393,7 @@ export function TenantInventorySocialSection({
               <Package className="h-5 w-5" />
             </span>
             <div>
-              <h2 className="text-base font-extrabold">ক্লাব সরঞ্জাম ও ইনভেন্টরি</h2>
+              <h2 className="text-base font-extrabold">ইনভেন্টরি / জিনিসপত্র</h2>
               <p className="text-xs text-emerald-100">
                 ক্রীড়া সামগ্রী ও ক্লাব সম্পদের ছবি, অবস্থা ও ধার–ফেরত হিসাব
               </p>
@@ -423,7 +428,7 @@ export function TenantInventorySocialSection({
         </section>
 
         {/* Add Form */}
-        {canEditInventory && !isReadOnly && (
+        {canCreateInventory && !isReadOnly && (
           <form onSubmit={handleAddInventory} className="glass-surface space-y-3 rounded-[24px] p-4 sm:p-5">
             <h3 className="flex items-center gap-2 text-sm font-bold text-[#10231C]">
               <Plus className="h-4 w-4 text-[#059669]" />
