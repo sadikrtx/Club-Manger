@@ -27,6 +27,8 @@ import { normalizeEmail } from '../lib/errors';
 import { getCurrentMonth } from '../lib/finance';
 import { formatMemberNumber, getTodayIso, normalizeMobile } from '../lib/members';
 import { buildPublicCommitteeList, syncPublicClubSnapshot } from '../lib/publicClubSync';
+import { readSwrCache, writeSwrCache } from '../lib/swrCache';
+import { useIdleActivation } from '../hooks/useIdleActivation';
 import { useAuth } from './AuthContext';
 import { usePlatform } from './PlatformContext';
 import { usePresence } from './PresenceContext';
@@ -168,13 +170,22 @@ export function MembersProvider({ children }: { children: ReactNode }) {
 
   // Subscribe to members list (approved users only — unapproved never query!)
   useEffect(() => {
-    if (!isApproved) {
+    if (!isApproved || !firebaseUser?.uid) {
       setMembers([]);
       setLoading(false);
       return;
     }
 
-    setLoading(true);
+    const cacheKey = `cm_swr_members_v1_${firebaseUser.uid}`;
+    const cached = readSwrCache<MemberRecord[]>(cacheKey);
+    if (cached && cached.length > 0) {
+      setMembers(cached);
+      setMembersLoadedOnce(true);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
+
     const membersQuery = query(collection(db, 'members'), limit(300));
     const unsub = onSnapshot(
       membersQuery,
@@ -183,6 +194,7 @@ export function MembersProvider({ children }: { children: ReactNode }) {
           .map((d) => d.data() as MemberRecord)
           .sort((a, b) => a.seqNumber - b.seqNumber);
         setMembers(list);
+        writeSwrCache(cacheKey, list, 240_000);
         setMembersLoadedOnce(true);
         setLoading(false);
       },
@@ -193,7 +205,7 @@ export function MembersProvider({ children }: { children: ReactNode }) {
     );
 
     return unsub;
-  }, [isApproved]);
+  }, [isApproved, firebaseUser?.uid]);
 
   const isPresidentUser = isApproved && profile?.role === ClubRole.PRESIDENT;
 
@@ -359,12 +371,15 @@ export function MembersProvider({ children }: { children: ReactNode }) {
     return unsub;
   }, [isApproved]);
 
-  // Subscribe to committee-only memberNotes (strictly president & general secretary!)
+  const shouldSubscribeNotes = useIdleActivation(canManage, ['/members'], false, 750);
+
+  // Subscribe to committee-only memberNotes (strictly president & general secretary, deferred until idle or /members!)
   useEffect(() => {
     if (!canManage) {
       setNoteMap({});
       return;
     }
+    if (!shouldSubscribeNotes) return;
 
     const notesQuery = query(collection(db, 'memberNotes'), limit(300));
     const unsub = onSnapshot(
@@ -383,7 +398,7 @@ export function MembersProvider({ children }: { children: ReactNode }) {
     );
 
     return unsub;
-  }, [canManage]);
+  }, [canManage, shouldSubscribeNotes]);
 
   const findDuplicateByMobile = useCallback(
     (mobile: string, excludeMemberId?: string): MemberRecord | undefined => {

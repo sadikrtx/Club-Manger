@@ -7,7 +7,6 @@ import {
   Plus,
   Sparkles,
   Trash2,
-  Trophy,
   UserCheck,
 } from 'lucide-react';
 import {
@@ -27,12 +26,14 @@ import { MemberAvatar } from '../components/MemberAvatar';
 import { db } from '../lib/firebase';
 import { toBanglaDigits } from '../lib/format';
 import { useAuth } from '../context/AuthContext';
+import { useDemoMode } from '../context/DemoModeContext';
 import { useRoleView } from '../context/RoleViewContext';
 import { useFinance } from '../context/FinanceContext';
 import { useGallery } from '../context/GalleryContext';
 import { useMembers } from '../context/MembersContext';
 import { useNoticeMeeting } from '../context/NoticeMeetingContext';
 import { usePlatform } from '../context/PlatformContext';
+import { useDemoRichData } from '../demo/demoRichDataContext';
 import { logClubAudit } from '../lib/audit';
 import { pushClubNotification, resolveEffectiveClubId } from '../lib/clubScope';
 import { getSaveErrorMessage } from '../lib/errors';
@@ -69,6 +70,8 @@ interface AchievementsLeaderboardPageProps {
 
 export function AchievementsLeaderboardPage({ onToast }: AchievementsLeaderboardPageProps) {
   const { firebaseUser, profile } = useAuth();
+  const { isDemo, triggerReadOnly } = useDemoMode();
+  const demoRichData = useDemoRichData();
   const { effectiveRole } = useRoleView();
   const { activeClubId } = usePlatform();
   const effectiveClubId = resolveEffectiveClubId(activeClubId);
@@ -100,6 +103,13 @@ export function AchievementsLeaderboardPage({ onToast }: AchievementsLeaderboard
   );
 
   useEffect(() => {
+    if (isDemo && demoRichData) {
+      const list = [...(demoRichData.monthlyHonors as unknown as MonthlyHonorRecord[])].sort((a, b) =>
+        b.month.localeCompare(a.month),
+      );
+      setHonors(list);
+      return;
+    }
     const qHon = query(
       collection(db, 'clubMonthlyHonors'),
       where('clubId', '==', effectiveClubId),
@@ -115,7 +125,7 @@ export function AchievementsLeaderboardPage({ onToast }: AchievementsLeaderboard
       () => {},
     );
     return () => unsub();
-  }, [effectiveClubId]);
+  }, [effectiveClubId, isDemo, demoRichData]);
 
   // Real-data activity leaderboard across attendance, chanda/donations, and honors/awards
   const leaderboard = useMemo(() => {
@@ -171,6 +181,10 @@ export function AchievementsLeaderboardPage({ onToast }: AchievementsLeaderboard
 
   const handleAwardHonor = async (e: FormEvent) => {
     e.preventDefault();
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     if (!firebaseUser || !profile || !isCommittee) return;
     const chosen = activeMembers.find((m) => m.id === memberId);
     if (!chosen) {
@@ -227,6 +241,10 @@ export function AchievementsLeaderboardPage({ onToast }: AchievementsLeaderboard
   };
 
   const handleDeleteHonor = async (item: MonthlyHonorRecord) => {
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     if (!isPresident) return;
     try {
       await deleteDoc(doc(db, 'clubMonthlyHonors', item.id));

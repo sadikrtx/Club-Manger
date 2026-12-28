@@ -34,6 +34,7 @@ import { usePlatform } from '../context/PlatformContext';
 import { useMembers } from '../context/MembersContext';
 import { db } from '../lib/firebase';
 import { useNoticeMeeting } from '../context/NoticeMeetingContext';
+import { useDemoMode } from '../context/DemoModeContext';
 import { useSms } from '../context/SmsContext';
 import { SmsRecipientGroup, SmsTemplateKey } from '../types/sms';
 import {
@@ -92,6 +93,7 @@ export function MeetingDetailPage({ onToast }: MeetingDetailPageProps) {
     reopenDecision,
     canCompleteDecision,
   } = useNoticeMeeting();
+  const { isDemo, triggerReadOnly } = useDemoMode();
   const { applyQuickSend } = useSms();
 
   const [editOpen, setEditOpen] = useState(false);
@@ -594,6 +596,10 @@ export function MeetingDetailPage({ onToast }: MeetingDetailPageProps) {
       );
       return;
     }
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     setDecisionBusy(true);
     setDecisionError('');
     try {
@@ -643,6 +649,10 @@ export function MeetingDetailPage({ onToast }: MeetingDetailPageProps) {
   const handleConvertDecisionToTask = async (d: (typeof meetingDecisions)[number]) => {
     if (isDemoMode) {
       onToast('success', 'নমুনা সিদ্ধান্তটি “কাজ ও দায়িত্ব” টাস্ক হিসেবে চিহ্নিত হয়েছে।');
+      return;
+    }
+    if (isDemo) {
+      triggerReadOnly();
       return;
     }
     if (!activeClubId || !firebaseUser || convertingDecisionId) return;

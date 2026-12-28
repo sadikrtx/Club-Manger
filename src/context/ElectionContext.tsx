@@ -14,6 +14,7 @@ import {
   getDoc,
   getDocs,
   increment,
+  limit,
   onSnapshot,
   query,
   serverTimestamp,
@@ -22,6 +23,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
+import { useIdleActivation } from '../hooks/useIdleActivation';
 import { normalizeEmail } from '../lib/errors';
 import { getTodayLocalDate } from '../lib/datetime';
 import { ROLE_META } from '../lib/roles';
@@ -205,6 +207,13 @@ export function ElectionProvider({ children }: { children: ReactNode }) {
   const [pollSuggestions, setPollSuggestions] = useState<PollSuggestionRecord[]>([]);
   const [loading, setLoading] = useState(true);
 
+  const shouldSubscribe = useIdleActivation(
+    isApproved,
+    ['/elections', '/polls', '/committee-history', '/more'],
+    false,
+    650,
+  );
+
   useEffect(() => {
     if (!isApproved) {
       setElections([]);
@@ -217,6 +226,9 @@ export function ElectionProvider({ children }: { children: ReactNode }) {
       setLoading(false);
       return;
     }
+    if (!shouldSubscribe) {
+      return;
+    }
 
     setLoading(true);
     let readyCount = 0;
@@ -226,7 +238,7 @@ export function ElectionProvider({ children }: { children: ReactNode }) {
     };
 
     const unsubElections = onSnapshot(
-      collection(db, 'elections'),
+      query(collection(db, 'elections'), limit(80)),
       (snap) => {
         const list = snap.docs
           .map((d) => d.data() as ElectionRecord)
@@ -241,7 +253,7 @@ export function ElectionProvider({ children }: { children: ReactNode }) {
     );
 
     const unsubCandidates = onSnapshot(
-      collection(db, 'electionCandidates'),
+      query(collection(db, 'electionCandidates'), limit(250)),
       (snap) => {
         const list = snap.docs
           .map((d) => d.data() as ElectionCandidate)
@@ -256,7 +268,7 @@ export function ElectionProvider({ children }: { children: ReactNode }) {
     );
 
     const unsubMarks = onSnapshot(
-      collection(db, 'electionVoterMarks'),
+      query(collection(db, 'electionVoterMarks'), limit(400)),
       (snap) => {
         setVoterMarks(snap.docs.map((d) => d.data() as ElectionVoterMark));
       },
@@ -266,7 +278,7 @@ export function ElectionProvider({ children }: { children: ReactNode }) {
     );
 
     const unsubHistory = onSnapshot(
-      collection(db, 'committeeHistory'),
+      query(collection(db, 'committeeHistory'), limit(80)),
       (snap) => {
         const list = snap.docs
           .map((d) => d.data() as CommitteeHistoryRecord)
@@ -281,8 +293,8 @@ export function ElectionProvider({ children }: { children: ReactNode }) {
     );
 
     const pollsQuery = isCommittee
-      ? collection(db, 'polls')
-      : query(collection(db, 'polls'), where('audience', '==', PollAudience.ALL));
+      ? query(collection(db, 'polls'), limit(100))
+      : query(collection(db, 'polls'), where('audience', '==', PollAudience.ALL), limit(100));
     const unsubPolls = onSnapshot(
       pollsQuery,
       (snap) => {
@@ -299,7 +311,7 @@ export function ElectionProvider({ children }: { children: ReactNode }) {
     );
 
     const unsubPollMarks = onSnapshot(
-      collection(db, 'pollVoterMarks'),
+      query(collection(db, 'pollVoterMarks'), limit(400)),
       (snap) => {
         setPollVoterMarks(snap.docs.map((d) => d.data() as PollVoterMark));
       },
@@ -309,8 +321,8 @@ export function ElectionProvider({ children }: { children: ReactNode }) {
     );
 
     const suggestionsQuery = isManager
-      ? collection(db, 'pollSuggestions')
-      : query(collection(db, 'pollSuggestions'), where('authorUid', '==', uid));
+      ? query(collection(db, 'pollSuggestions'), limit(100))
+      : query(collection(db, 'pollSuggestions'), where('authorUid', '==', uid), limit(100));
     const unsubSuggestions = onSnapshot(
       suggestionsQuery,
       (snap) => {
@@ -333,7 +345,7 @@ export function ElectionProvider({ children }: { children: ReactNode }) {
       unsubPollMarks();
       unsubSuggestions();
     };
-  }, [isApproved, isCommittee, isManager, uid]);
+  }, [isApproved, shouldSubscribe, isCommittee, isManager, uid]);
 
   const openVotingElections = useMemo(
     () =>

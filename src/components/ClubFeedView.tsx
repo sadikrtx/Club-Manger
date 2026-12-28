@@ -49,7 +49,7 @@ import { printUniversalReport } from './ReportPrintPortal';
 import { SearchHighlightText } from './SearchHighlightText';
 import { useAuth } from '../context/AuthContext';
 import { useDemoMode } from '../context/DemoModeContext';
-import { useDemoRichData } from '../demo/DemoProviders';
+import { useDemoRichData } from '../demo/demoRichDataContext';
 import { db } from '../lib/firebase';
 import type { AccessAction } from '../lib/accessControl';
 import {
@@ -356,7 +356,11 @@ export function ClubFeedView({
   }, [firebaseUser, scope, hasOwnClub, clubId, isDemo, demoRichData]);
 
   useEffect(() => {
-    if (isDemo || !firebaseUser) {
+    if (isDemo) {
+      setLikedPostIds(new Set(demoRichData?.feedLikedPostIds || []));
+      return;
+    }
+    if (!firebaseUser) {
       setLikedPostIds(new Set());
       return;
     }
@@ -374,10 +378,16 @@ export function ClubFeedView({
       () => {},
     );
     return unsub;
-  }, [firebaseUser, isDemo]);
+  }, [firebaseUser, isDemo, demoRichData]);
 
   useEffect(() => {
-    if (isDemo || !firebaseUser || !expandedPostId) return;
+    if (isDemo) {
+      if (demoRichData?.feedCommentsByPost) {
+        setCommentsByPost(demoRichData.feedCommentsByPost);
+      }
+      return;
+    }
+    if (!firebaseUser || !expandedPostId) return;
     const q = query(
       collection(db, 'clubPostComments'),
       where('postId', '==', expandedPostId),
@@ -395,7 +405,7 @@ export function ClubFeedView({
       () => {},
     );
     return unsub;
-  }, [firebaseUser, expandedPostId, isDemo]);
+  }, [firebaseUser, expandedPostId, isDemo, demoRichData]);
 
   const filteredPosts = useMemo(() => {
     const q = searchQuery.trim();

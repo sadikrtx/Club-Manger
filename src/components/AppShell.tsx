@@ -66,7 +66,7 @@ import { useNoticeMeeting } from '../context/NoticeMeetingContext';
 import { useSettings } from '../context/SettingsContext';
 import { useSports } from '../context/SportsContext';
 import { useDemoMode } from '../context/DemoModeContext';
-import { useDemoRichData } from '../demo/DemoProviders';
+import { useDemoRichData } from '../demo/demoRichDataContext';
 import { DemoTopBar } from '../demo/DemoTopBar';
 import { resolveEffectiveClubId } from '../lib/clubScope';
 import { deriveClubMonogram } from '../lib/clubBranding';
@@ -98,6 +98,7 @@ import {
   OFFICIAL_CLUB_NAME_EN,
 } from '../types/club';
 import { ComplaintStatus } from '../types/gallery';
+import { prefetchRoute } from '../lib/routePrefetch';
 
 interface NavItem {
   to: string;
@@ -1257,6 +1258,9 @@ export function AppShell({ children }: { children: ReactNode }) {
                         <NavLink
                           to={item.to}
                           aria-current={active ? 'page' : undefined}
+                          onMouseEnter={() => prefetchRoute(item.to)}
+                          onFocus={() => prefetchRoute(item.to)}
+                          onTouchStart={() => prefetchRoute(item.to)}
                           className={`tap-scale flex min-h-[33px] flex-1 min-w-0 items-center justify-between gap-2 rounded-xl px-2.5 text-[13px] font-semibold transition-colors ${
                             active
                               ? 'bg-[#059669] text-white'
@@ -1337,6 +1341,9 @@ export function AppShell({ children }: { children: ReactNode }) {
                             <NavLink
                               to={item.to}
                               aria-current={active ? 'page' : undefined}
+                              onMouseEnter={() => prefetchRoute(item.to)}
+                              onFocus={() => prefetchRoute(item.to)}
+                              onTouchStart={() => prefetchRoute(item.to)}
                               className={`tap-scale flex min-h-[33px] flex-1 min-w-0 items-center justify-between gap-2 rounded-xl px-2.5 text-[13px] font-semibold transition-colors ${
                                 active
                                   ? 'bg-[#059669] text-white'
@@ -1677,6 +1684,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                           <Link
                             key={action.to}
                             to={action.to}
+                            onMouseEnter={() => prefetchRoute(action.to)}
                             onClick={() => setQuickAddOpen(false)}
                             className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold text-[#10231C] hover:bg-[#ECFDF5]"
                           >
@@ -1876,6 +1884,9 @@ export function AppShell({ children }: { children: ReactNode }) {
                 key={item.to}
                 to={item.to}
                 aria-current={active ? 'page' : undefined}
+                onMouseEnter={() => prefetchRoute(item.to)}
+                onFocus={() => prefetchRoute(item.to)}
+                onTouchStart={() => prefetchRoute(item.to)}
                 className={`tap-scale relative flex min-h-[48px] min-w-0 flex-col items-center justify-center rounded-full px-0.5 py-1 text-center transition-colors ${
                   active
                     ? 'bg-[#059669] text-white shadow-sm'
@@ -1915,6 +1926,9 @@ export function AppShell({ children }: { children: ReactNode }) {
                 key={item.to}
                 to={item.to}
                 aria-current={active ? 'page' : undefined}
+                onMouseEnter={() => prefetchRoute(item.to)}
+                onFocus={() => prefetchRoute(item.to)}
+                onTouchStart={() => prefetchRoute(item.to)}
                 className={`tap-scale relative flex min-h-[48px] min-w-0 flex-col items-center justify-center rounded-full px-0.5 py-1 text-center transition-colors ${
                   active
                     ? 'bg-[#059669] text-white shadow-sm'
@@ -1980,6 +1994,8 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <Link
                   key={action.to}
                   to={action.to}
+                  onMouseEnter={() => prefetchRoute(action.to)}
+                  onTouchStart={() => prefetchRoute(action.to)}
                   onClick={() => setMobileFabOpen(false)}
                   className="tap-scale flex min-h-[52px] items-center gap-2.5 rounded-2xl border border-[#10231C]/8 bg-[#F4F7F6] px-3.5 text-sm font-semibold text-[#10231C] hover:border-[#059669]/30 hover:bg-[#ECFDF5]"
                 >

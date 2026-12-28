@@ -27,11 +27,13 @@ import {
 import { ClubInviteTools } from '../components/ClubInviteTools';
 import { db } from '../lib/firebase';
 import { useAuth } from '../context/AuthContext';
+import { useDemoMode } from '../context/DemoModeContext';
 import { useRoleView } from '../context/RoleViewContext';
 import { useEvents } from '../context/EventsContext';
 import { useGallery } from '../context/GalleryContext';
 import { useMembers } from '../context/MembersContext';
 import { usePlatform } from '../context/PlatformContext';
+import { useDemoRichData } from '../demo/demoRichDataContext';
 import { logClubAudit } from '../lib/audit';
 import { resolveEffectiveClubId } from '../lib/clubScope';
 import { deriveClubMonogram } from '../lib/clubBranding';
@@ -63,6 +65,8 @@ function previewEventDate(raw: string): { day: string; month: string } | null {
 
 export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps) {
   const { firebaseUser, profile, clubProfile, clubLogoUrl } = useAuth();
+  const { isDemo, triggerReadOnly } = useDemoMode();
+  const demoRichData = useDemoRichData();
   const { effectiveRole } = useRoleView();
   const { activeClub, isOwnerClubActive } = usePlatform();
   const effectiveClubId = resolveEffectiveClubId(activeClub?.id);
@@ -180,6 +184,25 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
   };
 
   useEffect(() => {
+    if (isDemo && demoRichData) {
+      const desc = demoRichData.clubProfile.about || '';
+      setAbout(desc);
+      setSavedAbout(desc);
+      setCoverUrl('');
+      setSavedCoverUrl('');
+      setPublicSponsors(
+        demoRichData.sponsors.slice(0, 6).map((s) => ({ name: s.name })),
+      );
+      setSlugClubCode('DEMO-2026');
+      setPublicClubCode('DEMO-2026');
+      setPublishedMeta({
+        loaded: true,
+        committeeCount: 0,
+        committeeSig: '',
+        memberCount: demoRichData.members.filter((m) => m.status === MemberStatus.ACTIVE).length,
+      });
+      return;
+    }
     let active = true;
     getDoc(doc(db, 'publicClubPages', slug))
       .then((snap) => {
@@ -235,12 +258,12 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
     return () => {
       active = false;
     };
-  }, [slug, effectiveClubId]);
+  }, [slug, effectiveClubId, isDemo, demoRichData]);
 
   useEffect(() => {
     setSlugClubCode('');
     setPublicClubCode('');
-    if (!slug) return;
+    if (isDemo || !slug) return;
     const unsubSlug = onSnapshot(
       doc(db, 'clubSlugs', slug),
       (snap) => {
@@ -271,10 +294,10 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
       unsubSlug();
       unsubPub();
     };
-  }, [slug, effectiveClubId]);
+  }, [slug, effectiveClubId, isDemo]);
 
   useEffect(() => {
-    if (!isManager || !publishedMeta.loaded || !firebaseUser?.uid || !slug) return;
+    if (isDemo || !isManager || !publishedMeta.loaded || !firebaseUser?.uid || !slug) return;
     const currentCommittee = members
       .filter((m) => m.status === MemberStatus.ACTIVE && COMMITTEE_ROLES.includes(m.role))
       .sort((a, b) => COMMITTEE_ROLES.indexOf(a.role) - COMMITTEE_ROLES.indexOf(b.role))
@@ -325,6 +348,7 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
     activeClub?.district,
     members,
     photoMap,
+    isDemo,
   ]);
 
   if (!isManager) {
@@ -390,6 +414,10 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
   };
 
   const handlePublish = async () => {
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     if (!firebaseUser || !profile) return;
     setBusy(true);
     try {

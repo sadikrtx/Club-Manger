@@ -1,5 +1,4 @@
 import { useMemo } from 'react';
-import { ShieldCheck } from 'lucide-react';
 import { AccessControlPanel, type AccessControlMemberOption } from '../components/AccessControlPanel';
 import { useAuth } from '../context/AuthContext';
 import { useMembers } from '../context/MembersContext';

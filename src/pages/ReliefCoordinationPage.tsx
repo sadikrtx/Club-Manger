@@ -14,13 +14,15 @@ import {
 import { BottomSheet } from '../components/BottomSheet';
 import { EmptyState } from '../components/DesignSystem';
 import { useAuth } from '../context/AuthContext';
+import { useDemoMode } from '../context/DemoModeContext';
 import { useRoleView } from '../context/RoleViewContext';
 import { usePlatform } from '../context/PlatformContext';
 import { useFinance } from '../context/FinanceContext';
+import { useDemoRichData } from '../demo/demoRichDataContext';
 import { db } from '../lib/firebase';
 import { getSaveErrorMessage } from '../lib/errors';
 import { formatMoneyBn, getLocalTodayIso, toBanglaDigits } from '../lib/format';
-import { COMMITTEE_ROLES, ClubRole } from '../types/club';
+import { COMMITTEE_ROLES } from '../types/club';
 import type { ReliefBeneficiary, ReliefDistribution } from '../types/features2';
 
 interface Props {
@@ -29,6 +31,8 @@ interface Props {
 
 export function ReliefCoordinationPage({ onToast }: Props) {
   const { firebaseUser, profile } = useAuth();
+  const { isDemo, triggerReadOnly } = useDemoMode();
+  const demoRichData = useDemoRichData();
   const { effectiveRole } = useRoleView();
   const { activeClubId } = usePlatform();
   const isCommittee = COMMITTEE_ROLES.includes(effectiveRole);
@@ -51,6 +55,12 @@ export function ReliefCoordinationPage({ onToast }: Props) {
   const [benSize, setBenSize] = useState('4');
 
   useEffect(() => {
+    if (isDemo && demoRichData) {
+      const list = [...demoRichData.reliefDrives];
+      list.sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0));
+      setDrives(list);
+      return;
+    }
     if (!activeClubId || !firebaseUser) return;
     return onSnapshot(
       query(collection(db, 'reliefDistributions'), where('clubId', '==', activeClubId), limit(80)),
@@ -61,9 +71,13 @@ export function ReliefCoordinationPage({ onToast }: Props) {
       },
       () => setDrives([]),
     );
-  }, [activeClubId, firebaseUser]);
+  }, [activeClubId, firebaseUser, isDemo, demoRichData]);
 
   const handleCreate = async () => {
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     if (!activeClubId || !firebaseUser || !driveTitle.trim() || !area.trim()) {
       onToast('error', 'কার্যক্রমের নাম ও এলাকা লিখুন।');
       return;
@@ -103,6 +117,10 @@ export function ReliefCoordinationPage({ onToast }: Props) {
   };
 
   const handleAddBeneficiary = async () => {
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     if (!addTarget || !benName.trim()) return;
     const next: ReliefBeneficiary[] = [
       ...addTarget.beneficiaries,
@@ -123,6 +141,10 @@ export function ReliefCoordinationPage({ onToast }: Props) {
   };
 
   const toggleReceived = async (drive: ReliefDistribution, idx: number) => {
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     if (!isCommittee) return;
     const next = drive.beneficiaries.map((b, i) => (i === idx ? { ...b, received: !b.received } : b));
     const allDone = next.length > 0 && next.every((b) => b.received);

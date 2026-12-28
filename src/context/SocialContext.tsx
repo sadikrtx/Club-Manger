@@ -56,6 +56,7 @@ import { useAuth } from './AuthContext';
 import { useFinance } from './FinanceContext';
 import { useMembers } from './MembersContext';
 import { usePlatform } from './PlatformContext';
+import { useIdleActivation } from '../hooks/useIdleActivation';
 import {
   AccountStatus,
   ClubRole,
@@ -284,21 +285,19 @@ export function SocialProvider({ children }: { children: ReactNode }) {
   const [fundraisingDonations, setFundraisingDonations] = useState<LinkedFundraisingDonation[]>([]);
   const [loading, setLoading] = useState(true);
 
+  const shouldSubscribeSocialDetails = useIdleActivation(
+    isApproved && Boolean(firebaseUser),
+    ['/social', '/fundraising', '/relief'],
+    false,
+    800,
+  );
+
   useEffect(() => {
     if (!isApproved || !firebaseUser) {
       setDonors([]);
-      setDonorNoteMap({});
-      setDonations([]);
       setBloodNeeds([]);
       setAidCases([]);
-      setAidCasePrivateMap({});
-      setAidCasePhotoMap({});
       setActivities([]);
-      setActivityVolunteers([]);
-      setActivityPhotos([]);
-      setActivityRecipients([]);
-      setFundraisingCampaigns([]);
-      setFundraisingDonations([]);
       setLoading(false);
       return;
     }
@@ -320,20 +319,6 @@ export function SocialProvider({ children }: { children: ReactNode }) {
         setLoading(false);
         handleFirestoreError(err, OperationType.LIST, 'bloodDonors');
       },
-    );
-
-    const unsubDonations = onSnapshot(
-      query(collection(db, 'bloodDonations'), limit(1000)),
-      (snap) => {
-        const list = snap.docs
-          .map((d) => d.data() as BloodDonationRecord)
-          .sort((a, b) => {
-            if (b.date !== a.date) return b.date.localeCompare(a.date);
-            return (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0);
-          });
-        setDonations(list);
-      },
-      (err) => handleFirestoreError(err, OperationType.LIST, 'bloodDonations'),
     );
 
     const unsubNeeds = onSnapshot(
@@ -358,19 +343,6 @@ export function SocialProvider({ children }: { children: ReactNode }) {
       (err) => handleFirestoreError(err, OperationType.LIST, 'aidCases'),
     );
 
-    const unsubCasePhotos = onSnapshot(
-      query(collection(db, 'aidCasePhotos'), limit(200)),
-      (snap) => {
-        const map: Record<string, string> = {};
-        snap.docs.forEach((d) => {
-          const data = d.data() as { caseId?: string; dataUrl?: string };
-          if (data.dataUrl) map[data.caseId || d.id] = data.dataUrl;
-        });
-        setAidCasePhotoMap(map);
-      },
-      (err) => handleFirestoreError(err, OperationType.LIST, 'aidCasePhotos'),
-    );
-
     const unsubActivities = onSnapshot(
       query(collection(db, 'socialActivities'), limit(300)),
       (snap) => {
@@ -383,6 +355,63 @@ export function SocialProvider({ children }: { children: ReactNode }) {
         setActivities(list);
       },
       (err) => handleFirestoreError(err, OperationType.LIST, 'socialActivities'),
+    );
+
+    const fallbackTimer = window.setTimeout(() => {
+      if (!donorsReady) setLoading(false);
+    }, 3000);
+
+    return () => {
+      window.clearTimeout(fallbackTimer);
+      unsubDonors();
+      unsubNeeds();
+      unsubCases();
+      unsubActivities();
+    };
+  }, [isApproved, firebaseUser]);
+
+  // Defer detailed social/fundraising/photo/committee listeners until /social navigation or idle
+  useEffect(() => {
+    if (!shouldSubscribeSocialDetails || !isApproved || !firebaseUser) {
+      if (!isApproved || !firebaseUser) {
+        setDonorNoteMap({});
+        setDonations([]);
+        setAidCasePrivateMap({});
+        setAidCasePhotoMap({});
+        setActivityVolunteers([]);
+        setActivityPhotos([]);
+        setActivityRecipients([]);
+        setFundraisingCampaigns([]);
+        setFundraisingDonations([]);
+      }
+      return;
+    }
+
+    const unsubDonations = onSnapshot(
+      query(collection(db, 'bloodDonations'), limit(1000)),
+      (snap) => {
+        const list = snap.docs
+          .map((d) => d.data() as BloodDonationRecord)
+          .sort((a, b) => {
+            if (b.date !== a.date) return b.date.localeCompare(a.date);
+            return (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0);
+          });
+        setDonations(list);
+      },
+      (err) => handleFirestoreError(err, OperationType.LIST, 'bloodDonations'),
+    );
+
+    const unsubCasePhotos = onSnapshot(
+      query(collection(db, 'aidCasePhotos'), limit(200)),
+      (snap) => {
+        const map: Record<string, string> = {};
+        snap.docs.forEach((d) => {
+          const data = d.data() as { caseId?: string; dataUrl?: string };
+          if (data.dataUrl) map[data.caseId || d.id] = data.dataUrl;
+        });
+        setAidCasePhotoMap(map);
+      },
+      (err) => handleFirestoreError(err, OperationType.LIST, 'aidCasePhotos'),
     );
 
     const unsubVolunteers = onSnapshot(
@@ -476,18 +505,9 @@ export function SocialProvider({ children }: { children: ReactNode }) {
       () => {},
     );
 
-    const fallbackTimer = window.setTimeout(() => {
-      if (!donorsReady) setLoading(false);
-    }, 3000);
-
     return () => {
-      window.clearTimeout(fallbackTimer);
-      unsubDonors();
       unsubDonations();
-      unsubNeeds();
-      unsubCases();
       unsubCasePhotos();
-      unsubActivities();
       unsubVolunteers();
       unsubActPhotos();
       unsubDonorNotes();
@@ -496,7 +516,7 @@ export function SocialProvider({ children }: { children: ReactNode }) {
       unsubCampaigns();
       unsubFundDonations();
     };
-  }, [isApproved, isCommittee, firebaseUser, effectiveClubId]);
+  }, [shouldSubscribeSocialDetails, isApproved, isCommittee, firebaseUser, effectiveClubId]);
 
   const activeDonors = useMemo(
     () => donors.filter((d) => !d.archived),

@@ -14,12 +14,14 @@ import {
 import { BottomSheet } from '../components/BottomSheet';
 import { EmptyState } from '../components/DesignSystem';
 import { useAuth } from '../context/AuthContext';
+import { useDemoMode } from '../context/DemoModeContext';
 import { useRoleView } from '../context/RoleViewContext';
 import { usePlatform } from '../context/PlatformContext';
+import { useDemoRichData } from '../demo/demoRichDataContext';
 import { db } from '../lib/firebase';
 import { getSaveErrorMessage } from '../lib/errors';
 import { formatDateUnified, getLocalTodayIso, toBanglaDigits } from '../lib/format';
-import { COMMITTEE_ROLES, ClubRole } from '../types/club';
+import { COMMITTEE_ROLES } from '../types/club';
 import type { TrainingCourse, TrainingParticipant } from '../types/features2';
 
 interface Props {
@@ -28,6 +30,8 @@ interface Props {
 
 export function TrainingCoursesPage({ onToast }: Props) {
   const { firebaseUser, profile } = useAuth();
+  const { isDemo, triggerReadOnly } = useDemoMode();
+  const demoRichData = useDemoRichData();
   const { effectiveRole } = useRoleView();
   const { activeClubId } = usePlatform();
   const isCommittee = COMMITTEE_ROLES.includes(effectiveRole);
@@ -46,6 +50,12 @@ export function TrainingCoursesPage({ onToast }: Props) {
   const [note, setNote] = useState('');
 
   useEffect(() => {
+    if (isDemo && demoRichData) {
+      const list = [...demoRichData.trainingCourses];
+      list.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+      setCourses(list);
+      return;
+    }
     if (!activeClubId || !firebaseUser) return;
     return onSnapshot(
       query(collection(db, 'trainingCourses'), where('clubId', '==', activeClubId), limit(100)),
@@ -56,9 +66,13 @@ export function TrainingCoursesPage({ onToast }: Props) {
       },
       () => setCourses([]),
     );
-  }, [activeClubId, firebaseUser]);
+  }, [activeClubId, firebaseUser, isDemo, demoRichData]);
 
   const handleCreate = async () => {
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     if (!activeClubId || !firebaseUser || !title.trim()) {
       onToast('error', 'প্রশিক্ষণের শিরোনাম লিখুন।');
       return;
@@ -98,6 +112,10 @@ export function TrainingCoursesPage({ onToast }: Props) {
   };
 
   const toggleEnroll = async (course: TrainingCourse) => {
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     if (!firebaseUser) return;
     const exists = course.participants.some((p) => p.uid === firebaseUser.uid);
     let next: TrainingParticipant[];
@@ -130,6 +148,10 @@ export function TrainingCoursesPage({ onToast }: Props) {
   };
 
   const markCompleted = async (course: TrainingCourse) => {
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     try {
       await updateDoc(doc(db, 'trainingCourses', course.id), {
         status: 'completed',

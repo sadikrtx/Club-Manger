@@ -246,7 +246,7 @@ export type AppLang = 'bn' | 'en';
 /**
  * Formats any numeric or digit string strictly by active UI language ('bn' -> Bangla digits, 'en' -> ASCII digits).
  */
-export function formatDigits(input: string | number, lang: AppLang = 'bn'): string {
+function formatDigits(input: string | number, lang: AppLang = 'bn'): string {
   return lang === 'en' ? toEnglishDigits(input) : toBanglaDigits(input);
 }
 
@@ -263,15 +263,6 @@ export function formatCount(n: number, lang: AppLang = 'bn'): string {
  */
 export function formatMoney(amount: number, lang: AppLang = 'bn'): string {
   return lang === 'en' ? formatMoneyEn(amount) : formatMoneyBn(amount);
-}
-
-/**
- * Formats percentage by active UI language.
- */
-export function formatPercent(value: number, lang: AppLang = 'bn', decimals = 0): string {
-  const safe = Number.isFinite(value) ? value : 0;
-  const str = decimals > 0 ? safe.toFixed(decimals).replace(/\.0$/, '') : String(Math.round(safe));
-  return `${formatDigits(str, lang)}%`;
 }
 
 const EN_MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;

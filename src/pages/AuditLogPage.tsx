@@ -9,9 +9,10 @@ import {
   type Timestamp,
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
-import { useAuth } from '../context/AuthContext';
+import { useDemoMode } from '../context/DemoModeContext';
 import { useRoleView } from '../context/RoleViewContext';
 import { useFinance } from '../context/FinanceContext';
+import { useDemoRichData } from '../demo/demoRichDataContext';
 import { formatTimestampBnEn } from '../lib/finance';
 import { ROLE_META } from '../lib/roles';
 import { matchesAllWords } from '../lib/search';
@@ -42,7 +43,8 @@ const CAT_LABELS: Record<string, string> = {
 };
 
 export function AuditLogPage() {
-  const { profile } = useAuth();
+  const { isDemo } = useDemoMode();
+  const demoRichData = useDemoRichData();
   const { effectiveRole } = useRoleView();
   const { audits: financeAudits } = useFinance();
   const role = effectiveRole;
@@ -54,6 +56,20 @@ export function AuditLogPage() {
 
   useEffect(() => {
     if (!isCommittee) return;
+    if (isDemo && demoRichData) {
+      setClubLogs(
+        demoRichData.clubAuditLogs.map((l) => ({
+          id: `c_${l.id}`,
+          source: 'club',
+          category: l.category || 'settings',
+          summary: l.summary || '',
+          actorName: l.actorName || 'অজানা',
+          actorRole: l.actorRole || '',
+          createdAt: l.createdAt || null,
+        })),
+      );
+      return;
+    }
     const qLogs = query(
       collection(db, 'clubAuditLogs'),
       orderBy('createdAt', 'desc'),
@@ -86,7 +102,7 @@ export function AuditLogPage() {
       () => {},
     );
     return () => unsub();
-  }, [isCommittee]);
+  }, [isCommittee, isDemo, demoRichData]);
 
   const combinedLogs = useMemo(() => {
     const finRows: AuditRow[] = financeAudits.map((a) => ({

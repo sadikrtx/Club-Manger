@@ -49,7 +49,7 @@ export function SportsSecretaryDashboard({
   const { myMemberRecord } = useCardApplication();
   const { unreadNoticeCount } = useNoticeMeeting();
   const { activePlayers, activeTeams, matches, nextUpcomingMatch } = useSports();
-  const { openIssues, overdueIssues, lowStockItems, activeItems } = useInventory();
+  const { openIssues, overdueIssues, lowStockItems } = useInventory();
   const { tournaments } = useTournament();
 
   const live = useRoleDashboardData({

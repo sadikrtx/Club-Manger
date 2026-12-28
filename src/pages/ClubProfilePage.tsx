@@ -4,9 +4,11 @@ import { doc, getDoc, serverTimestamp, writeBatch } from 'firebase/firestore';
 import {
   Calendar,
   Camera,
+  Check,
   CheckCircle2,
   FileText,
   MapPin,
+  Palette,
   Pencil,
   Sparkles,
   Trash2,
@@ -17,11 +19,19 @@ import { ClubQuickLinksCard } from '../components/ClubQuickLinks';
 import { DEFAULT_CLUB_PROFILE, useAuth } from '../context/AuthContext';
 import { useRoleView } from '../context/RoleViewContext';
 import { useCardApplication } from '../context/CardApplicationContext';
+import { useDemoMode } from '../context/DemoModeContext';
 import { useMembers } from '../context/MembersContext';
+import { usePlatform } from '../context/PlatformContext';
 import { useClubAccess } from '../lib/accessControl';
 import { db, handleFirestoreError } from '../lib/firebase';
 import { getSaveErrorMessage } from '../lib/errors';
 import { compressImageToDataUrl } from '../lib/image';
+import {
+  ID_CARD_THEME_LIST,
+  saveClubIdCardTheme,
+  useClubIdCardTheme,
+  type IdCardThemeKey,
+} from '../lib/idCardTheme';
 import { deriveClubMonogram } from '../lib/clubBranding';
 import { formatCount, toBanglaDigits } from '../lib/format';
 import {
@@ -39,14 +49,38 @@ interface ClubProfilePageProps {
 }
 
 export function ClubProfilePage({ onToast }: ClubProfilePageProps) {
-  const { firebaseUser, profile, clubProfile, clubLogoUrl } = useAuth();
+  const { firebaseUser, clubProfile, clubLogoUrl } = useAuth();
   const { effectiveRole } = useRoleView();
   const { syncPublicClubInfo } = useCardApplication();
   const { members } = useMembers();
+  const { activeClub } = usePlatform();
+  const { isDemo, triggerReadOnly } = useDemoMode();
+  const clubSlug = activeClub?.slug || OWNER_CLUB_SLUG;
+  const clubIdForMeta = activeClub?.id || OWNER_CLUB_ID;
+  const cardTheme = useClubIdCardTheme(clubSlug, isDemo);
+  const [savingTheme, setSavingTheme] = useState<IdCardThemeKey | null>(null);
   const clubAccess = useClubAccess(OWNER_CLUB_ID, effectiveRole, firebaseUser?.uid);
   const activeMemberCount = members.filter((m) => m.status === MemberStatus.ACTIVE).length;
   const isPresident = effectiveRole === ClubRole.PRESIDENT;
   const canEditQuickLinks = isPresident || clubAccess.can('settings', 'edit');
+
+  const handleSelectCardTheme = async (nextKey: IdCardThemeKey) => {
+    if (!isPresident) return;
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
+    if (nextKey === cardTheme || savingTheme) return;
+    setSavingTheme(nextKey);
+    try {
+      await saveClubIdCardTheme(clubSlug, clubIdForMeta, nextKey);
+      onToast('success', 'ID কার্ডের রঙ পরিবর্তন হয়েছে।');
+    } catch (err) {
+      onToast('error', getSaveErrorMessage(err));
+    } finally {
+      setSavingTheme(null);
+    }
+  };
 
   const saved = clubProfile || DEFAULT_CLUB_PROFILE;
 
@@ -113,6 +147,10 @@ export function ClubProfilePage({ onToast }: ClubProfilePageProps) {
   const handleQuickLogoUpload = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     if (!file || !firebaseUser || !isPresident) return;
 
     setLogoBusy(true);
@@ -172,6 +210,10 @@ export function ClubProfilePage({ onToast }: ClubProfilePageProps) {
 
   const handleSave = async (e: FormEvent) => {
     e.preventDefault();
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     if (!firebaseUser || !isPresident) return;
     setFormError(null);
 
@@ -396,6 +438,43 @@ export function ClubProfilePage({ onToast }: ClubProfilePageProps) {
         canEdit={canEditQuickLinks}
         onNotice={onToast}
       />
+
+      {isPresident && (
+        <section className="rounded-2xl border border-[#10231C]/10 bg-white p-4 sm:p-5">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F3F6F5] text-[#064E3B]">
+              <Palette className="h-4 w-4" />
+            </div>
+            <h2 className="text-sm font-bold text-[#10231C]">ID কার্ডের রঙ</h2>
+          </div>
+          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {ID_CARD_THEME_LIST.map((item) => {
+              const active = cardTheme === item.key;
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  disabled={savingTheme !== null}
+                  onClick={() => void handleSelectCardTheme(item.key)}
+                  className={`tap-scale flex min-h-[44px] items-center gap-2.5 rounded-xl border px-3 text-xs font-bold transition-colors ${
+                    active
+                      ? 'border-[#064E3B] bg-[#F3F6F5] text-[#064E3B]'
+                      : 'border-[#10231C]/10 bg-white text-[#47635A] hover:bg-[#F8FAF9]'
+                  }`}
+                >
+                  <span
+                    className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full ring-2 ring-[#D4A843]/70"
+                    style={{ backgroundColor: item.swatch }}
+                  >
+                    {active && <Check className="h-3 w-3 text-white" />}
+                  </span>
+                  <span className="truncate">{item.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       <Link
         to="/club/summary"

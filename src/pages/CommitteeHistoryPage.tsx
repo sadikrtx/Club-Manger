@@ -16,8 +16,10 @@ import { BottomSheet } from '../components/BottomSheet';
 import { NoticeFormSheet } from '../components/NoticeFormSheet';
 import { db } from '../lib/firebase';
 import { useAuth } from '../context/AuthContext';
+import { useDemoMode } from '../context/DemoModeContext';
 import { usePlatform } from '../context/PlatformContext';
 import { useRoleView } from '../context/RoleViewContext';
+import { useDemoRichData } from '../demo/demoRichDataContext';
 import { logClubAudit } from '../lib/audit';
 import { resolveEffectiveClubId } from '../lib/clubScope';
 import { getSaveErrorMessage } from '../lib/errors';
@@ -46,6 +48,8 @@ interface CommitteeHistoryPageProps {
 
 export function CommitteeHistoryPage({ onToast }: CommitteeHistoryPageProps) {
   const { profile, firebaseUser, clubProfile } = useAuth();
+  const { isDemo, triggerReadOnly } = useDemoMode();
+  const demoRichData = useDemoRichData();
   const { activeClubId } = usePlatform();
   const { effectiveRole } = useRoleView();
   const isPresident = effectiveRole === ClubRole.PRESIDENT;
@@ -67,6 +71,41 @@ export function CommitteeHistoryPage({ onToast }: CommitteeHistoryPageProps) {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
+    if (isDemo && demoRichData) {
+      const manualTerms: CommitteeHistoryEntry[] = demoRichData.committeeTerms.map((t) => ({
+        id: `t_${t.id}`,
+        termLabel: t.termLabel,
+        startDate: t.startDate,
+        endDate: t.endDate,
+        presidentName: t.presidentName,
+        secretaryName: t.secretaryName,
+        cashierName: t.cashierName,
+        handoverNote: t.handoverNote,
+        photoUrl: t.photoUrl || '',
+        createdAt: t.createdAt || null,
+      }));
+      const electionTerms: CommitteeHistoryEntry[] = demoRichData.committeeHistory.map((h) => {
+        const pick = (r: string) => (h.members || []).find((m) => m.role === r)?.name || '';
+        return {
+          id: `h_${h.id}`,
+          termLabel: h.term || 'নির্বাচিত কমিটি',
+          startDate: h.fromLabel || '',
+          endDate: h.toDate || '',
+          presidentName: pick('president') || '—',
+          secretaryName: pick('general_secretary'),
+          cashierName: pick('cashier'),
+          handoverNote: h.note || '',
+          createdAt: h.createdAt || null,
+        };
+      });
+      setHistory(
+        [...manualTerms, ...electionTerms].sort(
+          (a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0),
+        ),
+      );
+      setRoleLogs([...demoRichData.roleChangeHistory]);
+      return;
+    }
     let manualList: CommitteeHistoryEntry[] = [];
     let electionList: CommitteeHistoryEntry[] = [];
     const sync = () => {
@@ -131,7 +170,7 @@ export function CommitteeHistoryPage({ onToast }: CommitteeHistoryPageProps) {
       u2();
       u3();
     };
-  }, [currentClubId]);
+  }, [currentClubId, isDemo, demoRichData]);
 
   // Founding-day / anniversary calculation from clubProfile.establishedDate or foundedYear
   const anniversaryInfo = useMemo(() => {
@@ -155,6 +194,10 @@ export function CommitteeHistoryPage({ onToast }: CommitteeHistoryPageProps) {
 
   const handleSave = async (e: FormEvent) => {
     e.preventDefault();
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     if (!isPresident || !firebaseUser || !profile) return;
     if (!termLabel.trim() || !presidentName.trim()) {
       onToast('error', 'মেয়াদের নাম ও সভাপতির নাম লিখুন।');

@@ -1,7 +1,5 @@
 import {
-  createContext,
   useCallback,
-  useContext,
   useMemo,
   useState,
   type ReactNode,
@@ -26,7 +24,8 @@ import { ElectionContext, type ElectionContextValue } from '../context/ElectionC
 import { GalleryContext, type GalleryContextValue } from '../context/GalleryContext';
 import { SmsContext, type SmsContextValue } from '../context/SmsContext';
 import { DEMO_CLUB_ID, useDemoMode } from '../context/DemoModeContext';
-import { buildDemoRichDataset, type DemoRichDataset } from './demoRichData';
+import { buildDemoRichDataset } from './demoRichData';
+import { DemoRichDataContext } from './demoRichDataContext';
 import {
   buildMemberChandaLedger,
   calculateFinanceTotals,
@@ -50,14 +49,16 @@ import {
 } from '../types/club';
 import {
   ExpenseRequestStatus,
+  MoneyEntryStatus,
+  MoneyEntryType,
   type ReportPeriodPreset,
 } from '../types/finance';
 import {
+  AttendanceStatus,
   AudienceScope,
   DecisionStatus,
   MeetingStatus,
   NoticeStatus,
-  RsvpChoice,
 } from '../types/noticeMeeting';
 import {
   EventStatus,
@@ -70,18 +71,23 @@ import {
   isIssueOverdue,
   isItemLowStock,
 } from '../types/inventory';
-import { DEFAULT_SPORTS } from '../types/sports';
+import { DEFAULT_SPORTS, MatchOutcome } from '../types/sports';
 import {
   AidCaseStatus,
   BloodNeedStatus,
   buildYearlySocialSummaryCopyText,
+  getDonorEligibility,
 } from '../types/social';
 import {
   ElectionStatus,
   PollStatus,
 } from '../types/election';
+import { TournamentStatus } from '../types/tournament';
 import {
+  AlbumLinkedType,
+  AlbumVisibility,
   GalleryPhotoStatus,
+  type DisplayGalleryPhoto,
 } from '../types/gallery';
 import {
   ApplicationStatus,
@@ -90,12 +96,6 @@ import {
 } from '../types/cardApplication';
 import { SmsRecipientGroup, SmsTemplateKey } from '../types/sms';
 import { DEFAULT_PLANS, type ClubRecord } from '../types/platform';
-
-const DemoRichDataContext = createContext<DemoRichDataset | null>(null);
-
-export function useDemoRichData(): DemoRichDataset | null {
-  return useContext(DemoRichDataContext);
-}
 
 const DEMO_READ_ONLY_ERR = () => new Error('ডেমোতে পরিবর্তন করা যায় না — নিজের ক্লাব খুলুন');
 
@@ -210,14 +210,16 @@ export function DemoProviders({ children }: { children: ReactNode }) {
       getIdToken: async () => 'demo-token',
     } as unknown as User;
 
+    const pendingUsersCount = dataset.allUsers.filter((u) => u.status === AccountStatus.PENDING).length;
+
     return {
       firebaseUser: fakeUser,
       profile,
       avatarUrl: null,
       clubProfile: dataset.clubProfile,
-      clubLogoUrl: null,
+      clubLogoUrl: dataset.clubLogoUrl,
       bootstrapState: { initialized: true, presidentCount: 1 },
-      pendingCount: isPresident ? 2 : 0,
+      pendingCount: isPresident ? pendingUsersCount : 0,
       allUsers: dataset.allUsers,
       preApprovedList: dataset.preApprovedList,
       pendingTransfer: null,
@@ -327,11 +329,11 @@ export function DemoProviders({ children }: { children: ReactNode }) {
       nameEn: dataset.clubProfile.nameEn,
       district: 'ঢাকা',
       clubType: 'mixed',
-      mobile: '01700000001',
+      mobile: '01711000001',
       presidentUid: 'uid-demo-m1',
-      presidentName: 'তানভীর আহমেদ',
-      presidentEmail: 'demo@clubmanager.app',
-      presidentMobile: '01700000001',
+      presidentName: dataset.members[0].name,
+      presidentEmail: dataset.members[0].email,
+      presidentMobile: dataset.members[0].mobile,
       isOwnerClub: false,
       lifetimeFree: true,
       planId: 'vip',
@@ -343,7 +345,7 @@ export function DemoProviders({ children }: { children: ReactNode }) {
       suspendReason: '',
       privateNote: '',
       memberCount: dataset.members.length,
-      hasLogo: false,
+      hasLogo: true,
       chandaAmount: 200,
       approvalThreshold: 5000,
       clubCode: 'DEMO-01',
@@ -447,7 +449,7 @@ export function DemoProviders({ children }: { children: ReactNode }) {
       const ledger = buildMemberChandaLedger(
         m,
         dataset.entries,
-        [],
+        dataset.chandaWaivers,
         dataset.chandaSettings,
         chandaMonth,
       );
@@ -457,34 +459,45 @@ export function DemoProviders({ children }: { children: ReactNode }) {
         dueMemberCount += 1;
       }
     }
+    const visibleRequests = canManageFinance
+      ? dataset.expenseRequests
+      : isCommittee
+        ? dataset.expenseRequests.filter((r) => r.requestedBy === currentUid)
+        : [];
     const pendingRequestCount = dataset.expenseRequests.filter(
       (r) => r.status === ExpenseRequestStatus.PENDING,
     ).length;
     const approvedUnpaidCount = dataset.expenseRequests.filter(
       (r) => r.status === ExpenseRequestStatus.APPROVED,
     ).length;
+    const myPendingRequestCount = dataset.expenseRequests.filter(
+      (r) => r.requestedBy === currentUid && r.status === ExpenseRequestStatus.PENDING,
+    ).length;
+    const myRejectedRequestCount = dataset.expenseRequests.filter(
+      (r) => r.requestedBy === currentUid && r.status === ExpenseRequestStatus.REJECTED,
+    ).length;
 
     return {
       funds: dataset.funds,
       entries: dataset.entries,
-      audits: dataset.audits,
+      audits: isCommittee ? dataset.audits : [],
       receiptMap: {},
       customCategories: [],
       incomeCategories: dataset.incomeCategories,
       expenseCategories: dataset.expenseCategories,
       chandaSettings: dataset.chandaSettings,
-      chandaWaivers: [],
+      chandaWaivers: dataset.chandaWaivers,
       totals,
       chandaLedgers,
       totalDueAmount,
       dueMemberCount,
       approvalThreshold: dataset.approvalSettings.threshold,
       approvalSettings: dataset.approvalSettings,
-      expenseRequests: dataset.expenseRequests,
+      expenseRequests: visibleRequests,
       pendingRequestCount,
       approvedUnpaidCount,
-      myPendingRequestCount: isCommittee ? pendingRequestCount : 0,
-      myRejectedRequestCount: 0,
+      myPendingRequestCount,
+      myRejectedRequestCount,
       loading: false,
       canManageFinance,
       isPresident,
@@ -526,6 +539,7 @@ export function DemoProviders({ children }: { children: ReactNode }) {
     };
   }, [
     dataset,
+    currentUid,
     selectedMonth,
     chandaMonth,
     entryFilter,
@@ -548,17 +562,29 @@ export function DemoProviders({ children }: { children: ReactNode }) {
       (n) => isCommittee || n.audience === AudienceScope.ALL,
     );
     const activeNotices = visibleNotices.filter((n) => n.status === NoticeStatus.ACTIVE);
-    const readNoticeIds = new Set<string>(['not-1']);
+    const archivedNotices = visibleNotices.filter((n) => n.status === NoticeStatus.ARCHIVED);
+
+    const readNoticeIds = new Set<string>();
+    for (const [noticeId, list] of Object.entries(dataset.readsByNotice)) {
+      if (list.some((r) => r.uid === currentUid)) {
+        readNoticeIds.add(noticeId);
+      }
+    }
+
     const unreadNoticeCount = activeNotices.filter((n) => !readNoticeIds.has(n.id)).length;
     const visibleMeetings = dataset.meetings.filter(
       (m) => isCommittee || m.audience === AudienceScope.ALL,
     );
-    const pendingDecisions = dataset.decisions.filter((d) => d.status === DecisionStatus.PENDING);
+    const pendingDecisions = dataset.decisions.filter(
+      (d) =>
+        d.status === DecisionStatus.PENDING &&
+        (isCommittee || d.audience === AudienceScope.ALL),
+    );
 
     return {
       notices: visibleNotices,
       activeNotices,
-      archivedNotices: [],
+      archivedNotices,
       photoMap: {},
       readsByNotice: dataset.readsByNotice,
       readNoticeIds,
@@ -592,27 +618,46 @@ export function DemoProviders({ children }: { children: ReactNode }) {
       saveMeetingMinutes: noopReadOnly,
       cancelMeeting: noopReadOnly,
       submitRsvp: noopReadOnly,
-      getMyRsvp: () => RsvpChoice.YES,
+      getMyRsvp: (meetingId) => {
+        const list = dataset.rsvpsByMeeting[meetingId] || [];
+        return list.find((r) => r.uid === currentUid)?.response || null;
+      },
       setAttendanceStatus: noopReadOnly,
       markAllPresent: noopReadOnly,
-      getMemberAttendanceStats: () => ({ presentCount: 4, absentCount: 1, totalMeetings: 5 }),
+      getMemberAttendanceStats: (memberId) => {
+        let presentCount = 0;
+        let absentCount = 0;
+        let totalMeetings = 0;
+        for (const recMap of Object.values(dataset.attendanceByMeeting)) {
+          const rec = recMap[memberId];
+          if (rec) {
+            totalMeetings += 1;
+            if (rec.status === AttendanceStatus.PRESENT) presentCount += 1;
+            else absentCount += 1;
+          }
+        }
+        return { presentCount, absentCount, totalMeetings };
+      },
       createDecision: noopReadOnly,
       markDecisionDone: noopReadOnly,
       reopenDecision: noopReadOnly,
       canCompleteDecision: () => isManager,
     };
-  }, [dataset, isCommittee, isManager, isPresident, noticeSegment, noticeSearch, noticeFilter, showArchive, rejectReadOnly, noopReadOnly]);
+  }, [dataset, currentUid, isCommittee, isManager, isPresident, noticeSegment, noticeSearch, noticeFilter, showArchive, rejectReadOnly, noopReadOnly]);
 
   // 9. EventsContext
   const eventsValue = useMemo<EventsContextValue>(() => {
     const nextUpcomingEvent =
-      dataset.events.find((e) => e.status === EventStatus.UPCOMING) || null;
+      dataset.events.find(
+        (e) => e.status === EventStatus.UPCOMING || e.status === EventStatus.ONGOING,
+      ) || null;
+
     return {
       events: dataset.events,
-      coversMap: {},
+      coversMap: dataset.eventCoversMap,
       volunteersByEvent: dataset.volunteersByEvent,
       attendanceByEvent: dataset.attendanceByEvent,
-      photosByEvent: {},
+      photosByEvent: dataset.eventPhotosByEvent,
       loading: false,
       error: null,
       canManageEvents: isManager || demoRole === ClubRole.SOCIAL_WELFARE_SECRETARY || demoRole === ClubRole.SPORTS_SECRETARY,
@@ -620,17 +665,40 @@ export function DemoProviders({ children }: { children: ReactNode }) {
       canManageEventPeople: () => isManager,
       nextUpcomingEvent,
       getEventById: (id) => dataset.events.find((e) => e.id === id),
-      getEventFinance: (ev) => ({
-        eventId: ev.id,
-        income: Math.round(ev.budget * 0.8),
-        expense: Math.round(ev.budget * 0.55),
-        net: Math.round(ev.budget * 0.25),
-        pendingRequestsAmount: 0,
-        pendingRequestsCount: 0,
-        entriesCount: 3,
-        usedPct: ev.budget > 0 ? 55 : 0,
-      }),
-      getMyVolunteerRecord: () => undefined,
+      getEventFinance: (ev) => {
+        const tagged = dataset.entries.filter(
+          (e) => e.eventId === ev.id && e.status === MoneyEntryStatus.ACTIVE,
+        );
+        const income = tagged
+          .filter(
+            (e) =>
+              e.type === MoneyEntryType.INCOME || e.type === MoneyEntryType.DONATION,
+          )
+          .reduce((s, e) => s + e.amount, 0);
+        const expense = tagged
+          .filter((e) => e.type === MoneyEntryType.EXPENSE)
+          .reduce((s, e) => s + e.amount, 0);
+        const pendingReqs = dataset.expenseRequests.filter(
+          (r) =>
+            r.eventId === ev.id &&
+            (r.status === ExpenseRequestStatus.PENDING ||
+              r.status === ExpenseRequestStatus.APPROVED),
+        );
+        const pendingRequestsAmount = pendingReqs.reduce((s, r) => s + r.amount, 0);
+        const usedPct = ev.budget > 0 ? Math.min(100, Math.round((expense / ev.budget) * 100)) : 0;
+        return {
+          eventId: ev.id,
+          income,
+          expense,
+          net: income - expense,
+          pendingRequestsAmount,
+          pendingRequestsCount: pendingReqs.length,
+          entriesCount: tagged.length,
+          usedPct,
+        };
+      },
+      getMyVolunteerRecord: (eventId) =>
+        (dataset.volunteersByEvent[eventId] || []).find((v) => v.uid === currentUid),
       segment: eventSegment,
       setSegment: setEventSegment,
       searchQuery: eventSearch,
@@ -648,7 +716,7 @@ export function DemoProviders({ children }: { children: ReactNode }) {
       uploadEventPhoto: noopReadOnly,
       deleteEventPhoto: noopReadOnly,
     };
-  }, [dataset, isManager, demoRole, currentMember.id, eventSegment, eventSearch, rejectReadOnly, noopReadOnly]);
+  }, [dataset, isManager, demoRole, currentMember.id, currentUid, eventSegment, eventSearch, rejectReadOnly, noopReadOnly]);
 
   // 10. ChatContext
   const chatValue = useMemo<ChatContextValue>(() => {
@@ -656,8 +724,8 @@ export function DemoProviders({ children }: { children: ReactNode }) {
       ? [ChatRoomId.GENERAL, ChatRoomId.COMMITTEE]
       : [ChatRoomId.GENERAL];
     const unreadCounts: Record<ChatRoomId, number> = {
-      [ChatRoomId.GENERAL]: 2,
-      [ChatRoomId.COMMITTEE]: isCommittee ? 1 : 0,
+      [ChatRoomId.GENERAL]: 3,
+      [ChatRoomId.COMMITTEE]: isCommittee ? 2 : 0,
     };
     return {
       isCommittee,
@@ -685,13 +753,13 @@ export function DemoProviders({ children }: { children: ReactNode }) {
       deleteMessage: noopReadOnly,
       pinMessage: noopReadOnly,
       unpinMessage: noopReadOnly,
-      loadChatPhoto: async () => null,
-      getCachedPhoto: () => undefined,
+      loadChatPhoto: async (msgId) => dataset.chatPhotoMap[msgId] || null,
+      getCachedPhoto: (msgId) => dataset.chatPhotoMap[msgId],
       resolveSenderPhoto: () => undefined,
       checkReplyDeleted: async () => false,
       getCachedDeletedStatus: () => false,
     };
-  }, [isCommittee, isManager, dataset.roomMeta, dataset.readStates, chatDrafts, triggerReadOnly, noopReadOnly]);
+  }, [isCommittee, isManager, dataset.roomMeta, dataset.readStates, dataset.chatPhotoMap, chatDrafts, triggerReadOnly, noopReadOnly]);
 
   // 11. SportsContext
   const sportsValue = useMemo<SportsContextValue>(
@@ -720,7 +788,10 @@ export function DemoProviders({ children }: { children: ReactNode }) {
       updateMatchStatus: noopReadOnly,
       saveMatchSquad: noopReadOnly,
       saveMatchResult: noopReadOnly,
-      loadMatchPhoto: async () => null,
+      loadMatchPhoto: async (matchId) =>
+        matchId === 'ma-4' || matchId === 'ma-7'
+          ? dataset.eventCoversMap['ev-2'] || null
+          : null,
     }),
     [dataset, canEditSports, isPresident, rejectReadOnly, noopReadOnly],
   );
@@ -728,17 +799,20 @@ export function DemoProviders({ children }: { children: ReactNode }) {
   // 12. TournamentContext
   const tournamentValue = useMemo<TournamentContextValue>(
     () => ({
-      tournaments: [],
-      teamEntries: [],
-      teamSecretsMap: {},
-      fixtures: [],
+      tournaments: dataset.tournaments,
+      teamEntries: dataset.tournamentTeamEntries,
+      teamSecretsMap: dataset.tournamentTeamSecretsMap,
+      fixtures: dataset.tournamentFixtures,
       loading: false,
       canEditTournament: canEditSports,
       isCommittee,
-      getTournamentById: () => undefined,
-      getTeamsForTournament: () => [],
-      getFixturesForTournament: () => [],
-      getFixtureById: () => undefined,
+      getTournamentById: (id) => dataset.tournaments.find((t) => t.id === id),
+      getTeamsForTournament: (tournamentId) =>
+        dataset.tournamentTeamEntries.filter((e) => e.tournamentId === tournamentId && !e.removed),
+      getFixturesForTournament: (tournamentId) =>
+        dataset.tournamentFixtures.filter((f) => f.tournamentId === tournamentId),
+      getFixtureById: (fixtureId) =>
+        dataset.tournamentFixtures.find((f) => f.id === fixtureId),
       saveTournament: rejectReadOnly,
       postTournamentNotice: noopReadOnly,
       addClubTeamToTournament: noopReadOnly,
@@ -754,7 +828,7 @@ export function DemoProviders({ children }: { children: ReactNode }) {
       completeTournament: noopReadOnly,
       cancelTournament: noopReadOnly,
     }),
-    [canEditSports, isCommittee, rejectReadOnly, noopReadOnly],
+    [dataset, canEditSports, isCommittee, rejectReadOnly, noopReadOnly],
   );
 
   // 13. InventoryContext
@@ -811,47 +885,89 @@ export function DemoProviders({ children }: { children: ReactNode }) {
     const activeDonors = dataset.donors.filter((d) => !d.archived);
     const activeBloodNeeds = dataset.bloodNeeds.filter((n) => n.status === BloodNeedStatus.ACTIVE);
     const openAidCases = dataset.aidCases.filter((a) => a.status === AidCaseStatus.OPEN);
+
+    const campaignRaisedMap: Record<string, { total: number; count: number }> = {};
+    for (const d of dataset.campaignDonations) {
+      if (!campaignRaisedMap[d.campaignId]) {
+        campaignRaisedMap[d.campaignId] = { total: 0, count: 0 };
+      }
+      campaignRaisedMap[d.campaignId].total += d.amount;
+      campaignRaisedMap[d.campaignId].count += 1;
+    }
+
+    const eligibleDonorCount = activeDonors.filter((d) => {
+      if (!d.willingToDonate) return false;
+      const list = dataset.donations.filter((dn) => dn.donorId === d.id);
+      const lastDate = list[0]?.date || d.lastDonationDate;
+      return getDonorEligibility(lastDate).eligible;
+    }).length;
+
+    const currentYear = String(new Date().getFullYear());
+    const completedAidCases = dataset.aidCases.filter(
+      (c) => c.status === AidCaseStatus.COMPLETED,
+    ).length;
+    const socialFundSpent = dataset.entries
+      .filter(
+        (e) =>
+          e.status === MoneyEntryStatus.ACTIVE &&
+          e.type === MoneyEntryType.EXPENSE &&
+          e.fundId === 'social',
+      )
+      .reduce((s, e) => s + e.amount, 0);
+    const totalDonationCollected = dataset.entries
+      .filter(
+        (e) =>
+          e.status === MoneyEntryStatus.ACTIVE &&
+          e.type === MoneyEntryType.DONATION &&
+          (e.fundId === 'social' || Boolean(e.aidCaseId) || Boolean(e.socialActivityId)),
+      )
+      .reduce((s, e) => s + e.amount, 0);
+
     const summaryBase = {
-      year: String(new Date().getFullYear()),
+      year: currentYear,
       totalActivities: dataset.activities.length,
       totalDonations: dataset.donations.length,
-      completedAidCases: 2,
-      socialFundSpent: 15500,
-      totalDonationCollected: 27500,
+      completedAidCases,
+      socialFundSpent,
+      totalDonationCollected,
     };
+
+    const mappedCampaigns = dataset.campaigns.map((c) => ({
+      id: c.id,
+      clubId: c.clubId,
+      title: c.title,
+      description: c.description,
+      targetAmount: c.targetAmount,
+      fundId: c.fundId,
+      deadline: c.deadline,
+      status: c.status,
+      showOnPublicPage: c.showOnPublicPage,
+      linkedAidCaseId: c.linkedAidCaseId,
+      createdAt: c.createdAt,
+    }));
+
     return {
       donors: dataset.donors,
       activeDonors,
-      donorNoteMap: {},
+      donorNoteMap: dataset.donorNoteMap,
       donations: dataset.donations,
       bloodNeeds: dataset.bloodNeeds,
       activeBloodNeeds,
       aidCases: dataset.aidCases,
       openAidCases,
-      aidCasePrivateMap: {},
-      aidCasePhotoMap: {},
+      aidCasePrivateMap: dataset.aidCasePrivateMap,
+      aidCasePhotoMap: dataset.aidCasePhotoMap,
       activities: dataset.activities,
-      activityVolunteers: [],
-      activityPhotos: [],
-      activityRecipients: [],
-      fundraisingCampaigns: dataset.campaigns.map((c) => ({
-        id: c.id,
-        clubId: c.clubId,
-        title: c.title,
-        description: c.description,
-        targetAmount: c.targetAmount,
-        fundId: c.fundId,
-        deadline: c.deadline,
-        status: c.status,
-        showOnPublicPage: c.showOnPublicPage,
-        createdAt: c.createdAt,
-      })),
-      campaignRaisedMap: {},
+      activityVolunteers: dataset.activityVolunteers,
+      activityPhotos: dataset.activityPhotos,
+      activityRecipients: dataset.activityRecipients,
+      fundraisingCampaigns: mappedCampaigns,
+      campaignRaisedMap,
       loading: false,
       canEditSocial,
       isCommittee,
-      hasHomeShortcut: activeBloodNeeds.length > 0,
-      eligibleDonorCount: activeDonors.length,
+      hasHomeShortcut: activeBloodNeeds.length > 0 || openAidCases.length > 0,
+      eligibleDonorCount,
       yearlySummary: {
         ...summaryBase,
         copyText: buildYearlySocialSummaryCopyText(
@@ -860,30 +976,92 @@ export function DemoProviders({ children }: { children: ReactNode }) {
           dataset.clubProfile.nameBn,
         ),
       },
-      getLinkedCampaignForAidCase: () => null,
-      getDonorStats: (d) => ({ count: d.donationCount, lastDonationDate: d.lastDonationDate }),
-      getMemberDonationStats: () => ({ count: 2, lastDonationDate: '2026-09-12', donorId: 'dn-demo-m1' }),
-      getAidCaseMoneySummary: () => ({
-        collected: 12500,
-        given: 4500,
-        remaining: 8000,
-        targetReached: false,
-        progressPct: 62,
-        donations: [],
-        expenses: [],
-        otherIncomes: [],
-        pendingRequests: [],
-      }),
-      getActivityMoneySummary: () => ({
-        income: 5000,
-        expense: 4200,
-        net: 800,
-        entries: [],
-        pendingRequests: [],
-      }),
-      getActivityVolunteers: () => [],
-      getActivityPhotos: () => [],
-      getActivityRecipients: () => [],
+      getLinkedCampaignForAidCase: (aidCase) =>
+        mappedCampaigns.find((c) => c.linkedAidCaseId === aidCase.id) || null,
+      getDonorStats: (d) => {
+        const list = dataset.donations.filter((dn) => dn.donorId === d.id);
+        return {
+          count: Math.max(d.donationCount, list.length),
+          lastDonationDate: list[0]?.date || d.lastDonationDate,
+        };
+      },
+      getMemberDonationStats: (memberId) => {
+        const donor = dataset.donors.find((d) => d.memberId === memberId);
+        const list = dataset.donations.filter((dn) => dn.memberId === memberId);
+        return {
+          count: donor ? Math.max(donor.donationCount, list.length) : list.length,
+          lastDonationDate: list[0]?.date || donor?.lastDonationDate || '',
+          donorId: donor?.id || '',
+        };
+      },
+      getAidCaseMoneySummary: (caseId) => {
+        const aidCase = dataset.aidCases.find((c) => c.id === caseId);
+        const tagged = dataset.entries.filter(
+          (e) => e.aidCaseId === caseId && e.status === MoneyEntryStatus.ACTIVE,
+        );
+        const donationsList = tagged.filter((e) => e.type === MoneyEntryType.DONATION);
+        const otherIncomes = tagged.filter((e) => e.type === MoneyEntryType.INCOME);
+        const expensesList = tagged.filter((e) => e.type === MoneyEntryType.EXPENSE);
+        const collected =
+          donationsList.reduce((s, e) => s + e.amount, 0) +
+          otherIncomes.reduce((s, e) => s + e.amount, 0);
+        const given = expensesList.reduce((s, e) => s + e.amount, 0);
+        const remaining = collected - given;
+        const target = aidCase?.targetAmount || 0;
+        const targetReached = target > 0 && collected >= target;
+        const progressPct =
+          target > 0 ? Math.min(100, Math.round((collected / target) * 100)) : 0;
+        const pendingRequests = dataset.expenseRequests.filter(
+          (r) =>
+            r.aidCaseId === caseId &&
+            (r.status === ExpenseRequestStatus.PENDING ||
+              r.status === ExpenseRequestStatus.APPROVED),
+        );
+        return {
+          collected,
+          given,
+          remaining,
+          targetReached,
+          progressPct,
+          donations: donationsList,
+          expenses: expensesList,
+          otherIncomes,
+          pendingRequests,
+        };
+      },
+      getActivityMoneySummary: (activityId) => {
+        const tagged = dataset.entries.filter(
+          (e) => e.socialActivityId === activityId && e.status === MoneyEntryStatus.ACTIVE,
+        );
+        const income = tagged
+          .filter(
+            (e) =>
+              e.type === MoneyEntryType.INCOME || e.type === MoneyEntryType.DONATION,
+          )
+          .reduce((s, e) => s + e.amount, 0);
+        const expense = tagged
+          .filter((e) => e.type === MoneyEntryType.EXPENSE)
+          .reduce((s, e) => s + e.amount, 0);
+        const pendingRequests = dataset.expenseRequests.filter(
+          (r) =>
+            r.socialActivityId === activityId &&
+            (r.status === ExpenseRequestStatus.PENDING ||
+              r.status === ExpenseRequestStatus.APPROVED),
+        );
+        return {
+          income,
+          expense,
+          net: income - expense,
+          entries: tagged,
+          pendingRequests,
+        };
+      },
+      getActivityVolunteers: (activityId) =>
+        dataset.activityVolunteers.filter((v) => v.activityId === activityId),
+      getActivityPhotos: (activityId) =>
+        dataset.activityPhotos.filter((p) => p.activityId === activityId),
+      getActivityRecipients: (activityId) =>
+        dataset.activityRecipients.filter((r) => r.activityId === activityId),
       saveDonor: rejectReadOnly,
       toggleDonorWilling: noopReadOnly,
       recordBloodDonation: noopReadOnly,
@@ -915,8 +1093,8 @@ export function DemoProviders({ children }: { children: ReactNode }) {
       publicClubInfo: {
         nameEn: dataset.clubProfile.nameEn,
         nameBn: dataset.clubProfile.nameBn,
-        hasLogo: false,
-        logoDataUrl: '',
+        hasLogo: true,
+        logoDataUrl: dataset.clubLogoUrl,
         applicationIntro: DEFAULT_APPLICATION_INTRO,
         updatedBy: 'uid-demo-m1',
       },
@@ -944,11 +1122,11 @@ export function DemoProviders({ children }: { children: ReactNode }) {
     return {
       elections: dataset.elections,
       candidates: dataset.candidates,
-      voterMarks: [],
+      voterMarks: dataset.electionVoterMarks,
       committeeHistory: dataset.committeeHistory,
       polls: dataset.polls,
-      pollVoterMarks: [],
-      pollSuggestions: [],
+      pollVoterMarks: dataset.pollVoterMarks,
+      pollSuggestions: dataset.pollSuggestions,
       loading: false,
       isManager,
       isPresident,
@@ -957,24 +1135,37 @@ export function DemoProviders({ children }: { children: ReactNode }) {
       openPolls,
       hasOpenVotingShortcut: openVotingElections.length > 0 || openPolls.length > 0,
       getElectionCandidates: (id) => dataset.candidates.filter((c) => c.electionId === id),
-      getElectionTurnout: () => 7,
-      hasUserVotedElection: () => false,
-      getPollTurnoutSecret: () => 8,
-      hasUserVotedPollSecret: () => false,
-      fetchElectionSnapshot: async () => null,
-      fetchElectionBallots: async () => [],
-      fetchPollBallots: async () => [],
-      fetchPollPublicVotes: async () => [],
-      fetchMyPollPublicVote: async () => null,
+      getElectionTurnout: (electionId) =>
+        dataset.electionVoterMarks.filter((m) => m.electionId === electionId).length,
+      hasUserVotedElection: (electionId) =>
+        dataset.electionVoterMarks.some(
+          (m) => m.electionId === electionId && m.uid === currentUid,
+        ),
+      getPollTurnoutSecret: (pollId) =>
+        dataset.pollVoterMarks.filter((m) => m.pollId === pollId).length,
+      hasUserVotedPollSecret: (pollId) =>
+        dataset.pollVoterMarks.some((m) => m.pollId === pollId && m.uid === currentUid),
+      fetchElectionSnapshot: async (electionId) =>
+        dataset.electionSnapshotsById[electionId] || null,
+      fetchElectionBallots: async (electionId) =>
+        dataset.electionBallotsById[electionId] || [],
+      fetchPollBallots: async (pollId) =>
+        dataset.pollBallotsById[pollId] || [],
+      fetchPollPublicVotes: async (pollId) =>
+        dataset.pollPublicVotesById[pollId] || [],
+      fetchMyPollPublicVote: async (pollId) =>
+        (dataset.pollPublicVotesById[pollId] || []).find((v) => v.uid === currentUid) || null,
       previewVoterEligibility: async () => ({
-        eligibleUsers: dataset.members.map((m) => ({
-          uid: `uid-${m.id}`,
-          email: m.email || `${m.id}@demo.local`,
-          name: m.name,
-          memberId: m.id,
-        })),
+        eligibleUsers: dataset.members
+          .filter((m) => m.status === 'active')
+          .map((m) => ({
+            uid: `uid-${m.id}`,
+            email: m.email || `${m.id}@demo.local`,
+            name: m.name,
+            memberId: m.id,
+          })),
         unaccountedActiveMembers: 0,
-        totalActiveMembers: dataset.members.length,
+        totalActiveMembers: dataset.members.filter((m) => m.status === 'active').length,
       }),
       createElection: rejectReadOnly,
       setElectionStatus: noopReadOnly,
@@ -993,13 +1184,57 @@ export function DemoProviders({ children }: { children: ReactNode }) {
       submitPollSuggestion: noopReadOnly,
       dismissPollSuggestion: noopReadOnly,
     };
-  }, [dataset, isManager, isPresident, isCommittee, rejectReadOnly, noopReadOnly]);
+  }, [dataset, currentUid, isManager, isPresident, isCommittee, rejectReadOnly, noopReadOnly]);
 
   // 17. GalleryContext
-  const galleryValue = useMemo<GalleryContextValue>(
-    () => ({
+  const galleryValue = useMemo<GalleryContextValue>(() => {
+    const pendingPhotos = dataset.galleryPhotos.filter(
+      (p) => p.status === GalleryPhotoStatus.PENDING,
+    );
+    const trashPhotos = dataset.galleryPhotos.filter(
+      (p) => p.status === GalleryPhotoStatus.TRASH,
+    );
+    const publicAlbumIds = new Set(
+      dataset.albums
+        .filter((a) => a.visibility === AlbumVisibility.ALL)
+        .map((a) => a.id),
+    );
+    const recentHomePhotos: DisplayGalleryPhoto[] = dataset.galleryPhotos
+      .filter(
+        (p) =>
+          p.status === GalleryPhotoStatus.APPROVED &&
+          p.albumVisibility === AlbumVisibility.ALL &&
+          publicAlbumIds.has(p.albumId),
+      )
+      .slice(0, 6)
+      .map((p) => ({
+        id: p.id,
+        source: 'gallery',
+        sourceLabel: 'গ্যালারি',
+        albumId: p.albumId,
+        thumbDataUrl: p.thumbDataUrl,
+        fullDataUrl: dataset.galleryFullMap[p.id] || p.thumbDataUrl,
+        caption: p.caption,
+        dateLabel: '',
+        uploaderName: p.uploadedByName,
+        uploadedBy: p.uploadedBy,
+        status: p.status,
+        createdAtMs: p.createdAt?.toMillis() || 0,
+      }));
+
+    const matchesWon = dataset.matches.filter(
+      (m) => m.result?.outcome === MatchOutcome.WIN,
+    ).length;
+    const tournamentsWon = dataset.tournaments.filter(
+      (t) =>
+        t.status === TournamentStatus.COMPLETED &&
+        t.awards?.championName &&
+        dataset.teams.some((ct) => ct.name === t.awards.championName),
+    ).length;
+
+    return {
       albums: dataset.albums,
-      photos: [],
+      photos: dataset.galleryPhotos,
       historyEntries: dataset.historyEntries,
       awards: dataset.awards,
       lostFoundPosts: dataset.lostFoundPosts,
@@ -1007,16 +1242,132 @@ export function DemoProviders({ children }: { children: ReactNode }) {
       loading: false,
       isManager,
       isCommittee,
-      pendingPhotos: [],
-      trashPhotos: [],
-      recentHomePhotos: [],
-      getAlbumPhotos: () => [],
-      getAlbumPhotoCount: () => 0,
-      getAlbumCoverUrl: () => '',
+      pendingPhotos,
+      trashPhotos,
+      recentHomePhotos,
+      getAlbumPhotos: (album, linkedMatchPhotoUrl) => {
+        const native: DisplayGalleryPhoto[] = dataset.galleryPhotos
+          .filter(
+            (p) =>
+              p.albumId === album.id &&
+              p.status !== GalleryPhotoStatus.TRASH &&
+              (p.status === GalleryPhotoStatus.APPROVED ||
+                isCommittee ||
+                p.uploadedBy === currentUid),
+          )
+          .map((p) => ({
+            id: p.id,
+            source: 'gallery',
+            sourceLabel: 'গ্যালারি',
+            albumId: album.id,
+            thumbDataUrl: p.thumbDataUrl,
+            fullDataUrl: dataset.galleryFullMap[p.id] || p.thumbDataUrl,
+            caption: p.caption,
+            dateLabel: album.date,
+            uploaderName: p.uploadedByName,
+            uploadedBy: p.uploadedBy,
+            status: p.status,
+            createdAtMs: p.createdAt?.toMillis() || 0,
+          }));
+
+        const linked: DisplayGalleryPhoto[] = [];
+        if (album.linkedType === AlbumLinkedType.EVENT && album.linkedId) {
+          for (const ep of dataset.eventPhotosByEvent[album.linkedId] || []) {
+            linked.push({
+              id: `ev_${ep.id}`,
+              source: 'event',
+              sourceLabel: 'অনুষ্ঠান',
+              albumId: album.id,
+              thumbDataUrl: ep.dataUrl,
+              fullDataUrl: ep.dataUrl,
+              caption: ep.caption || album.linkedTitle,
+              dateLabel: album.date,
+              uploaderName: ep.uploadedByName || '',
+              uploadedBy: ep.uploadedBy || '',
+              status: GalleryPhotoStatus.APPROVED,
+              createdAtMs: ep.createdAt?.toMillis() || 0,
+            });
+          }
+        } else if (album.linkedType === AlbumLinkedType.SOCIAL && album.linkedId) {
+          for (const sp of dataset.activityPhotos.filter((x) => x.activityId === album.linkedId)) {
+            linked.push({
+              id: `soc_${sp.id}`,
+              source: 'social',
+              sourceLabel: 'সামাজিক কাজ',
+              albumId: album.id,
+              thumbDataUrl: sp.dataUrl,
+              fullDataUrl: sp.dataUrl,
+              caption: sp.caption || album.linkedTitle,
+              dateLabel: album.date,
+              uploaderName: sp.uploadedByName || '',
+              uploadedBy: sp.uploadedBy || '',
+              status: GalleryPhotoStatus.APPROVED,
+              createdAtMs: sp.createdAt?.toMillis() || 0,
+            });
+          }
+        } else if (album.linkedType === AlbumLinkedType.MATCH && linkedMatchPhotoUrl) {
+          linked.push({
+            id: `mt_${album.linkedId}`,
+            source: 'match',
+            sourceLabel: 'ম্যাচ',
+            albumId: album.id,
+            thumbDataUrl: linkedMatchPhotoUrl,
+            fullDataUrl: linkedMatchPhotoUrl,
+            caption: album.linkedTitle,
+            dateLabel: album.date,
+            uploaderName: '',
+            uploadedBy: '',
+            status: GalleryPhotoStatus.APPROVED,
+            createdAtMs: 0,
+          });
+        }
+        return [...native, ...linked].sort((a, b) => b.createdAtMs - a.createdAtMs);
+      },
+      getAlbumPhotoCount: (album) => {
+        const nativeCount = dataset.galleryPhotos.filter(
+          (p) => p.albumId === album.id && p.status === GalleryPhotoStatus.APPROVED,
+        ).length;
+        const eventCount =
+          album.linkedType === AlbumLinkedType.EVENT && album.linkedId
+            ? (dataset.eventPhotosByEvent[album.linkedId] || []).length
+            : 0;
+        const socialCount =
+          album.linkedType === AlbumLinkedType.SOCIAL && album.linkedId
+            ? dataset.activityPhotos.filter((x) => x.activityId === album.linkedId).length
+            : 0;
+        return nativeCount + eventCount + socialCount;
+      },
+      getAlbumCoverUrl: (album) => {
+        if (album.coverPhotoId) {
+          const chosen = dataset.galleryPhotos.find(
+            (p) => p.id === album.coverPhotoId && p.status === GalleryPhotoStatus.APPROVED,
+          );
+          if (chosen) return chosen.thumbDataUrl;
+        }
+        const firstNative = dataset.galleryPhotos.find(
+          (p) => p.albumId === album.id && p.status === GalleryPhotoStatus.APPROVED,
+        );
+        if (firstNative) return firstNative.thumbDataUrl;
+        if (album.linkedType === AlbumLinkedType.EVENT && album.linkedId) {
+          return dataset.eventPhotosByEvent[album.linkedId]?.[0]?.dataUrl || '';
+        }
+        if (album.linkedType === AlbumLinkedType.SOCIAL && album.linkedId) {
+          return dataset.activityPhotos.find((x) => x.activityId === album.linkedId)?.dataUrl || '';
+        }
+        return '';
+      },
       getMemberAwards: (id) => dataset.awards.filter((a) => a.recipientMemberId === id),
-      isTournamentAwardAdded: () => false,
-      fetchPhotoFullUrl: async () => '',
-      fetchLinkedMatchPhoto: async () => null,
+      isTournamentAwardAdded: (tournamentId, awardKey) =>
+        dataset.awards.some(
+          (a) =>
+            a.linkedTournamentId === tournamentId &&
+            a.linkedTournamentAwardKey === awardKey,
+        ),
+      fetchPhotoFullUrl: async (photoId) => dataset.galleryFullMap[photoId] || '',
+      fetchLinkedMatchPhoto: async (matchId) =>
+        matchId === 'ma-4' || matchId === 'ma-7'
+          ? dataset.eventCoversMap['ev-2'] || null
+          : null,
       saveAlbum: rejectReadOnly,
       setAlbumCover: noopReadOnly,
       uploadSingleGalleryPhoto: rejectReadOnly,
@@ -1034,26 +1385,25 @@ export function DemoProviders({ children }: { children: ReactNode }) {
       replyToComplaintAsMember: noopReadOnly,
       clubSummaryStats: {
         totalMembers: dataset.members.length,
-        matchesWon: 1,
-        tournamentsWon: 1,
+        matchesWon,
+        tournamentsWon,
         socialCount: dataset.activities.length,
         awardsCount: dataset.awards.length,
       },
-    }),
-    [dataset, isManager, isCommittee, rejectReadOnly, noopReadOnly],
-  );
+    };
+  }, [dataset, currentUid, isManager, isCommittee, rejectReadOnly, noopReadOnly]);
 
   // 18. SmsContext
   const smsValue = useMemo<SmsContextValue>(
     () => ({
-      settings: null,
+      settings: dataset.smsSettings,
       serverStatus: null,
-      templates: [],
-      batches: [],
-      drafts: [],
+      templates: dataset.smsTemplates,
+      batches: dataset.smsBatches,
+      drafts: dataset.smsDrafts,
       balance: {
         ok: true,
-        balance: 120,
+        balance: 245,
         currency: 'BDT',
         isSandbox: true,
         checkedAtIso: new Date().toISOString(),
@@ -1084,11 +1434,8 @@ export function DemoProviders({ children }: { children: ReactNode }) {
       applyQuickSend: () => triggerReadOnly(),
       resetComposeDraft: () => {},
     }),
-    [isCommittee, isPresident, isManager, isCashier, smsComposeDraft, rejectReadOnly, noopReadOnly, triggerReadOnly],
+    [dataset.smsSettings, dataset.smsTemplates, dataset.smsBatches, dataset.smsDrafts, isCommittee, isPresident, isManager, isCashier, smsComposeDraft, rejectReadOnly, noopReadOnly, triggerReadOnly],
   );
-
-  // Suppress GalleryPhotoStatus unused lint warning safely
-  void GalleryPhotoStatus.APPROVED;
 
   return (
     <DemoRichDataContext.Provider value={dataset}>

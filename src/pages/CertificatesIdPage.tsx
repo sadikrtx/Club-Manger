@@ -1,16 +1,23 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Award, CheckSquare, IdCard, Printer, Square } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Award, CheckSquare, IdCard, Printer, Search, Square, X } from 'lucide-react';
 import QRCode from 'qrcode';
 import { AccessDeniedPage } from '../components/AccessDeniedPage';
+import { MemberIdCardFront } from '../components/MemberIdCard';
 import { useAuth } from '../context/AuthContext';
+import { useDemoMode } from '../context/DemoModeContext';
 import { useMembers } from '../context/MembersContext';
+import { usePlatform } from '../context/PlatformContext';
 import { useRoleView } from '../context/RoleViewContext';
 import { formatDateUnified, getLocalTodayIso, toBanglaDigits } from '../lib/format';
+import { useClubIdCardTheme } from '../lib/idCardTheme';
 import { canAccessRoute } from '../lib/rolePermissions';
-import { ROLE_META } from '../lib/roles';
+import { matchesAllWords } from '../lib/search';
 import { MemberStatus, OFFICIAL_CLUB_NAME_BN, OFFICIAL_CLUB_NAME_EN } from '../types/club';
+import { OWNER_CLUB_SLUG } from '../types/platform';
 
 type CertTemplateKey = 'membership' | 'best_player' | 'volunteer' | 'blood_donor';
+type SheetPrintSize = 'id' | 'a4';
 
 const CERT_TEMPLATES: Record<CertTemplateKey, { label: string; title: string; subtitle: string; bodyPrefix: string; bodySuffix: string }> = {
   membership: {
@@ -44,16 +51,20 @@ const CERT_TEMPLATES: Record<CertTemplateKey, { label: string; title: string; su
 };
 
 export function CertificatesIdPage() {
-  const { clubProfile } = useAuth();
+  const { clubProfile, clubLogoUrl } = useAuth();
+  const { activeClub } = usePlatform();
+  const { isDemo } = useDemoMode();
   const { effectiveRole } = useRoleView();
   const { members, photoMap } = useMembers();
   const canViewCertificates = canAccessRoute(effectiveRole, '/certificates');
+  const cardTheme = useClubIdCardTheme(activeClub?.slug || OWNER_CLUB_SLUG, isDemo);
+
   const activeMembers = useMemo(
     () => members.filter((m) => m.status === MemberStatus.ACTIVE),
     [members],
   );
 
-  const [tab, setTab] = useState<'certificate' | 'id_sheet'>('certificate');
+  const [tab, setTab] = useState<'certificate' | 'id_sheet'>('id_sheet');
   const [templateKey, setTemplateKey] = useState<CertTemplateKey>('membership');
   const [selectedMemberId, setSelectedMemberId] = useState('');
   const [recipientName, setRecipientName] = useState('');
@@ -63,11 +74,15 @@ export function CertificatesIdPage() {
   const [signSecretary, setSignSecretary] = useState('সাধারণ সম্পাদক');
 
   // Bulk ID Sheet
+  const [searchQuery, setSearchQuery] = useState('');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [printSize, setPrintSize] = useState<SheetPrintSize>('a4');
   const [qrMap, setQrMap] = useState<Record<string, string>>({});
 
   const clubNameBn = clubProfile?.nameBn || OFFICIAL_CLUB_NAME_BN;
   const clubNameEn = clubProfile?.nameEn || OFFICIAL_CLUB_NAME_EN;
+  const hasLogo = Boolean(clubProfile?.hasLogo && clubLogoUrl);
+  const clubCode = activeClub?.clubCode || '';
   const tpl = CERT_TEMPLATES[templateKey];
 
   useEffect(() => {
@@ -77,16 +92,39 @@ export function CertificatesIdPage() {
     }
   }, [selectedMemberId, activeMembers]);
 
+  const filteredMembers = useMemo(() => {
+    const q = searchQuery.trim();
+    if (!q) return activeMembers;
+    return activeMembers.filter((m) =>
+      matchesAllWords(
+        [m.name, m.memberNumber, m.mobile, m.bloodGroup, m.address, m.role].filter(Boolean).join(' '),
+        q,
+      ),
+    );
+  }, [activeMembers, searchQuery]);
+
+  const sheetMembers = useMemo(() => {
+    const base =
+      selectedIds.length === 0
+        ? filteredMembers
+        : filteredMembers.filter((m) => selectedIds.includes(m.id));
+    return base.slice(0, 60);
+  }, [filteredMembers, selectedIds]);
+
   useEffect(() => {
     if (tab !== 'id_sheet') return;
-    const targets = selectedIds.length > 0 ? activeMembers.filter((m) => selectedIds.includes(m.id)) : activeMembers;
     let cancelled = false;
     void (async () => {
       const next: Record<string, string> = {};
-      for (const m of targets.slice(0, 60)) {
+      for (const m of sheetMembers) {
         try {
           const url = `${window.location.origin}/verify?member=${encodeURIComponent(m.memberNumber)}`;
-          next[m.id] = await QRCode.toDataURL(url, { width: 128, margin: 1, color: { dark: '#065F46', light: '#FFFFFF' } });
+          next[m.id] = await QRCode.toDataURL(url, {
+            width: 240,
+            margin: 2,
+            errorCorrectionLevel: 'M',
+            color: { dark: '#0F172A', light: '#FFFFFF' },
+          });
         } catch {
           // ignore
         }
@@ -96,16 +134,11 @@ export function CertificatesIdPage() {
     return () => {
       cancelled = true;
     };
-  }, [tab, selectedIds, activeMembers]);
+  }, [tab, sheetMembers]);
 
   const toggleId = (id: string) => {
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
-
-  const sheetMembers = useMemo(() => {
-    if (selectedIds.length === 0) return activeMembers.slice(0, 60);
-    return activeMembers.filter((m) => selectedIds.includes(m.id)).slice(0, 60);
-  }, [activeMembers, selectedIds]);
 
   if (!canViewCertificates) {
     return <AccessDeniedPage pathname="/certificates" />;
@@ -113,38 +146,100 @@ export function CertificatesIdPage() {
 
   return (
     <div className="space-y-4 pb-10">
+      {tab === 'id_sheet' && (
+        <style>{`
+          @media print {
+            ${
+              printSize === 'id'
+                ? `@page { size: 85mm 55mm; margin: 0; }`
+                : `@page { size: A4 portrait; margin: 10mm; }`
+            }
+            .id-sheet-print-grid {
+              ${
+                printSize === 'id'
+                  ? `display: block !important;`
+                  : `display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 6mm !important;`
+              }
+              -webkit-print-color-adjust: exact !important;
+              print-color-adjust: exact !important;
+            }
+            .id-sheet-print-item {
+              ${
+                printSize === 'id'
+                  ? `width: 85mm !important; height: 55mm !important; page-break-after: always !important; break-after: page !important; overflow: hidden !important;`
+                  : `break-inside: avoid !important; page-break-inside: avoid !important;`
+              }
+            }
+            .id-sheet-print-item:last-child {
+              page-break-after: auto !important;
+              break-after: auto !important;
+            }
+            ${
+              printSize === 'id'
+                ? `.id-sheet-print-item > div { width: 85mm !important; height: 55mm !important; border-radius: 0 !important; box-shadow: none !important; }`
+                : `.id-sheet-print-item > div { box-shadow: none !important; }`
+            }
+          }
+        `}</style>
+      )}
+
       <div className="no-print flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-slate-100 p-1 sm:w-80">
+        <div className="grid grid-cols-2 gap-1 rounded-xl border border-[#10231C]/10 bg-[#F3F6F5] p-1 sm:w-72">
+          <button
+            type="button"
+            onClick={() => setTab('id_sheet')}
+            className={`inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg text-xs font-bold ${
+              tab === 'id_sheet' ? 'bg-white text-[#064E3B] shadow-xs' : 'text-[#47635A]'
+            }`}
+          >
+            <IdCard className="h-4 w-4" />
+            <span>সদস্য ID কার্ড</span>
+          </button>
           <button
             type="button"
             onClick={() => setTab('certificate')}
-            className={`inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl text-xs font-bold ${
-              tab === 'certificate' ? 'bg-white text-[#065F46] shadow-xs' : 'text-[#47635A]'
+            className={`inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg text-xs font-bold ${
+              tab === 'certificate' ? 'bg-white text-[#064E3B] shadow-xs' : 'text-[#47635A]'
             }`}
           >
             <Award className="h-4 w-4" />
             <span>সনদপত্র</span>
           </button>
-          <button
-            type="button"
-            onClick={() => setTab('id_sheet')}
-            className={`inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl text-xs font-bold ${
-              tab === 'id_sheet' ? 'bg-white text-[#065F46] shadow-xs' : 'text-[#47635A]'
-            }`}
-          >
-            <IdCard className="h-4 w-4" />
-            <span>QR ID শিট</span>
-          </button>
         </div>
 
-        <button
-          type="button"
-          onClick={() => window.print()}
-          className="tap-scale inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#059669] px-5 text-sm font-bold text-white hover:bg-[#065F46]"
-        >
-          <Printer className="h-4 w-4" />
-          <span>প্রিন্ট / PDF সংরক্ষণ</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {tab === 'id_sheet' && (
+            <div className="inline-flex rounded-xl border border-[#10231C]/10 bg-[#F3F6F5] p-0.5">
+              <button
+                type="button"
+                onClick={() => setPrintSize('id')}
+                className={`min-h-[36px] rounded-lg px-3 text-xs font-bold ${
+                  printSize === 'id' ? 'bg-white text-[#064E3B] shadow-xs' : 'text-[#47635A]'
+                }`}
+              >
+                ৮৫×৫৫ মিমি
+              </button>
+              <button
+                type="button"
+                onClick={() => setPrintSize('a4')}
+                className={`min-h-[36px] rounded-lg px-3 text-xs font-bold ${
+                  printSize === 'a4' ? 'bg-white text-[#064E3B] shadow-xs' : 'text-[#47635A]'
+                }`}
+              >
+                A4
+              </button>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="tap-scale inline-flex min-h-[40px] items-center justify-center gap-2 rounded-xl bg-[#064E3B] px-4 text-xs font-bold text-white hover:bg-[#053D2E]"
+          >
+            <Printer className="h-4 w-4" />
+            <span>প্রিন্ট / PDF</span>
+          </button>
+        </div>
       </div>
 
       {tab === 'certificate' ? (
@@ -289,86 +384,107 @@ export function CertificatesIdPage() {
         </div>
       ) : (
         <div className="space-y-4">
-          {/* Member Picker for QR Sheet */}
-          <section className="no-print list-card rounded-[22px] p-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm font-bold text-[#10231C]">
-                সদস্য নির্বাচন ({selectedIds.length === 0 ? `সব সক্রিয়: ${toBanglaDigits(sheetMembers.length)}` : `${toBanglaDigits(selectedIds.length)} জন`})
-              </p>
-              {selectedIds.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setSelectedIds([])}
-                  className="text-xs font-bold text-[#059669]"
-                >
-                  নির্বাচন মুছুন (সবাই দেখান)
-                </button>
-              )}
-            </div>
-            <div className="flex max-h-40 flex-wrap gap-1.5 overflow-y-auto">
-              {activeMembers.map((m) => {
-                const checked = selectedIds.includes(m.id);
-                return (
+          {/* Live Search + Member Picker */}
+          <section className="no-print space-y-3 rounded-2xl border border-[#10231C]/10 bg-white p-4">
+            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="relative flex-1">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#47635A]" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="নাম, আইডি বা মোবাইল খুঁজুন…"
+                  className="min-h-[42px] w-full rounded-xl border border-[#10231C]/12 bg-white pl-9 pr-9 text-sm text-[#10231C] placeholder:text-[#47635A]/60"
+                />
+                {searchQuery && (
                   <button
-                    key={m.id}
                     type="button"
-                    onClick={() => toggleId(m.id)}
-                    className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold ${
-                      checked
-                        ? 'border-[#059669] bg-[#ECFDF5] text-[#065F46]'
-                        : 'border-[#10231C]/10 bg-white text-[#47635A]'
-                    }`}
+                    aria-label="খোঁজা মুছুন"
+                    onClick={() => setSearchQuery('')}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-[#47635A] hover:bg-[#F3F6F5]"
                   >
-                    {checked ? <CheckSquare className="h-3.5 w-3.5" /> : <Square className="h-3.5 w-3.5" />}
-                    <span>{m.name}</span>
+                    <X className="h-4 w-4" />
                   </button>
-                );
-              })}
+                )}
+              </div>
+
+              <div className="flex shrink-0 items-center gap-3 text-xs font-bold text-[#10231C]">
+                <span className="tabular-nums">
+                  {selectedIds.length === 0
+                    ? `মোট: ${toBanglaDigits(sheetMembers.length)} জন`
+                    : `নির্বাচিত: ${toBanglaDigits(selectedIds.length)} জন`}
+                </span>
+                {selectedIds.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedIds([])}
+                    className="text-[#064E3B] hover:underline"
+                  >
+                    সবাই দেখান
+                  </button>
+                )}
+              </div>
             </div>
+
+            {filteredMembers.length > 0 && (
+              <div className="flex max-h-32 flex-wrap gap-1.5 overflow-y-auto pt-1">
+                {filteredMembers.map((m) => {
+                  const checked = selectedIds.includes(m.id);
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => toggleId(m.id)}
+                      className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold ${
+                        checked
+                          ? 'border-[#064E3B] bg-[#ECFDF5] text-[#064E3B]'
+                          : 'border-[#10231C]/10 bg-white text-[#47635A]'
+                      }`}
+                    >
+                      {checked ? (
+                        <CheckSquare className="h-3.5 w-3.5" />
+                      ) : (
+                        <Square className="h-3.5 w-3.5" />
+                      )}
+                      <span>{m.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </section>
 
-          {/* Printable A4 QR ID Card Grid */}
-          <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 print:grid-cols-2 print:gap-3">
-            {sheetMembers.map((m) => {
-              const photoUrl = m.hasPhoto ? photoMap[m.id] : null;
-              const qrUrl = qrMap[m.id];
-              return (
-                <article
-                  key={m.id}
-                  className="break-inside-avoid overflow-hidden rounded-[18px] border border-emerald-200 bg-white shadow-xs print:shadow-none"
-                >
-                  <div className="bg-[#065F46] px-4 py-2.5 text-white">
-                    <p className="truncate text-xs font-bold">{clubNameBn}</p>
-                    <p className="truncate text-[10px] text-emerald-100">{clubNameEn}</p>
-                  </div>
-                  <div className="flex items-center gap-3 p-3.5">
-                    <div className="h-14 w-14 shrink-0 overflow-hidden rounded-xl bg-[#ECFDF5] ring-1 ring-emerald-200">
-                      {photoUrl ? (
-                        <img src={photoUrl} alt={m.name} className="h-full w-full object-cover" />
-                      ) : (
-                        <div className="flex h-full w-full items-center justify-center text-lg font-bold text-[#065F46]">
-                          {(m.name[0] || '?').toUpperCase()}
-                        </div>
-                      )}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-bold text-[#10231C]">{m.name}</p>
-                      <p className="text-[11px] font-semibold text-[#059669]">
-                        {ROLE_META[m.role]?.label || 'সদস্য'}
-                      </p>
-                      <p className="text-[11px] tabular-nums text-[#47635A]">{toBanglaDigits(m.memberNumber)}</p>
-                      {m.bloodGroup !== 'unknown' && (
-                        <p className="text-[10px] font-bold text-rose-700">রক্ত: {m.bloodGroup}</p>
-                      )}
-                    </div>
-                    {qrUrl && (
-                      <img src={qrUrl} alt="QR" className="h-16 w-16 shrink-0 rounded-lg border border-slate-100 p-0.5" />
-                    )}
-                  </div>
-                </article>
-              );
-            })}
-          </section>
+          {/* Rebuilt Premium Member ID Card Grid */}
+          {sheetMembers.length === 0 ? (
+            <div className="rounded-2xl border border-[#10231C]/10 bg-white p-8 text-center text-sm font-semibold text-[#47635A]">
+              কোনো সদস্য পাওয়া যায়নি।
+            </div>
+          ) : (
+            <section className="id-sheet-print-grid grid grid-cols-1 gap-4 md:grid-cols-2">
+              {sheetMembers.map((m) => {
+                const photoUrl = m.hasPhoto ? photoMap[m.id] || null : null;
+                return (
+                  <Link
+                    key={m.id}
+                    to={`/members/${m.id}/card`}
+                    className="id-sheet-print-item block transition-transform hover:-translate-y-0.5 print:hover:translate-y-0"
+                  >
+                    <MemberIdCardFront
+                      member={m}
+                      photoUrl={photoUrl}
+                      clubNameBn={clubNameBn}
+                      clubNameEn={clubNameEn}
+                      clubLogoUrl={hasLogo ? clubLogoUrl : null}
+                      clubCode={clubCode}
+                      qrDataUrl={qrMap[m.id]}
+                      theme={cardTheme}
+                      compact
+                    />
+                  </Link>
+                );
+              })}
+            </section>
+          )}
         </div>
       )}
     </div>

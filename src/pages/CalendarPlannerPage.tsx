@@ -16,7 +16,7 @@ import {
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { EmptyState, SectionBar } from '../components/DesignSystem';
 import { db } from '../lib/firebase';
-import { useAuth } from '../context/AuthContext';
+import { useDemoMode } from '../context/DemoModeContext';
 import { useRoleView } from '../context/RoleViewContext';
 import { useElection } from '../context/ElectionContext';
 import { useEvents } from '../context/EventsContext';
@@ -25,10 +25,11 @@ import { useMembers } from '../context/MembersContext';
 import { useNoticeMeeting } from '../context/NoticeMeetingContext';
 import { usePlatform } from '../context/PlatformContext';
 import { useSports } from '../context/SportsContext';
+import { useDemoRichData } from '../demo/demoRichDataContext';
 import { resolveEffectiveClubId } from '../lib/clubScope';
 import { formatDateBnEn } from '../lib/finance';
 import { BANGLA_MONTHS, getLocalTodayIso, toBanglaDigits } from '../lib/format';
-import { COMMITTEE_ROLES, ClubRole, MemberStatus } from '../types/club';
+import { COMMITTEE_ROLES, MemberStatus } from '../types/club';
 
 const BN_DAYS = ['রবি', 'সোম', 'মঙ্গল', 'বুধ', 'বৃহঃ', 'শুক্র', 'শনি'];
 
@@ -141,12 +142,13 @@ function isoDate(y: number, mZeroBased: number, d: number): string {
 }
 
 export function CalendarPlannerPage({
-  onToast,
+  onToast: _onToast,
 }: {
   onToast: (type: 'success' | 'error', text: string) => void;
 }) {
   const navigate = useNavigate();
-  const { profile } = useAuth();
+  const { isDemo } = useDemoMode();
+  const demoRichData = useDemoRichData();
   const { effectiveRole } = useRoleView();
   const { activeClubId } = usePlatform();
   const clubId = resolveEffectiveClubId(activeClubId);
@@ -172,6 +174,22 @@ export function CalendarPlannerPage({
   const [tasks, setTasks] = useState<TaskCalendarLite[]>([]);
 
   useEffect(() => {
+    if (isDemo && demoRichData) {
+      const list: TaskCalendarLite[] = [];
+      demoRichData.tasks.forEach((t) => {
+        if (t.dueDate) {
+          list.push({
+            id: t.id,
+            title: t.title,
+            dueDate: t.dueDate,
+            assigneeName: t.assigneeName || '',
+            status: t.status || 'todo',
+          });
+        }
+      });
+      setTasks(list);
+      return;
+    }
     const qTasks = query(
       collection(db, 'clubTasks'),
       where('clubId', '==', clubId),
@@ -197,7 +215,7 @@ export function CalendarPlannerPage({
       () => {},
     );
     return () => unsub();
-  }, [clubId]);
+  }, [clubId, isDemo, demoRichData]);
 
   const year = cursorDate.getFullYear();
   const monthIdx = cursorDate.getMonth();

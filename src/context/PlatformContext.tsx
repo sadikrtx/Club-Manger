@@ -30,6 +30,7 @@ import { normalizeEmail } from '../lib/errors';
 import { getCurrentMonth } from '../lib/finance';
 import { getTodayIso } from '../lib/members';
 import { syncPublicClubSnapshot } from '../lib/publicClubSync';
+import { readSwrCache, writeSwrCache } from '../lib/swrCache';
 import { useAuth } from './AuthContext';
 import { AccountStatus, ClubRole, OFFICIAL_CLUB_NAME_BN, OFFICIAL_CLUB_NAME_EN } from '../types/club';
 import {
@@ -169,17 +170,24 @@ function writeStoredActiveClubId(clubId: string): void {
   }
 }
 
+const PLATFORM_SETTINGS_CACHE_KEY = 'cm_swr_platform_settings_v1';
+const PLANS_CACHE_KEY = 'cm_swr_plans_v1';
+
 export function PlatformProvider({ children }: { children: ReactNode }) {
   const { firebaseUser, profile } = useAuth();
   const [platformSettings, setPlatformSettings] = useState<PlatformSettings>(
-    DEFAULT_PLATFORM_SETTINGS,
+    () => readSwrCache<PlatformSettings>(PLATFORM_SETTINGS_CACHE_KEY) || DEFAULT_PLATFORM_SETTINGS,
   );
   const [platformLogoUrl, setPlatformLogoUrl] = useState<string | null>(null);
   const [platformHeroBannerUrl, setPlatformHeroBannerUrl] = useState<string | null>(null);
   const [platformOgImageUrl, setPlatformOgImageUrl] = useState<string | null>(null);
   const [platformFaviconUrl, setPlatformFaviconUrl] = useState<string | null>(null);
-  const [plans, setPlans] = useState<SubscriptionPlan[]>(makeFallbackPlans);
-  const [plansReady, setPlansReady] = useState(false);
+  const [plans, setPlans] = useState<SubscriptionPlan[]>(
+    () => readSwrCache<SubscriptionPlan[]>(PLANS_CACHE_KEY) || makeFallbackPlans(),
+  );
+  const [plansReady, setPlansReady] = useState<boolean>(
+    () => Boolean(readSwrCache<SubscriptionPlan[]>(PLANS_CACHE_KEY)),
+  );
   const [memberships, setMemberships] = useState<ClubMembership[]>([]);
   const [pendingMemberships, setPendingMemberships] = useState<ClubMembership[]>([]);
   const [activeClubId, setActiveClubId] = useState<string>(() => readStoredActiveClubId());
@@ -213,16 +221,18 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       doc(db, 'platformSettings', 'public'),
       (snap) => {
         if (snap.exists()) {
-          setPlatformSettings({
+          const next = {
             ...DEFAULT_PLATFORM_SETTINGS,
             ...(snap.data() as Partial<PlatformSettings>),
-          });
+          };
+          setPlatformSettings(next);
+          writeSwrCache(PLATFORM_SETTINGS_CACHE_KEY, next);
         } else {
           setPlatformSettings(DEFAULT_PLATFORM_SETTINGS);
         }
       },
       () => {
-        setPlatformSettings(DEFAULT_PLATFORM_SETTINGS);
+        setPlatformSettings((prev) => prev || DEFAULT_PLATFORM_SETTINGS);
       },
     );
     return unsub;
@@ -391,11 +401,12 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
             }))
             .sort((a, b) => (a.sortOrder ?? 99) - (b.sortOrder ?? 99));
           setPlans(list);
+          writeSwrCache(PLANS_CACHE_KEY, list);
         }
         setPlansReady(true);
       },
       () => {
-        setPlans(makeFallbackPlans());
+        setPlans((prev) => (prev.length > 0 ? prev : makeFallbackPlans()));
         setPlansReady(true);
       },
     );
@@ -415,6 +426,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
           }))
           .sort((a, b) => (a.sortOrder ?? 99) - (b.sortOrder ?? 99));
         setPlans(list);
+        writeSwrCache(PLANS_CACHE_KEY, list);
       }
     } catch {
       // keep existing plans on transient failure

@@ -26,9 +26,11 @@ import { BottomSheet } from '../components/BottomSheet';
 import { EmptyState } from '../components/DesignSystem';
 import { db } from '../lib/firebase';
 import { useAuth } from '../context/AuthContext';
+import { useDemoMode } from '../context/DemoModeContext';
 import { useRoleView } from '../context/RoleViewContext';
 import { useEvents } from '../context/EventsContext';
 import { usePlatform } from '../context/PlatformContext';
+import { useDemoRichData } from '../demo/demoRichDataContext';
 import { pushClubNotification, resolveEffectiveClubId } from '../lib/clubScope';
 import { getSaveErrorMessage } from '../lib/errors';
 import { formatDateBnEn } from '../lib/finance';
@@ -63,6 +65,8 @@ interface VolunteerRosterPageProps {
 
 export function VolunteerRosterPage({ onToast }: VolunteerRosterPageProps) {
   const { firebaseUser, profile } = useAuth();
+  const { isDemo, triggerReadOnly } = useDemoMode();
+  const demoRichData = useDemoRichData();
   const { effectiveRole } = useRoleView();
   const { activeClubId } = usePlatform();
   const effectiveClubId = resolveEffectiveClubId(activeClubId);
@@ -85,6 +89,13 @@ export function VolunteerRosterPage({ onToast }: VolunteerRosterPageProps) {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
+    if (isDemo && demoRichData) {
+      const list = [...(demoRichData.volunteerSlots as unknown as VolunteerSlot[])].sort((a, b) =>
+        a.date.localeCompare(b.date),
+      );
+      setSlots(list);
+      return;
+    }
     const qSlots = query(
       collection(db, 'volunteerSlots'),
       where('clubId', '==', effectiveClubId),
@@ -100,7 +111,7 @@ export function VolunteerRosterPage({ onToast }: VolunteerRosterPageProps) {
       () => {},
     );
     return () => unsub();
-  }, [effectiveClubId]);
+  }, [effectiveClubId, isDemo, demoRichData]);
 
   const upcomingEvents = useMemo(
     () => events.filter((ev) => ev.status !== 'cancelled'),
@@ -118,6 +129,10 @@ export function VolunteerRosterPage({ onToast }: VolunteerRosterPageProps) {
 
   const handleCreateSlot = async (e: FormEvent) => {
     e.preventDefault();
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     if (!firebaseUser || !profile || !isCommittee) return;
     if (!roleTitle.trim() || !(eventName.trim() || eventId)) {
       onToast('error', 'অনুষ্ঠান এবং দায়িত্বের নাম লিখুন।');
@@ -157,6 +172,10 @@ export function VolunteerRosterPage({ onToast }: VolunteerRosterPageProps) {
   };
 
   const toggleSignup = async (slot: VolunteerSlot) => {
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     if (!firebaseUser || !profile) return;
     const uid = firebaseUser.uid;
     const joined = slot.signups.some((s) => s.uid === uid);
@@ -186,6 +205,10 @@ export function VolunteerRosterPage({ onToast }: VolunteerRosterPageProps) {
   };
 
   const handleSendReminder = async (slot: VolunteerSlot) => {
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     if (!firebaseUser || !profile || !isCommittee) return;
     try {
       await pushClubNotification({
@@ -207,6 +230,10 @@ export function VolunteerRosterPage({ onToast }: VolunteerRosterPageProps) {
   };
 
   const handleDeleteSlot = async (slot: VolunteerSlot) => {
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     if (!isPresident) return;
     try {
       await deleteDoc(doc(db, 'volunteerSlots', slot.id));

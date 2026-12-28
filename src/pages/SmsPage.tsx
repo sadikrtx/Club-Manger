@@ -102,7 +102,6 @@ function SmsPageInner({
     balance,
     balanceLoading,
     loading,
-    isCommittee,
     isPresident,
     isManager,
     isCashier,

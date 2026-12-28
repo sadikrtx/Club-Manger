@@ -11,7 +11,9 @@ import {
 import {
   collection,
   doc,
+  limit,
   onSnapshot,
+  query,
   serverTimestamp,
   setDoc,
 } from 'firebase/firestore';
@@ -191,7 +193,7 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
       return;
     }
     const unsub = onSnapshot(
-      collection(db, 'clubs', targetClubId, 'presence'),
+      query(collection(db, 'clubs', targetClubId, 'presence'), limit(300)),
       (snap) => {
         const next: Record<string, PresenceRecord> = {};
         snap.docs.forEach((d) => {

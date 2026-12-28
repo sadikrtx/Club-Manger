@@ -46,59 +46,6 @@ export interface ActivityTemplatePreset {
   accentText: string;
 }
 
-const ACTIVITY_TEMPLATES: ActivityTemplatePreset[] = [
-  {
-    id: 'tree',
-    label: 'বৃক্ষরোপণ',
-    title: 'বৃক্ষরোপণ ও সবুজায়ন কর্মসূচি',
-    type: SocialActivityType.TREE_PLANTING,
-    details: 'রাস্তার দুপাশে ও শিক্ষাপ্রতিষ্ঠান প্রাঙ্গণে ফলদ ও বনজ চারা রোপণ ও পরিচর্যা।',
-    accentBg: 'bg-emerald-50/90',
-    accentBorder: 'border-emerald-200',
-    accentText: 'text-emerald-900',
-  },
-  {
-    id: 'winter',
-    label: 'শীতবস্ত্র বিতরণ',
-    title: 'অসহায়দের মাঝে শীতবস্ত্র বিতরণ',
-    type: SocialActivityType.WINTER_CLOTHES,
-    details: 'শীতার্ত ও দুস্থ পরিবারের মাঝে কম্বল এবং গরম কাপড় বিতরণ কর্মসূচি।',
-    accentBg: 'bg-sky-50/90',
-    accentBorder: 'border-sky-200',
-    accentText: 'text-sky-900',
-  },
-  {
-    id: 'eid',
-    label: 'ঈদ উপহার ও খাদ্য',
-    title: 'ঈদ উপহার ও খাদ্য সামগ্রী বিতরণ',
-    type: SocialActivityType.EID_GOODS,
-    details: 'সুবিধাবঞ্চিত পরিবারগুলোর মাঝে ঈদের নিত্যপ্রয়োজনীয় খাদ্য ও উপহার সামগ্রী পৌঁছে দেওয়া।',
-    accentBg: 'bg-amber-50/90',
-    accentBorder: 'border-amber-200',
-    accentText: 'text-amber-900',
-  },
-  {
-    id: 'clean',
-    label: 'পরিচ্ছন্নতা অভিযান',
-    title: 'এলাকা পরিষ্কার-পরিচ্ছন্নতা অভিযান',
-    type: SocialActivityType.CLEANING,
-    details: 'পাড়া-মহল্লা, বাজার ও শিক্ষাপ্রতিষ্ঠান এলাকায় স্বেচ্ছাসেবী পরিচ্ছন্নতা ও সচেতনতা কার্যক্রম।',
-    accentBg: 'bg-teal-50/90',
-    accentBorder: 'border-teal-200',
-    accentText: 'text-teal-900',
-  },
-  {
-    id: 'inst',
-    label: 'প্রতিষ্ঠানে সহায়তা',
-    title: 'মসজিদ/বিদ্যালয় উন্নয়ন সহায়তা',
-    type: SocialActivityType.INSTITUTION_DONATION,
-    details: 'স্থানীয় ধর্মীয় বা শিক্ষাপ্রতিষ্ঠানে প্রয়োজনীয় সামগ্রী ও স্বেচ্ছাশ্রম সহায়তা।',
-    accentBg: 'bg-indigo-50/90',
-    accentBorder: 'border-indigo-200',
-    accentText: 'text-indigo-900',
-  },
-];
-
 interface SocialActivitiesTabProps {
   typeFilter: string;
   onUpdateParam: (key: string, value: string) => void;

@@ -27,6 +27,8 @@ import {
 } from '../lib/datetime';
 import { normalizeEmail } from '../lib/errors';
 import { db, handleFirestoreError } from '../lib/firebase';
+import { readSwrCache, writeSwrCache } from '../lib/swrCache';
+import { useIdleActivation } from '../hooks/useIdleActivation';
 import { useAuth } from './AuthContext';
 import { useMembers } from './MembersContext';
 import {
@@ -165,13 +167,19 @@ export interface NoticeMeetingContextValue {
 
 export const NoticeMeetingContext = createContext<NoticeMeetingContextValue | null>(null);
 
-function tsMillis(ts?: { toMillis?: () => number } | null): number {
-  if (!ts || typeof ts.toMillis !== 'function') return 0;
-  try {
-    return ts.toMillis();
-  } catch {
-    return 0;
+function tsMillis(ts?: { toMillis?: () => number; seconds?: number } | null): number {
+  if (!ts) return 0;
+  if (typeof ts.toMillis === 'function') {
+    try {
+      return ts.toMillis();
+    } catch {
+      return 0;
+    }
   }
+  if (typeof ts.seconds === 'number') {
+    return ts.seconds * 1000;
+  }
+  return 0;
 }
 
 export function NoticeMeetingProvider({ children }: { children: ReactNode }) {
@@ -220,22 +228,38 @@ export function NoticeMeetingProvider({ children }: { children: ReactNode }) {
     }
   }, [segment, searchQuery, noticeFilter, showArchive]);
 
+  const shouldSubscribeSecondaryNotices = useIdleActivation(
+    Boolean(firebaseUser) && isApproved,
+    ['/notices', '/meetings', '/attendance'],
+    false,
+    700,
+  );
+
   useEffect(() => {
     if (!firebaseUser || !isApproved) {
       setNotices([]);
-      setPhotoMap({});
       setNoticeReads([]);
       setMeetings([]);
-      setRsvps([]);
-      setAttendanceRecords([]);
-      setDecisions([]);
       setLoading(false);
       return;
     }
 
-    setLoading(true);
-    let noticesDone = false;
-    let meetingsDone = false;
+    const noticesCacheKey = `cm_swr_notices_v1_${firebaseUser.uid}`;
+    const meetingsCacheKey = `cm_swr_meetings_v1_${firebaseUser.uid}`;
+    const cachedNotices = readSwrCache<NoticeRecord[]>(noticesCacheKey);
+    const cachedMeetings = readSwrCache<MeetingRecord[]>(meetingsCacheKey);
+
+    if (cachedNotices) setNotices(cachedNotices);
+    if (cachedMeetings) setMeetings(cachedMeetings);
+
+    if (cachedNotices && cachedMeetings) {
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
+
+    let noticesDone = Boolean(cachedNotices);
+    let meetingsDone = Boolean(cachedMeetings);
     const markReady = () => {
       if (noticesDone && meetingsDone) setLoading(false);
     };
@@ -256,14 +280,6 @@ export function NoticeMeetingProvider({ children }: { children: ReactNode }) {
             limit(250),
           );
 
-    const photosQuery = isCommittee
-      ? query(collection(db, 'noticePhotos'), limit(250))
-      : query(
-          collection(db, 'noticePhotos'),
-          where('audience', '==', AudienceScope.ALL),
-          limit(250),
-        );
-
     const readsQuery = isCommittee
       ? query(collection(db, 'noticeReads'), limit(1500))
       : query(
@@ -278,6 +294,75 @@ export function NoticeMeetingProvider({ children }: { children: ReactNode }) {
           collection(db, 'meetings'),
           where('audience', '==', AudienceScope.ALL),
           limit(200),
+        );
+
+    const unsubNotices = onSnapshot(
+      noticesQuery,
+      (snap) => {
+        const list = snap.docs.map((d) => d.data() as NoticeRecord);
+        setNotices(list);
+        writeSwrCache(noticesCacheKey, list, 180_000);
+        noticesDone = true;
+        markReady();
+      },
+      (error) => {
+        noticesDone = true;
+        markReady();
+        handleFirestoreError(error, OperationType.LIST, 'notices');
+      },
+    );
+
+    const unsubReads = onSnapshot(
+      readsQuery,
+      (snap) => {
+        setNoticeReads(snap.docs.map((d) => d.data() as NoticeReadRecord));
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.LIST, 'noticeReads');
+      },
+    );
+
+    const unsubMeetings = onSnapshot(
+      meetingsQuery,
+      (snap) => {
+        const list = snap.docs.map((d) => d.data() as MeetingRecord);
+        setMeetings(list);
+        writeSwrCache(meetingsCacheKey, list, 180_000);
+        meetingsDone = true;
+        markReady();
+      },
+      (error) => {
+        meetingsDone = true;
+        markReady();
+        handleFirestoreError(error, OperationType.LIST, 'meetings');
+      },
+    );
+
+    return () => {
+      unsubNotices();
+      unsubReads();
+      unsubMeetings();
+    };
+  }, [firebaseUser, isApproved, canManage, isCommittee]);
+
+  // Defer notice photos, RSVPs, meeting attendance & decisions until idle or notices/meetings/attendance visit
+  useEffect(() => {
+    if (!shouldSubscribeSecondaryNotices || !firebaseUser || !isApproved) {
+      if (!firebaseUser || !isApproved) {
+        setPhotoMap({});
+        setRsvps([]);
+        setAttendanceRecords([]);
+        setDecisions([]);
+      }
+      return;
+    }
+
+    const photosQuery = isCommittee
+      ? query(collection(db, 'noticePhotos'), limit(250))
+      : query(
+          collection(db, 'noticePhotos'),
+          where('audience', '==', AudienceScope.ALL),
+          limit(250),
         );
 
     const rsvpsQuery = isCommittee
@@ -298,21 +383,6 @@ export function NoticeMeetingProvider({ children }: { children: ReactNode }) {
           limit(500),
         );
 
-    const unsubNotices = onSnapshot(
-      noticesQuery,
-      (snap) => {
-        const list = snap.docs.map((d) => d.data() as NoticeRecord);
-        setNotices(list);
-        noticesDone = true;
-        markReady();
-      },
-      (error) => {
-        noticesDone = true;
-        markReady();
-        handleFirestoreError(error, OperationType.LIST, 'notices');
-      },
-    );
-
     const unsubPhotos = onSnapshot(
       photosQuery,
       (snap) => {
@@ -327,31 +397,6 @@ export function NoticeMeetingProvider({ children }: { children: ReactNode }) {
       },
       (error) => {
         handleFirestoreError(error, OperationType.LIST, 'noticePhotos');
-      },
-    );
-
-    const unsubReads = onSnapshot(
-      readsQuery,
-      (snap) => {
-        setNoticeReads(snap.docs.map((d) => d.data() as NoticeReadRecord));
-      },
-      (error) => {
-        handleFirestoreError(error, OperationType.LIST, 'noticeReads');
-      },
-    );
-
-    const unsubMeetings = onSnapshot(
-      meetingsQuery,
-      (snap) => {
-        const list = snap.docs.map((d) => d.data() as MeetingRecord);
-        setMeetings(list);
-        meetingsDone = true;
-        markReady();
-      },
-      (error) => {
-        meetingsDone = true;
-        markReady();
-        handleFirestoreError(error, OperationType.LIST, 'meetings');
       },
     );
 
@@ -386,15 +431,12 @@ export function NoticeMeetingProvider({ children }: { children: ReactNode }) {
     );
 
     return () => {
-      unsubNotices();
       unsubPhotos();
-      unsubReads();
-      unsubMeetings();
       unsubRsvps();
       unsubAttendance();
       unsubDecisions();
     };
-  }, [firebaseUser, isApproved, canManage, isCommittee]);
+  }, [shouldSubscribeSecondaryNotices, firebaseUser, isApproved, isCommittee]);
 
   const sortedNotices = useMemo(() => {
     return [...notices].sort((a, b) => {

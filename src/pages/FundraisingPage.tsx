@@ -27,7 +27,7 @@ import { EmptyState } from '../components/DesignSystem';
 import { db } from '../lib/firebase';
 import { useAuth } from '../context/AuthContext';
 import { useDemoMode } from '../context/DemoModeContext';
-import { useDemoRichData } from '../demo/DemoProviders';
+import { useDemoRichData } from '../demo/demoRichDataContext';
 import { useRoleView } from '../context/RoleViewContext';
 import { useFinance } from '../context/FinanceContext';
 import { useMembers } from '../context/MembersContext';

@@ -14,7 +14,6 @@ import { ROLE_META, isClubRole } from './roles';
 import {
   type ClubPost,
   type MonthlyReportData,
-  type ReportMetric,
   type ReportPeriodMode,
   type ReportSeriesItem,
   type ReportTypeKey,
@@ -449,13 +448,214 @@ export interface TenantContextRaw {
   }>;
 }
 
+export interface DemoReportSupplementaryData {
+  campaigns: Array<{ id: string; title: string; targetAmount: number; status: string; deadline: string }>;
+  donations: Array<{ id: string; campaignId: string; campaignTitle: string; donorName: string; donorType: string; amount: number; date: string; anonymous: boolean }>;
+  attendance: Array<{ date: string; sessionLabel: string; memberId: string; memberName: string; status: 'present' | 'absent' }>;
+  honors: Array<{ id: string; title?: string; month: string; category: string; memberName: string; reason: string }>;
+  reliefDrives: Array<{ id: string; driveTitle: string; distributedDate: string; familyCount: number; totalBudget: number; status: string }>;
+  posts: ClubPost[];
+}
+
 export async function loadClubReportDataset(params: {
   clubId: string;
   ownerRaw?: OwnerContextRaw;
   tenantRaw?: TenantContextRaw;
+  demoData?: DemoReportSupplementaryData | null;
 }): Promise<ClubReportDataset> {
-  const { clubId, ownerRaw, tenantRaw } = params;
+  const { clubId, ownerRaw, tenantRaw, demoData } = params;
   const isOwner = clubId === OWNER_CLUB_ID;
+
+  if (demoData && ownerRaw) {
+    const fundBalMap = new Map<string, number>();
+    for (const f of ownerRaw.funds) fundBalMap.set(f.id, 0);
+    for (const e of ownerRaw.entries) {
+      if (e.status !== 'active') continue;
+      const amt = Number(e.amount) || 0;
+      if (e.type === 'opening' || e.type === 'income' || e.type === 'donation' || e.type === 'chanda') {
+        fundBalMap.set(e.fundId, (fundBalMap.get(e.fundId) || 0) + amt);
+      } else if (e.type === 'expense') {
+        fundBalMap.set(e.fundId, (fundBalMap.get(e.fundId) || 0) - amt);
+      } else if (e.type === 'transfer') {
+        fundBalMap.set(e.fundId, (fundBalMap.get(e.fundId) || 0) - amt);
+        if (e.toFundId) fundBalMap.set(e.toFundId, (fundBalMap.get(e.toFundId) || 0) + amt);
+      }
+    }
+
+    const meetingAttendanceItems: UnifiedAttendanceItem[] = [];
+    if (ownerRaw.attendanceByMeeting && ownerRaw.meetings) {
+      const mMap = new Map(ownerRaw.meetings.map((m) => [m.id, m]));
+      for (const [mId, recMap] of Object.entries(ownerRaw.attendanceByMeeting)) {
+        const mt = mMap.get(mId);
+        for (const rec of Object.values(recMap)) {
+          meetingAttendanceItems.push({
+            date: mt?.date || '',
+            sessionLabel: mt?.title || 'সভা',
+            memberId: rec.memberId,
+            memberName: rec.memberName,
+            status: rec.status === 'present' ? 'present' : 'absent',
+          });
+        }
+      }
+    }
+
+    const invIssues = ownerRaw.inventoryIssues || [];
+    const issuedByItem = new Map<string, number>();
+    for (const iss of invIssues) {
+      if (iss.status === 'open') {
+        issuedByItem.set(iss.itemName, (issuedByItem.get(iss.itemName) || 0) + Number(iss.qtyOpen || 0));
+      }
+    }
+
+    const demoHonors: UnifiedHonorItem[] = [
+      ...demoData.honors.map((h) => ({
+        id: h.id,
+        title: h.reason || h.category,
+        recipient: h.memberName,
+        category:
+          h.category === 'best_player'
+            ? 'মাসের সেরা খেলোয়াড়'
+            : h.category === 'top_contributor'
+              ? 'সেরা অবদানকারী'
+              : 'মাসের সেরা সদস্য',
+        dateOrMonth: h.month,
+      })),
+      ...(ownerRaw.awards || []).map((a) => ({
+        id: a.id,
+        title: a.title,
+        recipient: a.recipientName || 'ক্লাব অর্জন',
+        category: a.category || 'সম্মাননা',
+        dateOrMonth: a.date || '',
+      })),
+    ];
+
+    const socialAll: UnifiedSocialItem[] = [
+      ...(ownerRaw.socialActivities || []).map((s) => ({
+        id: s.id,
+        kind: 'activity' as const,
+        title: s.name,
+        date: s.date,
+        beneficiaryCount: Number(s.beneficiaryCount || 0),
+        amount: Number(s.budget || 0),
+        status: 'completed',
+      })),
+      ...(ownerRaw.aidCases || []).map((a) => ({
+        id: a.id,
+        kind: 'aid_case' as const,
+        title: a.publicTitle,
+        date: a.closingDate || '',
+        beneficiaryCount: 1,
+        amount: Number(a.closingAmountGiven || a.targetAmount || 0),
+        status: a.status,
+      })),
+      ...demoData.reliefDrives.map((r) => ({
+        id: r.id,
+        kind: 'relief' as const,
+        title: r.driveTitle,
+        date: r.distributedDate,
+        beneficiaryCount: r.familyCount,
+        amount: r.totalBudget,
+        status: r.status,
+      })),
+    ];
+
+    return {
+      clubId,
+      isOwnerClub: true,
+      funds: ownerRaw.funds.map((f) => ({ id: f.id, name: f.name, balance: fundBalMap.get(f.id) || 0 })),
+      entries: ownerRaw.entries.map((e) => ({
+        id: e.id,
+        type: e.type,
+        amount: Number(e.amount) || 0,
+        date: e.date || '',
+        fundId: e.fundId,
+        category: e.category || 'সাধারণ',
+        personName: e.personName,
+        memberId: e.memberId,
+        chandaMonth: e.chandaMonth,
+        paymentMethod: e.paymentMethod,
+        note: e.note,
+        status: e.status,
+        createdBy: e.createdBy,
+        createdByName: e.createdByName,
+        eventId: e.eventId,
+      })),
+      members: ownerRaw.members.map((m) => ({
+        id: m.id,
+        name: m.name,
+        memberNumber: m.memberNumber,
+        role: m.role,
+        bloodGroup: m.bloodGroup,
+        status: m.status,
+        joinedDate: m.joinedDate,
+        chandaStartMonth: m.chandaStartMonth,
+      })),
+      monthlyFee: ownerRaw.monthlyFee,
+      chandaLedgers: ownerRaw.chandaLedgers,
+      expenseRequests: ownerRaw.expenseRequests,
+      campaigns: demoData.campaigns,
+      donations: demoData.donations,
+      events: (ownerRaw.events || []).map((ev) => ({
+        id: ev.id,
+        name: ev.name,
+        date: ev.date,
+        budget: Number(ev.budget || 0),
+        status: ev.status,
+        volunteersCount: 0,
+      })),
+      matches: (ownerRaw.matches || []).map((m) => ({
+        id: m.id,
+        title: [m.teamName || 'ক্লাব দল', m.opponent].filter(Boolean).join(' বনাম '),
+        sport: m.sport || 'খেলা',
+        date: m.date,
+        status: m.status,
+        outcome: m.result
+          ? m.result.outcome === 'draw' || m.result.isDraw
+            ? 'draw'
+            : m.result.outcome === 'win' || m.result.ourWon
+              ? 'won'
+              : m.result.outcome === 'loss' || m.result.ourWon === false
+                ? 'lost'
+                : ''
+          : '',
+        summary: m.result?.summary || m.result?.summaryText || '',
+      })),
+      tournaments: ownerRaw.tournaments || [],
+      socialItems: socialAll,
+      bloodDonorsCount: ownerRaw.bloodDonors?.length || 0,
+      inventoryItems: (ownerRaw.inventoryItems || [])
+        .filter((it) => !it.archived)
+        .map((it) => ({
+          id: it.id,
+          name: it.name,
+          category: it.category,
+          totalQty: Number(it.totalQty || 0),
+          goodQty: Number(it.goodQty || 0),
+          repairQty: Number(it.repairQty || 0),
+          damagedQty: Number(it.damagedQty || 0),
+          issuedQty: issuedByItem.get(it.name) || 0,
+          minStock: Number(it.minStockLevel || 0),
+        })),
+      inventoryIssues: invIssues.map((iss) => ({
+        id: iss.id,
+        itemName: iss.itemName,
+        memberName: iss.memberName,
+        qty: Number(iss.qtyOpen || iss.qtyIssued || 0),
+        issuedDate: iss.issuedDate,
+        status: iss.status,
+      })),
+      attendance: [...meetingAttendanceItems, ...demoData.attendance],
+      notices: (ownerRaw.notices || []).map((n) => ({
+        id: n.id,
+        title: n.title,
+        date: tsToIso(n.createdAt),
+        createdBy: n.authorUid || '',
+        createdByName: n.authorName || 'কমিটি',
+      })),
+      posts: demoData.posts.filter((p) => !p.archived),
+      honors: demoHonors,
+    };
+  }
 
   // Fetch collections not already guaranteed in memory
   const [

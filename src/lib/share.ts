@@ -17,12 +17,6 @@ export function buildWhatsAppShareUrl(message: string, mobile?: string): string 
   return phone ? `https://wa.me/${phone}?text=${encoded}` : `https://wa.me/?text=${encoded}`;
 }
 
-export function buildSmsShareUrl(message: string, mobile?: string): string {
-  const digits = (mobile || '').replace(/\D+/g, '');
-  const encoded = encodeURIComponent(message);
-  return digits ? `sms:${digits}?body=${encoded}` : `sms:?body=${encoded}`;
-}
-
 export function buildDuesReminderText(params: {
   clubName: string;
   memberName: string;

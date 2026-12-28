@@ -212,6 +212,9 @@ export function AuthDesktopShell({
         <img
           src={heroClubImg}
           alt={clubNameBn}
+          width={800}
+          height={1000}
+          decoding="async"
           referrerPolicy="no-referrer"
           className={`absolute inset-0 h-full w-full object-cover object-center ${
             hideRolePill ? 'opacity-45' : 'opacity-55 mix-blend-luminosity'

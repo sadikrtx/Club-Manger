@@ -45,7 +45,7 @@ import { ReportFullViewerModal } from '../components/ReportChartCard';
 import { SkeletonCards } from '../components/SkeletonCards';
 import { useAuth } from '../context/AuthContext';
 import { useDemoMode } from '../context/DemoModeContext';
-import { useDemoRichData } from '../demo/DemoProviders';
+import { useDemoRichData } from '../demo/demoRichDataContext';
 import type { UniversalReportPayload } from '../types/feed';
 import { useChat } from '../context/ChatContext';
 import { useMembers } from '../context/MembersContext';
@@ -218,7 +218,7 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
 
   const actualViewerRole = isClubRole(profile?.role) ? profile.role : ClubRole.MEMBER;
   const { registerSeenTarget } = useChatSeenObserver({
-    enabled: Boolean(roomId && uid && !loadingInitial),
+    enabled: Boolean(roomId && uid && !loadingInitial && !isDemo),
     target: roomId ? { kind: 'owner', roomId } : null,
     viewer: uid
       ? {
@@ -238,6 +238,11 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
       setSeenTargetMessage(msg);
       setSeenLoading(true);
       setSeenError(false);
+      if (isDemo && demoRichData) {
+        setSeenDetails(demoRichData.buildChatSeenDetailsForMessage(msg, roomId === ChatRoomId.COMMITTEE));
+        setSeenLoading(false);
+        return;
+      }
       try {
         const res = await fetchChatSeenDetails({
           target: { kind: 'owner', roomId },
@@ -280,6 +285,8 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
       activeMembers,
       photoMap,
       resolveSenderPhoto,
+      isDemo,
+      demoRichData,
     ],
   );
 
@@ -616,6 +623,10 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
   }, [searchQuery, searchPool, messages]);
 
   const handleToggleMute = async () => {
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     if (!roomId) return;
     try {
       const next = await toggleRoomMute(roomId);
@@ -712,6 +723,10 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
   };
 
   const handleRetryPending = (pending: PendingChatMessage) => {
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     void sendMessage({
       roomId: pending.roomId,
       text: pending.text,
@@ -744,6 +759,10 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
   };
 
   const handleConfirmDelete = async () => {
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     if (!roomId || !confirmDeleteTarget) return;
     setDeletingBusy(true);
     try {
@@ -765,6 +784,10 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
   };
 
   const handlePinToggle = async (msg: ChatMessageRecord) => {
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     if (!roomId) return;
     setActionMessage(null);
     const isCurrentlyPinned = currentRoomInfo?.pinnedMessageId === msg.id;

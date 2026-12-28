@@ -19,11 +19,9 @@ import {
   AlertTriangle,
   Check,
   Clock,
-  History,
   Lock,
   MailPlus,
   RotateCcw,
-  ShieldCheck,
   SlidersHorizontal,
   Trash2,
   UserCheck,
@@ -33,9 +31,11 @@ import {
 import { BanglaDateInput } from '../components/BanglaDateInput';
 import { BottomSheet } from '../components/BottomSheet';
 import { useAuth } from '../context/AuthContext';
+import { useDemoMode } from '../context/DemoModeContext';
 import { useRoleView } from '../context/RoleViewContext';
 import { useMembers } from '../context/MembersContext';
 import { usePlatform } from '../context/PlatformContext';
+import { useDemoRichData } from '../demo/demoRichDataContext';
 import { db, handleFirestoreError } from '../lib/firebase';
 import { resolveEffectiveClubId } from '../lib/clubScope';
 import { getSaveErrorMessage, isValidEmail, normalizeEmail } from '../lib/errors';
@@ -77,6 +77,8 @@ const ROLE_GUIDE: Array<{ role: ClubRole; perms: string }> = [
 
 export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
   const { firebaseUser, profile, allUsers, preApprovedList, bootstrapState } = useAuth();
+  const { isDemo, triggerReadOnly } = useDemoMode();
+  const demoRichData = useDemoRichData();
   const { effectiveRole } = useRoleView();
   const { members, photoMap } = useMembers();
   const { activeClub } = usePlatform();
@@ -107,6 +109,11 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
 
   useEffect(() => {
     if (!currentClubId || effectiveRole !== ClubRole.PRESIDENT) return;
+    if (isDemo && demoRichData) {
+      setRoleHistory([...demoRichData.roleChangeHistory]);
+      setMatrix(mergePermissionMatrix(demoRichData.permissionMatrix));
+      return;
+    }
     const unsub = onSnapshot(
       query(collection(db, 'roleChangeHistory'), where('clubId', '==', currentClubId), limit(60)),
       (snap) => {
@@ -126,7 +133,7 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
       })
       .catch(() => {});
     return unsub;
-  }, [currentClubId, effectiveRole]);
+  }, [currentClubId, effectiveRole, isDemo, demoRichData]);
 
   // Pre-add invite bottom sheet state
   const [inviteOpen, setInviteOpen] = useState(false);
@@ -179,6 +186,10 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
   };
 
   const handleApprove = async (target: UserProfile) => {
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     const chosenRole = ClubRole.MEMBER;
     setBusyUid(target.uid);
     try {
@@ -227,6 +238,10 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
   };
 
   const handleReject = async (target: UserProfile) => {
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     if (target.uid === firebaseUser.uid) {
       onToast('error', 'নিজের অ্যাকাউন্ট প্রত্যাখ্যান করা যাবে না।');
       return;
@@ -306,6 +321,10 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
 
   const handleConfirmRoleChange = async (e: FormEvent) => {
     e.preventDefault();
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     if (!roleModalTarget) return;
     const target = roleModalTarget;
     const currentRole = isClubRole(target.role) ? target.role : ClubRole.MEMBER;
@@ -385,6 +404,10 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
   };
 
   const handleConfirmTransfer = async () => {
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     if (!transferTarget || !firebaseUser) return;
     if (transferReason.trim().length < 3) {
       onToast('error', 'সভাপতির দায়িত্ব হস্তান্তরের কারণ লিখুন (কমপক্ষে ৩ অক্ষর)।');
@@ -483,6 +506,10 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
   };
 
   const handleSaveMatrix = async () => {
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     setMatrixSaving(true);
     try {
       await setDoc(
@@ -517,6 +544,10 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
 
   const handleSaveInvite = async (e: FormEvent) => {
     e.preventDefault();
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     setInviteError(null);
 
     const cleanEmail = normalizeEmail(inviteEmail);
@@ -563,6 +594,10 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
   };
 
   const handleDeleteInvite = async (id: string) => {
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     setDeletingInviteId(id);
     try {
       await deleteDoc(doc(db, 'preApproved', id));
@@ -634,7 +669,6 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
             <div className="space-y-3 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0">
             {pendingUsers.map((user) => {
               const requestedDefault = getRequestedRoleFallback(user);
-              const selected = getSelectedRole(user.uid, requestedDefault);
               const busy = busyUid === user.uid;
               return (
                 <article key={user.uid} className="list-card card-hover flex h-full flex-col justify-between rounded-[22px] p-4 space-y-3">

@@ -31,6 +31,7 @@ import { MemberSocialLinksList } from '../components/MemberSocialIcons';
 import { MemberSocialLinksFields } from '../components/MemberSocialLinksEditor';
 import { SkeletonCards } from '../components/SkeletonCards';
 import { useAuth } from '../context/AuthContext';
+import { useDemoMode } from '../context/DemoModeContext';
 import { useCardApplication } from '../context/CardApplicationContext';
 import { useFinance } from '../context/FinanceContext';
 import { useGallery } from '../context/GalleryContext';
@@ -41,6 +42,7 @@ import { usePlatform } from '../context/PlatformContext';
 import { usePresence } from '../context/PresenceContext';
 import { PresenceDot } from '../components/PresenceDot';
 import { useSocial } from '../context/SocialContext';
+import { useDemoRichData } from '../demo/demoRichDataContext';
 import { resolveEffectiveClubId } from '../lib/clubScope';
 import { getOverdueDays } from '../types/inventory';
 import { getSaveErrorMessage, normalizeEmail } from '../lib/errors';
@@ -80,6 +82,8 @@ interface MemberProfilePageProps {
 export function MemberProfilePage({ onToast }: MemberProfilePageProps) {
   const { memberId } = useParams<{ memberId: string }>();
   const { profile, allUsers } = useAuth();
+  const { isDemo } = useDemoMode();
+  const demoRichData = useDemoRichData();
   const {
     members,
     photoMap,
@@ -114,6 +118,19 @@ export function MemberProfilePage({ onToast }: MemberProfilePageProps) {
 
   useEffect(() => {
     if (!memberId) return;
+    if (isDemo && demoRichData) {
+      setMemberHonors(
+        demoRichData.monthlyHonors
+          .filter((h) => h.memberId === memberId)
+          .map((h) => ({
+            id: h.id,
+            month: h.month,
+            category: h.category,
+            reason: h.reason || '',
+          })),
+      );
+      return;
+    }
     const qHon = query(
       collection(db, 'clubMonthlyHonors'),
       where('clubId', '==', effectiveClubId),
@@ -142,7 +159,7 @@ export function MemberProfilePage({ onToast }: MemberProfilePageProps) {
       () => {},
     );
     return () => unsub();
-  }, [effectiveClubId, memberId]);
+  }, [effectiveClubId, memberId, isDemo, demoRichData]);
 
   const member = useMemo(
     () => members.find((m) => m.id === memberId) || null,

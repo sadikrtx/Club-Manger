@@ -33,7 +33,6 @@ import {
   OutsideTeamFormSheet,
   TournamentFormSheet,
 } from '../components/TournamentFormSheets';
-import { useAuth } from '../context/AuthContext';
 import { useRoleView } from '../context/RoleViewContext';
 import { useFinance } from '../context/FinanceContext';
 import { useGallery } from '../context/GalleryContext';
@@ -82,7 +81,6 @@ export function TournamentDetailPage({
   onToast: (type: 'success' | 'error', text: string) => void;
 }) {
   const { tournamentId } = useParams<{ tournamentId: string }>();
-  const { profile } = useAuth();
   const { effectiveRole } = useRoleView();
   const { activeTeams: clubSportsTeams } = useSports();
   const {

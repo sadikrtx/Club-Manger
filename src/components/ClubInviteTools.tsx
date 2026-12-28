@@ -31,13 +31,14 @@ import {
 } from 'firebase/firestore';
 import { BottomSheet } from './BottomSheet';
 import { useAuth } from '../context/AuthContext';
+import { useDemoMode } from '../context/DemoModeContext';
 import { createSecondaryInvitedAuthUser, db } from '../lib/firebase';
 import { generateTemporaryPassword } from '../lib/clubBranding';
 import { getAuthErrorMessage } from '../lib/errors';
 import { isValidBdMobile, normalizeMobile } from '../lib/members';
 import { formatDateTimeUnified } from '../lib/format';
 import { ROLE_META } from '../lib/roles';
-import { ClubRole, COMMITTEE_ROLES } from '../types/club';
+import { ClubRole } from '../types/club';
 import {
   OWNER_CLUB_ID,
   generateClubCode,
@@ -104,6 +105,7 @@ export function ClubInviteTools({
   onToast,
 }: ClubInviteToolsProps) {
   const { firebaseUser, profile } = useAuth();
+  const { isDemo, triggerReadOnly } = useDemoMode();
   const cleanSlug = (clubSlug || '').trim().toLowerCase();
   const allowCodeManage = canManageCode ?? canManage;
   const [savedSlugCode, setSavedSlugCode] = useState('');
@@ -163,7 +165,7 @@ export function ClubInviteTools({
   }, [clubId, cleanSlug]);
 
   useEffect(() => {
-    if (!cleanSlug) {
+    if (isDemo || !cleanSlug) {
       setSlugLoaded(true);
       setPubLoaded(true);
       return;
@@ -206,7 +208,7 @@ export function ClubInviteTools({
       unsubSlug();
       unsubPub();
     };
-  }, [clubId, cleanSlug]);
+  }, [clubId, cleanSlug, isDemo]);
 
   useEffect(() => {
     if (!createdCode) return;
@@ -237,7 +239,7 @@ export function ClubInviteTools({
   }, [clubPageUrl]);
 
   useEffect(() => {
-    if (!canManage || !clubId) return;
+    if (isDemo || !canManage || !clubId) return;
     const q = query(
       collection(db, 'clubInvites'),
       where('clubId', '==', clubId),
@@ -254,7 +256,7 @@ export function ClubInviteTools({
       () => setInvites([]),
     );
     return unsub;
-  }, [canManage, clubId]);
+  }, [canManage, clubId, isDemo]);
 
   const notify = (type: 'success' | 'error', text: string) => {
     onToast?.(type, text);
@@ -272,6 +274,10 @@ export function ClubInviteTools({
   };
 
   const handleCodeButtonClick = () => {
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     if (!allowCodeManage || codeBusy || !cleanSlug || !clubId) return;
     if (clubCode) {
       setConfirmRegenOpen(true);
@@ -281,6 +287,10 @@ export function ClubInviteTools({
   };
 
   const handleGenerateCode = async () => {
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     if (!allowCodeManage || !cleanSlug || !clubId) return;
     setCodeBusy(true);
     const previousCode = clubCode;
@@ -476,6 +486,10 @@ export function ClubInviteTools({
 
   const handleCreateInvite = async (e: FormEvent) => {
     e.preventDefault();
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     if (!canManage || !firebaseUser) return;
     const cleanEmail = targetEmail.trim().toLowerCase();
     const cleanMobile = normalizeMobile(targetMobile.trim());
@@ -651,6 +665,10 @@ export function ClubInviteTools({
   };
 
   const handleRevokeInvite = async (inviteId: string) => {
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     if (!canManage) return;
     setRevokingId(inviteId);
     try {

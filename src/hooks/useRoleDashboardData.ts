@@ -10,6 +10,8 @@ import {
 import { db } from '../lib/firebase';
 import { resolveEffectiveClubId } from '../lib/clubScope';
 import { getLocalTodayIso } from '../lib/format';
+import { DEMO_CLUB_ID } from '../context/DemoModeContext';
+import { useDemoRichData } from '../demo/demoRichDataContext';
 import type { ClubNotificationType } from '../lib/clubScope';
 import type { MemberRecord } from '../types/club';
 import { OWNER_CLUB_ID } from '../types/platform';
@@ -118,6 +120,7 @@ export function useRoleDashboardData(params: {
 }): RoleDashboardData {
   const { activeClubId, uid, isCommittee, myMemberRecord, includeCampaigns = false } = params;
   const effectiveClubId = resolveEffectiveClubId(activeClubId);
+  const demoRichData = useDemoRichData();
 
   const [tasks, setTasks] = useState<DashboardTaskItem[]>([]);
   const [attendanceRecords, setAttendanceRecords] = useState<DashboardAttendanceItem[]>([]);
@@ -131,6 +134,24 @@ export function useRoleDashboardData(params: {
 
   useEffect(() => {
     if (!uid) {
+      setLoading(false);
+      return;
+    }
+    if (effectiveClubId === DEMO_CLUB_ID && demoRichData) {
+      setTasks(demoRichData.tasks as DashboardTaskItem[]);
+      setAttendanceRecords(demoRichData.attendanceRecords as DashboardAttendanceItem[]);
+      setVolunteerSlots(demoRichData.volunteerSlots as DashboardVolunteerSlot[]);
+      setHonors(demoRichData.monthlyHonors as DashboardHonorItem[]);
+      setAllNotifs(demoRichData.notifications.filter((n) => n.audience === 'all'));
+      setCommitteeNotifs(
+        isCommittee ? demoRichData.notifications.filter((n) => n.audience === 'committee') : [],
+      );
+      setPersonalNotifs(
+        demoRichData.notifications.filter((n) => n.audience === 'user' && n.recipientUid === uid),
+      );
+      setCampaigns(
+        includeCampaigns ? (demoRichData.campaigns as DashboardCampaignItem[]) : [],
+      );
       setLoading(false);
       return;
     }
@@ -271,7 +292,7 @@ export function useRoleDashboardData(params: {
       unsubNotifUser();
       unsubCampaigns();
     };
-  }, [effectiveClubId, uid, isCommittee, includeCampaigns]);
+  }, [effectiveClubId, uid, isCommittee, includeCampaigns, demoRichData]);
 
   return useMemo(() => {
     const todayIso = getLocalTodayIso();

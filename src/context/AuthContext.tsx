@@ -66,6 +66,12 @@ import {
 } from '../lib/tabSession';
 import { runPresenceOfflineBeforeLogout } from '../lib/presence';
 import {
+  readSwrCache,
+  removeSwrKeysByPrefix,
+  setAuthSessionHint,
+  writeSwrCache,
+} from '../lib/swrCache';
+import {
   AccountStatus,
   type AccountTransferLog,
   type BootstrapState,
@@ -435,6 +441,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       unsub = onAuthStateChanged(auth, (user) => {
         setFirebaseUser(user);
         setAuthVersion((v) => v + 1);
+        setAuthSessionHint(user ? user.uid : null);
         if (!user) {
           setProfile(null);
           setAvatarUrl(null);
@@ -447,7 +454,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           clearClubAndAdminState();
           setAuthReady(true);
         } else {
-          setAuthReady(false);
+          const cachedProfile = readSwrCache<UserProfile>(`cm_swr_profile_v1_${user.uid}`);
+          if (cachedProfile && cachedProfile.uid === user.uid) {
+            setProfile(cachedProfile);
+            setNeedsFirstSetup(false);
+            setAuthReady(true);
+          } else {
+            setAuthReady(false);
+          }
         }
       });
     });
@@ -470,6 +484,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (snap.exists()) {
           const data = snap.data() as UserProfile;
           setProfile(data);
+          writeSwrCache(`cm_swr_profile_v1_${uid}`, data);
           setNeedsFirstSetup(false);
           setAuthReady(true);
         } else {
@@ -642,14 +657,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
 
+    const cachedClub = readSwrCache<ClubProfile>('cm_swr_club_profile_v1');
+    if (cachedClub) {
+      setClubProfile((prev) => prev || cachedClub);
+    }
+
     const clubPath = 'club/profile';
     const unsubClub = onSnapshot(
       doc(db, 'club', 'profile'),
       (snap) => {
         if (snap.exists()) {
-          setClubProfile(snap.data() as ClubProfile);
+          const next = snap.data() as ClubProfile;
+          setClubProfile(next);
+          writeSwrCache('cm_swr_club_profile_v1', next);
         } else {
           setClubProfile(DEFAULT_CLUB_PROFILE);
+          writeSwrCache('cm_swr_club_profile_v1', DEFAULT_CLUB_PROFILE);
         }
       },
       (error) => {
@@ -666,13 +689,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
 
+    const cachedLogo = readSwrCache<string>('cm_swr_club_logo_v1');
+    if (cachedLogo) {
+      setClubLogoUrl((prev) => prev || cachedLogo);
+    }
+
     const logoPath = 'clubAssets/logo';
     const unsubLogo = onSnapshot(
       doc(db, 'clubAssets', 'logo'),
       (snap) => {
         if (snap.exists()) {
           const data = snap.data() as { dataUrl?: string };
-          setClubLogoUrl(data.dataUrl || null);
+          const url = data.dataUrl || null;
+          setClubLogoUrl(url);
+          if (url) writeSwrCache('cm_swr_club_logo_v1', url, 140_000);
         } else {
           setClubLogoUrl(null);
         }
@@ -1359,6 +1389,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(async () => {
     await runPresenceOfflineBeforeLogout();
     markCleanLogout();
+    setAuthSessionHint(null);
+    removeSwrKeysByPrefix('cm_swr_profile_');
+    removeSwrKeysByPrefix('cm_swr_club_');
+    removeSwrKeysByPrefix('cm_swr_members_');
     setGateNoticeState(null);
     setLoginGateState('member');
     setPendingGoogleLink(null);

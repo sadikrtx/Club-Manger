@@ -12,13 +12,15 @@ import {
 } from 'firebase/firestore';
 import { EmptyState } from '../components/DesignSystem';
 import { useAuth } from '../context/AuthContext';
+import { useDemoMode } from '../context/DemoModeContext';
 import { useRoleView } from '../context/RoleViewContext';
 import { usePlatform } from '../context/PlatformContext';
 import { useMembers } from '../context/MembersContext';
+import { useDemoRichData } from '../demo/demoRichDataContext';
 import { db } from '../lib/firebase';
 import { getSaveErrorMessage } from '../lib/errors';
 import { formatDateUnified, getLocalTodayIso, toBanglaDigits } from '../lib/format';
-import { COMMITTEE_ROLES, ClubRole, MemberStatus } from '../types/club';
+import { COMMITTEE_ROLES, MemberStatus } from '../types/club';
 import type { ConstitutionAck, ConstitutionDoc } from '../types/features2';
 
 interface Props {
@@ -27,6 +29,8 @@ interface Props {
 
 export function ConstitutionPage({ onToast }: Props) {
   const { firebaseUser, profile } = useAuth();
+  const { isDemo, triggerReadOnly } = useDemoMode();
+  const demoRichData = useDemoRichData();
   const { effectiveRole } = useRoleView();
   const { activeClubId } = usePlatform();
   const isCommittee = COMMITTEE_ROLES.includes(effectiveRole);
@@ -44,6 +48,16 @@ export function ConstitutionPage({ onToast }: Props) {
   const [body, setBody] = useState('');
 
   useEffect(() => {
+    if (isDemo && demoRichData) {
+      const d = demoRichData.constitutionDoc;
+      setDocData(d);
+      setTitle(d.title);
+      setVersion(d.version);
+      setEffectiveDate(d.effectiveDate || getLocalTodayIso());
+      setBody(d.body);
+      setAcks([...demoRichData.constitutionAcks]);
+      return;
+    }
     if (!activeClubId || !firebaseUser) return;
     const unsubDoc = onSnapshot(
       doc(db, 'constitutionDocs', activeClubId),
@@ -70,7 +84,7 @@ export function ConstitutionPage({ onToast }: Props) {
       unsubDoc();
       unsubAcks();
     };
-  }, [activeClubId, firebaseUser]);
+  }, [activeClubId, firebaseUser, isDemo, demoRichData]);
 
   const activeMembersCount = Math.max(1, members.filter((m) => m.status === MemberStatus.ACTIVE).length);
   const currentVersionAcks = docData ? acks.filter((a) => a.version === docData.version) : [];
@@ -78,6 +92,10 @@ export function ConstitutionPage({ onToast }: Props) {
   const pct = Math.min(100, Math.round((currentVersionAcks.length / activeMembersCount) * 100));
 
   const handleSave = async () => {
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     if (!activeClubId || !firebaseUser || !body.trim() || !version.trim()) {
       onToast('error', 'সংস্করণ ও গঠনতন্ত্রের মূল লেখা পূরণ করুন।');
       return;
@@ -104,6 +122,10 @@ export function ConstitutionPage({ onToast }: Props) {
   };
 
   const handleAcknowledge = async () => {
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     if (!activeClubId || !firebaseUser || !docData) return;
     setAckBusy(true);
     try {

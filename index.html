@@ -38,41 +38,83 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
+      rel="preload"
+      as="style"
       href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap"
-      rel="stylesheet"
+      onload="this.onload=null;this.rel='stylesheet'"
     />
+    <noscript>
+      <link
+        href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap"
+        rel="stylesheet"
+      />
+    </noscript>
   </head>
   <body>
     <div id="root">
       <div
+        id="cm-boot-wrap"
         aria-hidden="true"
-        style="min-height:100dvh;background:#F3F7F5;padding:16px;font-family:'Hind Siliguri',system-ui,sans-serif"
+        style="min-height:100dvh;background:#F3F7F5;font-family:'Hind Siliguri',system-ui,sans-serif"
       >
         <style>
           @keyframes cm-shimmer{0%{background-position:-200% 0}100%{background-position:200% 0}}
           .cm-sk{background:linear-gradient(90deg,#e4ece8 25%,#f2f7f4 50%,#e4ece8 75%);background-size:200% 100%;animation:cm-shimmer 1.3s ease-in-out infinite;border-radius:14px}
-          @media (prefers-color-scheme:dark){#cm-boot{background:#06130F!important}.cm-sk{background:linear-gradient(90deg,#0f271e 25%,#16362a 50%,#0f271e 75%);background-size:200% 100%}}
+          #cm-boot-shell{display:flex;min-height:100dvh}
+          #cm-boot-side{display:none}
+          #cm-boot-main{flex:1;padding:16px;min-width:0}
+          #cm-boot-inner{max-width:980px;margin:0 auto}
+          #cm-boot-kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:14px}
+          @media (min-width:640px){#cm-boot-kpis{grid-template-columns:repeat(4,1fr)}}
+          @media (min-width:1024px){
+            #cm-boot-side{display:flex;flex-direction:column;width:264px;flex-shrink:0;padding:16px;background:#fff;border-right:1px solid rgba(16,35,28,.08);gap:12px}
+            #cm-boot-main{padding:24px 28px}
+          }
+          @media (prefers-color-scheme:dark){
+            #cm-boot-wrap{background:#06130F!important}
+            #cm-boot-side{background:#091914!important;border-right-color:rgba(255,255,255,.08)!important}
+            .cm-sk{background:linear-gradient(90deg,#0f271e 25%,#16362a 50%,#0f271e 75%);background-size:200% 100%}
+          }
         </style>
-        <div id="cm-boot" style="max-width:960px;margin:0 auto">
-          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px">
-            <div style="display:flex;align-items:center;gap:10px">
-              <div style="width:40px;height:40px;border-radius:14px;background:linear-gradient(135deg,#065F46,#059669)"></div>
-              <div>
-                <div class="cm-sk" style="width:128px;height:14px;margin-bottom:6px"></div>
-                <div class="cm-sk" style="width:84px;height:10px"></div>
+        <div id="cm-boot-shell">
+          <aside id="cm-boot-side">
+            <div style="display:flex;align-items:center;gap:10px;padding-bottom:10px;border-bottom:1px solid rgba(16,35,28,.06)">
+              <div style="width:40px;height:40px;border-radius:14px;background:linear-gradient(135deg,#065F46,#059669);flex-shrink:0"></div>
+              <div style="flex:1">
+                <div class="cm-sk" style="width:118px;height:13px;margin-bottom:6px"></div>
+                <div class="cm-sk" style="width:76px;height:10px"></div>
               </div>
             </div>
-            <div class="cm-sk" style="width:36px;height:36px;border-radius:12px"></div>
+            <div class="cm-sk" style="height:38px;border-radius:12px"></div>
+            <div class="cm-sk" style="height:38px;border-radius:12px"></div>
+            <div class="cm-sk" style="height:38px;border-radius:12px"></div>
+            <div class="cm-sk" style="height:38px;border-radius:12px"></div>
+            <div class="cm-sk" style="height:38px;border-radius:12px"></div>
+            <div class="cm-sk" style="height:38px;border-radius:12px;margin-top:8px"></div>
+          </aside>
+          <div id="cm-boot-main">
+            <div id="cm-boot-inner">
+              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px">
+                <div style="display:flex;align-items:center;gap:10px">
+                  <div style="width:40px;height:40px;border-radius:14px;background:linear-gradient(135deg,#065F46,#059669)"></div>
+                  <div>
+                    <div class="cm-sk" style="width:128px;height:14px;margin-bottom:6px"></div>
+                    <div class="cm-sk" style="width:84px;height:10px"></div>
+                  </div>
+                </div>
+                <div class="cm-sk" style="width:36px;height:36px;border-radius:12px"></div>
+              </div>
+              <div style="height:126px;border-radius:24px;background:linear-gradient(135deg,#065F46,#059669,#0D9488);opacity:.92;margin-bottom:14px"></div>
+              <div id="cm-boot-kpis">
+                <div class="cm-sk" style="height:72px;border-radius:18px"></div>
+                <div class="cm-sk" style="height:72px;border-radius:18px"></div>
+                <div class="cm-sk" style="height:72px;border-radius:18px"></div>
+                <div class="cm-sk" style="height:72px;border-radius:18px"></div>
+              </div>
+              <div class="cm-sk" style="height:82px;border-radius:20px;margin-bottom:10px"></div>
+              <div class="cm-sk" style="height:82px;border-radius:20px"></div>
+            </div>
           </div>
-          <div style="height:126px;border-radius:24px;background:linear-gradient(135deg,#065F46,#059669,#0D9488);opacity:.92;margin-bottom:14px"></div>
-          <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px">
-            <div class="cm-sk" style="height:68px;border-radius:18px"></div>
-            <div class="cm-sk" style="height:68px;border-radius:18px"></div>
-            <div class="cm-sk" style="height:68px;border-radius:18px"></div>
-            <div class="cm-sk" style="height:68px;border-radius:18px"></div>
-          </div>
-          <div class="cm-sk" style="height:82px;border-radius:20px;margin-bottom:10px"></div>
-          <div class="cm-sk" style="height:82px;border-radius:20px"></div>
         </div>
       </div>
     </div>

@@ -3,22 +3,26 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Bell, Cake, CheckCircle2, MessageCircle, MessageSquareText, Phone } from 'lucide-react';
 import { collection, doc, limit, onSnapshot, query, serverTimestamp, setDoc, where } from 'firebase/firestore';
 import { useAuth } from '../context/AuthContext';
+import { useDemoMode } from '../context/DemoModeContext';
 import { useRoleView } from '../context/RoleViewContext';
 import { useCardApplication } from '../context/CardApplicationContext';
 import { usePlatform } from '../context/PlatformContext';
 import { useMembers } from '../context/MembersContext';
 import { useSms } from '../context/SmsContext';
+import { useDemoRichData } from '../demo/demoRichDataContext';
 import { db } from '../lib/firebase';
 import { toBanglaDigits } from '../lib/format';
 import { ROLE_META } from '../lib/roles';
 import { buildWhatsAppShareUrl } from '../lib/share';
-import { COMMITTEE_ROLES, ClubRole, OFFICIAL_CLUB_NAME_BN } from '../types/club';
+import { COMMITTEE_ROLES, OFFICIAL_CLUB_NAME_BN } from '../types/club';
 import type { BirthdayWishLog } from '../types/features2';
 import { SmsRecipientGroup, SmsTemplateKey } from '../types/sms';
 
 export function BirthdaysPage() {
   const navigate = useNavigate();
   const { firebaseUser, profile, clubProfile } = useAuth();
+  const { isDemo } = useDemoMode();
+  const demoRichData = useDemoRichData();
   const { effectiveRole } = useRoleView();
   const { activeClubId } = usePlatform();
   const isCommittee = COMMITTEE_ROLES.includes(effectiveRole);
@@ -38,6 +42,10 @@ export function BirthdaysPage() {
   const [wishLogs, setWishLogs] = useState<BirthdayWishLog[]>([]);
 
   useEffect(() => {
+    if (isDemo && demoRichData) {
+      setWishLogs([...demoRichData.birthdayWishLogs]);
+      return;
+    }
     if (!activeClubId || !firebaseUser) return;
     return onSnapshot(
       query(
@@ -49,7 +57,7 @@ export function BirthdaysPage() {
       (snap) => setWishLogs(snap.docs.map((d) => d.data() as BirthdayWishLog)),
       () => setWishLogs([]),
     );
-  }, [activeClubId, firebaseUser, currentYear]);
+  }, [activeClubId, firebaseUser, currentYear, isDemo, demoRichData]);
 
   const toggleAuto = () => {
     const next = !autoEnabled;
@@ -62,7 +70,7 @@ export function BirthdaysPage() {
   };
 
   const logWish = async (memberId: string, memberName: string, channel: 'whatsapp' | 'sms') => {
-    if (!activeClubId || !firebaseUser || !isCommittee) return;
+    if (isDemo || !activeClubId || !firebaseUser || !isCommittee) return;
     try {
       const ref = doc(collection(db, 'birthdayWishLogs'));
       await setDoc(ref, {

@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
 import {
   Archive,
-  CalendarClock,
   ExternalLink,
   FileText,
   FolderOpen,
@@ -30,14 +28,14 @@ import { EmptyState } from '../components/DesignSystem';
 import { db } from '../lib/firebase';
 import { useAuth } from '../context/AuthContext';
 import { useDemoMode } from '../context/DemoModeContext';
-import { useDemoRichData } from '../demo/DemoProviders';
+import { useDemoRichData } from '../demo/demoRichDataContext';
 import { useRoleView } from '../context/RoleViewContext';
 import { usePlatform } from '../context/PlatformContext';
 import { logClubAudit } from '../lib/audit';
 import { resolveEffectiveClubId } from '../lib/clubScope';
 import { getSaveErrorMessage } from '../lib/errors';
 import { formatTimestampBnEn } from '../lib/finance';
-import { COMMITTEE_ROLES, ClubRole } from '../types/club';
+import { COMMITTEE_ROLES } from '../types/club';
 import { OWNER_CLUB_ID } from '../types/platform';
 
 type DocCategory =

@@ -3,13 +3,16 @@ import {
   collection,
   deleteDoc,
   doc,
+  limit,
   onSnapshot,
+  query,
   serverTimestamp,
   setDoc,
   updateDoc,
   writeBatch,
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
+import { useIdleActivation } from '../hooks/useIdleActivation';
 import { useAuth } from './AuthContext';
 import { useMembers } from './MembersContext';
 import { useFinance } from './FinanceContext';
@@ -231,13 +234,17 @@ export const EventsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     [canManageEvents, isInChargeOfEvent],
   );
 
+  const shouldSubscribeHeavyEventData = useIdleActivation(
+    isApproved && Boolean(firebaseUser),
+    ['/events', '/calendar', '/gallery'],
+    false,
+    600,
+  );
+
   useEffect(() => {
     if (!isApproved || !firebaseUser) {
       setEvents([]);
-      setCoversMap({});
       setVolunteersByEvent({});
-      setAttendanceByEvent({});
-      setPhotosByEvent({});
       setLoading(false);
       setError(null);
       return;
@@ -247,7 +254,7 @@ export const EventsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setError(null);
 
     const unsubEvents = onSnapshot(
-      collection(db, 'events'),
+      query(collection(db, 'events'), limit(150)),
       (snap) => {
         const list: EventRecord[] = snap.docs.map((d) => d.data() as EventRecord);
         list.sort((a, b) => (b.dateTime || '').localeCompare(a.dateTime || ''));
@@ -260,25 +267,8 @@ export const EventsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       },
     );
 
-    const unsubCovers = onSnapshot(
-      collection(db, 'eventCovers'),
-      (snap) => {
-        const map: Record<string, string> = {};
-        snap.docs.forEach((d) => {
-          const data = d.data() as EventCoverRecord;
-          if (data.eventId && data.dataUrl) {
-            map[data.eventId] = data.dataUrl;
-          }
-        });
-        setCoversMap(map);
-      },
-      () => {
-        // non-fatal
-      },
-    );
-
     const unsubVolunteers = onSnapshot(
-      collection(db, 'eventVolunteers'),
+      query(collection(db, 'eventVolunteers'), limit(300)),
       (snap) => {
         const grouped: Record<string, EventVolunteerRecord[]> = {};
         snap.docs.forEach((d) => {
@@ -302,8 +292,42 @@ export const EventsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       },
     );
 
+    return () => {
+      unsubEvents();
+      unsubVolunteers();
+    };
+  }, [isApproved, firebaseUser]);
+
+  useEffect(() => {
+    if (!isApproved || !firebaseUser) {
+      setCoversMap({});
+      setAttendanceByEvent({});
+      setPhotosByEvent({});
+      return;
+    }
+    if (!shouldSubscribeHeavyEventData) {
+      return;
+    }
+
+    const unsubCovers = onSnapshot(
+      query(collection(db, 'eventCovers'), limit(120)),
+      (snap) => {
+        const map: Record<string, string> = {};
+        snap.docs.forEach((d) => {
+          const data = d.data() as EventCoverRecord;
+          if (data.eventId && data.dataUrl) {
+            map[data.eventId] = data.dataUrl;
+          }
+        });
+        setCoversMap(map);
+      },
+      () => {
+        // non-fatal
+      },
+    );
+
     const unsubAttendance = onSnapshot(
-      collection(db, 'eventAttendance'),
+      query(collection(db, 'eventAttendance'), limit(350)),
       (snap) => {
         const grouped: Record<string, EventAttendanceRecord[]> = {};
         snap.docs.forEach((d) => {
@@ -320,7 +344,7 @@ export const EventsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     );
 
     const unsubPhotos = onSnapshot(
-      collection(db, 'eventPhotos'),
+      query(collection(db, 'eventPhotos'), limit(200)),
       (snap) => {
         const grouped: Record<string, EventPhotoRecord[]> = {};
         snap.docs.forEach((d) => {
@@ -344,13 +368,11 @@ export const EventsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     );
 
     return () => {
-      unsubEvents();
       unsubCovers();
-      unsubVolunteers();
       unsubAttendance();
       unsubPhotos();
     };
-  }, [isApproved, firebaseUser]);
+  }, [isApproved, firebaseUser, shouldSubscribeHeavyEventData]);
 
   const getEventById = useCallback(
     (eventId: string) => events.find((e) => e.id === eventId),

@@ -10,13 +10,16 @@ import {
 import {
   collection,
   doc,
+  limit,
   onSnapshot,
+  query,
   serverTimestamp,
   setDoc,
   updateDoc,
   writeBatch,
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
+import { useIdleActivation } from '../hooks/useIdleActivation';
 import { getTodayLocalDate } from '../lib/datetime';
 import { useAuth } from './AuthContext';
 import { AccountStatus, COMMITTEE_ROLES, ClubRole } from '../types/club';
@@ -306,6 +309,8 @@ export function SmsProvider({ children }: { children: ReactNode }) {
     }
   }, [canSendDirect, getAuthHeader]);
 
+  const shouldSubscribe = useIdleActivation(isCommittee, ['/sms'], false, 850);
+
   useEffect(() => {
     if (!isCommittee) {
       setSettings(null);
@@ -315,6 +320,9 @@ export function SmsProvider({ children }: { children: ReactNode }) {
       setDrafts([]);
       setBalance(null);
       setLoading(false);
+      return;
+    }
+    if (!shouldSubscribe) {
       return;
     }
 
@@ -334,7 +342,7 @@ export function SmsProvider({ children }: { children: ReactNode }) {
     );
 
     const unsubTemplates = onSnapshot(
-      collection(db, 'smsTemplates'),
+      query(collection(db, 'smsTemplates'), limit(60)),
       (snap) => {
         setRawTemplates(snap.docs.map((d) => d.data() as SmsTemplateRecord));
       },
@@ -342,7 +350,7 @@ export function SmsProvider({ children }: { children: ReactNode }) {
     );
 
     const unsubBatches = onSnapshot(
-      collection(db, 'smsBatches'),
+      query(collection(db, 'smsBatches'), limit(80)),
       (snap) => {
         setBatches(
           snap.docs
@@ -354,7 +362,7 @@ export function SmsProvider({ children }: { children: ReactNode }) {
     );
 
     const unsubDrafts = onSnapshot(
-      collection(db, 'smsDrafts'),
+      query(collection(db, 'smsDrafts'), limit(80)),
       (snap) => {
         setDrafts(
           snap.docs
@@ -371,7 +379,7 @@ export function SmsProvider({ children }: { children: ReactNode }) {
       unsubBatches();
       unsubDrafts();
     };
-  }, [isCommittee, refreshServerStatus]);
+  }, [isCommittee, shouldSubscribe, refreshServerStatus]);
 
   // Auto-merge defaults with any saved overrides so templates are always editable
   const templates = useMemo<SmsTemplateRecord[]>(() => {

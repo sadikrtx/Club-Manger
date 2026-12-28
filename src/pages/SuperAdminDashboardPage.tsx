@@ -12,6 +12,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  Copy,
   CreditCard,
   Download,
   ExternalLink,
@@ -27,6 +28,7 @@ import {
   MapPin,
   Megaphone,
   Menu,
+  MessageCircle,
   Moon,
   Package,
   PanelLeftClose,
@@ -98,6 +100,7 @@ import {
   AdminStickySaveBar,
 } from '../components/superadmin/AdminUI';
 import { useAuth } from '../context/AuthContext';
+import { buildWhatsAppShareUrl, copyTextSafe } from '../lib/share';
 import { usePlatform } from '../context/PlatformContext';
 import { useSettings } from '../context/SettingsContext';
 import { formatTimeBnEn } from '../lib/datetime';
@@ -1900,6 +1903,10 @@ export function SuperAdminDashboardPage() {
           landingAboutTitle: settingsDraft.landingAboutTitle.trim(),
           landingAboutBody: settingsDraft.landingAboutBody.trim(),
           landingUpdateNote: settingsDraft.landingUpdateNote.trim(),
+          landingStatClubs: Math.max(0, Math.floor(Number(settingsDraft.landingStatClubs || 0))),
+          landingStatMembers: Math.max(0, Math.floor(Number(settingsDraft.landingStatMembers || 0))),
+          landingStatTransactions: Math.max(0, Math.floor(Number(settingsDraft.landingStatTransactions || 0))),
+          landingStatEvents: Math.max(0, Math.floor(Number(settingsDraft.landingStatEvents || 0))),
           demoEnabled: settingsDraft.demoEnabled !== false,
           demoClubName: (settingsDraft.demoClubName || '').trim() || 'ডেমো ক্লাব',
           updatedBy: firebaseUser?.uid || '',
@@ -4345,7 +4352,35 @@ export function SuperAdminDashboardPage() {
                       aria-label="ডেমো ক্লাবের নাম"
                       className="min-h-[40px] flex-1 rounded-xl border border-[#10231C]/15 bg-white px-3 text-sm font-semibold text-[#10231C] dark:border-white/15 dark:bg-[#0D241B] dark:text-white"
                     />
-                    <div className="flex shrink-0 items-center gap-2">
+                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const url = `${window.location.origin}/demo`;
+                          void copyTextSafe(url).then((ok) => {
+                            notify(
+                              ok ? 'success' : 'error',
+                              ok ? 'ডেমো লিংক কপি হয়েছে।' : 'কপি করা যায়নি।',
+                            );
+                          });
+                        }}
+                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#10231C]/15 bg-white px-3 text-xs font-bold text-[#10231C] hover:bg-slate-50 dark:border-white/15 dark:bg-[#0D241B] dark:text-white"
+                      >
+                        <Copy className="h-3.5 w-3.5" />
+                        <span>ডেমো লিংক কপি করুন</span>
+                      </button>
+                      <a
+                        href={buildWhatsAppShareUrl(
+                          `${settingsDraft.demoClubName || 'ডেমো ক্লাব'} — লাইভ ডেমো দেখুন: ${window.location.origin}/demo`,
+                        )}
+                        target="_blank"
+                        rel="noreferrer"
+                        aria-label="WhatsApp-এ ডেমো লিংক শেয়ার করুন"
+                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#16A34A]/30 bg-white px-3 text-xs font-bold text-[#16A34A] hover:bg-emerald-50 dark:border-emerald-400/25 dark:bg-[#0D241B] dark:text-emerald-300"
+                      >
+                        <MessageCircle className="h-3.5 w-3.5" />
+                        <span>WhatsApp</span>
+                      </a>
                       <button
                         type="button"
                         disabled={savingSection === 'landing'}
@@ -4477,6 +4512,93 @@ export function SuperAdminDashboardPage() {
                       onChange={(e) => setSettingsDraft((p) => ({ ...p, landingAboutBody: e.target.value }))}
                       placeholder={DEFAULT_PLATFORM_SETTINGS.landingAboutBody}
                       className={`${ADMIN_INPUT_CLS} !text-xs leading-relaxed`}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Editable Landing Counter Strip Stats */}
+              <div className="space-y-3 border-t border-[#10231C]/10 pt-4 dark:border-white/10">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-bold text-[#072B22] dark:text-white">ল্যান্ডিং পরিসংখ্যান কাউন্টার</h3>
+                    <p className="text-xs text-[#47635A] dark:text-slate-300/80">
+                      ল্যান্ডিং পেজের কাউন্টার স্ট্রিপে যে ৪টি বাস্তব সংখ্যা দেখানো হবে।
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSettingsDraft((p) => ({
+                        ...p,
+                        landingStatClubs: clubs.length,
+                        landingStatMembers: clubs.reduce((sum, c) => sum + (Number(c.memberCount) || 0), 0),
+                      }))
+                    }
+                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[#065F46]/25 bg-emerald-50 px-3 text-xs font-bold text-[#065F46] hover:bg-emerald-100 dark:border-emerald-400/30 dark:bg-emerald-500/15 dark:text-emerald-300"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    <span>লাইভ ক্লাব ও সদস্য বসান</span>
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-[#47635A] dark:text-slate-300">
+                      ক্লাব সংখ্যা
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={settingsDraft.landingStatClubs ?? 0}
+                      onChange={(e) =>
+                        setSettingsDraft((p) => ({ ...p, landingStatClubs: Math.max(0, Number(e.target.value) || 0) }))
+                      }
+                      className={`${ADMIN_INPUT_CLS} !text-xs tabular-nums`}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-[#47635A] dark:text-slate-300">
+                      মোট সদস্য
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={settingsDraft.landingStatMembers ?? 0}
+                      onChange={(e) =>
+                        setSettingsDraft((p) => ({ ...p, landingStatMembers: Math.max(0, Number(e.target.value) || 0) }))
+                      }
+                      className={`${ADMIN_INPUT_CLS} !text-xs tabular-nums`}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-[#47635A] dark:text-slate-300">
+                      মোট লেনদেন
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={settingsDraft.landingStatTransactions ?? 0}
+                      onChange={(e) =>
+                        setSettingsDraft((p) => ({
+                          ...p,
+                          landingStatTransactions: Math.max(0, Number(e.target.value) || 0),
+                        }))
+                      }
+                      className={`${ADMIN_INPUT_CLS} !text-xs tabular-nums`}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-[#47635A] dark:text-slate-300">
+                      অনুষ্ঠান ও ম্যাচ
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={settingsDraft.landingStatEvents ?? 0}
+                      onChange={(e) =>
+                        setSettingsDraft((p) => ({ ...p, landingStatEvents: Math.max(0, Number(e.target.value) || 0) }))
+                      }
+                      className={`${ADMIN_INPUT_CLS} !text-xs tabular-nums`}
                     />
                   </div>
                 </div>

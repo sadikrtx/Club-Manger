@@ -16,9 +16,11 @@ import {
 import { BottomSheet } from '../components/BottomSheet';
 import { EmptyState } from '../components/DesignSystem';
 import { useAuth } from '../context/AuthContext';
+import { useDemoMode } from '../context/DemoModeContext';
 import { useRoleView } from '../context/RoleViewContext';
 import { usePlatform } from '../context/PlatformContext';
 import { useFinance } from '../context/FinanceContext';
+import { useDemoRichData } from '../demo/demoRichDataContext';
 import { db } from '../lib/firebase';
 import { getSaveErrorMessage } from '../lib/errors';
 import { formatMoneyBn, getLocalTodayIso, toBanglaDigits } from '../lib/format';
@@ -38,6 +40,8 @@ interface Props {
 
 export function SponsorCrmPage({ onToast }: Props) {
   const { firebaseUser, profile } = useAuth();
+  const { isDemo, triggerReadOnly } = useDemoMode();
+  const demoRichData = useDemoRichData();
   const { effectiveRole } = useRoleView();
   const { activeClubId } = usePlatform();
   const isPresident = effectiveRole === ClubRole.PRESIDENT;
@@ -64,6 +68,12 @@ export function SponsorCrmPage({ onToast }: Props) {
   const [payBusy, setPayBusy] = useState(false);
 
   useEffect(() => {
+    if (isDemo && demoRichData) {
+      const list = [...demoRichData.sponsors];
+      list.sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0));
+      setItems(list);
+      return;
+    }
     if (!activeClubId || !firebaseUser) return;
     return onSnapshot(
       query(collection(db, 'sponsorRecords'), where('clubId', '==', activeClubId), limit(150)),
@@ -74,7 +84,7 @@ export function SponsorCrmPage({ onToast }: Props) {
       },
       () => setItems([]),
     );
-  }, [activeClubId, firebaseUser]);
+  }, [activeClubId, firebaseUser, isDemo, demoRichData]);
 
   const totals = useMemo(() => {
     let committed = 0;
@@ -118,6 +128,10 @@ export function SponsorCrmPage({ onToast }: Props) {
   };
 
   const handleSave = async () => {
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     if (!activeClubId || !firebaseUser || !name.trim()) {
       onToast('error', 'স্পন্সরের নাম লিখুন।');
       return;
@@ -168,6 +182,10 @@ export function SponsorCrmPage({ onToast }: Props) {
   };
 
   const handleRecordPayment = async () => {
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     if (!payTarget || !firebaseUser || !canManageFinance) return;
     const amt = Number(payAmount);
     if (!Number.isFinite(amt) || amt <= 0) {
@@ -322,6 +340,10 @@ export function SponsorCrmPage({ onToast }: Props) {
                     <button
                       type="button"
                       onClick={() => {
+                        if (isDemo) {
+                          triggerReadOnly();
+                          return;
+                        }
                         void deleteDoc(doc(db, 'sponsorRecords', s.id)).then(() =>
                           onToast('success', 'স্পন্সর মুছে ফেলা হয়েছে।'),
                         );

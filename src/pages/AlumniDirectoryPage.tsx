@@ -26,8 +26,10 @@ import { EmptyState } from '../components/DesignSystem';
 import { db } from '../lib/firebase';
 import { matchesAllWords } from '../lib/search';
 import { useAuth } from '../context/AuthContext';
+import { useDemoMode } from '../context/DemoModeContext';
 import { useRoleView } from '../context/RoleViewContext';
 import { usePlatform } from '../context/PlatformContext';
+import { useDemoRichData } from '../demo/demoRichDataContext';
 import { resolveEffectiveClubId } from '../lib/clubScope';
 import { getSaveErrorMessage } from '../lib/errors';
 import { COMMITTEE_ROLES, ClubRole } from '../types/club';
@@ -56,6 +58,8 @@ interface AlumniDirectoryPageProps {
 
 export function AlumniDirectoryPage({ onToast }: AlumniDirectoryPageProps) {
   const { firebaseUser, profile } = useAuth();
+  const { isDemo, triggerReadOnly } = useDemoMode();
+  const demoRichData = useDemoRichData();
   const { effectiveRole } = useRoleView();
   const { activeClubId } = usePlatform();
   const effectiveClubId = resolveEffectiveClubId(activeClubId);
@@ -80,6 +84,13 @@ export function AlumniDirectoryPage({ onToast }: AlumniDirectoryPageProps) {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
+    if (isDemo && demoRichData) {
+      const list = [...(demoRichData.alumni as unknown as AlumniRecord[])].sort((a, b) =>
+        b.batchYear.localeCompare(a.batchYear),
+      );
+      setAlumni(list);
+      return;
+    }
     const qAl = query(
       collection(db, 'clubAlumni'),
       where('clubId', '==', effectiveClubId),
@@ -95,7 +106,7 @@ export function AlumniDirectoryPage({ onToast }: AlumniDirectoryPageProps) {
       () => {},
     );
     return () => unsub();
-  }, [effectiveClubId]);
+  }, [effectiveClubId, isDemo, demoRichData]);
 
   const batches = useMemo(
     () =>
@@ -118,6 +129,10 @@ export function AlumniDirectoryPage({ onToast }: AlumniDirectoryPageProps) {
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     if (!firebaseUser || !profile || !isCommittee) return;
     if (!name.trim() || !batchYear.trim()) {
       onToast('error', 'নাম এবং ব্যাচ/সাল লিখুন।');
@@ -161,6 +176,10 @@ export function AlumniDirectoryPage({ onToast }: AlumniDirectoryPageProps) {
   };
 
   const handleDelete = async (item: AlumniRecord) => {
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     if (!isPresident) return;
     try {
       await deleteDoc(doc(db, 'clubAlumni', item.id));

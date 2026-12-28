@@ -35,13 +35,15 @@ import { EntryFormSheet } from '../components/EntryFormSheet';
 import { MemberAvatar } from '../components/MemberAvatar';
 import { PrintableReceiptSheet, type ReceiptData } from '../components/PrintableReceiptSheet';
 import { useAuth } from '../context/AuthContext';
+import { useDemoMode } from '../context/DemoModeContext';
 import { usePlatform } from '../context/PlatformContext';
 import { useFinance } from '../context/FinanceContext';
 import { useMembers } from '../context/MembersContext';
 import { useSms } from '../context/SmsContext';
+import { useDemoRichData } from '../demo/demoRichDataContext';
 import { db } from '../lib/firebase';
 import { getSaveErrorMessage } from '../lib/errors';
-import { formatDateBnEn, formatMoney, formatMonthLabel } from '../lib/finance';
+import { formatMoney, formatMonthLabel } from '../lib/finance';
 import { toBanglaDigits } from '../lib/format';
 import { compressImageToDataUrl } from '../lib/image';
 import { buildDuesReminderText, buildWhatsAppShareUrl } from '../lib/share';
@@ -62,6 +64,8 @@ export function DuesPage({ onToast }: DuesPageProps) {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { firebaseUser, profile, clubProfile } = useAuth();
+  const { isDemo, triggerReadOnly } = useDemoMode();
+  const demoRichData = useDemoRichData();
   const { activeClubId, platformSettings } = usePlatform();
   const sellModeEnabled = Boolean(platformSettings.sellModeEnabled);
   const { members, photoMap } = useMembers();
@@ -101,6 +105,11 @@ export function DuesPage({ onToast }: DuesPageProps) {
   const bkashNumber = clubProfile?.bkashNumber || '';
 
   useEffect(() => {
+    if (isDemo && demoRichData) {
+      setProofs([...demoRichData.duesProofs]);
+      setReminders(canManageFinance ? [...demoRichData.duesReminders] : []);
+      return;
+    }
     if (!activeClubId || !firebaseUser) return;
     const proofQ = canManageFinance
       ? query(collection(db, 'duesPaymentProofs'), where('clubId', '==', activeClubId), limit(150))
@@ -137,7 +146,7 @@ export function DuesPage({ onToast }: DuesPageProps) {
       unsubProofs();
       unsubRem();
     };
-  }, [activeClubId, firebaseUser, canManageFinance]);
+  }, [activeClubId, firebaseUser, canManageFinance, isDemo, demoRichData]);
 
   const pendingProofCount = proofs.filter((p) => p.status === 'pending').length;
 
@@ -148,7 +157,7 @@ export function DuesPage({ onToast }: DuesPageProps) {
     recipientCount: number,
     summary: string,
   ) => {
-    if (!activeClubId || !firebaseUser || !canManageFinance) return;
+    if (isDemo || !activeClubId || !firebaseUser || !canManageFinance) return;
     try {
       const ref = doc(collection(db, 'duesReminders'));
       await setDoc(ref, {
@@ -402,6 +411,10 @@ export function DuesPage({ onToast }: DuesPageProps) {
   };
 
   const handleSubmitProof = async () => {
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     if (!activeClubId || !firebaseUser) return;
     const amt = Number(proofAmount);
     if (!Number.isFinite(amt) || amt <= 0) {
@@ -445,6 +458,10 @@ export function DuesPage({ onToast }: DuesPageProps) {
   };
 
   const handleApproveProof = async (proof: DuesPaymentProof) => {
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     if (!canManageFinance || !firebaseUser || actionBusyId) return;
     setActionBusyId(proof.id);
     try {
@@ -493,6 +510,10 @@ export function DuesPage({ onToast }: DuesPageProps) {
   };
 
   const handleRejectProof = async () => {
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     if (!rejectTarget || !rejectReason.trim() || !firebaseUser) return;
     setActionBusyId(rejectTarget.id);
     try {

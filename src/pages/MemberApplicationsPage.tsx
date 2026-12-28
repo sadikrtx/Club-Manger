@@ -49,7 +49,7 @@ const ROLE_OPTIONS: ClubRole[] = [
   ClubRole.PRESIDENT,
 ];
 
-function getDefaultApplicationRole(app: MemberApplicationRecord): ClubRole {
+function getDefaultApplicationRole(_app: MemberApplicationRecord): ClubRole {
   return ClubRole.MEMBER;
 }
 

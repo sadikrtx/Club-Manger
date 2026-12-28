@@ -24,14 +24,16 @@ import { EmptyState } from '../components/DesignSystem';
 import { db } from '../lib/firebase';
 import { matchesAllWords } from '../lib/search';
 import { useAuth } from '../context/AuthContext';
+import { useDemoMode } from '../context/DemoModeContext';
 import { useRoleView } from '../context/RoleViewContext';
 import { useMembers } from '../context/MembersContext';
 import { usePlatform } from '../context/PlatformContext';
+import { useDemoRichData } from '../demo/demoRichDataContext';
 import { resolveEffectiveClubId } from '../lib/clubScope';
 import { getSaveErrorMessage } from '../lib/errors';
 import { formatDateBnEn } from '../lib/finance';
 import { getTodayIso } from '../lib/members';
-import { COMMITTEE_ROLES, ClubRole, MemberStatus } from '../types/club';
+import { COMMITTEE_ROLES, MemberStatus } from '../types/club';
 
 interface LibraryBook {
   id: string;
@@ -81,6 +83,8 @@ interface LibraryPageProps {
 
 export function LibraryPage({ onToast }: LibraryPageProps) {
   const { firebaseUser, profile } = useAuth();
+  const { isDemo, triggerReadOnly } = useDemoMode();
+  const demoRichData = useDemoRichData();
   const { effectiveRole } = useRoleView();
   const { activeClubId } = usePlatform();
   const effectiveClubId = resolveEffectiveClubId(activeClubId);
@@ -118,6 +122,19 @@ export function LibraryPage({ onToast }: LibraryPageProps) {
   );
 
   useEffect(() => {
+    if (isDemo && demoRichData) {
+      setBooks(
+        [...(demoRichData.libraryBooks as unknown as LibraryBook[])]
+          .filter((b) => !b.archived)
+          .sort((a, b) => a.title.localeCompare(b.title, 'bn')),
+      );
+      setLoans(
+        [...(demoRichData.libraryLoans as unknown as LibraryLoan[])].sort((a, b) =>
+          b.borrowDate.localeCompare(a.borrowDate),
+        ),
+      );
+      return;
+    }
     const qBooks = query(
       collection(db, 'libraryBooks'),
       where('clubId', '==', effectiveClubId),
@@ -153,7 +170,7 @@ export function LibraryPage({ onToast }: LibraryPageProps) {
       unsubBooks();
       unsubLoans();
     };
-  }, [effectiveClubId]);
+  }, [effectiveClubId, isDemo, demoRichData]);
 
   const today = getTodayIso();
   const activeLoans = useMemo(
@@ -174,6 +191,10 @@ export function LibraryPage({ onToast }: LibraryPageProps) {
 
   const handleAddBook = async (e: FormEvent) => {
     e.preventDefault();
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     if (!firebaseUser || !profile || !isCommittee) return;
     if (!title.trim() || !author.trim()) {
       onToast('error', 'বইয়ের নাম ও লেখকের নাম লিখুন।');
@@ -217,6 +238,10 @@ export function LibraryPage({ onToast }: LibraryPageProps) {
 
   const handleLendBook = async (e: FormEvent) => {
     e.preventDefault();
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     if (!firebaseUser || !profile || !isCommittee || !lendBook) return;
     const member = activeMembers.find((m) => m.id === memberId);
     if (!member) {
@@ -269,6 +294,10 @@ export function LibraryPage({ onToast }: LibraryPageProps) {
   };
 
   const handleReturnBook = async (loan: LibraryLoan) => {
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     if (!isCommittee) return;
     const book = books.find((b) => b.id === loan.bookId);
     try {

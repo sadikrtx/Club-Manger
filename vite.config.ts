@@ -35,7 +35,26 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+          globPatterns: [
+            'index.html',
+            'manifest.webmanifest',
+            'icon.svg',
+            'apple-touch-icon.png',
+            'pwa-*.png',
+            'assets/index-*.{js,css}',
+            'assets/react-vendor-*.js',
+            'assets/firebase-vendor-*.js',
+            'assets/icons-vendor-*.js',
+          ],
+          globIgnores: [
+            '**/src/assets/**',
+            '**/*.map',
+            '**/scanner-vendor-*.js',
+            '**/qr-vendor-*.js',
+            '**/SuperAdminDashboardPage-*.js',
+            '**/DemoProviders-*.js',
+            '**/Tenant*.js',
+          ],
           cleanupOutdatedCaches: true,
           skipWaiting: true,
           clientsClaim: true,
@@ -49,6 +68,24 @@ export default defineConfig(() => {
               options: {
                 cacheName: 'google-fonts-cache',
                 expiration: {maxEntries: 16, maxAgeSeconds: 60 * 60 * 24 * 365},
+                cacheableResponse: {statuses: [0, 200]},
+              },
+            },
+            {
+              urlPattern: /\/assets\/.*\.js$/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'js-chunks-cache',
+                expiration: {maxEntries: 250, maxAgeSeconds: 60 * 60 * 24 * 365},
+                cacheableResponse: {statuses: [0, 200]},
+              },
+            },
+            {
+              urlPattern: /\/assets\/.*\.(?:png|jpg|jpeg|webp|svg|woff2)$/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'static-assets-cache',
+                expiration: {maxEntries: 80, maxAgeSeconds: 60 * 60 * 24 * 30},
                 cacheableResponse: {statuses: [0, 200]},
               },
             },
@@ -175,7 +212,10 @@ export default defineConfig(() => {
             if (id.includes('/lucide-react/')) {
               return 'icons-vendor';
             }
-            if (id.includes('/qrcode/') || id.includes('/html5-qrcode/')) {
+            if (id.includes('/html5-qrcode/')) {
+              return 'scanner-vendor';
+            }
+            if (id.includes('/qrcode/')) {
               return 'qr-vendor';
             }
             return undefined;

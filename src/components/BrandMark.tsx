@@ -40,6 +40,9 @@ export function BrandMark({
         <img
           src={logoUrl}
           alt={alt}
+          width={64}
+          height={64}
+          decoding="async"
           referrerPolicy="no-referrer"
           onError={() => setBroken(true)}
           className="h-full w-full object-cover"
@@ -56,6 +59,9 @@ export function BrandMark({
         <img
           src={defaultEmblem}
           alt={alt}
+          width={64}
+          height={64}
+          decoding="async"
           referrerPolicy="no-referrer"
           onError={() => setEmblemBroken(true)}
           className="h-full w-full object-cover"

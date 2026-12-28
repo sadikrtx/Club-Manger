@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Html5Qrcode } from 'html5-qrcode';
+import type { Html5Qrcode } from 'html5-qrcode';
 import {
   Camera,
   CameraOff,
@@ -25,16 +25,18 @@ import {
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { useAuth } from '../context/AuthContext';
+import { useDemoMode } from '../context/DemoModeContext';
 import { useRoleView } from '../context/RoleViewContext';
 import { useEvents } from '../context/EventsContext';
 import { useMembers } from '../context/MembersContext';
 import { useNoticeMeeting } from '../context/NoticeMeetingContext';
 import { usePlatform } from '../context/PlatformContext';
+import { useDemoRichData } from '../demo/demoRichDataContext';
 import { logClubAudit } from '../lib/audit';
 import { resolveEffectiveClubId } from '../lib/clubScope';
 import { getSaveErrorMessage } from '../lib/errors';
 import { formatDateBnEn, formatMonthLabel } from '../lib/finance';
-import { MemberStatus, COMMITTEE_ROLES, ClubRole, type MemberRecord } from '../types/club';
+import { MemberStatus, COMMITTEE_ROLES, type MemberRecord } from '../types/club';
 import { OWNER_CLUB_ID } from '../types/platform';
 import {
   extractVerifyTokenFromScan,
@@ -71,6 +73,8 @@ interface AttendanceCheckInPageProps {
 export function AttendanceCheckInPage({ onToast }: AttendanceCheckInPageProps) {
   const [searchParams] = useSearchParams();
   const { profile, firebaseUser } = useAuth();
+  const { isDemo, triggerReadOnly } = useDemoMode();
+  const demoRichData = useDemoRichData();
   const { effectiveRole } = useRoleView();
   const { activeClubId } = usePlatform();
   const effectiveClubId = resolveEffectiveClubId(activeClubId);
@@ -154,6 +158,10 @@ export function AttendanceCheckInPage({ onToast }: AttendanceCheckInPageProps) {
 
   // Listen to custom attendance records scoped to current club
   useEffect(() => {
+    if (isDemo && demoRichData) {
+      setAllCustomRecords(demoRichData.attendanceRecords as unknown as PracticeAttendanceDoc[]);
+      return;
+    }
     const qAll =
       effectiveClubId === OWNER_CLUB_ID
         ? query(collection(db, 'attendanceRecords'))
@@ -175,11 +183,21 @@ export function AttendanceCheckInPage({ onToast }: AttendanceCheckInPageProps) {
       },
     );
     return () => unsub();
-  }, [effectiveClubId]);
+  }, [effectiveClubId, isDemo, demoRichData]);
 
   useEffect(() => {
     if (!currentSessionKey || sessionType === 'meeting') {
       setSessionRecords({});
+      return;
+    }
+    if (isDemo && demoRichData) {
+      const map: Record<string, PracticeAttendanceDoc> = {};
+      (demoRichData.attendanceRecords as unknown as PracticeAttendanceDoc[]).forEach((rec) => {
+        if (rec.sessionKey === currentSessionKey) {
+          map[rec.memberId] = rec;
+        }
+      });
+      setSessionRecords(map);
       return;
     }
     const qSess =
@@ -207,7 +225,7 @@ export function AttendanceCheckInPage({ onToast }: AttendanceCheckInPageProps) {
       () => {},
     );
     return () => unsub();
-  }, [currentSessionKey, sessionType, effectiveClubId]);
+  }, [currentSessionKey, sessionType, effectiveClubId, isDemo, demoRichData]);
 
   const stopCamera = async () => {
     const inst = scannerRef.current;
@@ -248,6 +266,10 @@ export function AttendanceCheckInPage({ onToast }: AttendanceCheckInPageProps) {
     status: 'present' | 'absent',
     via: 'qr' | 'manual',
   ) => {
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     if (!isCommittee || !firebaseUser || !profile) return;
     if (!currentSessionKey) {
       onToast('error', 'অনুগ্রহ করে একটি সভা, অনুষ্ঠান বা তারিখ নির্বাচন করুন।');
@@ -317,6 +339,10 @@ export function AttendanceCheckInPage({ onToast }: AttendanceCheckInPageProps) {
   };
 
   const handleQrText = async (rawText: string) => {
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     const token = extractVerifyTokenFromScan(rawText);
     if (!token) {
       setLastScanResult({ ok: false, message: 'এটি বৈধ সদস্য কার্ড QR নয়।' });
@@ -358,6 +384,7 @@ export function AttendanceCheckInPage({ onToast }: AttendanceCheckInPageProps) {
     setLastScanResult(null);
     await stopCamera();
     try {
+      const { Html5Qrcode } = await import('html5-qrcode');
       const qr = new Html5Qrcode('attendance-qr-reader');
       scannerRef.current = qr;
       await qr.start(

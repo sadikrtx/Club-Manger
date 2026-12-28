@@ -3,20 +3,14 @@ import { Link } from 'react-router-dom';
 import {
   ArrowRight,
   Clock,
-  CloudRain,
-  Gift,
-  GraduationCap,
   HandCoins,
   HandHeart,
   Lock,
   Plus,
   Search,
-  Snowflake,
-  Stethoscope,
   UserCheck,
   X,
 } from 'lucide-react';
-import { useAuth } from '../../context/AuthContext';
 import { useRoleView } from '../../context/RoleViewContext';
 import { useSocial } from '../../context/SocialContext';
 import { formatMoney } from '../../lib/finance';
@@ -24,7 +18,6 @@ import { formatPercentBn, toBanglaDigits } from '../../lib/format';
 import { ClubRole } from '../../types/club';
 import {
   AID_CASE_STATUS_META,
-  AID_CASE_TEMPLATES,
   AID_CASE_TYPE_LIST,
   AID_CASE_TYPE_META,
   type AidTemplatePreset,
@@ -42,14 +35,6 @@ interface SocialAidTabProps {
   onOpenHelpDonate: (aidCase: AidCaseRecord) => void;
 }
 
-const TEMPLATE_ICONS: Record<string, typeof Stethoscope> = {
-  medical: Stethoscope,
-  winter: Snowflake,
-  eid: Gift,
-  flood: CloudRain,
-  education: GraduationCap,
-};
-
 export function SocialAidTab({
   statusFilter,
   typeFilter,
@@ -57,7 +42,6 @@ export function SocialAidTab({
   onOpenNewAidCase,
   onOpenHelpDonate,
 }: SocialAidTabProps) {
-  const { profile } = useAuth();
   const { effectiveRole } = useRoleView();
   const {
     aidCases,

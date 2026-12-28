@@ -1,152 +1,94 @@
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { AlertCircle, LogOut, ShieldOff, X } from 'lucide-react';
-import { AccessDeniedPage } from './components/AccessDeniedPage';
-import { AppLoading, TabSkeleton } from './components/AppLoading';
-import { AppShell } from './components/AppShell';
+import { LogOut, ShieldOff } from 'lucide-react';
+import { AppLoading } from './components/AppLoading';
 import { AuthGateSkeleton, type AuthShellVariant } from './components/AuthDesktopShell';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { FirstLoginPasswordGate } from './components/FirstLoginPasswordGate';
 import { GlobalReportPrintPortal } from './components/ReportPrintPortal';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import { Toast, type ToastMessage } from './components/Toast';
 import { AuthProvider, isCleanLogoutActive, useAuth } from './context/AuthContext';
-import { RoleViewProvider, useRoleView } from './context/RoleViewContext';
-import { SettingsProvider } from './context/SettingsContext';
 import { PlatformProvider, usePlatform } from './context/PlatformContext';
 import { PresenceProvider } from './context/PresenceContext';
-import { CardApplicationProvider, useCardApplication } from './context/CardApplicationContext';
-import { DemoModeProvider, useDemoMode } from './context/DemoModeContext';
-import { DemoProviders } from './demo/DemoProviders';
-import { canAccessRoute } from './lib/rolePermissions';
-import { ChatProvider } from './context/ChatContext';
-import { EventsProvider } from './context/EventsContext';
-import { FinanceProvider } from './context/FinanceContext';
-import { MembersProvider } from './context/MembersContext';
-import { NoticeMeetingProvider } from './context/NoticeMeetingContext';
-import { InventoryProvider } from './context/InventoryContext';
-import { SocialProvider } from './context/SocialContext';
-import { SportsProvider } from './context/SportsContext';
-import { TournamentProvider } from './context/TournamentContext';
-import { ElectionProvider } from './context/ElectionContext';
-import { GalleryProvider } from './context/GalleryContext';
-import { SmsProvider } from './context/SmsContext';
+import { SettingsProvider } from './context/SettingsContext';
+import { hasAuthSessionHint } from './lib/swrCache';
+import { AccountStatus, COMMITTEE_ROLES, ClubRole } from './types/club';
 
-// Eager core routes for instant first paint
-import { HomePage } from './pages/HomePage';
-import { LandingPage } from './pages/LandingPage';
-import { LoginPage } from './pages/LoginPage';
-import { MorePage } from './pages/MorePage';
-import { NotFoundPage } from './pages/NotFoundPage';
+const AuthenticatedClubShell = lazy(() =>
+  import('./AuthenticatedClubShell').then((m) => ({ default: m.AuthenticatedClubShell })),
+);
+const DemoWorkspaceEntry = lazy(() =>
+  import('./demo/DemoWorkspaceEntry').then((m) => ({ default: m.DemoWorkspaceEntry })),
+);
+const FirstLoginPasswordGate = lazy(() =>
+  import('./components/FirstLoginPasswordGate').then((m) => ({
+    default: m.FirstLoginPasswordGate,
+  })),
+);
 
-// Lazy-loaded routes (dramatically reduces initial mobile JS bundle)
-const AllEntriesPage = lazy(() => import('./pages/AllEntriesPage').then((m) => ({ default: m.AllEntriesPage })));
-const ApprovalsPage = lazy(() => import('./pages/ApprovalsPage').then((m) => ({ default: m.ApprovalsPage })));
-const ChandaPage = lazy(() => import('./pages/ChandaPage').then((m) => ({ default: m.ChandaPage })));
-const ChatPage = lazy(() => import('./pages/ChatPage').then((m) => ({ default: m.ChatPage })));
-const ChatRoomPage = lazy(() => import('./pages/ChatRoomPage').then((m) => ({ default: m.ChatRoomPage })));
-const ClubProfilePage = lazy(() => import('./pages/ClubProfilePage').then((m) => ({ default: m.ClubProfilePage })));
-const DuesPage = lazy(() => import('./pages/DuesPage').then((m) => ({ default: m.DuesPage })));
-const ClubSummaryPage = lazy(() => import('./pages/ClubSummaryPage').then((m) => ({ default: m.ClubSummaryPage })));
-const SmsPage = lazy(() => import('./pages/SmsPage').then((m) => ({ default: m.SmsPage })));
-const ElectionDetailPage = lazy(() => import('./pages/ElectionDetailPage').then((m) => ({ default: m.ElectionDetailPage })));
-const ElectionsPollsPage = lazy(() => import('./pages/ElectionsPollsPage').then((m) => ({ default: m.ElectionsPollsPage })));
-const EventDetailPage = lazy(() => import('./pages/EventDetailPage').then((m) => ({ default: m.EventDetailPage })));
-const EventsPage = lazy(() => import('./pages/EventsPage').then((m) => ({ default: m.EventsPage })));
-const GalleryAlbumDetailPage = lazy(() => import('./pages/GalleryAlbumDetailPage').then((m) => ({ default: m.GalleryAlbumDetailPage })));
-const GalleryHistoryPage = lazy(() => import('./pages/GalleryHistoryPage').then((m) => ({ default: m.GalleryHistoryPage })));
-const PollDetailPage = lazy(() => import('./pages/PollDetailPage').then((m) => ({ default: m.PollDetailPage })));
-const ExpenseRequestsPage = lazy(() => import('./pages/ExpenseRequestsPage').then((m) => ({ default: m.ExpenseRequestsPage })));
-const FinancePage = lazy(() => import('./pages/FinancePage').then((m) => ({ default: m.FinancePage })));
-const FirstSetupPage = lazy(() => import('./pages/FirstSetupPage').then((m) => ({ default: m.FirstSetupPage })));
-const FundDetailPage = lazy(() => import('./pages/FundDetailPage').then((m) => ({ default: m.FundDetailPage })));
-const InventoryBuyListPage = lazy(() => import('./pages/InventoryBuyListPage').then((m) => ({ default: m.InventoryBuyListPage })));
-const InventoryIssuesPage = lazy(() => import('./pages/InventoryIssuesPage').then((m) => ({ default: m.InventoryIssuesPage })));
-const InventoryItemDetailPage = lazy(() => import('./pages/InventoryItemDetailPage').then((m) => ({ default: m.InventoryItemDetailPage })));
-const InventoryPage = lazy(() => import('./pages/InventoryPage').then((m) => ({ default: m.InventoryPage })));
-const MeetingDetailPage = lazy(() => import('./pages/MeetingDetailPage').then((m) => ({ default: m.MeetingDetailPage })));
-const MemberProfilePage = lazy(() => import('./pages/MemberProfilePage').then((m) => ({ default: m.MemberProfilePage })));
-const MembersPage = lazy(() => import('./pages/MembersPage').then((m) => ({ default: m.MembersPage })));
-const NoticeDetailPage = lazy(() => import('./pages/NoticeDetailPage').then((m) => ({ default: m.NoticeDetailPage })));
-const NoticesMeetingsPage = lazy(() => import('./pages/NoticesMeetingsPage').then((m) => ({ default: m.NoticesMeetingsPage })));
-const PendingApprovalPage = lazy(() => import('./pages/PendingApprovalPage').then((m) => ({ default: m.PendingApprovalPage })));
-const PendingDecisionsPage = lazy(() => import('./pages/PendingDecisionsPage').then((m) => ({ default: m.PendingDecisionsPage })));
-const DataDeletionPage = lazy(() => import('./pages/DataDeletionPage').then((m) => ({ default: m.DataDeletionPage })));
-const NewsFeedPage = lazy(() => import('./pages/NewsFeedPage').then((m) => ({ default: m.NewsFeedPage })));
-const PortalHomePage = lazy(() => import('./pages/PortalHomePage').then((m) => ({ default: m.PortalHomePage })));
-const PrivacyPolicyPage = lazy(() => import('./pages/PrivacyPolicyPage').then((m) => ({ default: m.PrivacyPolicyPage })));
-const ReportsPage = lazy(() => import('./pages/ReportsPage').then((m) => ({ default: m.ReportsPage })));
-const SignupPage = lazy(() => import('./pages/SignupPage').then((m) => ({ default: m.SignupPage })));
-const AidCaseDetailPage = lazy(() => import('./pages/AidCaseDetailPage').then((m) => ({ default: m.AidCaseDetailPage })));
-const BloodDonorDetailPage = lazy(() => import('./pages/BloodDonorDetailPage').then((m) => ({ default: m.BloodDonorDetailPage })));
-const SocialActivityDetailPage = lazy(() => import('./pages/SocialActivityDetailPage').then((m) => ({ default: m.SocialActivityDetailPage })));
-const SocialHomePage = lazy(() => import('./pages/SocialHomePage').then((m) => ({ default: m.SocialHomePage })));
-const SportsMatchDetailPage = lazy(() => import('./pages/SportsMatchDetailPage').then((m) => ({ default: m.SportsMatchDetailPage })));
-const SportsPage = lazy(() => import('./pages/SportsPage').then((m) => ({ default: m.SportsPage })));
-const SportsPlayerProfilePage = lazy(() => import('./pages/SportsPlayerProfilePage').then((m) => ({ default: m.SportsPlayerProfilePage })));
-const SportsTeamDetailPage = lazy(() => import('./pages/SportsTeamDetailPage').then((m) => ({ default: m.SportsTeamDetailPage })));
-const TournamentDetailPage = lazy(() => import('./pages/TournamentDetailPage').then((m) => ({ default: m.TournamentDetailPage })));
-const TournamentFixtureDetailPage = lazy(() => import('./pages/TournamentFixtureDetailPage').then((m) => ({ default: m.TournamentFixtureDetailPage })));
-const TournamentsPage = lazy(() => import('./pages/TournamentsPage').then((m) => ({ default: m.TournamentsPage })));
-const UserProfilePage = lazy(() => import('./pages/UserProfilePage').then((m) => ({ default: m.UserProfilePage })));
-const BirthdaysPage = lazy(() => import('./pages/BirthdaysPage').then((m) => ({ default: m.BirthdaysPage })));
-const CardVerifyScannerPage = lazy(() => import('./pages/CardVerifyScannerPage').then((m) => ({ default: m.CardVerifyScannerPage })));
-const MemberApplicationsPage = lazy(() => import('./pages/MemberApplicationsPage').then((m) => ({ default: m.MemberApplicationsPage })));
-const MemberCardPage = lazy(() => import('./pages/MemberCardPage').then((m) => ({ default: m.MemberCardPage })));
-const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage').then((m) => ({ default: m.ForgotPasswordPage })));
-const PublicApplicationPage = lazy(() => import('./pages/PublicApplicationPage').then((m) => ({ default: m.PublicApplicationPage })));
-const PublicVerifyIndexPage = lazy(() => import('./pages/PublicVerifyIndexPage').then((m) => ({ default: m.PublicVerifyIndexPage })));
-const PublicVerifyPage = lazy(() => import('./pages/PublicVerifyPage').then((m) => ({ default: m.PublicVerifyPage })));
-const CreateClubPage = lazy(() => import('./pages/CreateClubPage').then((m) => ({ default: m.CreateClubPage })));
-const ClubSlugPublicPage = lazy(() => import('./pages/ClubSlugPublicPage').then((m) => ({ default: m.ClubSlugPublicPage })));
-const JoinClubPage = lazy(() => import('./pages/JoinClubPage').then((m) => ({ default: m.JoinClubPage })));
-const TenantClubWorkspacePage = lazy(() => import('./pages/TenantClubWorkspacePage').then((m) => ({ default: m.TenantClubWorkspacePage })));
-const SuperAdminLoginPage = lazy(() => import('./pages/SuperAdminLoginPage').then((m) => ({ default: m.SuperAdminLoginPage })));
-const SuperAdminDashboardPage = lazy(() => import('./pages/SuperAdminDashboardPage').then((m) => ({ default: m.SuperAdminDashboardPage })));
-const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
-const AttendanceCheckInPage = lazy(() => import('./pages/AttendanceCheckInPage').then((m) => ({ default: m.AttendanceCheckInPage })));
-const MemberDirectoryPrintPage = lazy(() => import('./pages/MemberDirectoryPrintPage').then((m) => ({ default: m.MemberDirectoryPrintPage })));
-const DocumentVaultPage = lazy(() => import('./pages/DocumentVaultPage').then((m) => ({ default: m.DocumentVaultPage })));
-const CommitteeHistoryPage = lazy(() => import('./pages/CommitteeHistoryPage').then((m) => ({ default: m.CommitteeHistoryPage })));
-const NotificationsPage = lazy(() => import('./pages/NotificationsPage').then((m) => ({ default: m.NotificationsPage })));
-const PermissionsMatrixPage = lazy(() => import('./pages/PermissionsMatrixPage').then((m) => ({ default: m.PermissionsMatrixPage })));
-const AuditLogPage = lazy(() => import('./pages/AuditLogPage').then((m) => ({ default: m.AuditLogPage })));
-const BackupExportPage = lazy(() => import('./pages/BackupExportPage').then((m) => ({ default: m.BackupExportPage })));
-const PublicPageSettingsPage = lazy(() => import('./pages/PublicPageSettingsPage').then((m) => ({ default: m.PublicPageSettingsPage })));
-const CalendarPlannerPage = lazy(() => import('./pages/CalendarPlannerPage').then((m) => ({ default: m.CalendarPlannerPage })));
-const TasksPage = lazy(() => import('./pages/TasksPage').then((m) => ({ default: m.TasksPage })));
-const FundraisingPage = lazy(() => import('./pages/FundraisingPage').then((m) => ({ default: m.FundraisingPage })));
-const AchievementsLeaderboardPage = lazy(() => import('./pages/AchievementsLeaderboardPage').then((m) => ({ default: m.AchievementsLeaderboardPage })));
-const ClubAssetsPage = lazy(() => import('./pages/ClubAssetsPage').then((m) => ({ default: m.ClubAssetsPage })));
-const AlumniDirectoryPage = lazy(() => import('./pages/AlumniDirectoryPage').then((m) => ({ default: m.AlumniDirectoryPage })));
-const VolunteerRosterPage = lazy(() => import('./pages/VolunteerRosterPage').then((m) => ({ default: m.VolunteerRosterPage })));
-const InsightsAnalyticsPage = lazy(() => import('./pages/InsightsAnalyticsPage').then((m) => ({ default: m.InsightsAnalyticsPage })));
-const HelpSetupPage = lazy(() => import('./pages/HelpSetupPage').then((m) => ({ default: m.HelpSetupPage })));
-const LibraryPage = lazy(() => import('./pages/LibraryPage').then((m) => ({ default: m.LibraryPage })));
-const CertificatesIdPage = lazy(() => import('./pages/CertificatesIdPage').then((m) => ({ default: m.CertificatesIdPage })));
-const AnnualReportPage = lazy(() => import('./pages/AnnualReportPage').then((m) => ({ default: m.AnnualReportPage })));
-const SponsorCrmPage = lazy(() => import('./pages/SponsorCrmPage').then((m) => ({ default: m.SponsorCrmPage })));
-const TrainingCoursesPage = lazy(() => import('./pages/TrainingCoursesPage').then((m) => ({ default: m.TrainingCoursesPage })));
-const ReliefCoordinationPage = lazy(() => import('./pages/ReliefCoordinationPage').then((m) => ({ default: m.ReliefCoordinationPage })));
-const ConstitutionPage = lazy(() => import('./pages/ConstitutionPage').then((m) => ({ default: m.ConstitutionPage })));
-
-function RoleRouteGuard({ children }: { children: React.ReactNode }) {
-  const location = useLocation();
-  const { effectiveRole } = useRoleView();
-  const { myMemberRecord } = useCardApplication();
-  const { isDemo } = useDemoMode();
-
-  if (
-    !canAccessRoute(effectiveRole, location.pathname, {
-      myMemberId: myMemberRecord?.id ?? null,
-    })
-  ) {
-    if (isDemo) {
-      return <Navigate to="/home" replace />;
-    }
-    return <AccessDeniedPage pathname={location.pathname} />;
-  }
-  return <>{children}</>;
-}
+const LandingPage = lazy(() =>
+  import('./pages/LandingPage').then((m) => ({ default: m.LandingPage })),
+);
+const LoginPage = lazy(() =>
+  import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })),
+);
+const SignupPage = lazy(() =>
+  import('./pages/SignupPage').then((m) => ({ default: m.SignupPage })),
+);
+const ForgotPasswordPage = lazy(() =>
+  import('./pages/ForgotPasswordPage').then((m) => ({ default: m.ForgotPasswordPage })),
+);
+const JoinClubPage = lazy(() =>
+  import('./pages/JoinClubPage').then((m) => ({ default: m.JoinClubPage })),
+);
+const CreateClubPage = lazy(() =>
+  import('./pages/CreateClubPage').then((m) => ({ default: m.CreateClubPage })),
+);
+const ClubSlugPublicPage = lazy(() =>
+  import('./pages/ClubSlugPublicPage').then((m) => ({ default: m.ClubSlugPublicPage })),
+);
+const PublicApplicationPage = lazy(() =>
+  import('./pages/PublicApplicationPage').then((m) => ({ default: m.PublicApplicationPage })),
+);
+const PublicVerifyIndexPage = lazy(() =>
+  import('./pages/PublicVerifyIndexPage').then((m) => ({ default: m.PublicVerifyIndexPage })),
+);
+const PublicVerifyPage = lazy(() =>
+  import('./pages/PublicVerifyPage').then((m) => ({ default: m.PublicVerifyPage })),
+);
+const PrivacyPolicyPage = lazy(() =>
+  import('./pages/PrivacyPolicyPage').then((m) => ({ default: m.PrivacyPolicyPage })),
+);
+const DataDeletionPage = lazy(() =>
+  import('./pages/DataDeletionPage').then((m) => ({ default: m.DataDeletionPage })),
+);
+const PortalHomePage = lazy(() =>
+  import('./pages/PortalHomePage').then((m) => ({ default: m.PortalHomePage })),
+);
+const PendingApprovalPage = lazy(() =>
+  import('./pages/PendingApprovalPage').then((m) => ({ default: m.PendingApprovalPage })),
+);
+const TenantClubWorkspacePage = lazy(() =>
+  import('./pages/TenantClubWorkspacePage').then((m) => ({ default: m.TenantClubWorkspacePage })),
+);
+const FirstSetupPage = lazy(() =>
+  import('./pages/FirstSetupPage').then((m) => ({ default: m.FirstSetupPage })),
+);
+const NewsFeedPage = lazy(() =>
+  import('./pages/NewsFeedPage').then((m) => ({ default: m.NewsFeedPage })),
+);
+const UserProfilePage = lazy(() =>
+  import('./pages/UserProfilePage').then((m) => ({ default: m.UserProfilePage })),
+);
+const SuperAdminLoginPage = lazy(() =>
+  import('./pages/SuperAdminLoginPage').then((m) => ({ default: m.SuperAdminLoginPage })),
+);
+const SuperAdminDashboardPage = lazy(() =>
+  import('./pages/SuperAdminDashboardPage').then((m) => ({ default: m.SuperAdminDashboardPage })),
+);
+const NotFoundPage = lazy(() =>
+  import('./pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage })),
+);
 
 function DemoEntryRedirect() {
   const location = useLocation();
@@ -159,8 +101,6 @@ function DemoEntryRedirect() {
   }, [location.pathname, location.search, location.hash]);
   return <AppLoading />;
 }
-import { OfflineIndicator } from './components/OfflineIndicator';
-import { AccountStatus, COMMITTEE_ROLES, ClubRole } from './types/club';
 
 const KNOWN_PROTECTED_PREFIXES = [
   '/home',
@@ -310,6 +250,28 @@ function getAuthGateSkeletonVariant(path: string): AuthShellVariant | null {
   return null;
 }
 
+function isNonBlockingPublicRoute(path: string): boolean {
+  if (
+    path === '/pricing' ||
+    path === '/privacy' ||
+    path === '/data-deletion' ||
+    path === '/verify' ||
+    path.startsWith('/verify/') ||
+    path === '/apply' ||
+    path === '/join' ||
+    path === '/create-club' ||
+    path === '/create-club/register' ||
+    path === '/admin-login' ||
+    path.startsWith('/c/')
+  ) {
+    return true;
+  }
+  if (path === '/' && (!hasAuthSessionHint() || isCleanLogoutActive())) {
+    return true;
+  }
+  return false;
+}
+
 function AppRoutes() {
   const location = useLocation();
   const navigate = useNavigate();
@@ -323,8 +285,9 @@ function AppRoutes() {
   }, []);
 
   const path = location.pathname;
+  const allowInstantPublicRender = isNonBlockingPublicRenderPath(path);
 
-  if (!authReady || (firebaseUser && !platformReady)) {
+  if (!allowInstantPublicRender && (!authReady || (firebaseUser && !platformReady))) {
     const gateSkeleton = getAuthGateSkeletonVariant(path);
     return gateSkeleton ? <AuthGateSkeleton variant={gateSkeleton} /> : <AppLoading />;
   }
@@ -435,7 +398,7 @@ function AppRoutes() {
     );
   }
 
-  // Signed-out users: unified /login gate for all club roles (Super Admin /admin-login stays hidden separate)
+  // Signed-out users (or instant `/` render before Firebase auth checks out as anonymous)
   if (!firebaseUser) {
     return (
       <>
@@ -463,7 +426,7 @@ function AppRoutes() {
     );
   }
 
-  // Explicit legacy first-setup route only (never hijacks normal signups/members)
+  // Explicit legacy first-setup route only
   if (path === '/setup' && needsFirstSetup) {
     return (
       <>
@@ -473,7 +436,7 @@ function AppRoutes() {
     );
   }
 
-  // Disabled account screen (Super Admin routes /admin and /admin-login already bypassed above)
+  // Disabled account screen
   if (profile?.disabled) {
     return (
       <div className="flex min-h-[100dvh] items-center justify-center p-4">
@@ -507,7 +470,7 @@ function AppRoutes() {
     );
   }
 
-  // Mandatory first-login password change gate for invited accounts created with a temp password
+  // Mandatory first-login password change gate for invited accounts
   const mustChangeMembership = memberships.find(
     (m) =>
       m.status === 'active' &&
@@ -532,7 +495,7 @@ function AppRoutes() {
   const isApproved =
     profile?.status === AccountStatus.APPROVED && Boolean(profile.role);
 
-  // Tenant-only users (signed up to create/join a new club, not a Banbaria member)
+  // Tenant-only users
   if (!isApproved && memberships.length > 0) {
     return (
       <>
@@ -553,7 +516,7 @@ function AppRoutes() {
     );
   }
 
-  // New or pending/rejected users with zero active clubs: strictly Portal Home or Pending screen (ZERO Banbaria data)
+  // New or pending/rejected users with zero active clubs
   if (!isApproved) {
     const defaultEntry =
       pendingMemberships.length > 0 ||
@@ -597,7 +560,7 @@ function AppRoutes() {
     );
   }
 
-  // If approved user switched into a tenant club via ClubSwitcher, enforce full isolation on all club routes
+  // Switched tenant club workspace
   if (
     activeClubId &&
     !isOwnerClubActive &&
@@ -613,379 +576,21 @@ function AppRoutes() {
     );
   }
 
-  // Approved users: URL-backed sections preserving exact screen on reload
+  // Approved owner-club workspace: lazily mounts all workspace providers & keep-alive tabs
   return (
-    <RoleViewProvider>
-      <MembersProvider>
-        <FinanceProvider>
-          <NoticeMeetingProvider>
-            <EventsProvider>
-              <ChatProvider>
-                <SportsProvider>
-                  <TournamentProvider>
-                  <InventoryProvider>
-                    <SocialProvider>
-                      <CardApplicationProvider>
-                        <ElectionProvider>
-                          <GalleryProvider>
-                            <SmsProvider>
-                              <ClubWorkspaceRoutes
-                                showToast={showToast}
-                                toast={toast}
-                                onDismissToast={() => setToast(null)}
-                                gateNotice={gateNotice}
-                                clearGateNotice={clearGateNotice}
-                                rootElement={<ApprovedEntryRedirect />}
-                              />
-                            </SmsProvider>
-                          </GalleryProvider>
-                        </ElectionProvider>
-                      </CardApplicationProvider>
-                    </SocialProvider>
-                  </InventoryProvider>
-                  </TournamentProvider>
-                </SportsProvider>
-              </ChatProvider>
-            </EventsProvider>
-          </NoticeMeetingProvider>
-        </FinanceProvider>
-        </MembersProvider>
-      </RoleViewProvider>
+    <AuthenticatedClubShell
+      showToast={showToast}
+      toast={toast}
+      onDismissToast={() => setToast(null)}
+      gateNotice={gateNotice}
+      clearGateNotice={clearGateNotice}
+      rootElement={<ApprovedEntryRedirect />}
+    />
   );
 }
 
-function ClubWorkspaceRoutes({
-  showToast,
-  toast,
-  onDismissToast,
-  gateNotice,
-  clearGateNotice,
-  rootElement,
-}: {
-  showToast: (type: 'success' | 'error', text: string) => void;
-  toast: ToastMessage | null;
-  onDismissToast: () => void;
-  gateNotice?: string | null;
-  clearGateNotice?: () => void;
-  rootElement?: React.ReactNode;
-}) {
-  return (
-    <AppShell>
-      {gateNotice && clearGateNotice && (
-        <div
-          role="alert"
-          className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-950 shadow-sm"
-        >
-          <div className="flex items-center gap-2.5">
-            <AlertCircle className="h-5 w-5 shrink-0 text-amber-600" />
-            <span>{gateNotice}</span>
-          </div>
-          <button
-            type="button"
-            onClick={clearGateNotice}
-            aria-label="বার্তা বন্ধ করুন"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-amber-800 hover:bg-amber-100"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-      )}
-      <RoleRouteGuard>
-        <Suspense fallback={<TabSkeleton />}>
-          <Routes>
-            <Route path="/" element={rootElement || <Navigate to="/home" replace />} />
-              <Route path="/club-app" element={<Navigate to="/home" replace />} />
-              <Route path="/app" element={<Navigate to="/home" replace />} />
-              <Route path="/dashboard" element={<Navigate to="/home" replace />} />
-              <Route path="/verify" element={<PublicVerifyIndexPage />} />
-              <Route path="/verify/:token" element={<PublicVerifyPage />} />
-              <Route path="/apply" element={<PublicApplicationPage />} />
-              <Route path="/home" element={<HomePage />} />
-              <Route path="/feed" element={<NewsFeedPage />} />
-              <Route
-                path="/members"
-                element={<MembersPage onToast={showToast} />}
-              />
-              <Route
-                path="/members/:memberId"
-                element={<MemberProfilePage onToast={showToast} />}
-              />
-              <Route path="/card" element={<MemberCardPage ownOnly />} />
-              <Route
-                path="/members/:memberId/card"
-                element={<MemberCardPage />}
-              />
-              <Route path="/cards/verify" element={<CardVerifyScannerPage />} />
-              <Route path="/applications" element={<MemberApplicationsPage />} />
-              <Route path="/birthdays" element={<BirthdaysPage />} />
-              <Route
-                path="/finance"
-                element={<FinancePage onToast={showToast} />}
-              />
-              <Route
-                path="/finance/chanda"
-                element={<ChandaPage onToast={showToast} />}
-              />
-              <Route
-                path="/finance/entries"
-                element={<AllEntriesPage onToast={showToast} />}
-              />
-              <Route
-                path="/finance/dues"
-                element={<DuesPage onToast={showToast} />}
-              />
-              <Route
-                path="/finance/reports"
-                element={<ReportsPage onToast={showToast} />}
-              />
-              <Route
-                path="/finance/approvals"
-                element={<ExpenseRequestsPage onToast={showToast} />}
-              />
-              <Route
-                path="/finance/funds/:fundId"
-                element={<FundDetailPage onToast={showToast} />}
-              />
-              <Route
-                path="/notices"
-                element={<NoticesMeetingsPage onToast={showToast} />}
-              />
-              <Route
-                path="/notices/decisions"
-                element={<PendingDecisionsPage onToast={showToast} />}
-              />
-              <Route
-                path="/notices/:noticeId"
-                element={<NoticeDetailPage onToast={showToast} />}
-              />
-              <Route
-                path="/meetings/:meetingId"
-                element={<MeetingDetailPage onToast={showToast} />}
-              />
-              <Route
-                path="/events"
-                element={<EventsPage onToast={showToast} />}
-              />
-              <Route
-                path="/events/:eventId"
-                element={<EventDetailPage onToast={showToast} />}
-              />
-              <Route
-                path="/sports"
-                element={<SportsPage tab="upcoming" onToast={showToast} />}
-              />
-              <Route
-                path="/sports/results"
-                element={<SportsPage tab="results" onToast={showToast} />}
-              />
-              <Route
-                path="/sports/players"
-                element={<SportsPage tab="players" onToast={showToast} />}
-              />
-              <Route
-                path="/sports/players/:playerId"
-                element={<SportsPlayerProfilePage onToast={showToast} />}
-              />
-              <Route
-                path="/sports/teams"
-                element={<SportsPage tab="teams" onToast={showToast} />}
-              />
-              <Route
-                path="/sports/teams/:teamId"
-                element={<SportsTeamDetailPage onToast={showToast} />}
-              />
-              <Route
-                path="/sports/matches/:matchId"
-                element={<SportsMatchDetailPage onToast={showToast} />}
-              />
-              <Route
-                path="/sports/inventory"
-                element={<InventoryPage onToast={showToast} />}
-              />
-              <Route
-                path="/sports/inventory/issues"
-                element={<InventoryIssuesPage onToast={showToast} />}
-              />
-              <Route
-                path="/sports/inventory/buy"
-                element={<InventoryBuyListPage onToast={showToast} />}
-              />
-              <Route
-                path="/sports/inventory/:itemId"
-                element={<InventoryItemDetailPage onToast={showToast} />}
-              />
-              <Route
-                path="/sports/tournaments"
-                element={<TournamentsPage onToast={showToast} />}
-              />
-              <Route
-                path="/sports/tournaments/:tournamentId"
-                element={<TournamentDetailPage tab="fixtures" onToast={showToast} />}
-              />
-              <Route
-                path="/sports/tournaments/:tournamentId/table"
-                element={<TournamentDetailPage tab="table" onToast={showToast} />}
-              />
-              <Route
-                path="/sports/tournaments/:tournamentId/teams"
-                element={<TournamentDetailPage tab="teams" onToast={showToast} />}
-              />
-              <Route
-                path="/sports/tournaments/:tournamentId/awards"
-                element={<TournamentDetailPage tab="awards" onToast={showToast} />}
-              />
-              <Route
-                path="/sports/tournaments/:tournamentId/fixtures/:fixtureId"
-                element={<TournamentFixtureDetailPage onToast={showToast} />}
-              />
-              <Route path="/social" element={<SocialHomePage tab="donors" />} />
-              <Route path="/social/aid" element={<SocialHomePage tab="aid" />} />
-              <Route
-                path="/social/activities"
-                element={<SocialHomePage tab="activities" />}
-              />
-              <Route
-                path="/social/donors/:donorId"
-                element={<BloodDonorDetailPage />}
-              />
-              <Route path="/social/aid/:caseId" element={<AidCaseDetailPage />} />
-              <Route
-                path="/social/activities/:activityId"
-                element={<SocialActivityDetailPage />}
-              />
-              <Route path="/chat" element={<ChatPage />} />
-              <Route
-                path="/chat/:roomId"
-                element={<ChatRoomPage onToast={showToast} />}
-              />
-              <Route
-                path="/club"
-                element={<ClubProfilePage onToast={showToast} />}
-              />
-              <Route
-                path="/approvals"
-                element={<ApprovalsPage onToast={showToast} />}
-              />
-              <Route
-                path="/profile"
-                element={<UserProfilePage onToast={showToast} />}
-              />
-              <Route
-                path="/elections"
-                element={<ElectionsPollsPage onToast={showToast} />}
-              />
-              <Route
-                path="/elections/:electionId"
-                element={<ElectionDetailPage mode="detail" onToast={showToast} />}
-              />
-              <Route
-                path="/elections/:electionId/vote"
-                element={<ElectionDetailPage mode="vote" onToast={showToast} />}
-              />
-              <Route
-                path="/polls"
-                element={<ElectionsPollsPage defaultTab="polls" onToast={showToast} />}
-              />
-              <Route
-                path="/polls/:pollId"
-                element={<PollDetailPage onToast={showToast} />}
-              />
-              <Route
-                path="/gallery"
-                element={<GalleryHistoryPage onToast={showToast} />}
-              />
-              <Route
-                path="/gallery/albums/:albumId"
-                element={<GalleryAlbumDetailPage onToast={showToast} />}
-              />
-              <Route
-                path="/club/summary"
-                element={<ClubSummaryPage onToast={showToast} />}
-              />
-              <Route
-                path="/sms"
-                element={<SmsPage tab="send" onToast={showToast} />}
-              />
-              <Route
-                path="/sms/history"
-                element={<SmsPage tab="history" onToast={showToast} />}
-              />
-              <Route
-                path="/sms/settings"
-                element={<SmsPage tab="settings" onToast={showToast} />}
-              />
-              <Route path="/more" element={<MorePage />} />
-              <Route path="/settings" element={<SettingsPage onToast={showToast} />} />
-              <Route path="/attendance" element={<AttendanceCheckInPage onToast={showToast} />} />
-              <Route path="/members/directory-print" element={<MemberDirectoryPrintPage />} />
-              <Route path="/vault" element={<DocumentVaultPage onToast={showToast} />} />
-              <Route path="/committee-history" element={<CommitteeHistoryPage onToast={showToast} />} />
-              <Route path="/notifications" element={<NotificationsPage onToast={showToast} />} />
-              <Route path="/permissions" element={<PermissionsMatrixPage />} />
-              <Route path="/audit-log" element={<AuditLogPage />} />
-              <Route path="/backup" element={<BackupExportPage onToast={showToast} />} />
-              <Route path="/assets" element={<ClubAssetsPage onToast={showToast} />} />
-              <Route path="/public-page" element={<PublicPageSettingsPage onToast={showToast} />} />
-              <Route path="/calendar" element={<CalendarPlannerPage onToast={showToast} />} />
-              <Route path="/tasks" element={<TasksPage onToast={showToast} />} />
-              <Route path="/fundraising" element={<FundraisingPage onToast={showToast} />} />
-              <Route path="/achievements" element={<AchievementsLeaderboardPage onToast={showToast} />} />
-              <Route path="/alumni" element={<AlumniDirectoryPage onToast={showToast} />} />
-              <Route path="/volunteers" element={<VolunteerRosterPage onToast={showToast} />} />
-              <Route path="/insights" element={<InsightsAnalyticsPage />} />
-              <Route path="/help" element={<HelpSetupPage />} />
-              <Route path="/library" element={<LibraryPage onToast={showToast} />} />
-              <Route path="/certificates" element={<CertificatesIdPage />} />
-              <Route path="/finance/annual-report" element={<AnnualReportPage />} />
-              <Route path="/sponsors" element={<SponsorCrmPage onToast={showToast} />} />
-              <Route path="/training" element={<TrainingCoursesPage onToast={showToast} />} />
-              <Route path="/relief" element={<ReliefCoordinationPage onToast={showToast} />} />
-              <Route path="/constitution" element={<ConstitutionPage onToast={showToast} />} />
-              <Route path="*" element={<NotFoundPage />} />
-            </Routes>
-          </Suspense>
-        </RoleRouteGuard>
-        <Toast toast={toast} onDismiss={onDismissToast} />
-      </AppShell>
-  );
-}
-
-function DemoWorkspaceShell() {
-  const { demoEnabled, triggerReadOnly, exitDemo } = useDemoMode();
-  const [toast, setToast] = useState<ToastMessage | null>(null);
-  const showDemoToast = useCallback(
-    (_type: 'success' | 'error', _text: string) => {
-      triggerReadOnly();
-    },
-    [triggerReadOnly],
-  );
-
-  if (!demoEnabled) {
-    return (
-      <div className="flex min-h-dvh items-center justify-center bg-[#F4F7F6] p-4">
-        <div className="w-full max-w-md rounded-2xl border border-[#10231C]/10 bg-white p-6 text-center shadow-sm">
-          <h1 className="text-lg font-bold text-[#10231C]">ডেমো মোড বর্তমানে বন্ধ আছে</h1>
-          <button
-            type="button"
-            onClick={() => exitDemo('/')}
-            className="mt-4 inline-flex min-h-[42px] items-center justify-center rounded-xl bg-[#064E3B] px-5 text-sm font-bold text-white hover:bg-[#065F46]"
-          >
-            হোম পেজে ফিরুন
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <DemoProviders>
-      <ClubWorkspaceRoutes
-        showToast={showDemoToast}
-        toast={toast}
-        onDismissToast={() => setToast(null)}
-      />
-    </DemoProviders>
-  );
+function isNonBlockingPublicRenderPath(path: string): boolean {
+  return isNonBlockingPublicRoute(path);
 }
 
 function resetScrollToTopInstant() {
@@ -1047,11 +652,9 @@ export default function App() {
         <GlobalReportPrintPortal />
         <BrowserRouter basename="/demo">
           <ScrollToTop />
-          <DemoModeProvider>
-            <Suspense fallback={<AppLoading />}>
-              <DemoWorkspaceShell />
-            </Suspense>
-          </DemoModeProvider>
+          <Suspense fallback={<AppLoading />}>
+            <DemoWorkspaceEntry />
+          </Suspense>
         </BrowserRouter>
       </ErrorBoundary>
     );

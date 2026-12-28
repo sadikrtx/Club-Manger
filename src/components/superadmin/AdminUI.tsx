@@ -15,17 +15,8 @@ import { MiniSparkline } from '../Charts';
 export const ADMIN_CARD_CLS =
   'rounded-2xl border border-[#10231C]/10 bg-white/95 shadow-[0_6px_24px_-12px_rgba(6,78,59,0.12)] backdrop-blur-sm dark:border-white/10 dark:bg-[#0B1722]/92 dark:shadow-[0_12px_32px_-16px_rgba(0,0,0,0.65)]';
 
-export const ADMIN_SUB_CARD_CLS =
-  'rounded-xl border border-[#10231C]/8 bg-[#F4F8F6] dark:border-white/8 dark:bg-white/[0.04]';
-
 export const ADMIN_INPUT_CLS =
   'min-h-[42px] w-full rounded-xl border border-[#10231C]/12 bg-white px-3.5 text-sm text-[#10231C] placeholder:text-[#47635A]/60 transition focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20 dark:border-white/12 dark:bg-[#07121B] dark:text-slate-100 dark:placeholder:text-slate-400/70 dark:focus:border-emerald-400 dark:focus:ring-emerald-400/20';
-
-export const ADMIN_TABLE_HEAD_CLS =
-  'border-b border-[#10231C]/8 bg-[#F3F7F5] text-left text-[11px] font-semibold uppercase tracking-wide text-[#47635A] dark:border-white/10 dark:bg-white/[0.035] dark:text-slate-300/80';
-
-export const ADMIN_TABLE_ROW_CLS =
-  'border-b border-[#10231C]/6 transition-colors hover:bg-emerald-50/45 dark:border-white/6 dark:hover:bg-white/[0.03]';
 
 export function AdminCard({
   children,
@@ -35,44 +26,6 @@ export function AdminCard({
   className?: string;
 }) {
   return <div className={`${ADMIN_CARD_CLS} ${className}`}>{children}</div>;
-}
-
-export function AdminPageHeader({
-  title,
-  subtitle,
-  icon: Icon,
-  badge,
-  actions,
-}: {
-  title: string;
-  subtitle?: string;
-  icon?: LucideIcon;
-  badge?: ReactNode;
-  actions?: ReactNode;
-}) {
-  return (
-    <div className="flex flex-wrap items-start justify-between gap-3">
-      <div className="min-w-0">
-        <div className="flex flex-wrap items-center gap-2.5">
-          {Icon && (
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#064E3B] to-[#059669] text-white shadow-sm dark:from-emerald-600/35 dark:to-teal-600/25 dark:text-emerald-200 dark:ring-1 dark:ring-emerald-400/30">
-              <Icon className="h-4.5 w-4.5" aria-hidden="true" />
-            </span>
-          )}
-          <h1 className="text-xl font-bold tracking-tight text-[#072B22] dark:text-white sm:text-2xl">
-            {title}
-          </h1>
-          {badge}
-        </div>
-        {subtitle && (
-          <p className="mt-1 max-w-2xl text-sm text-[#47635A] dark:text-slate-300/80">
-            {subtitle}
-          </p>
-        )}
-      </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
-    </div>
-  );
 }
 
 export function AdminKpiCard({

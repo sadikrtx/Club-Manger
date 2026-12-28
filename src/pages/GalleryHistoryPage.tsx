@@ -16,7 +16,6 @@ import {
   RotateCcw,
   Search,
   Send,
-  ShieldAlert,
   Sparkles,
   Trash2,
   Trophy,

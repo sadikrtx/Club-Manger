@@ -13,7 +13,6 @@ import {
   GroupedBarChart,
   MiniSparkline,
 } from '../components/Charts';
-import { useAuth } from '../context/AuthContext';
 import { useRoleView } from '../context/RoleViewContext';
 import { useFinance } from '../context/FinanceContext';
 import { useMembers } from '../context/MembersContext';

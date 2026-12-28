@@ -1,13 +1,34 @@
+import { Suspense, lazy } from 'react';
+import { TabSkeleton } from '../components/AppLoading';
 import { ClubQuickLinksRow } from '../components/ClubQuickLinks';
 import { useAuth } from '../context/AuthContext';
 import { useRoleView } from '../context/RoleViewContext';
 import { OWNER_CLUB_ID } from '../types/platform';
-import { CashierDashboard } from './dashboards/CashierDashboard';
-import { GeneralSecretaryDashboard } from './dashboards/GeneralSecretaryDashboard';
-import { MemberDashboard } from './dashboards/MemberDashboard';
-import { PresidentDashboard } from './dashboards/PresidentDashboard';
-import { SocialWelfareSecretaryDashboard } from './dashboards/SocialWelfareSecretaryDashboard';
-import { SportsSecretaryDashboard } from './dashboards/SportsSecretaryDashboard';
+
+const CashierDashboard = lazy(() =>
+  import('./dashboards/CashierDashboard').then((m) => ({ default: m.CashierDashboard })),
+);
+const GeneralSecretaryDashboard = lazy(() =>
+  import('./dashboards/GeneralSecretaryDashboard').then((m) => ({
+    default: m.GeneralSecretaryDashboard,
+  })),
+);
+const MemberDashboard = lazy(() =>
+  import('./dashboards/MemberDashboard').then((m) => ({ default: m.MemberDashboard })),
+);
+const PresidentDashboard = lazy(() =>
+  import('./dashboards/PresidentDashboard').then((m) => ({ default: m.PresidentDashboard })),
+);
+const SocialWelfareSecretaryDashboard = lazy(() =>
+  import('./dashboards/SocialWelfareSecretaryDashboard').then((m) => ({
+    default: m.SocialWelfareSecretaryDashboard,
+  })),
+);
+const SportsSecretaryDashboard = lazy(() =>
+  import('./dashboards/SportsSecretaryDashboard').then((m) => ({
+    default: m.SportsSecretaryDashboard,
+  })),
+);
 
 export function HomePage() {
   const { profile, clubProfile, pendingCount } = useAuth();
@@ -65,7 +86,7 @@ export function HomePage() {
   return (
     <div className="space-y-4">
       <ClubQuickLinksRow clubId={OWNER_CLUB_ID} />
-      {renderDashboard()}
+      <Suspense fallback={<TabSkeleton />}>{renderDashboard()}</Suspense>
     </div>
   );
 }

@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   ArrowLeftRight,
   CheckCircle2,
-  Package,
   Plus,
   Search,
   Wrench,
@@ -25,7 +24,7 @@ import { db } from '../lib/firebase';
 import { matchesAllWords } from '../lib/search';
 import { useAuth } from '../context/AuthContext';
 import { useDemoMode } from '../context/DemoModeContext';
-import { useDemoRichData } from '../demo/DemoProviders';
+import { useDemoRichData } from '../demo/demoRichDataContext';
 import { useRoleView } from '../context/RoleViewContext';
 import { useMembers } from '../context/MembersContext';
 import { usePlatform } from '../context/PlatformContext';
@@ -34,7 +33,7 @@ import { resolveEffectiveClubId } from '../lib/clubScope';
 import { getSaveErrorMessage } from '../lib/errors';
 import { formatDateBnEn, formatMoney } from '../lib/finance';
 import { getTodayIso } from '../lib/members';
-import { COMMITTEE_ROLES, ClubRole, MemberStatus } from '../types/club';
+import { COMMITTEE_ROLES, MemberStatus } from '../types/club';
 
 type AssetCondition = 'good' | 'fair' | 'repair' | 'damaged';
 

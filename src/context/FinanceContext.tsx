@@ -30,6 +30,8 @@ import {
 } from '../lib/finance';
 import { useAuth } from './AuthContext';
 import { useMembers } from './MembersContext';
+import { useIdleActivation } from '../hooks/useIdleActivation';
+import { readSwrCache, writeSwrCache } from '../lib/swrCache';
 import { AccountStatus, ClubRole, MemberStatus, OperationType } from '../types/club';
 import {
   DEFAULT_APPROVAL_THRESHOLD,
@@ -217,6 +219,21 @@ export interface FinanceContextValue {
 
 export const FinanceContext = createContext<FinanceContextValue | null>(null);
 
+function tsToMillis(ts?: { toMillis?: () => number; seconds?: number } | null): number {
+  if (!ts) return 0;
+  if (typeof ts.toMillis === 'function') {
+    try {
+      return ts.toMillis();
+    } catch {
+      return 0;
+    }
+  }
+  if (typeof ts.seconds === 'number') {
+    return ts.seconds * 1000;
+  }
+  return 0;
+}
+
 export function FinanceProvider({ children }: { children: ReactNode }) {
   const { firebaseUser, profile } = useAuth();
   const { members } = useMembers();
@@ -286,28 +303,45 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     reportCustomTo,
   ]);
 
+  const shouldSubscribeHeavyFinance = useIdleActivation(
+    isApproved && Boolean(firebaseUser),
+    ['/finance'],
+    false,
+    700,
+  );
+
   useEffect(() => {
     if (!isApproved || !firebaseUser) {
       setStoredFunds([]);
       setEntries([]);
-      setAudits([]);
-      setReceiptMap({});
       setCustomCategories([]);
       setChandaSettings(null);
-      setChandaWaivers([]);
       setApprovalSettings(null);
       setExpenseRequests([]);
       setLoading(false);
       return;
     }
 
-    setLoading(true);
-    let entriesLoaded = false;
+    const fundsCacheKey = `cm_swr_funds_v1_${firebaseUser.uid}`;
+    const entriesCacheKey = `cm_swr_entries_v1_${firebaseUser.uid}`;
+    const cachedFunds = readSwrCache<FundRecord[]>(fundsCacheKey);
+    const cachedEntries = readSwrCache<MoneyEntryRecord[]>(entriesCacheKey);
+
+    if (cachedFunds) setStoredFunds(cachedFunds);
+    if (cachedEntries) {
+      setEntries(cachedEntries);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
+    let entriesLoaded = Boolean(cachedEntries);
 
     const unsubFunds = onSnapshot(
       query(collection(db, 'funds'), limit(50)),
       (snap) => {
-        setStoredFunds(snap.docs.map((d) => d.data() as FundRecord));
+        const list = snap.docs.map((d) => d.data() as FundRecord);
+        setStoredFunds(list);
+        writeSwrCache(fundsCacheKey, list, 60_000);
       },
       (err) => handleFirestoreError(err, OperationType.LIST, 'funds'),
     );
@@ -319,11 +353,10 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           .map((d) => d.data() as MoneyEntryRecord)
           .sort((a, b) => {
             if (b.date !== a.date) return b.date.localeCompare(a.date);
-            const ta = a.createdAt?.toMillis?.() ?? 0;
-            const tb = b.createdAt?.toMillis?.() ?? 0;
-            return tb - ta;
+            return tsToMillis(b.createdAt) - tsToMillis(a.createdAt);
           });
         setEntries(list);
+        writeSwrCache(entriesCacheKey, list, 200_000);
         entriesLoaded = true;
         setLoading(false);
       },
@@ -331,37 +364,6 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         setLoading(false);
         handleFirestoreError(err, OperationType.LIST, 'moneyEntries');
       },
-    );
-
-    // Audits are committee-only (never leak who voided what to regular members)
-    const unsubAudits = isCommittee
-      ? onSnapshot(
-          query(collection(db, 'moneyEntryAudits'), limit(500)),
-          (snap) => {
-            const list = snap.docs
-              .map((d) => d.data() as MoneyEntryAuditRecord)
-              .sort(
-                (a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0),
-              );
-            setAudits(list);
-          },
-          (err) => handleFirestoreError(err, OperationType.LIST, 'moneyEntryAudits'),
-        )
-      : () => {};
-
-    if (!isCommittee) setAudits([]);
-
-    const unsubReceipts = onSnapshot(
-      query(collection(db, 'moneyReceipts'), limit(300)),
-      (snap) => {
-        const map: Record<string, string> = {};
-        snap.docs.forEach((d) => {
-          const data = d.data() as { entryId?: string; dataUrl?: string };
-          if (data.dataUrl) map[data.entryId || d.id] = data.dataUrl;
-        });
-        setReceiptMap(map);
-      },
-      (err) => handleFirestoreError(err, OperationType.LIST, 'moneyReceipts'),
     );
 
     const unsubCategories = onSnapshot(
@@ -378,14 +380,6 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         setChandaSettings(snap.exists() ? (snap.data() as ChandaSettingsRecord) : null);
       },
       (err) => handleFirestoreError(err, OperationType.GET, 'financeSettings/chanda'),
-    );
-
-    const unsubWaivers = onSnapshot(
-      query(collection(db, 'chandaWaivers'), limit(300)),
-      (snap) => {
-        setChandaWaivers(snap.docs.map((d) => d.data() as ChandaWaiverRecord));
-      },
-      (err) => handleFirestoreError(err, OperationType.LIST, 'chandaWaivers'),
     );
 
     const unsubApprovalSettings = onSnapshot(
@@ -445,15 +439,68 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       window.clearTimeout(fallbackTimer);
       unsubFunds();
       unsubEntries();
-      unsubAudits();
-      unsubReceipts();
       unsubCategories();
       unsubChanda();
-      unsubWaivers();
       unsubApprovalSettings();
       unsubRequests();
     };
-  }, [isApproved, isCommittee, canManageFinance, canRequestExpense, firebaseUser]);
+  }, [isApproved, canManageFinance, canRequestExpense, firebaseUser]);
+
+  // Defer secondary heavy collections (base64 receipts, audits, waivers) until /finance or idle
+  useEffect(() => {
+    if (!shouldSubscribeHeavyFinance || !isApproved || !firebaseUser) {
+      if (!isApproved || !firebaseUser) {
+        setAudits([]);
+        setReceiptMap({});
+        setChandaWaivers([]);
+      }
+      return;
+    }
+
+    const unsubAudits = isCommittee
+      ? onSnapshot(
+          query(collection(db, 'moneyEntryAudits'), limit(500)),
+          (snap) => {
+            const list = snap.docs
+              .map((d) => d.data() as MoneyEntryAuditRecord)
+              .sort(
+                (a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0),
+              );
+            setAudits(list);
+          },
+          (err) => handleFirestoreError(err, OperationType.LIST, 'moneyEntryAudits'),
+        )
+      : () => {};
+
+    if (!isCommittee) setAudits([]);
+
+    const unsubReceipts = onSnapshot(
+      query(collection(db, 'moneyReceipts'), limit(300)),
+      (snap) => {
+        const map: Record<string, string> = {};
+        snap.docs.forEach((d) => {
+          const data = d.data() as { entryId?: string; dataUrl?: string };
+          if (data.dataUrl) map[data.entryId || d.id] = data.dataUrl;
+        });
+        setReceiptMap(map);
+      },
+      (err) => handleFirestoreError(err, OperationType.LIST, 'moneyReceipts'),
+    );
+
+    const unsubWaivers = onSnapshot(
+      query(collection(db, 'chandaWaivers'), limit(300)),
+      (snap) => {
+        setChandaWaivers(snap.docs.map((d) => d.data() as ChandaWaiverRecord));
+      },
+      (err) => handleFirestoreError(err, OperationType.LIST, 'chandaWaivers'),
+    );
+
+    return () => {
+      unsubAudits();
+      unsubReceipts();
+      unsubWaivers();
+    };
+  }, [shouldSubscribeHeavyFinance, isApproved, isCommittee, firebaseUser]);
 
   // Merge 4 default funds with any stored overrides + custom funds (zero DB seeding on mount!)
   const funds = useMemo<FundRecord[]>(() => {

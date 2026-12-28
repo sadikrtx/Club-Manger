@@ -3,10 +3,12 @@ import { Link } from 'react-router-dom';
 import { ArrowLeft, CalendarHeart, FileText, Image as ImageIcon, Landmark, Package, Printer, Users } from 'lucide-react';
 import { collection, limit, onSnapshot, query, where } from 'firebase/firestore';
 import { useAuth } from '../context/AuthContext';
+import { useDemoMode } from '../context/DemoModeContext';
 import { usePlatform } from '../context/PlatformContext';
 import { useEvents } from '../context/EventsContext';
 import { useFinance } from '../context/FinanceContext';
 import { useMembers } from '../context/MembersContext';
+import { useDemoRichData } from '../demo/demoRichDataContext';
 import { db } from '../lib/firebase';
 import { formatDateUnified, formatMoneyBn, getLocalTodayIso, toBanglaDigits } from '../lib/format';
 import { downloadReportPdf, downloadReportPng } from '../lib/reportChartCanvas';
@@ -16,6 +18,8 @@ import { MoneyEntryStatus, MoneyEntryType } from '../types/finance';
 
 export function AnnualReportPage() {
   const { clubProfile, clubLogoUrl } = useAuth();
+  const { isDemo } = useDemoMode();
+  const demoRichData = useDemoRichData();
   const { activeClubId } = usePlatform();
   const { members } = useMembers();
   const { funds, entries, totals, totalDueAmount } = useFinance();
@@ -29,6 +33,19 @@ export function AnnualReportPage() {
   const [assetsValue, setAssetsValue] = useState(0);
 
   useEffect(() => {
+    if (isDemo && demoRichData) {
+      let count = 0;
+      let val = 0;
+      demoRichData.assets.forEach((d) => {
+        if (d.archived) return;
+        const q = Number(d.qtyTotal || 0);
+        count += q;
+        val += q * Number(d.unitValue || 0);
+      });
+      setAssetsCount(count);
+      setAssetsValue(val);
+      return;
+    }
     if (!activeClubId) return;
     return onSnapshot(
       query(collection(db, 'clubAssetsItems'), where('clubId', '==', activeClubId), limit(200)),
@@ -50,7 +67,7 @@ export function AnnualReportPage() {
         setAssetsValue(0);
       },
     );
-  }, [activeClubId]);
+  }, [activeClubId, isDemo, demoRichData]);
 
   const yearEntries = useMemo(
     () =>

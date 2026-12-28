@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { Html5Qrcode } from 'html5-qrcode';
+import type { Html5Qrcode } from 'html5-qrcode';
 import {
   ArrowRight,
   CheckCircle2,
@@ -237,6 +237,8 @@ export function JoinClubPage({ embedded = false }: { embedded?: boolean }) {
     setQrError(null);
     const timer = window.setTimeout(async () => {
       try {
+        const { Html5Qrcode } = await import('html5-qrcode');
+        if (cancelled) return;
         const scanner = new Html5Qrcode('join-qr-reader');
         scannerRef.current = scanner;
         await scanner.start(

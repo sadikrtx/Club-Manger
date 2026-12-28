@@ -3,15 +3,18 @@ import { DatabaseBackup, Download, FileSpreadsheet, ShieldAlert } from 'lucide-r
 import { collection, getDocs } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { useAuth } from '../context/AuthContext';
+import { useDemoMode } from '../context/DemoModeContext';
 import { useRoleView } from '../context/RoleViewContext';
 import { useEvents } from '../context/EventsContext';
 import { useFinance } from '../context/FinanceContext';
 import { useInventory } from '../context/InventoryContext';
 import { useMembers } from '../context/MembersContext';
 import { useNoticeMeeting } from '../context/NoticeMeetingContext';
+import { useDemoRichData } from '../demo/demoRichDataContext';
 import { logClubAudit } from '../lib/audit';
 import { downloadCsv, downloadJson } from '../lib/export';
 import { isPresidentOnly } from '../lib/rolePermissions';
+import { LAST_BACKUP_STORAGE_KEY } from './SettingsPage';
 
 interface BackupExportPageProps {
   onToast: (type: 'success' | 'error', text: string) => void;
@@ -19,6 +22,8 @@ interface BackupExportPageProps {
 
 export function BackupExportPage({ onToast }: BackupExportPageProps) {
   const { profile, firebaseUser, clubProfile } = useAuth();
+  const { isDemo } = useDemoMode();
+  const demoRichData = useDemoRichData();
   const { effectiveRole } = useRoleView();
   const { members } = useMembers();
   const { entries, funds } = useFinance();
@@ -47,10 +52,16 @@ export function BackupExportPage({ onToast }: BackupExportPageProps) {
     if (!firebaseUser || !profile) return;
     setBusy(true);
     try {
-      const [docsSnap, historySnap] = await Promise.all([
-        getDocs(collection(db, 'clubDocuments')).catch(() => null),
-        getDocs(collection(db, 'committeeHistory')).catch(() => null),
-      ]);
+      const [docsSnap, historySnap] =
+        isDemo && demoRichData
+          ? [null, null]
+          : await Promise.all([
+              getDocs(collection(db, 'clubDocuments')).catch(() => null),
+              getDocs(collection(db, 'committeeHistory')).catch(() => null),
+            ]);
+
+      const demoDocs = isDemo && demoRichData ? demoRichData.vaultDocs : null;
+      const demoHist = isDemo && demoRichData ? demoRichData.committeeHistory : null;
 
       const payload = {
         exportedAt: new Date().toISOString(),
@@ -65,8 +76,8 @@ export function BackupExportPage({ onToast }: BackupExportPageProps) {
           events: events.length,
           inventoryItems: inventoryItems.length,
           inventoryIssues: inventoryIssues.length,
-          documents: docsSnap?.size ?? 0,
-          committeeHistory: historySnap?.size ?? 0,
+          documents: demoDocs ? demoDocs.length : docsSnap?.size ?? 0,
+          committeeHistory: demoHist ? demoHist.length : historySnap?.size ?? 0,
         },
         members,
         funds,
@@ -77,19 +88,34 @@ export function BackupExportPage({ onToast }: BackupExportPageProps) {
         events,
         inventoryItems,
         inventoryIssues,
-        documents: docsSnap ? docsSnap.docs.map((d) => ({ id: d.id, ...d.data(), dataUrl: undefined })) : [],
-        committeeHistory: historySnap ? historySnap.docs.map((d) => ({ id: d.id, ...d.data() })) : [],
+        documents: demoDocs
+          ? demoDocs.map((d) => ({ ...d, fileDataUrl: undefined }))
+          : docsSnap
+            ? docsSnap.docs.map((d) => ({ id: d.id, ...d.data(), dataUrl: undefined }))
+            : [],
+        committeeHistory: demoHist
+          ? demoHist
+          : historySnap
+            ? historySnap.docs.map((d) => ({ id: d.id, ...d.data() }))
+            : [],
       };
 
       downloadJson(`club-full-backup-${stamp}.json`, payload);
-      void logClubAudit({
-        action: 'full_backup_exported',
-        category: 'backup',
-        summary: `সম্পূর্ণ ক্লাব ব্যাকআপ (JSON) ডাউনলোড — ${members.length} সদস্য, ${entries.length} লেনদেন`,
-        actorUid: firebaseUser.uid,
-        actorName: profile.name || 'সভাপতি',
-        actorRole: profile.role || '',
-      });
+      try {
+        window.localStorage.setItem(LAST_BACKUP_STORAGE_KEY, new Date().toISOString());
+      } catch {
+        // ignore storage errors
+      }
+      if (!isDemo) {
+        void logClubAudit({
+          action: 'full_backup_exported',
+          category: 'backup',
+          summary: `সম্পূর্ণ ক্লাব ব্যাকআপ (JSON) ডাউনলোড — ${members.length} সদস্য, ${entries.length} লেনদেন`,
+          actorUid: firebaseUser.uid,
+          actorName: profile.name || 'সভাপতি',
+          actorRole: profile.role || '',
+        });
+      }
       onToast('success', 'সম্পূর্ণ JSON ব্যাকআপ ডাউনলোড শুরু হয়েছে।');
     } catch {
       onToast('error', 'ব্যাকআপ তৈরি করা যায়নি।');
@@ -190,6 +216,11 @@ export function BackupExportPage({ onToast }: BackupExportPageProps) {
             type="button"
             onClick={() => {
               card.onClick();
+              try {
+                window.localStorage.setItem(LAST_BACKUP_STORAGE_KEY, new Date().toISOString());
+              } catch {
+                // ignore storage errors
+              }
               onToast('success', `${card.title} ডাউনলোড হয়েছে।`);
             }}
             className="list-card card-hover flex items-center justify-between rounded-[22px] p-4 text-left"

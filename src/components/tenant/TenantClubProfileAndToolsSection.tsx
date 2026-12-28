@@ -89,7 +89,7 @@ export function TenantClubProfileAndToolsSection({
   isReadOnly,
   members,
   qrDataUrl,
-  onSelectTab,
+  onSelectTab: _onSelectTab,
   showNotice,
 }: Props) {
   const isPresident = userRole === ClubRole.PRESIDENT;

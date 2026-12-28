@@ -12,6 +12,7 @@ import {
 import { ClubRole } from '../types/club';
 import { db } from './firebase';
 import { ROLE_META } from './roles';
+import { useDemoRichData } from '../demo/demoRichDataContext';
 
 export type AccessAction = 'view' | 'create' | 'edit' | 'approve';
 
@@ -529,12 +530,18 @@ export function useClubAccess(
   role: string | null | undefined,
   uid: string | null | undefined,
 ) {
+  const demoRichData = useDemoRichData();
   const [rawConfig, setRawConfig] = useState<ClubAccessConfig | null>(null);
   const [loading, setLoading] = useState<boolean>(Boolean(clubId));
 
   useEffect(() => {
     if (!clubId) {
       setRawConfig(null);
+      setLoading(false);
+      return;
+    }
+    if (clubId === 'demo-club' && demoRichData) {
+      setRawConfig(demoRichData.accessConfig);
       setLoading(false);
       return;
     }
@@ -555,7 +562,7 @@ export function useClubAccess(
       },
     );
     return unsub;
-  }, [clubId]);
+  }, [clubId, demoRichData]);
 
   const config = useMemo(
     () => (clubId ? rawConfig ?? mergeAccessConfig(clubId, null) : null),
@@ -579,11 +586,16 @@ export function useClubAccess(
 }
 
 export function useClubAccessGrantLogs(clubId: string | null | undefined, enabled: boolean) {
+  const demoRichData = useDemoRichData();
   const [logs, setLogs] = useState<AccessGrantLogEntry[]>([]);
 
   useEffect(() => {
     if (!clubId || !enabled) {
       setLogs([]);
+      return;
+    }
+    if (clubId === 'demo-club' && demoRichData) {
+      setLogs(demoRichData.accessGrantLogs);
       return;
     }
     const q = query(
@@ -602,7 +614,7 @@ export function useClubAccessGrantLogs(clubId: string | null | undefined, enable
       () => setLogs([]),
     );
     return unsub;
-  }, [clubId, enabled]);
+  }, [clubId, enabled, demoRichData]);
 
   return logs;
 }

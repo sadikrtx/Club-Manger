@@ -13,6 +13,7 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  limit,
   onSnapshot,
   query,
   serverTimestamp,
@@ -21,6 +22,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
+import { useIdleActivation } from '../hooks/useIdleActivation';
 import { compressGalleryImagePair } from '../lib/image';
 import { useAuth } from './AuthContext';
 import { useEvents } from './EventsContext';
@@ -201,6 +203,13 @@ export function GalleryProvider({ children }: { children: ReactNode }) {
   const [complaintsAnonOwn, setComplaintsAnonOwn] = useState<ComplaintRecord[]>([]);
   const [loading, setLoading] = useState(true);
 
+  const shouldSubscribe = useIdleActivation(
+    isApproved,
+    ['/gallery', '/club', '/more', '/feed', '/achievements'],
+    false,
+    700,
+  );
+
   useEffect(() => {
     if (!isApproved) {
       setAlbums([]);
@@ -214,6 +223,9 @@ export function GalleryProvider({ children }: { children: ReactNode }) {
       setLoading(false);
       return;
     }
+    if (!shouldSubscribe) {
+      return;
+    }
 
     setLoading(true);
     let done = 0;
@@ -224,10 +236,11 @@ export function GalleryProvider({ children }: { children: ReactNode }) {
 
     // Albums: strictly rules-scoped query so members never request committee-only albums
     const albumsQuery = isCommittee
-      ? collection(db, 'galleryAlbums')
+      ? query(collection(db, 'galleryAlbums'), limit(120))
       : query(
           collection(db, 'galleryAlbums'),
           where('visibility', '==', AlbumVisibility.ALL),
+          limit(120),
         );
     const unsubAlbums = onSnapshot(
       albumsQuery,
@@ -246,11 +259,12 @@ export function GalleryProvider({ children }: { children: ReactNode }) {
 
     // Photos: committee reads all; member reads approved public photos + own pending photos
     const mainPhotosQuery = isCommittee
-      ? collection(db, 'galleryPhotos')
+      ? query(collection(db, 'galleryPhotos'), limit(200))
       : query(
           collection(db, 'galleryPhotos'),
           where('status', '==', GalleryPhotoStatus.APPROVED),
           where('albumVisibility', '==', AlbumVisibility.ALL),
+          limit(200),
         );
     const unsubPhotosMain = onSnapshot(
       mainPhotosQuery,
@@ -274,6 +288,7 @@ export function GalleryProvider({ children }: { children: ReactNode }) {
           collection(db, 'galleryPhotos'),
           where('status', '==', GalleryPhotoStatus.PENDING),
           where('uploadedBy', '==', uid),
+          limit(100),
         ),
         (snap) => {
           setPhotosMyPending(
@@ -289,7 +304,7 @@ export function GalleryProvider({ children }: { children: ReactNode }) {
     }
 
     const unsubHistory = onSnapshot(
-      collection(db, 'clubHistory'),
+      query(collection(db, 'clubHistory'), limit(120)),
       (snap) => {
         setHistoryEntries(
           snap.docs
@@ -305,7 +320,7 @@ export function GalleryProvider({ children }: { children: ReactNode }) {
     );
 
     const unsubAwards = onSnapshot(
-      collection(db, 'clubAwards'),
+      query(collection(db, 'clubAwards'), limit(120)),
       (snap) => {
         setAwards(
           snap.docs
@@ -321,7 +336,7 @@ export function GalleryProvider({ children }: { children: ReactNode }) {
     );
 
     const unsubLF = onSnapshot(
-      collection(db, 'lostFoundPosts'),
+      query(collection(db, 'lostFoundPosts'), limit(100)),
       (snap) => {
         setLostFoundPosts(
           snap.docs
@@ -334,11 +349,12 @@ export function GalleryProvider({ children }: { children: ReactNode }) {
 
     // Complaints: managers read all; members read own non-anonymous + lookup own anonymous IDs via complaintOwners
     const complaintsQuery = isManager
-      ? collection(db, 'complaints')
+      ? query(collection(db, 'complaints'), limit(120))
       : query(
           collection(db, 'complaints'),
           where('anonymous', '==', false),
           where('authorUid', '==', uid),
+          limit(100),
         );
     const unsubComplaints = onSnapshot(
       complaintsQuery,
@@ -355,7 +371,7 @@ export function GalleryProvider({ children }: { children: ReactNode }) {
     let unsubAnonOwners = () => {};
     if (!isManager) {
       unsubAnonOwners = onSnapshot(
-        query(collection(db, 'complaintOwners'), where('ownerUid', '==', uid)),
+        query(collection(db, 'complaintOwners'), where('ownerUid', '==', uid), limit(60)),
         (snap) => {
           const ids = snap.docs.map((d) => (d.data() as ComplaintOwnerRecord).complaintId);
           if (ids.length === 0) {
@@ -388,7 +404,7 @@ export function GalleryProvider({ children }: { children: ReactNode }) {
       unsubComplaints();
       unsubAnonOwners();
     };
-  }, [isApproved, isCommittee, isManager, uid]);
+  }, [isApproved, shouldSubscribe, isCommittee, isManager, uid]);
 
   const photos = useMemo(() => {
     const map = new Map<string, GalleryPhotoRecord>();

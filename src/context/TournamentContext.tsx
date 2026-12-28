@@ -18,6 +18,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { db, handleFirestoreError } from '../lib/firebase';
+import { useIdleActivation } from '../hooks/useIdleActivation';
 import { formatDateBnEn } from '../lib/finance';
 import { isClubRole } from '../lib/roles';
 import { useAuth } from './AuthContext';
@@ -248,6 +249,14 @@ export function TournamentProvider({ children }: { children: ReactNode }) {
   const [fixtures, setFixtures] = useState<TournamentFixtureRecord[]>([]);
   const [loading, setLoading] = useState(true);
 
+  const isSportsRole = role === ClubRole.SPORTS_SECRETARY;
+  const shouldSubscribe = useIdleActivation(
+    isApproved,
+    ['/sports/tournaments', '/sports', '/achievements'],
+    isSportsRole,
+    750,
+  );
+
   useEffect(() => {
     if (!isApproved) {
       setTournaments([]);
@@ -255,6 +264,9 @@ export function TournamentProvider({ children }: { children: ReactNode }) {
       setTeamSecretsMap({});
       setFixtures([]);
       setLoading(false);
+      return;
+    }
+    if (!shouldSubscribe) {
       return;
     }
 
@@ -344,7 +356,7 @@ export function TournamentProvider({ children }: { children: ReactNode }) {
       unsubFix();
       unsubSecrets();
     };
-  }, [isApproved, isCommittee]);
+  }, [isApproved, shouldSubscribe, isCommittee]);
 
   const getTournamentById = useCallback(
     (id: string) => tournaments.find((t) => t.id === id),

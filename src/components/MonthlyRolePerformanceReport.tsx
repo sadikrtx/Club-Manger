@@ -13,6 +13,8 @@ import { getLocalTodayIso, toBanglaDigits } from '../lib/format';
 import { downloadReportPdf, downloadReportPng } from '../lib/reportChartCanvas';
 import { ROLE_META, isClubRole } from '../lib/roles';
 import type { RoleChangeHistoryEntry } from '../lib/roleGovernance';
+import { DEMO_CLUB_ID } from '../context/DemoModeContext';
+import { useDemoRichData } from '../demo/demoRichDataContext';
 import type { UniversalReportPayload } from '../types/feed';
 import { OWNER_CLUB_ID } from '../types/platform';
 
@@ -168,6 +170,7 @@ export function MonthlyRolePerformanceReport({
   clubId,
   clubNameBn,
 }: MonthlyRolePerformanceReportProps) {
+  const demoRichData = useDemoRichData();
   const [selectedMonth, setSelectedMonth] = useState(getCurrentMonth());
   const [compareMonth, setCompareMonth] = useState(prevMonthStr(getCurrentMonth()));
   const [loading, setLoading] = useState(true);
@@ -180,6 +183,15 @@ export function MonthlyRolePerformanceReport({
 
   useEffect(() => {
     if (!clubId) return;
+    if (clubId === DEMO_CLUB_ID && demoRichData) {
+      setEntries(demoRichData.entries as unknown as RawEntry[]);
+      setNotices(demoRichData.notices as unknown as RawDoc[]);
+      setPosts(demoRichData.feedPosts as unknown as RawDoc[]);
+      setComments(demoRichData.feedCommentsList as unknown as RawDoc[]);
+      setHistory(demoRichData.roleChangeHistory);
+      setLoading(false);
+      return;
+    }
     let active = true;
     setLoading(true);
     const isOwner = clubId === OWNER_CLUB_ID;
@@ -218,7 +230,7 @@ export function MonthlyRolePerformanceReport({
     return () => {
       active = false;
     };
-  }, [clubId]);
+  }, [clubId, demoRichData]);
 
   const currentStats = useMemo(
     () =>

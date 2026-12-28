@@ -15,7 +15,6 @@ import {
 import { db } from './firebase';
 import {
   calculateFinanceTotals,
-  formatMoney,
   formatMonthLabel,
   getChandaStatusForMonth,
   type MemberChandaLedger,

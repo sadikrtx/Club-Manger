@@ -351,6 +351,10 @@ export interface PlatformSettings {
   landingAboutTitle: string;
   landingAboutBody: string;
   landingUpdateNote: string;
+  landingStatClubs?: number;
+  landingStatMembers?: number;
+  landingStatTransactions?: number;
+  landingStatEvents?: number;
   landingOffTitle: string;
   landingOffMessage: string;
   seoTitle: string;
@@ -407,6 +411,10 @@ export const DEFAULT_PLATFORM_SETTINGS: PlatformSettings = {
   landingAboutBody:
     'ছাত্র সংগঠন, ক্রীড়া ক্লাব, সামাজিক ও মানবিক সংগঠন কিংবা এলাকার যেকোনো কমিটি — সবার দৈনন্দিন কার্যক্রম এক ছাদের নিচে সাজিয়ে রাখার জন্য তৈরি। প্রতিটি ক্লাবের সদস্য তালিকা, হিসাব, নোটিশ, চ্যাট ও পাবলিক পেজ সম্পূর্ণ আলাদাভাবে সংরক্ষিত থাকে।',
   landingUpdateNote: '',
+  landingStatClubs: 0,
+  landingStatMembers: 0,
+  landingStatTransactions: 0,
+  landingStatEvents: 0,
   landingOffTitle: 'শীঘ্রই আসছে নতুন রূপে',
   landingOffMessage:
     'প্ল্যাটফর্মের পাবলিক ল্যান্ডিং পেজটি এখন আপডেটের অধীনে আছে। তবে নিবন্ধিত সকল ক্লাবের সদস্য ও কমিটির লগইন সম্পূর্ণ চালু রয়েছে।',

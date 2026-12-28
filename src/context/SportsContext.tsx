@@ -11,6 +11,7 @@ import {
   collection,
   doc,
   getDoc,
+  limit,
   onSnapshot,
   orderBy,
   query,
@@ -18,6 +19,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { db, handleFirestoreError } from '../lib/firebase';
+import { useIdleActivation } from '../hooks/useIdleActivation';
 import { formatMeetingDateTimeBnEn } from '../lib/datetime';
 import { isClubRole } from '../lib/roles';
 import { useAuth } from './AuthContext';
@@ -222,12 +224,23 @@ export function SportsProvider({ children }: { children: ReactNode }) {
   const [matches, setMatches] = useState<SportsMatchRecord[]>([]);
   const [loading, setLoading] = useState(true);
 
+  const isSportsRole = role === ClubRole.SPORTS_SECRETARY;
+  const shouldSubscribe = useIdleActivation(
+    isApproved,
+    ['/sports', '/gallery', '/achievements', '/calendar'],
+    isSportsRole,
+    650,
+  );
+
   useEffect(() => {
     if (!isApproved) {
       setPlayers([]);
       setTeams([]);
       setMatches([]);
       setLoading(false);
+      return;
+    }
+    if (!shouldSubscribe) {
       return;
     }
 
@@ -242,7 +255,7 @@ export function SportsProvider({ children }: { children: ReactNode }) {
     };
 
     const unsubPlayers = onSnapshot(
-      query(collection(db, 'sportsPlayers'), orderBy('memberName', 'asc')),
+      query(collection(db, 'sportsPlayers'), orderBy('memberName', 'asc'), limit(250)),
       (snap) => {
         setPlayers(snap.docs.map((d) => d.data() as SportsPlayerRecord));
         playersReady = true;
@@ -256,7 +269,7 @@ export function SportsProvider({ children }: { children: ReactNode }) {
     );
 
     const unsubTeams = onSnapshot(
-      query(collection(db, 'sportsTeams'), orderBy('name', 'asc')),
+      query(collection(db, 'sportsTeams'), orderBy('name', 'asc'), limit(120)),
       (snap) => {
         setTeams(snap.docs.map((d) => d.data() as SportsTeamRecord));
         teamsReady = true;
@@ -270,7 +283,7 @@ export function SportsProvider({ children }: { children: ReactNode }) {
     );
 
     const unsubMatches = onSnapshot(
-      query(collection(db, 'sportsMatches'), orderBy('dateTime', 'desc')),
+      query(collection(db, 'sportsMatches'), orderBy('dateTime', 'desc'), limit(200)),
       (snap) => {
         setMatches(snap.docs.map((d) => d.data() as SportsMatchRecord));
         matchesReady = true;
@@ -288,7 +301,7 @@ export function SportsProvider({ children }: { children: ReactNode }) {
       unsubTeams();
       unsubMatches();
     };
-  }, [isApproved]);
+  }, [isApproved, shouldSubscribe]);
 
   const activePlayers = useMemo(
     () => players.filter((p) => !p.removed),

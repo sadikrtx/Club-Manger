@@ -28,9 +28,11 @@ import { LoginSecuritySection } from '../components/LoginSecuritySection';
 import { MemberSocialLinksList } from '../components/MemberSocialIcons';
 import { MemberSocialLinksFields } from '../components/MemberSocialLinksEditor';
 import { markCleanLogout, useAuth } from '../context/AuthContext';
+import { useDemoMode } from '../context/DemoModeContext';
 import { useOptionalMembers } from '../context/MembersContext';
 import { usePlatform } from '../context/PlatformContext';
 import { usePresence } from '../context/PresenceContext';
+import { useDemoRichData } from '../demo/demoRichDataContext';
 import { resolveEffectiveClubId } from '../lib/clubScope';
 import { db, handleFirestoreError } from '../lib/firebase';
 import { getSaveErrorMessage, normalizeEmail } from '../lib/errors';
@@ -59,6 +61,8 @@ interface UserProfilePageProps {
 export function UserProfilePage({ onToast }: UserProfilePageProps) {
   const navigate = useNavigate();
   const { firebaseUser, profile, avatarUrl, logout } = useAuth();
+  const { isDemo, triggerReadOnly } = useDemoMode();
+  const demoRichData = useDemoRichData();
   const { activeClubId } = usePlatform();
   const { showOnlineStatus, setShowOnlineStatus } = usePresence();
   const membersCtx = useOptionalMembers();
@@ -90,6 +94,15 @@ export function UserProfilePage({ onToast }: UserProfilePageProps) {
 
   const currentClubId = resolveEffectiveClubId(activeClubId);
   useEffect(() => {
+    if (isDemo && demoRichData) {
+      const uid = firebaseUser?.uid || '';
+      const emailLower = normalizeEmail(profile?.email || '');
+      const list = demoRichData.roleChangeHistory.filter(
+        (h) => h.targetUid === uid || (emailLower && normalizeEmail(h.targetEmail || '') === emailLower),
+      );
+      setMyRoleHistory(list);
+      return;
+    }
     if (!firebaseUser?.uid || !currentClubId) {
       setMyRoleHistory([]);
       return;
@@ -110,9 +123,20 @@ export function UserProfilePage({ onToast }: UserProfilePageProps) {
       },
       () => setMyRoleHistory([]),
     );
-  }, [firebaseUser?.uid, currentClubId]);
+  }, [firebaseUser?.uid, currentClubId, isDemo, demoRichData, profile?.email]);
 
   useEffect(() => {
+    if (isDemo && demoRichData) {
+      const uid = firebaseUser?.uid || '';
+      const pName = (profile?.name || '').trim();
+      setMyPostCount(
+        demoRichData.feedPosts.filter((p) => p.authorUid === uid || (pName && p.authorName === pName)).length,
+      );
+      setMyCommentCount(
+        demoRichData.feedCommentsList.filter((c) => c.authorUid === uid || (pName && c.authorName === pName)).length,
+      );
+      return;
+    }
     if (!firebaseUser?.uid) {
       setMyPostCount(0);
       setMyCommentCount(0);
@@ -132,7 +156,7 @@ export function UserProfilePage({ onToast }: UserProfilePageProps) {
       uPosts();
       uComments();
     };
-  }, [firebaseUser?.uid]);
+  }, [firebaseUser?.uid, isDemo, demoRichData, profile?.name]);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const quickPhotoInputRef = useRef<HTMLInputElement>(null);
@@ -142,7 +166,6 @@ export function UserProfilePage({ onToast }: UserProfilePageProps) {
   const role = isClubRole(profile.role) ? profile.role : ClubRole.MEMBER;
   const roleMeta = ROLE_META[role];
   const RoleIcon = roleMeta.icon;
-  const isPresident = role === ClubRole.PRESIDENT;
   const hasSavedPhoto = Boolean(profile.hasPhoto && avatarUrl && !imgBroken);
   const myEmail = normalizeEmail(profile.email || firebaseUser.email || '');
   const linkedMember = myEmail
@@ -242,6 +265,10 @@ export function UserProfilePage({ onToast }: UserProfilePageProps) {
   const handleQuickPhotoUpload = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     if (!file) return;
 
     setPhotoBusy(true);
@@ -279,6 +306,10 @@ export function UserProfilePage({ onToast }: UserProfilePageProps) {
 
   const handleSave = async (e: FormEvent) => {
     e.preventDefault();
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     setFormError(null);
 
     const cleanName = name.trim();

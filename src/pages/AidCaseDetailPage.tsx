@@ -16,7 +16,6 @@ import {
   ShieldCheck,
   UserCheck,
 } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
 import { useRoleView } from '../context/RoleViewContext';
 import { useFinance } from '../context/FinanceContext';
 import { useSocial } from '../context/SocialContext';
@@ -51,7 +50,6 @@ import { Toast, type ToastMessage } from '../components/Toast';
 
 export function AidCaseDetailPage() {
   const { caseId } = useParams<{ caseId: string }>();
-  const { profile } = useAuth();
   const { effectiveRole } = useRoleView();
   const { canManageFinance, isPresident, getFundName } = useFinance();
   const {

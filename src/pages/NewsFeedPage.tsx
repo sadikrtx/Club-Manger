@@ -17,6 +17,7 @@ import { useSports } from '../context/SportsContext';
 import { useTournament } from '../context/TournamentContext';
 import { useClubAccess } from '../lib/accessControl';
 import { loadClubReportDataset } from '../lib/allReports';
+import { useDemoRichData } from '../demo/demoRichDataContext';
 import { buildOwnerMonthlyReport } from '../lib/clubFeed';
 import { AccountStatus } from '../types/club';
 import { OWNER_CLUB_ID, OWNER_CLUB_SLUG } from '../types/platform';
@@ -46,6 +47,7 @@ function OwnerFeedReportBridge({
   const { items: inventoryItems, issues: inventoryIssues } = useInventory();
   const { meetings, attendanceByMeeting, notices } = useNoticeMeeting();
   const { awards } = useGallery();
+  const demoRichData = useDemoRichData();
   const clubAccess = useClubAccess(clubId, userRole, firebaseUser?.uid);
 
   const buildMonthlyReport = useCallback(
@@ -65,6 +67,16 @@ function OwnerFeedReportBridge({
     () =>
       loadClubReportDataset({
         clubId,
+        demoData: demoRichData
+          ? {
+              campaigns: demoRichData.campaigns,
+              donations: demoRichData.campaignDonations,
+              attendance: demoRichData.attendanceRecords,
+              honors: demoRichData.monthlyHonors,
+              reliefDrives: demoRichData.reliefDrives,
+              posts: demoRichData.feedPosts,
+            }
+          : null,
         ownerRaw: {
           funds,
           entries,
@@ -88,6 +100,7 @@ function OwnerFeedReportBridge({
       }),
     [
       clubId,
+      demoRichData,
       funds,
       entries,
       members,

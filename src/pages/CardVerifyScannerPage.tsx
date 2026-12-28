@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { Html5Qrcode } from 'html5-qrcode';
+import type { Html5Qrcode } from 'html5-qrcode';
 import {
   Camera,
   CameraOff,
@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
+import { useDemoMode } from '../context/DemoModeContext';
 import { useCardApplication } from '../context/CardApplicationContext';
 import { useFinance } from '../context/FinanceContext';
 import { useMembers } from '../context/MembersContext';
@@ -38,6 +39,7 @@ interface VerifyOutcome {
 }
 
 export function CardVerifyScannerPage() {
+  const { isDemo } = useDemoMode();
   const { isCommittee } = useCardApplication();
   const { members, photoMap } = useMembers();
   const { chandaLedgers, chandaSettings } = useFinance();
@@ -101,6 +103,18 @@ export function CardVerifyScannerPage() {
       return;
     }
 
+    if (isDemo) {
+      const matched =
+        members.find((m) => token.includes(m.memberNumber) || token.includes(m.id)) ||
+        members[0] ||
+        null;
+      if (matched) {
+        setOutcome({ kind: 'valid', publicRecord: null, member: matched });
+      } else {
+        setOutcome({ kind: 'invalid', message: 'এই কার্ডটি আর বৈধ নয়' });
+      }
+      return;
+    }
     setChecking(true);
     try {
       const snap = await getDoc(doc(db, 'memberCardVerify', token));
@@ -129,6 +143,7 @@ export function CardVerifyScannerPage() {
     await stopCamera();
 
     try {
+      const { Html5Qrcode } = await import('html5-qrcode');
       const qr = new Html5Qrcode('bgsc-qr-reader');
       scannerRef.current = qr;
       await qr.start(

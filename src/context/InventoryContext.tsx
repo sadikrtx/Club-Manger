@@ -11,6 +11,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  limit,
   onSnapshot,
   orderBy,
   query,
@@ -18,6 +19,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { db, handleFirestoreError } from '../lib/firebase';
+import { useIdleActivation } from '../hooks/useIdleActivation';
 import { isClubRole } from '../lib/roles';
 import { useClubAccess } from '../lib/accessControl';
 import { useAuth } from './AuthContext';
@@ -213,6 +215,14 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
   const [buyList, setBuyList] = useState<InventoryBuyListItemRecord[]>([]);
   const [loading, setLoading] = useState(true);
 
+  const isSportsRole = role === ClubRole.SPORTS_SECRETARY;
+  const shouldSubscribe = useIdleActivation(
+    isApproved,
+    ['/sports/inventory', '/sports', '/more'],
+    isSportsRole,
+    750,
+  );
+
   useEffect(() => {
     if (!isApproved) {
       setItems([]);
@@ -225,6 +235,9 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
       setLoading(false);
       return;
     }
+    if (!shouldSubscribe) {
+      return;
+    }
 
     setLoading(true);
     let itemsReady = false;
@@ -234,7 +247,7 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
     };
 
     const unsubItems = onSnapshot(
-      query(collection(db, 'inventoryItems'), orderBy('name', 'asc')),
+      query(collection(db, 'inventoryItems'), orderBy('name', 'asc'), limit(250)),
       (snap) => {
         setItems(snap.docs.map((d) => d.data() as InventoryItemRecord));
         itemsReady = true;
@@ -248,7 +261,7 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
     );
 
     const unsubPhotos = onSnapshot(
-      collection(db, 'inventoryItemPhotos'),
+      query(collection(db, 'inventoryItemPhotos'), limit(250)),
       (snap) => {
         const next: Record<string, string> = {};
         snap.docs.forEach((d) => {
@@ -261,7 +274,7 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
     );
 
     const unsubIssues = onSnapshot(
-      query(collection(db, 'inventoryIssues'), orderBy('createdAt', 'desc')),
+      query(collection(db, 'inventoryIssues'), orderBy('createdAt', 'desc'), limit(300)),
       (snap) => {
         setIssues(snap.docs.map((d) => d.data() as InventoryIssueRecord));
         issuesReady = true;
@@ -275,7 +288,7 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
     );
 
     const unsubPurchases = onSnapshot(
-      query(collection(db, 'inventoryPurchases'), orderBy('date', 'desc')),
+      query(collection(db, 'inventoryPurchases'), orderBy('date', 'desc'), limit(200)),
       (snap) => {
         setPurchases(snap.docs.map((d) => d.data() as InventoryPurchaseRecord));
       },
@@ -283,7 +296,7 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
     );
 
     const unsubRepairs = onSnapshot(
-      query(collection(db, 'inventoryRepairs'), orderBy('date', 'desc')),
+      query(collection(db, 'inventoryRepairs'), orderBy('date', 'desc'), limit(200)),
       (snap) => {
         setRepairs(snap.docs.map((d) => d.data() as InventoryRepairRecord));
       },
@@ -291,7 +304,7 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
     );
 
     const unsubAdj = onSnapshot(
-      query(collection(db, 'inventoryAdjustments'), orderBy('createdAt', 'desc')),
+      query(collection(db, 'inventoryAdjustments'), orderBy('createdAt', 'desc'), limit(200)),
       (snap) => {
         setAdjustments(snap.docs.map((d) => d.data() as InventoryAdjustmentRecord));
       },
@@ -299,7 +312,7 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
     );
 
     const unsubBuyList = onSnapshot(
-      query(collection(db, 'inventoryBuyList'), orderBy('createdAt', 'desc')),
+      query(collection(db, 'inventoryBuyList'), orderBy('createdAt', 'desc'), limit(200)),
       (snap) => {
         setBuyList(snap.docs.map((d) => d.data() as InventoryBuyListItemRecord));
       },
@@ -315,7 +328,7 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
       unsubAdj();
       unsubBuyList();
     };
-  }, [isApproved]);
+  }, [isApproved, shouldSubscribe]);
 
   const activeItems = useMemo(() => items.filter((it) => !it.archived), [items]);
   const openIssues = useMemo(
