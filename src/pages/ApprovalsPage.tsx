@@ -155,6 +155,16 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
     return Math.max(fromUsers, bootstrapState?.presidentCount ?? 1);
   }, [approvedUsers, bootstrapState?.presidentCount]);
 
+  const currentRoleModalOccupant = useMemo(() => {
+    if (!roleModalTarget || !SINGLE_SEAT_ROLES.includes(roleModalNext)) return null;
+    if (roleModalNext === ClubRole.PRESIDENT) return null;
+    return (
+      approvedUsers.find(
+        (u) => u.uid !== roleModalTarget.uid && u.role === roleModalNext,
+      ) || null
+    );
+  }, [approvedUsers, roleModalNext, roleModalTarget]);
+
   if (!firebaseUser || !profile || effectiveRole !== ClubRole.PRESIDENT) {
     return null;
   }
@@ -293,16 +303,6 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
     setRoleModalElectionRef('');
     setRoleModalError(null);
   };
-
-  const currentRoleModalOccupant = useMemo(() => {
-    if (!roleModalTarget || !SINGLE_SEAT_ROLES.includes(roleModalNext)) return null;
-    if (roleModalNext === ClubRole.PRESIDENT) return null;
-    return (
-      approvedUsers.find(
-        (u) => u.uid !== roleModalTarget.uid && u.role === roleModalNext,
-      ) || null
-    );
-  }, [approvedUsers, roleModalNext, roleModalTarget]);
 
   const handleConfirmRoleChange = async (e: FormEvent) => {
     e.preventDefault();

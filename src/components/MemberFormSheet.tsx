@@ -14,8 +14,11 @@ import {
   type MemberBloodGroup,
   type MemberFormInput,
   type MemberRecord,
+  type MemberSocialLinks,
 } from '../types/club';
 import { BanglaDateInput } from './BanglaDateInput';
+import { MemberSocialLinksFields } from './MemberSocialLinksEditor';
+import { validateSocialLinksInput } from '../lib/socialLinks';
 
 interface MemberFormSheetProps {
   open: boolean;
@@ -61,6 +64,19 @@ export function MemberFormSheet({
   const [formError, setFormError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [duplicateMatch, setDuplicateMatch] = useState<MemberRecord | null>(null);
+  const [socialLinks, setSocialLinks] = useState<MemberSocialLinks>({
+    whatsapp: '',
+    showWhatsapp: true,
+    facebook: '',
+    showFacebook: true,
+    instagram: '',
+    showInstagram: true,
+    other: '',
+    showOther: true,
+  });
+  const [socialErrors, setSocialErrors] = useState<
+    Partial<Record<'whatsapp' | 'facebook' | 'instagram' | 'other', string>>
+  >({});
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -77,6 +93,16 @@ export function MemberFormSheet({
       setRole(editingMember.role || ClubRole.MEMBER);
       setNote(initialNote || '');
       setPhotoDataUrl(initialPhotoUrl || null);
+      setSocialLinks({
+        whatsapp: editingMember.socialLinks?.whatsapp || '',
+        showWhatsapp: editingMember.socialLinks?.showWhatsapp !== false,
+        facebook: editingMember.socialLinks?.facebook || '',
+        showFacebook: editingMember.socialLinks?.showFacebook !== false,
+        instagram: editingMember.socialLinks?.instagram || '',
+        showInstagram: editingMember.socialLinks?.showInstagram !== false,
+        other: editingMember.socialLinks?.other || '',
+        showOther: editingMember.socialLinks?.showOther !== false,
+      });
     } else {
       setName('');
       setMobile('');
@@ -88,6 +114,16 @@ export function MemberFormSheet({
       setRole(defaultRole || ClubRole.MEMBER);
       setNote('');
       setPhotoDataUrl(null);
+      setSocialLinks({
+        whatsapp: '',
+        showWhatsapp: true,
+        facebook: '',
+        showFacebook: true,
+        instagram: '',
+        showInstagram: true,
+        other: '',
+        showOther: true,
+      });
     }
     setPhotoChanged(false);
     setPhotoRemoved(false);
@@ -95,6 +131,7 @@ export function MemberFormSheet({
     setSaving(false);
     setFormError(null);
     setFieldErrors({});
+    setSocialErrors({});
     setDuplicateMatch(null);
   }, [open, editingMember, defaultRole, initialPhotoUrl, initialNote]);
 
@@ -142,6 +179,7 @@ export function MemberFormSheet({
       photoDataUrl: photoRemoved ? null : photoDataUrl,
       photoChanged,
       photoRemoved,
+      socialLinks,
     };
 
     try {
@@ -191,6 +229,15 @@ export function MemberFormSheet({
     }
     if (role === ClubRole.PRESIDENT && existingPresident) {
       nextErrors.role = 'সভাপতি ইতিমধ্যেই নির্ধারিত আছেন। পদবি হস্তান্তর অনুমোদন পাতা থেকে করুন।';
+    }
+    const nextSocialErrs = validateSocialLinksInput(socialLinks);
+    setSocialErrors(nextSocialErrs);
+    if (Object.keys(nextSocialErrs).length > 0) {
+      const firstSocialErr = Object.values(nextSocialErrs)[0];
+      if (firstSocialErr && !Object.keys(nextErrors).length) {
+        setFormError(firstSocialErr);
+        return;
+      }
     }
 
     if (Object.keys(nextErrors).length > 0) {
@@ -586,6 +633,25 @@ export function MemberFormSheet({
             onChange={(e) => setNote(e.target.value)}
             placeholder="যেমন: রক্তদানে নিয়মিত আগ্রহী, স্বেচ্ছাসেবী কাজে অভিজ্ঞ।"
             className="w-full rounded-2xl border border-[#065F46]/15 bg-white px-4 py-3 text-base leading-relaxed text-[#10231C] placeholder:text-[#47635A]/60 focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
+          />
+        </div>
+
+        {/* Social & Contact Links */}
+        <div className="space-y-2.5 border-t border-[#065F46]/10 pt-4">
+          <div>
+            <h3 className="text-sm font-bold text-[#10231C]">সোশ্যাল ও যোগাযোগ লিংক (ঐচ্ছিক)</h3>
+            <p className="text-xs text-[#47635A]">
+              যে লিংকগুলো যুক্ত ও দৃশ্যমান থাকবে, শুধু সেগুলোর আইকন সদস্য তালিকায় দেখাবে।
+            </p>
+          </div>
+          <MemberSocialLinksFields
+            value={socialLinks}
+            onChange={(next) => {
+              setSocialLinks(next);
+              setSocialErrors({});
+            }}
+            errors={socialErrors}
+            disabled={saving}
           />
         </div>
       </form>

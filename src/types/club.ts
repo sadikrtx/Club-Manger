@@ -180,6 +180,17 @@ export const MEMBER_FIELD_LIMITS = {
   PHOTO_DATA_URL_MAX: 220000,
 } as const;
 
+export interface MemberSocialLinks {
+  whatsapp?: string;
+  showWhatsapp?: boolean;
+  facebook?: string;
+  showFacebook?: boolean;
+  instagram?: string;
+  showInstagram?: boolean;
+  other?: string;
+  showOther?: boolean;
+}
+
 export interface MemberRecord {
   id: string;
   memberNumber: string;
@@ -196,6 +207,7 @@ export interface MemberRecord {
   role: ClubRole;
   status: MemberStatus;
   hasPhoto: boolean;
+  socialLinks?: MemberSocialLinks;
   createdBy: string;
   updatedBy: string;
   createdAt?: Timestamp;
@@ -222,6 +234,7 @@ export interface MemberFormInput {
   photoDataUrl: string | null;
   photoChanged: boolean;
   photoRemoved: boolean;
+  socialLinks?: MemberSocialLinks;
 }
 
 export type LoginGate = 'member' | 'committee';

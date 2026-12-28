@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import QRCode from 'qrcode';
 import {
@@ -38,10 +38,13 @@ import {
   MessageCircle,
   Newspaper,
   Package,
+  Pencil,
+  Phone,
   Plus,
   Search,
   Send,
   Settings,
+  Share2,
   ShieldCheck,
   Sparkles,
   Trophy,
@@ -66,23 +69,76 @@ import {
   where,
   writeBatch,
 } from 'firebase/firestore';
+import { TabSkeleton } from '../components/AppLoading';
+import { BottomSheet } from '../components/BottomSheet';
 import { BrandMark } from '../components/BrandMark';
-import { ClubFeedView } from '../components/ClubFeedView';
 import { ClubInviteTools } from '../components/ClubInviteTools';
 import { ClubSwitcher } from '../components/ClubSwitcher';
-import { MonthlyRolePerformanceReport } from '../components/MonthlyRolePerformanceReport';
-import { TenantRoleHistoryAndTransfer } from '../components/TenantRoleHistoryAndTransfer';
+import { MemberSocialIcons, MemberSocialLinksList } from '../components/MemberSocialIcons';
+import { MemberSocialLinksFields } from '../components/MemberSocialLinksEditor';
+import { MonthlyReportChartCard } from '../components/MonthlyReportChartCard';
 import { XadikFooter } from '../components/XadikFooter';
-import { TenantClubProfileAndToolsSection } from '../components/tenant/TenantClubProfileAndToolsSection';
-import { TenantCommunityGrowthSection } from '../components/tenant/TenantCommunityGrowthSection';
 import { TenantDashboardHomeExtras } from '../components/tenant/TenantDashboardHomeExtras';
-import { TenantDocsAssetsSection } from '../components/tenant/TenantDocsAssetsSection';
-import { TenantElectionGalleryCardSection } from '../components/tenant/TenantElectionGalleryCardSection';
-import { TenantFinanceHubSection } from '../components/tenant/TenantFinanceHubSection';
-import { TenantInventorySocialSection } from '../components/tenant/TenantInventorySocialSection';
-import { TenantMeetingsEventsSection } from '../components/tenant/TenantMeetingsEventsSection';
-import { TenantPlanOpsSection } from '../components/tenant/TenantPlanOpsSection';
-import { TenantSportsTournamentSection } from '../components/tenant/TenantSportsTournamentSection';
+
+// Lazy-loaded heavy workspace tabs (split off initial mobile dashboard bundle)
+const ClubFeedView = lazy(() =>
+  import('../components/ClubFeedView').then((m) => ({ default: m.ClubFeedView })),
+);
+const MonthlyRolePerformanceReport = lazy(() =>
+  import('../components/MonthlyRolePerformanceReport').then((m) => ({
+    default: m.MonthlyRolePerformanceReport,
+  })),
+);
+const TenantRoleHistoryAndTransfer = lazy(() =>
+  import('../components/TenantRoleHistoryAndTransfer').then((m) => ({
+    default: m.TenantRoleHistoryAndTransfer,
+  })),
+);
+const TenantClubProfileAndToolsSection = lazy(() =>
+  import('../components/tenant/TenantClubProfileAndToolsSection').then((m) => ({
+    default: m.TenantClubProfileAndToolsSection,
+  })),
+);
+const TenantCommunityGrowthSection = lazy(() =>
+  import('../components/tenant/TenantCommunityGrowthSection').then((m) => ({
+    default: m.TenantCommunityGrowthSection,
+  })),
+);
+const TenantDocsAssetsSection = lazy(() =>
+  import('../components/tenant/TenantDocsAssetsSection').then((m) => ({
+    default: m.TenantDocsAssetsSection,
+  })),
+);
+const TenantElectionGalleryCardSection = lazy(() =>
+  import('../components/tenant/TenantElectionGalleryCardSection').then((m) => ({
+    default: m.TenantElectionGalleryCardSection,
+  })),
+);
+const TenantFinanceHubSection = lazy(() =>
+  import('../components/tenant/TenantFinanceHubSection').then((m) => ({
+    default: m.TenantFinanceHubSection,
+  })),
+);
+const TenantInventorySocialSection = lazy(() =>
+  import('../components/tenant/TenantInventorySocialSection').then((m) => ({
+    default: m.TenantInventorySocialSection,
+  })),
+);
+const TenantMeetingsEventsSection = lazy(() =>
+  import('../components/tenant/TenantMeetingsEventsSection').then((m) => ({
+    default: m.TenantMeetingsEventsSection,
+  })),
+);
+const TenantPlanOpsSection = lazy(() =>
+  import('../components/tenant/TenantPlanOpsSection').then((m) => ({
+    default: m.TenantPlanOpsSection,
+  })),
+);
+const TenantSportsTournamentSection = lazy(() =>
+  import('../components/tenant/TenantSportsTournamentSection').then((m) => ({
+    default: m.TenantSportsTournamentSection,
+  })),
+);
 import {
   canSeeTenantTab,
   type TenantElectionOrPoll,
@@ -99,6 +155,7 @@ import {
 import { markCleanLogout, useAuth } from '../context/AuthContext';
 import { usePlatform } from '../context/PlatformContext';
 import { db } from '../lib/firebase';
+import { buildTenantMonthlyReport } from '../lib/clubFeed';
 import { deriveClubMonogram, deriveMemberPrefix } from '../lib/clubBranding';
 import { getCurrentMonth } from '../lib/finance';
 import { toBanglaDigits } from '../lib/format';
@@ -106,7 +163,13 @@ import { getTodayIso } from '../lib/members';
 import { syncPublicClubSnapshot } from '../lib/publicClubSync';
 import { isCommitteeRole } from '../lib/rolePermissions';
 import { ROLE_META, ROLE_ORDER, isClubRole } from '../lib/roles';
-import { ClubRole } from '../types/club';
+import {
+  matchesMemberSearch,
+  normalizeSocialLinksForSave,
+  resolveMemberSocialLinks,
+  validateSocialLinksInput,
+} from '../lib/socialLinks';
+import { ClubRole, MEMBER_BLOOD_GROUPS, type MemberSocialLinks } from '../types/club';
 import {
   CLUB_TYPE_LABELS,
   SUBSCRIPTION_STATUS_LABELS,
@@ -150,6 +213,7 @@ export function TenantClubWorkspacePage() {
   const sellModeEnabled = Boolean(platformSettings.sellModeEnabled);
 
   const [tab, setTab] = useState<TenantTab>('home');
+  const [visitedTabs, setVisitedTabs] = useState<Record<string, boolean>>({});
   const [noticeSubTab, setNoticeSubTab] = useState<'notices' | 'meetings'>('notices');
   const [sportsSubTab, setSportsSubTab] = useState<'matches' | 'tournaments'>('matches');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -179,6 +243,15 @@ export function TenantClubWorkspacePage() {
   const [myQrDataUrl, setMyQrDataUrl] = useState('');
   const [clubSearchQuery, setClubSearchQuery] = useState('');
   const [memberSearch, setMemberSearch] = useState('');
+  const [memberRoleFilter, setMemberRoleFilter] = useState<'all' | 'committee' | 'member'>('all');
+  const [memberBloodFilter, setMemberBloodFilter] = useState<string>('all');
+  const [selectedTenantMember, setSelectedTenantMember] = useState<TenantMember | null>(null);
+  const [socialEditing, setSocialEditing] = useState(false);
+  const [socialDraft, setSocialDraft] = useState<MemberSocialLinks>({});
+  const [socialErrors, setSocialErrors] = useState<
+    Partial<Record<'whatsapp' | 'facebook' | 'instagram' | 'other', string>>
+  >({});
+  const [socialSaving, setSocialSaving] = useState(false);
   const [appRoleSelections, setAppRoleSelections] = useState<Record<string, ClubRole>>({});
   const [joinRoleSelections, setJoinRoleSelections] = useState<Record<string, ClubRole>>({});
 
@@ -227,7 +300,12 @@ export function TenantClubWorkspacePage() {
     setThresholdInput(String(activeClub.approvalThreshold ?? 500));
   }, [activeClub]);
 
-  // Live tenant-scoped listeners — reset immediately when activeClubId changes to prevent cross-club flash
+  // Track visited tabs so heavy collection listeners only mount when first opened
+  useEffect(() => {
+    setVisitedTabs((prev) => (prev[tab] ? prev : { ...prev, [tab]: true }));
+  }, [tab]);
+
+  // Live core tenant-scoped listeners — reset immediately when activeClubId changes to prevent cross-club flash
   useEffect(() => {
     setMembers([]);
     setApplications([]);
@@ -247,6 +325,7 @@ export function TenantClubWorkspacePage() {
     setExpenseRequests([]);
     setMessages([]);
     setCommitteeMessages([]);
+    setVisitedTabs({ [tab]: true });
     setChatRoom('general');
     setClubSearchQuery('');
     setMemberSearch('');
@@ -347,95 +426,6 @@ export function TenantClubWorkspacePage() {
       () => setEvents([]),
     );
 
-    const uSports = onSnapshot(
-      query(collection(db, clubPath, 'sports'), limit(60)),
-      (snap) => {
-        setSportsMatches(
-          snap.docs
-            .map((d) => ({ id: d.id, ...(d.data() as Omit<TenantSportMatch, 'id'>) }))
-            .filter((x) => !x.clubId || x.clubId === activeClubId)
-            .sort(byCreatedDesc),
-        );
-      },
-      () => setSportsMatches([]),
-    );
-
-    const uTournaments = onSnapshot(
-      query(collection(db, clubPath, 'tournaments'), limit(30)),
-      (snap) => {
-        setTournaments(
-          snap.docs
-            .map((d) => ({ id: d.id, ...(d.data() as Omit<TenantTournament, 'id'>) }))
-            .filter((x) => !x.clubId || x.clubId === activeClubId)
-            .sort(byCreatedDesc),
-        );
-      },
-      () => setTournaments([]),
-    );
-
-    const uInventory = onSnapshot(
-      query(collection(db, clubPath, 'inventory'), limit(100)),
-      (snap) => {
-        setInventory(
-          snap.docs
-            .map((d) => ({ id: d.id, ...(d.data() as Omit<TenantInventoryItem, 'id'>) }))
-            .filter((x) => !x.clubId || x.clubId === activeClubId)
-            .sort(byCreatedDesc),
-        );
-      },
-      () => setInventory([]),
-    );
-
-    const uSocial = onSnapshot(
-      query(collection(db, clubPath, 'social'), limit(60)),
-      (snap) => {
-        setSocialItems(
-          snap.docs
-            .map((d) => ({ id: d.id, ...(d.data() as Omit<TenantSocialRecord, 'id'>) }))
-            .filter((x) => !x.clubId || x.clubId === activeClubId)
-            .sort(byCreatedDesc),
-        );
-      },
-      () => setSocialItems([]),
-    );
-
-    const uElections = onSnapshot(
-      query(collection(db, clubPath, 'elections'), limit(30)),
-      (snap) => {
-        setElectionsOnly(
-          snap.docs
-            .map((d) => ({ id: d.id, ...(d.data() as Omit<TenantElectionOrPoll, 'id'>) }))
-            .filter((x) => !x.clubId || x.clubId === activeClubId),
-        );
-      },
-      () => setElectionsOnly([]),
-    );
-
-    const uPolls = onSnapshot(
-      query(collection(db, clubPath, 'polls'), limit(40)),
-      (snap) => {
-        setPollsOnly(
-          snap.docs
-            .map((d) => ({ id: d.id, ...(d.data() as Omit<TenantElectionOrPoll, 'id'>) }))
-            .filter((x) => !x.clubId || x.clubId === activeClubId),
-        );
-      },
-      () => setPollsOnly([]),
-    );
-
-    const uGallery = onSnapshot(
-      query(collection(db, clubPath, 'gallery'), limit(80)),
-      (snap) => {
-        setGallery(
-          snap.docs
-            .map((d) => ({ id: d.id, ...(d.data() as Omit<TenantGalleryItem, 'id'>) }))
-            .filter((x) => !x.clubId || x.clubId === activeClubId)
-            .sort(byCreatedDesc),
-        );
-      },
-      () => setGallery([]),
-    );
-
     const uExpReq = onSnapshot(
       query(collection(db, clubPath, 'expenseRequests'), limit(60)),
       (snap) => {
@@ -447,28 +437,6 @@ export function TenantClubWorkspacePage() {
         );
       },
       () => setExpenseRequests([]),
-    );
-
-    const uChat = onSnapshot(
-      query(
-        collection(db, clubPath, 'chatMessages'),
-        orderBy('createdAt', 'desc'),
-        limit(120),
-      ),
-      (snap) => {
-        setMessages(
-          snap.docs
-            .map((d) => ({ id: d.id, ...(d.data() as Omit<TenantChatMessage, 'id'>) }))
-            .filter((x) => !x.clubId || x.clubId === activeClubId)
-            .sort((a, b) => {
-              const am = a.createdAt?.toMillis?.() ?? Number.MAX_SAFE_INTEGER;
-              const bm = b.createdAt?.toMillis?.() ?? Number.MAX_SAFE_INTEGER;
-              if (am !== bm) return am - bm;
-              return a.id.localeCompare(b.id);
-            }),
-        );
-      },
-      () => setMessages([]),
     );
 
     const uJoins = onSnapshot(
@@ -496,18 +464,187 @@ export function TenantClubWorkspacePage() {
       uNotices();
       uMeetings();
       uEvents();
-      uSports();
-      uTournaments();
-      uInventory();
-      uSocial();
-      uElections();
-      uPolls();
-      uGallery();
       uExpReq();
-      uChat();
       uJoins();
     };
   }, [firebaseUser, activeClubId]);
+
+  const needSports =
+    tab === 'sports' ||
+    tab === 'tournaments' ||
+    tab === 'calendar' ||
+    tab === 'insights' ||
+    tab === 'committee' ||
+    Boolean(visitedTabs.sports) ||
+    Boolean(visitedTabs.tournaments) ||
+    Boolean(visitedTabs.calendar) ||
+    Boolean(visitedTabs.insights) ||
+    Boolean(visitedTabs.committee);
+  const needInventory = tab === 'inventory' || Boolean(visitedTabs.inventory);
+  const needSocial =
+    tab === 'social' ||
+    tab === 'relief' ||
+    tab === 'training' ||
+    Boolean(visitedTabs.social) ||
+    Boolean(visitedTabs.relief) ||
+    Boolean(visitedTabs.training);
+  const needElections =
+    tab === 'elections' ||
+    tab === 'polls' ||
+    Boolean(visitedTabs.elections) ||
+    Boolean(visitedTabs.polls);
+  const needGallery = tab === 'gallery' || Boolean(visitedTabs.gallery);
+  const needChat = tab === 'chat' || Boolean(visitedTabs.chat);
+
+  // Lazy on-demand listeners: only subscribe once the user actually opens the tab
+  useEffect(() => {
+    if (!firebaseUser || !activeClubId || !needSports) return;
+    const clubPath = `clubs/${activeClubId}`;
+    const byCreatedDesc = <T extends { createdAt?: { toMillis?: () => number } }>(a: T, b: T) =>
+      (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0);
+    const uSports = onSnapshot(
+      query(collection(db, clubPath, 'sports'), limit(60)),
+      (snap) => {
+        setSportsMatches(
+          snap.docs
+            .map((d) => ({ id: d.id, ...(d.data() as Omit<TenantSportMatch, 'id'>) }))
+            .filter((x) => !x.clubId || x.clubId === activeClubId)
+            .sort(byCreatedDesc),
+        );
+      },
+      () => setSportsMatches([]),
+    );
+    const uTournaments = onSnapshot(
+      query(collection(db, clubPath, 'tournaments'), limit(30)),
+      (snap) => {
+        setTournaments(
+          snap.docs
+            .map((d) => ({ id: d.id, ...(d.data() as Omit<TenantTournament, 'id'>) }))
+            .filter((x) => !x.clubId || x.clubId === activeClubId)
+            .sort(byCreatedDesc),
+        );
+      },
+      () => setTournaments([]),
+    );
+    return () => {
+      uSports();
+      uTournaments();
+    };
+  }, [firebaseUser, activeClubId, needSports]);
+
+  useEffect(() => {
+    if (!firebaseUser || !activeClubId || !needInventory) return;
+    const clubPath = `clubs/${activeClubId}`;
+    const byCreatedDesc = <T extends { createdAt?: { toMillis?: () => number } }>(a: T, b: T) =>
+      (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0);
+    return onSnapshot(
+      query(collection(db, clubPath, 'inventory'), limit(100)),
+      (snap) => {
+        setInventory(
+          snap.docs
+            .map((d) => ({ id: d.id, ...(d.data() as Omit<TenantInventoryItem, 'id'>) }))
+            .filter((x) => !x.clubId || x.clubId === activeClubId)
+            .sort(byCreatedDesc),
+        );
+      },
+      () => setInventory([]),
+    );
+  }, [firebaseUser, activeClubId, needInventory]);
+
+  useEffect(() => {
+    if (!firebaseUser || !activeClubId || !needSocial) return;
+    const clubPath = `clubs/${activeClubId}`;
+    const byCreatedDesc = <T extends { createdAt?: { toMillis?: () => number } }>(a: T, b: T) =>
+      (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0);
+    return onSnapshot(
+      query(collection(db, clubPath, 'social'), limit(60)),
+      (snap) => {
+        setSocialItems(
+          snap.docs
+            .map((d) => ({ id: d.id, ...(d.data() as Omit<TenantSocialRecord, 'id'>) }))
+            .filter((x) => !x.clubId || x.clubId === activeClubId)
+            .sort(byCreatedDesc),
+        );
+      },
+      () => setSocialItems([]),
+    );
+  }, [firebaseUser, activeClubId, needSocial]);
+
+  useEffect(() => {
+    if (!firebaseUser || !activeClubId || !needElections) return;
+    const clubPath = `clubs/${activeClubId}`;
+    const uElections = onSnapshot(
+      query(collection(db, clubPath, 'elections'), limit(30)),
+      (snap) => {
+        setElectionsOnly(
+          snap.docs
+            .map((d) => ({ id: d.id, ...(d.data() as Omit<TenantElectionOrPoll, 'id'>) }))
+            .filter((x) => !x.clubId || x.clubId === activeClubId),
+        );
+      },
+      () => setElectionsOnly([]),
+    );
+    const uPolls = onSnapshot(
+      query(collection(db, clubPath, 'polls'), limit(40)),
+      (snap) => {
+        setPollsOnly(
+          snap.docs
+            .map((d) => ({ id: d.id, ...(d.data() as Omit<TenantElectionOrPoll, 'id'>) }))
+            .filter((x) => !x.clubId || x.clubId === activeClubId),
+        );
+      },
+      () => setPollsOnly([]),
+    );
+    return () => {
+      uElections();
+      uPolls();
+    };
+  }, [firebaseUser, activeClubId, needElections]);
+
+  useEffect(() => {
+    if (!firebaseUser || !activeClubId || !needGallery) return;
+    const clubPath = `clubs/${activeClubId}`;
+    const byCreatedDesc = <T extends { createdAt?: { toMillis?: () => number } }>(a: T, b: T) =>
+      (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0);
+    return onSnapshot(
+      query(collection(db, clubPath, 'gallery'), limit(80)),
+      (snap) => {
+        setGallery(
+          snap.docs
+            .map((d) => ({ id: d.id, ...(d.data() as Omit<TenantGalleryItem, 'id'>) }))
+            .filter((x) => !x.clubId || x.clubId === activeClubId)
+            .sort(byCreatedDesc),
+        );
+      },
+      () => setGallery([]),
+    );
+  }, [firebaseUser, activeClubId, needGallery]);
+
+  useEffect(() => {
+    if (!firebaseUser || !activeClubId || !needChat) return;
+    const clubPath = `clubs/${activeClubId}`;
+    return onSnapshot(
+      query(
+        collection(db, clubPath, 'chatMessages'),
+        orderBy('createdAt', 'desc'),
+        limit(120),
+      ),
+      (snap) => {
+        setMessages(
+          snap.docs
+            .map((d) => ({ id: d.id, ...(d.data() as Omit<TenantChatMessage, 'id'>) }))
+            .filter((x) => !x.clubId || x.clubId === activeClubId)
+            .sort((a, b) => {
+              const am = a.createdAt?.toMillis?.() ?? Number.MAX_SAFE_INTEGER;
+              const bm = b.createdAt?.toMillis?.() ?? Number.MAX_SAFE_INTEGER;
+              if (am !== bm) return am - bm;
+              return a.id.localeCompare(b.id);
+            }),
+        );
+      },
+      () => setMessages([]),
+    );
+  }, [firebaseUser, activeClubId, needChat]);
 
   const elections = useMemo(
     () =>
@@ -537,13 +674,14 @@ export function TenantClubWorkspacePage() {
     effectiveRole === ClubRole.SPORTS_SECRETARY ||
     effectiveRole === ClubRole.SOCIAL_WELFARE_SECRETARY;
 
-  // Strictly committee-only chat listener for tenant club
+  // Strictly committee-only chat listener for tenant club (lazy on chat tab visit)
   useEffect(() => {
     if (!firebaseUser || !activeClubId || !isActualCommittee || !isCommitteeView) {
       setCommitteeMessages([]);
       setChatRoom('general');
       return;
     }
+    if (!needChat) return;
     const q = query(
       collection(db, 'clubs', activeClubId, 'committeeChatMessages'),
       orderBy('createdAt', 'desc'),
@@ -567,7 +705,7 @@ export function TenantClubWorkspacePage() {
       () => setCommitteeMessages([]),
     );
     return () => unsub();
-  }, [firebaseUser, activeClubId, isActualCommittee, isCommitteeView]);
+  }, [firebaseUser, activeClubId, isActualCommittee, isCommitteeView, needChat]);
 
   const activeChatMessages =
     chatRoom === 'committee' && isCommitteeView ? committeeMessages : messages;
@@ -661,6 +799,26 @@ export function TenantClubWorkspacePage() {
   );
 
   const totalBalance = totalIncome - totalExpense;
+
+  const filteredMembers = useMemo(() => {
+    let list = members;
+    if (memberRoleFilter === 'committee') {
+      list = list.filter((m) => isCommitteeRole(m.role));
+    } else if (memberRoleFilter === 'member') {
+      list = list.filter((m) => m.role === ClubRole.MEMBER);
+    }
+    if (memberBloodFilter !== 'all') {
+      list = list.filter((m) => (m.bloodGroup || 'unknown') === memberBloodFilter);
+    }
+    if (memberSearch.trim()) {
+      list = list.filter((m) => matchesMemberSearch(m, memberSearch));
+    }
+    return [...list].sort((a, b) => {
+      if (a.role === ClubRole.PRESIDENT && b.role !== ClubRole.PRESIDENT) return -1;
+      if (b.role === ClubRole.PRESIDENT && a.role !== ClubRole.PRESIDENT) return 1;
+      return (a.seqNumber || 9999) - (b.seqNumber || 9999);
+    });
+  }, [members, memberSearch, memberRoleFilter, memberBloodFilter]);
 
   if (!firebaseUser || !platformReady || (activeClubId && !activeClub) || (activeClubLoading && !activeClub)) {
     return (
@@ -818,6 +976,57 @@ export function TenantClubWorkspacePage() {
       showNotice('success', `${m.name}-এর অবস্থা ${nextStatus === 'active' ? 'সক্রিয়' : 'নিষ্ক্রিয়'} করা হয়েছে।`);
     } catch {
       showNotice('error', 'অবস্থা পরিবর্তন করা যায়নি।');
+    }
+  };
+
+  const canEditTenantSocial = (m: TenantMember | null): boolean => {
+    if (!m || !firebaseUser) return false;
+    const isOwn =
+      (Boolean(m.uid) && m.uid === firebaseUser.uid) ||
+      (Boolean(myTenantMember) && myTenantMember?.id === m.id);
+    if (isOwn) return true;
+    if (isPresident && !isReadOnly) return true;
+    if (canManageMembers && m.role !== ClubRole.PRESIDENT && !isReadOnly) return true;
+    return false;
+  };
+
+  const openTenantMemberModal = (m: TenantMember, startEdit = false) => {
+    setSelectedTenantMember(m);
+    setSocialDraft({
+      whatsapp: m.socialLinks?.whatsapp || '',
+      showWhatsapp: m.socialLinks?.showWhatsapp !== false,
+      facebook: m.socialLinks?.facebook || '',
+      showFacebook: m.socialLinks?.showFacebook !== false,
+      instagram: m.socialLinks?.instagram || '',
+      showInstagram: m.socialLinks?.showInstagram !== false,
+      other: m.socialLinks?.other || '',
+      showOther: m.socialLinks?.showOther !== false,
+    });
+    setSocialErrors({});
+    setSocialEditing(startEdit && canEditTenantSocial(m));
+  };
+
+  const handleSaveTenantSocialLinks = async () => {
+    if (!selectedTenantMember || !canEditTenantSocial(selectedTenantMember)) return;
+    const errs = validateSocialLinksInput(socialDraft);
+    setSocialErrors(errs);
+    if (Object.keys(errs).length > 0) return;
+    setSocialSaving(true);
+    try {
+      const normalized = normalizeSocialLinksForSave(socialDraft);
+      await updateDoc(doc(db, 'clubs', activeClub.id, 'members', selectedTenantMember.id), {
+        socialLinks: normalized,
+        updatedAt: serverTimestamp(),
+      });
+      setSelectedTenantMember((prev) =>
+        prev ? { ...prev, socialLinks: normalized } : prev,
+      );
+      setSocialEditing(false);
+      showNotice('success', 'সোশ্যাল ও যোগাযোগ লিংক সংরক্ষিত হয়েছে।');
+    } catch {
+      showNotice('error', 'লিংক সংরক্ষণ করা যায়নি।');
+    } finally {
+      setSocialSaving(false);
     }
   };
 
@@ -1321,17 +1530,6 @@ export function TenantClubWorkspacePage() {
     : 'সক্রিয়';
   const clubAccent = activeClub.themeColor || '#059669';
 
-  const filteredMembers = useMemo(() => {
-    const q = memberSearch.trim().toLowerCase();
-    if (!q) return members;
-    return members.filter(
-      (m) =>
-        m.name.toLowerCase().includes(q) ||
-        (m.memberNumber || '').toLowerCase().includes(q) ||
-        (m.mobile || '').includes(q),
-    );
-  }, [members, memberSearch]);
-
   return (
     <div className="relative z-10 min-h-dvh pb-[calc(6.25rem+env(safe-area-inset-bottom))] lg:pb-8 lg:pl-[268px]">
       {/* Desktop Categorized Sidebar (Full 36-Tab Banbaria Parity) */}
@@ -1345,7 +1543,7 @@ export function TenantClubWorkspacePage() {
           <div className="min-w-0">
             <p className="truncate text-sm font-bold text-[#065F46]">{activeClub.nameBn}</p>
             <p className="truncate text-[11px] text-[#47635A]">
-              {activeClub.district} · {CLUB_TYPE_LABELS[activeClub.clubType]}
+              {activeClub.district} · {CLUB_TYPE_LABELS[activeClub.clubType] || 'ক্লাব'}
             </p>
           </div>
         </div>
@@ -1539,6 +1737,7 @@ export function TenantClubWorkspacePage() {
 
       {/* Main content */}
       <main className="mx-auto max-w-6xl space-y-4 px-4 pt-4 lg:px-6 lg:pt-6">
+        <Suspense fallback={<TabSkeleton />}>
         {noticeBanner && (
           <div
             className={`flex items-center justify-between gap-2 rounded-2xl border px-4 py-3 text-sm font-semibold ${
@@ -1662,7 +1861,7 @@ export function TenantClubWorkspacePage() {
                     )}
                   </div>
                   <p className="mt-1 text-xs text-[#47635A]">
-                    {activeClub.nameEn} · {activeClub.district} · {CLUB_TYPE_LABELS[activeClub.clubType]}
+                    {activeClub.nameEn} · {activeClub.district} · {CLUB_TYPE_LABELS[activeClub.clubType] || 'ক্লাব'}
                     {sellModeEnabled ? ` · প্ল্যান: ${activeClub.planName}` : ''}
                   </p>
                 </div>
@@ -2245,65 +2444,184 @@ export function TenantClubWorkspacePage() {
               onToast={showNotice}
             />
 
-            <section className="glass-surface space-y-3 rounded-[24px] p-4 sm:p-5">
+            <section className="glass-surface space-y-3.5 rounded-[24px] p-4 sm:p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="relative min-w-[200px] flex-1">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#47635A]" />
-                  <input
-                    type="search"
-                    value={memberSearch}
-                    onChange={(e) => setMemberSearch(e.target.value)}
-                    placeholder="নাম, সদস্য নম্বর বা মোবাইল দিয়ে খুঁজুন…"
-                    className="min-h-[44px] w-full rounded-xl border border-[#065F46]/15 bg-white pl-9 pr-3 text-xs"
-                  />
+                <div>
+                  <h2 className="text-base font-bold text-[#10231C]">
+                    সকল সদস্য ({toBanglaDigits(members.length)})
+                  </h2>
+                  <p className="text-xs text-[#47635A]">
+                    সভাপতিসহ নিজ ক্লাবের সকল সদস্য ও যোগাযোগ লিংক
+                  </p>
                 </div>
-                {canManageMembers && (
+                <div className="flex flex-wrap items-center gap-2">
+                  {myTenantMember && !isReadOnly && (
+                    <button
+                      type="button"
+                      onClick={() => openTenantMemberModal(myTenantMember, true)}
+                      className="tap-scale inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#059669]/25 bg-[#ECFDF5] px-3 text-xs font-bold text-[#065F46] hover:bg-emerald-100"
+                    >
+                      <Share2 className="h-3.5 w-3.5" />
+                      <span>আমার সোশ্যাল লিংক</span>
+                    </button>
+                  )}
+                  {canManageMembers && (
+                    <button
+                      type="button"
+                      onClick={handleExportMembersCsv}
+                      className="tap-scale inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#065F46]/15 bg-white px-3 text-xs font-bold text-[#065F46]"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      <span>CSV ডাউনলোড</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Beautiful Top Search Bar */}
+              <div className="flex items-center gap-2.5 rounded-2xl border border-[#065F46]/15 bg-white px-3.5 py-1 shadow-xs focus-within:border-[#059669] focus-within:ring-2 focus-within:ring-[#059669]/15">
+                <Search className="h-4.5 w-4.5 shrink-0 text-[#059669]" />
+                <input
+                  type="search"
+                  value={memberSearch}
+                  onChange={(e) => setMemberSearch(e.target.value)}
+                  placeholder="নাম, রক্তের গ্রুপ, পদবি, মোবাইল বা সদস্য আইডি দিয়ে খুঁজুন…"
+                  aria-label="সদস্য খুঁজুন"
+                  className="min-h-[42px] w-full bg-transparent text-sm font-medium text-[#10231C] placeholder:text-[#47635A]/65 focus:outline-none"
+                />
+                {memberSearch && (
                   <button
                     type="button"
-                    onClick={handleExportMembersCsv}
-                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#065F46]/15 bg-white px-3.5 text-xs font-bold text-[#065F46]"
+                    onClick={() => setMemberSearch('')}
+                    aria-label="সার্চ মুছুন"
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[#47635A] hover:bg-slate-200"
                   >
-                    <Download className="h-3.5 w-3.5" />
-                    <span>CSV ডাউনলোড</span>
+                    <X className="h-4 w-4" />
                   </button>
                 )}
               </div>
 
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
-                {filteredMembers.map((m) => (
-                  <article key={m.id} className="list-card rounded-[20px] p-4">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-bold text-[#10231C]">{m.name}</p>
-                        {(canManageMembers || m.id === myTenantMember?.id) && m.mobile && (
-                          <p className="text-xs tabular-nums text-[#47635A]">{m.mobile}</p>
-                        )}
-                      </div>
-                      <span className="text-xs font-bold tabular-nums text-[#065F46]">
-                        {m.memberNumber}
-                      </span>
-                    </div>
-                    <div className="mt-2 flex items-center justify-between gap-2 text-xs">
-                      <span className="text-[#47635A]">
-                        {ROLE_META[m.role]?.label || 'সদস্য'} · রক্ত: {m.bloodGroup === 'unknown' ? 'জানা নেই' : m.bloodGroup}
-                      </span>
-                      {canManageMembers && m.role !== ClubRole.PRESIDENT && !isReadOnly && (
-                        <button
-                          type="button"
-                          onClick={() => void handleToggleMemberStatus(m)}
-                          className={`min-h-[32px] rounded-lg px-2.5 py-0.5 text-[11px] font-bold ${
-                            m.status === 'active'
-                              ? 'bg-emerald-50 text-[#065F46]'
-                              : 'bg-slate-200 text-slate-700'
-                          }`}
-                        >
-                          {m.status === 'active' ? 'সক্রিয়' : 'নিষ্ক্রিয়'}
-                        </button>
-                      )}
-                    </div>
-                  </article>
+              {/* Compact Role & Blood Filters */}
+              <div className="flex flex-wrap items-center gap-2">
+                {([
+                  { id: 'all', label: 'সবাই' },
+                  { id: 'committee', label: 'কমিটি' },
+                  { id: 'member', label: 'সাধারণ সদস্য' },
+                ] as const).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setMemberRoleFilter(opt.id)}
+                    className={`tap-scale min-h-[38px] rounded-full border px-3.5 text-xs font-bold transition-colors ${
+                      memberRoleFilter === opt.id
+                        ? 'border-[#059669]/40 bg-[#ECFDF5] text-[#065F46]'
+                        : 'border-[#065F46]/12 bg-white text-[#47635A]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
                 ))}
+                <select
+                  aria-label="রক্তের গ্রুপ ফিল্টার"
+                  value={memberBloodFilter}
+                  onChange={(e) => setMemberBloodFilter(e.target.value)}
+                  className="h-[38px] rounded-full border border-[#065F46]/12 bg-white px-3 text-xs font-bold text-[#10231C] focus:border-[#059669] focus:outline-none"
+                >
+                  <option value="all">সব রক্তের গ্রুপ</option>
+                  {MEMBER_BLOOD_GROUPS.filter((bg) => bg.value !== 'unknown').map((bg) => (
+                    <option key={bg.value} value={bg.value}>
+                      {bg.label}
+                    </option>
+                  ))}
+                </select>
               </div>
+
+              {filteredMembers.length === 0 ? (
+                <div className="rounded-2xl bg-[#F8FAF9] p-6 text-center text-sm text-[#47635A]">
+                  খোঁজার সাথে মিলে এমন কোনো সদস্য পাওয়া যায়নি।
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+                  {filteredMembers.map((m) => {
+                    const rm = ROLE_META[m.role] || ROLE_META[ClubRole.MEMBER];
+                    const canToggle =
+                      canManageMembers && m.role !== ClubRole.PRESIDENT && !isReadOnly;
+                    return (
+                      <article
+                        key={m.id}
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => openTenantMemberModal(m, false)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            openTenantMemberModal(m, false);
+                          }
+                        }}
+                        className="list-card tap-scale cursor-pointer rounded-[20px] p-4 text-left transition-colors hover:bg-white"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-sm font-bold text-[#10231C]">{m.name}</p>
+                            <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                              <span
+                                className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-bold ${rm.badgeBg} ${rm.badgeText}`}
+                              >
+                                {rm.label}
+                              </span>
+                              <span className="text-[11px] font-bold tabular-nums text-[#065F46]">
+                                {m.memberNumber}
+                              </span>
+                            </div>
+                          </div>
+                          {m.bloodGroup && m.bloodGroup !== 'unknown' && (
+                            <span className="shrink-0 rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-bold text-rose-700">
+                              {m.bloodGroup}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            {m.mobile && (
+                              <a
+                                href={`tel:${m.mobile.replace(/[^\d+]/g, '')}`}
+                                onClick={(e) => e.stopPropagation()}
+                                className="inline-flex items-center gap-1 text-xs font-semibold tabular-nums text-[#47635A] hover:text-[#065F46]"
+                              >
+                                <Phone className="h-3.5 w-3.5 shrink-0" />
+                                <span>{m.mobile}</span>
+                              </a>
+                            )}
+                            <MemberSocialIcons
+                              socialLinks={m.socialLinks}
+                              memberName={m.name}
+                              size="xs"
+                            />
+                          </div>
+
+                          {canToggle && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void handleToggleMemberStatus(m);
+                              }}
+                              className={`min-h-[30px] rounded-lg px-2.5 py-0.5 text-[11px] font-bold ${
+                                m.status === 'active'
+                                  ? 'bg-emerald-50 text-[#065F46]'
+                                  : 'bg-slate-200 text-slate-700'
+                              }`}
+                            >
+                              {m.status === 'active' ? 'সক্রিয়' : 'নিষ্ক্রিয়'}
+                            </button>
+                          )}
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
             </section>
           </div>
         )}
@@ -2333,6 +2651,16 @@ export function TenantClubWorkspacePage() {
             clubSlug={activeClub.slug}
             clubLogoUrl={activeClub.logoDataUrl || ''}
             userRole={effectiveRole}
+            buildMonthlyReport={(month) =>
+              buildTenantMonthlyReport(
+                month,
+                funds,
+                entries,
+                members,
+                activeClub.chandaAmount || 0,
+              )
+            }
+            onReportChatShared={(msg) => showNotice('success', msg)}
           />
         )}
 
@@ -2813,15 +3141,38 @@ export function TenantClubWorkspacePage() {
                           {msgRoleMeta.label}
                         </span>
                       </div>
-                      <div
-                        className={`max-w-[80%] rounded-2xl px-3.5 py-2 text-sm ${
-                          mine
-                            ? 'bg-[#059669] text-white'
-                            : 'bg-white text-[#10231C] shadow-sm'
-                        }`}
-                      >
-                        {msg.text}
-                      </div>
+                      {msg.reportData ? (
+                        <div className="w-full max-w-[340px] space-y-1.5">
+                          <MonthlyReportChartCard
+                            data={msg.reportData}
+                            clubName={activeClub.nameBn}
+                            compact
+                            darkBubble={mine}
+                          />
+                          {msg.text &&
+                            !msg.text.startsWith('মাসিক আর্থিক রিপোর্ট —') && (
+                              <div
+                                className={`rounded-2xl px-3.5 py-2 text-xs ${
+                                  mine
+                                    ? 'bg-[#059669] text-white'
+                                    : 'bg-white text-[#10231C] shadow-sm'
+                                }`}
+                              >
+                                {msg.text}
+                              </div>
+                            )}
+                        </div>
+                      ) : (
+                        <div
+                          className={`max-w-[80%] rounded-2xl px-3.5 py-2 text-sm ${
+                            mine
+                              ? 'bg-[#059669] text-white'
+                              : 'bg-white text-[#10231C] shadow-sm'
+                          }`}
+                        >
+                          {msg.text}
+                        </div>
+                      )}
                     </div>
                   );
                 })
@@ -3134,6 +3485,7 @@ export function TenantClubWorkspacePage() {
             </div>
           </div>
         )}
+        </Suspense>
         <XadikFooter className="mt-10" />
       </main>
 
@@ -3185,6 +3537,121 @@ export function TenantClubWorkspacePage() {
           )}
         </button>
       </nav>
+
+      {/* Tenant Member Profile & Social Links Modal */}
+      <BottomSheet
+        open={Boolean(selectedTenantMember)}
+        onClose={() => {
+          if (!socialSaving) {
+            setSelectedTenantMember(null);
+            setSocialEditing(false);
+          }
+        }}
+        title={selectedTenantMember?.name || 'সদস্যের তথ্য'}
+        subtitle={
+          selectedTenantMember
+            ? `${(ROLE_META[selectedTenantMember.role] || ROLE_META[ClubRole.MEMBER]).label} · ${selectedTenantMember.memberNumber}`
+            : undefined
+        }
+        footer={
+          selectedTenantMember && socialEditing ? (
+            <div className="grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                disabled={socialSaving}
+                onClick={() => setSocialEditing(false)}
+                className="tap-scale min-h-[46px] rounded-2xl border border-[#10231C]/15 bg-white px-4 text-sm font-semibold text-[#47635A]"
+              >
+                বাতিল
+              </button>
+              <button
+                type="button"
+                disabled={socialSaving}
+                onClick={() => void handleSaveTenantSocialLinks()}
+                className="tap-scale min-h-[46px] rounded-2xl bg-[#059669] px-4 text-sm font-bold text-white hover:bg-[#065F46] disabled:opacity-60"
+              >
+                {socialSaving ? 'সংরক্ষণ হচ্ছে…' : 'সংরক্ষণ করুন'}
+              </button>
+            </div>
+          ) : undefined
+        }
+      >
+        {selectedTenantMember && (() => {
+          const canEdit = canEditTenantSocial(selectedTenantMember);
+          const links = resolveMemberSocialLinks(selectedTenantMember.socialLinks, canEdit);
+          return (
+            <div className="space-y-4">
+              {!socialEditing ? (
+                <>
+                  <div className="divide-y divide-[#10231C]/8 rounded-2xl border border-[#065F46]/10 bg-white px-4 text-sm">
+                    {selectedTenantMember.mobile && (
+                      <div className="flex items-center justify-between gap-2 py-3">
+                        <span className="text-[#47635A]">মোবাইল</span>
+                        <a
+                          href={`tel:${selectedTenantMember.mobile.replace(/[^\d+]/g, '')}`}
+                          className="font-bold tabular-nums text-[#065F46]"
+                        >
+                          {selectedTenantMember.mobile}
+                        </a>
+                      </div>
+                    )}
+                    <div className="flex items-center justify-between gap-2 py-3">
+                      <span className="text-[#47635A]">রক্তের গ্রুপ</span>
+                      <span className="font-bold text-rose-700">
+                        {!selectedTenantMember.bloodGroup || selectedTenantMember.bloodGroup === 'unknown'
+                          ? 'জানা নেই'
+                          : selectedTenantMember.bloodGroup}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 py-3">
+                      <span className="text-[#47635A]">অবস্থা</span>
+                      <span className="font-bold text-[#10231C]">
+                        {selectedTenantMember.status === 'active' ? 'সক্রিয়' : 'নিষ্ক্রিয়'}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="text-sm font-bold text-[#10231C]">সোশ্যাল ও যোগাযোগ লিংক</h3>
+                      {canEdit && (
+                        <button
+                          type="button"
+                          onClick={() => setSocialEditing(true)}
+                          className="tap-scale inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[#059669]/25 bg-[#ECFDF5] px-3 text-xs font-bold text-[#065F46]"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                          <span>{links.length > 0 ? 'সম্পাদনা / লুকান' : 'লিংক যোগ করুন'}</span>
+                        </button>
+                      )}
+                    </div>
+                    {links.length > 0 ? (
+                      <MemberSocialLinksList
+                        socialLinks={selectedTenantMember.socialLinks}
+                        includeHidden={canEdit}
+                      />
+                    ) : (
+                      <p className="rounded-2xl bg-[#F8FAF9] px-4 py-3 text-xs text-[#47635A]">
+                        এখনো কোনো সোশ্যাল বা WhatsApp লিংক যুক্ত করা হয়নি।
+                      </p>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <MemberSocialLinksFields
+                  value={socialDraft}
+                  onChange={(next) => {
+                    setSocialDraft(next);
+                    setSocialErrors({});
+                  }}
+                  errors={socialErrors}
+                  disabled={socialSaving}
+                />
+              )}
+            </div>
+          );
+        })()}
+      </BottomSheet>
     </div>
   );
 }

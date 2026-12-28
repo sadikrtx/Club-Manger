@@ -7,7 +7,21 @@ export type ClubPostSourceType =
   | 'event'
   | 'match'
   | 'social'
-  | 'milestone';
+  | 'milestone'
+  | 'monthly_report';
+
+export interface MonthlyReportData {
+  month: string;
+  monthLabel: string;
+  income: number;
+  expense: number;
+  balance: number;
+  paidCount: number;
+  unpaidCount: number;
+  paidAmount: number;
+  unpaidAmount: number;
+  fundCount?: number;
+}
 
 export interface ClubPost {
   id: string;
@@ -24,6 +38,7 @@ export interface ClubPost {
   title: string;
   text: string;
   photoDataUrl: string;
+  reportData?: MonthlyReportData;
   likeCount: number;
   commentCount: number;
   archived: boolean;
@@ -73,6 +88,10 @@ export const POST_SOURCE_META: Record<
     label: 'মাইলফলক',
     className: 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-200',
   },
+  monthly_report: {
+    label: 'মাসিক রিপোর্ট',
+    className: 'bg-[#065F46] text-white dark:bg-emerald-500/30 dark:text-emerald-100',
+  },
 };
 
 export const FEED_POSTER_ROLES = [
@@ -86,4 +105,8 @@ export const FEED_POSTER_ROLES = [
 export function canPostToClubFeed(role?: string | null): boolean {
   if (!role) return false;
   return FEED_POSTER_ROLES.includes(role);
+}
+
+export function canPublishMonthlyReport(role?: string | null): boolean {
+  return role === 'president' || role === 'cashier';
 }

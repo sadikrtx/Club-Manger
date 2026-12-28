@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { AlertCircle, LogOut, ShieldOff, X } from 'lucide-react';
 import { AccessDeniedPage } from './components/AccessDeniedPage';
-import { AppLoading } from './components/AppLoading';
+import { AppLoading, TabSkeleton } from './components/AppLoading';
 import { AppShell } from './components/AppShell';
 import { AuthGateSkeleton, type AuthShellVariant } from './components/AuthDesktopShell';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -23,104 +23,108 @@ import { InventoryProvider } from './context/InventoryContext';
 import { SocialProvider } from './context/SocialContext';
 import { SportsProvider } from './context/SportsContext';
 import { TournamentProvider } from './context/TournamentContext';
-import { AllEntriesPage } from './pages/AllEntriesPage';
-import { ApprovalsPage } from './pages/ApprovalsPage';
-import { ChandaPage } from './pages/ChandaPage';
-import { ChatPage } from './pages/ChatPage';
-import { ChatRoomPage } from './pages/ChatRoomPage';
-import { ClubProfilePage } from './pages/ClubProfilePage';
-import { DuesPage } from './pages/DuesPage';
 import { ElectionProvider } from './context/ElectionContext';
 import { GalleryProvider } from './context/GalleryContext';
 import { SmsProvider } from './context/SmsContext';
-import { ClubSummaryPage } from './pages/ClubSummaryPage';
-import { SmsPage } from './pages/SmsPage';
-import { ElectionDetailPage } from './pages/ElectionDetailPage';
-import { ElectionsPollsPage } from './pages/ElectionsPollsPage';
-import { EventDetailPage } from './pages/EventDetailPage';
-import { EventsPage } from './pages/EventsPage';
-import { GalleryAlbumDetailPage } from './pages/GalleryAlbumDetailPage';
-import { GalleryHistoryPage } from './pages/GalleryHistoryPage';
-import { PollDetailPage } from './pages/PollDetailPage';
-import { ExpenseRequestsPage } from './pages/ExpenseRequestsPage';
-import { FinancePage } from './pages/FinancePage';
-import { FirstSetupPage } from './pages/FirstSetupPage';
-import { FundDetailPage } from './pages/FundDetailPage';
+
+// Eager core routes for instant first paint
 import { HomePage } from './pages/HomePage';
-import { InventoryBuyListPage } from './pages/InventoryBuyListPage';
-import { InventoryIssuesPage } from './pages/InventoryIssuesPage';
-import { InventoryItemDetailPage } from './pages/InventoryItemDetailPage';
-import { InventoryPage } from './pages/InventoryPage';
-import { LoginPage } from './pages/LoginPage';
-import { MeetingDetailPage } from './pages/MeetingDetailPage';
-import { MemberProfilePage } from './pages/MemberProfilePage';
-import { MembersPage } from './pages/MembersPage';
-import { MorePage } from './pages/MorePage';
-import { NoticeDetailPage } from './pages/NoticeDetailPage';
-import { NoticesMeetingsPage } from './pages/NoticesMeetingsPage';
-import { PendingApprovalPage } from './pages/PendingApprovalPage';
-import { PendingDecisionsPage } from './pages/PendingDecisionsPage';
-import { DataDeletionPage } from './pages/DataDeletionPage';
-import { NewsFeedPage } from './pages/NewsFeedPage';
-import { PortalHomePage } from './pages/PortalHomePage';
-import { PrivacyPolicyPage } from './pages/PrivacyPolicyPage';
-import { ReportsPage } from './pages/ReportsPage';
-import { SignupPage } from './pages/SignupPage';
-import { AidCaseDetailPage } from './pages/AidCaseDetailPage';
-import { BloodDonorDetailPage } from './pages/BloodDonorDetailPage';
-import { SocialActivityDetailPage } from './pages/SocialActivityDetailPage';
-import { SocialHomePage } from './pages/SocialHomePage';
-import { SportsMatchDetailPage } from './pages/SportsMatchDetailPage';
-import { SportsPage } from './pages/SportsPage';
-import { SportsPlayerProfilePage } from './pages/SportsPlayerProfilePage';
-import { SportsTeamDetailPage } from './pages/SportsTeamDetailPage';
-import { TournamentDetailPage } from './pages/TournamentDetailPage';
-import { TournamentFixtureDetailPage } from './pages/TournamentFixtureDetailPage';
-import { TournamentsPage } from './pages/TournamentsPage';
-import { UserProfilePage } from './pages/UserProfilePage';
-import { BirthdaysPage } from './pages/BirthdaysPage';
-import { CardVerifyScannerPage } from './pages/CardVerifyScannerPage';
-import { MemberApplicationsPage } from './pages/MemberApplicationsPage';
-import { MemberCardPage } from './pages/MemberCardPage';
-import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { LandingPage } from './pages/LandingPage';
+import { LoginPage } from './pages/LoginPage';
+import { MorePage } from './pages/MorePage';
 import { NotFoundPage } from './pages/NotFoundPage';
-import { PublicApplicationPage } from './pages/PublicApplicationPage';
-import { PublicVerifyIndexPage } from './pages/PublicVerifyIndexPage';
-import { PublicVerifyPage } from './pages/PublicVerifyPage';
-import { CreateClubPage } from './pages/CreateClubPage';
-import { ClubSlugPublicPage } from './pages/ClubSlugPublicPage';
-import { JoinClubPage } from './pages/JoinClubPage';
-import { TenantClubWorkspacePage } from './pages/TenantClubWorkspacePage';
-import { SuperAdminLoginPage } from './pages/SuperAdminLoginPage';
-import { SuperAdminDashboardPage } from './pages/SuperAdminDashboardPage';
-import { SettingsPage } from './pages/SettingsPage';
-import { AttendanceCheckInPage } from './pages/AttendanceCheckInPage';
-import { MemberDirectoryPrintPage } from './pages/MemberDirectoryPrintPage';
-import { DocumentVaultPage } from './pages/DocumentVaultPage';
-import { CommitteeHistoryPage } from './pages/CommitteeHistoryPage';
-import { NotificationsPage } from './pages/NotificationsPage';
-import { PermissionsMatrixPage } from './pages/PermissionsMatrixPage';
-import { AuditLogPage } from './pages/AuditLogPage';
-import { BackupExportPage } from './pages/BackupExportPage';
-import { PublicPageSettingsPage } from './pages/PublicPageSettingsPage';
-import { CalendarPlannerPage } from './pages/CalendarPlannerPage';
-import { TasksPage } from './pages/TasksPage';
-import { FundraisingPage } from './pages/FundraisingPage';
-import { AchievementsLeaderboardPage } from './pages/AchievementsLeaderboardPage';
-import { ClubAssetsPage } from './pages/ClubAssetsPage';
-import { AlumniDirectoryPage } from './pages/AlumniDirectoryPage';
-import { VolunteerRosterPage } from './pages/VolunteerRosterPage';
-import { InsightsAnalyticsPage } from './pages/InsightsAnalyticsPage';
-import { HelpSetupPage } from './pages/HelpSetupPage';
-import { LibraryPage } from './pages/LibraryPage';
-import { CertificatesIdPage } from './pages/CertificatesIdPage';
-import { AnnualReportPage } from './pages/AnnualReportPage';
-import { SponsorCrmPage } from './pages/SponsorCrmPage';
-import { TrainingCoursesPage } from './pages/TrainingCoursesPage';
-import { ReliefCoordinationPage } from './pages/ReliefCoordinationPage';
-import { ClubNetworkPage } from './pages/ClubNetworkPage';
-import { ConstitutionPage } from './pages/ConstitutionPage';
+
+// Lazy-loaded routes (dramatically reduces initial mobile JS bundle)
+const AllEntriesPage = lazy(() => import('./pages/AllEntriesPage').then((m) => ({ default: m.AllEntriesPage })));
+const ApprovalsPage = lazy(() => import('./pages/ApprovalsPage').then((m) => ({ default: m.ApprovalsPage })));
+const ChandaPage = lazy(() => import('./pages/ChandaPage').then((m) => ({ default: m.ChandaPage })));
+const ChatPage = lazy(() => import('./pages/ChatPage').then((m) => ({ default: m.ChatPage })));
+const ChatRoomPage = lazy(() => import('./pages/ChatRoomPage').then((m) => ({ default: m.ChatRoomPage })));
+const ClubProfilePage = lazy(() => import('./pages/ClubProfilePage').then((m) => ({ default: m.ClubProfilePage })));
+const DuesPage = lazy(() => import('./pages/DuesPage').then((m) => ({ default: m.DuesPage })));
+const ClubSummaryPage = lazy(() => import('./pages/ClubSummaryPage').then((m) => ({ default: m.ClubSummaryPage })));
+const SmsPage = lazy(() => import('./pages/SmsPage').then((m) => ({ default: m.SmsPage })));
+const ElectionDetailPage = lazy(() => import('./pages/ElectionDetailPage').then((m) => ({ default: m.ElectionDetailPage })));
+const ElectionsPollsPage = lazy(() => import('./pages/ElectionsPollsPage').then((m) => ({ default: m.ElectionsPollsPage })));
+const EventDetailPage = lazy(() => import('./pages/EventDetailPage').then((m) => ({ default: m.EventDetailPage })));
+const EventsPage = lazy(() => import('./pages/EventsPage').then((m) => ({ default: m.EventsPage })));
+const GalleryAlbumDetailPage = lazy(() => import('./pages/GalleryAlbumDetailPage').then((m) => ({ default: m.GalleryAlbumDetailPage })));
+const GalleryHistoryPage = lazy(() => import('./pages/GalleryHistoryPage').then((m) => ({ default: m.GalleryHistoryPage })));
+const PollDetailPage = lazy(() => import('./pages/PollDetailPage').then((m) => ({ default: m.PollDetailPage })));
+const ExpenseRequestsPage = lazy(() => import('./pages/ExpenseRequestsPage').then((m) => ({ default: m.ExpenseRequestsPage })));
+const FinancePage = lazy(() => import('./pages/FinancePage').then((m) => ({ default: m.FinancePage })));
+const FirstSetupPage = lazy(() => import('./pages/FirstSetupPage').then((m) => ({ default: m.FirstSetupPage })));
+const FundDetailPage = lazy(() => import('./pages/FundDetailPage').then((m) => ({ default: m.FundDetailPage })));
+const InventoryBuyListPage = lazy(() => import('./pages/InventoryBuyListPage').then((m) => ({ default: m.InventoryBuyListPage })));
+const InventoryIssuesPage = lazy(() => import('./pages/InventoryIssuesPage').then((m) => ({ default: m.InventoryIssuesPage })));
+const InventoryItemDetailPage = lazy(() => import('./pages/InventoryItemDetailPage').then((m) => ({ default: m.InventoryItemDetailPage })));
+const InventoryPage = lazy(() => import('./pages/InventoryPage').then((m) => ({ default: m.InventoryPage })));
+const MeetingDetailPage = lazy(() => import('./pages/MeetingDetailPage').then((m) => ({ default: m.MeetingDetailPage })));
+const MemberProfilePage = lazy(() => import('./pages/MemberProfilePage').then((m) => ({ default: m.MemberProfilePage })));
+const MembersPage = lazy(() => import('./pages/MembersPage').then((m) => ({ default: m.MembersPage })));
+const NoticeDetailPage = lazy(() => import('./pages/NoticeDetailPage').then((m) => ({ default: m.NoticeDetailPage })));
+const NoticesMeetingsPage = lazy(() => import('./pages/NoticesMeetingsPage').then((m) => ({ default: m.NoticesMeetingsPage })));
+const PendingApprovalPage = lazy(() => import('./pages/PendingApprovalPage').then((m) => ({ default: m.PendingApprovalPage })));
+const PendingDecisionsPage = lazy(() => import('./pages/PendingDecisionsPage').then((m) => ({ default: m.PendingDecisionsPage })));
+const DataDeletionPage = lazy(() => import('./pages/DataDeletionPage').then((m) => ({ default: m.DataDeletionPage })));
+const NewsFeedPage = lazy(() => import('./pages/NewsFeedPage').then((m) => ({ default: m.NewsFeedPage })));
+const PortalHomePage = lazy(() => import('./pages/PortalHomePage').then((m) => ({ default: m.PortalHomePage })));
+const PrivacyPolicyPage = lazy(() => import('./pages/PrivacyPolicyPage').then((m) => ({ default: m.PrivacyPolicyPage })));
+const ReportsPage = lazy(() => import('./pages/ReportsPage').then((m) => ({ default: m.ReportsPage })));
+const SignupPage = lazy(() => import('./pages/SignupPage').then((m) => ({ default: m.SignupPage })));
+const AidCaseDetailPage = lazy(() => import('./pages/AidCaseDetailPage').then((m) => ({ default: m.AidCaseDetailPage })));
+const BloodDonorDetailPage = lazy(() => import('./pages/BloodDonorDetailPage').then((m) => ({ default: m.BloodDonorDetailPage })));
+const SocialActivityDetailPage = lazy(() => import('./pages/SocialActivityDetailPage').then((m) => ({ default: m.SocialActivityDetailPage })));
+const SocialHomePage = lazy(() => import('./pages/SocialHomePage').then((m) => ({ default: m.SocialHomePage })));
+const SportsMatchDetailPage = lazy(() => import('./pages/SportsMatchDetailPage').then((m) => ({ default: m.SportsMatchDetailPage })));
+const SportsPage = lazy(() => import('./pages/SportsPage').then((m) => ({ default: m.SportsPage })));
+const SportsPlayerProfilePage = lazy(() => import('./pages/SportsPlayerProfilePage').then((m) => ({ default: m.SportsPlayerProfilePage })));
+const SportsTeamDetailPage = lazy(() => import('./pages/SportsTeamDetailPage').then((m) => ({ default: m.SportsTeamDetailPage })));
+const TournamentDetailPage = lazy(() => import('./pages/TournamentDetailPage').then((m) => ({ default: m.TournamentDetailPage })));
+const TournamentFixtureDetailPage = lazy(() => import('./pages/TournamentFixtureDetailPage').then((m) => ({ default: m.TournamentFixtureDetailPage })));
+const TournamentsPage = lazy(() => import('./pages/TournamentsPage').then((m) => ({ default: m.TournamentsPage })));
+const UserProfilePage = lazy(() => import('./pages/UserProfilePage').then((m) => ({ default: m.UserProfilePage })));
+const BirthdaysPage = lazy(() => import('./pages/BirthdaysPage').then((m) => ({ default: m.BirthdaysPage })));
+const CardVerifyScannerPage = lazy(() => import('./pages/CardVerifyScannerPage').then((m) => ({ default: m.CardVerifyScannerPage })));
+const MemberApplicationsPage = lazy(() => import('./pages/MemberApplicationsPage').then((m) => ({ default: m.MemberApplicationsPage })));
+const MemberCardPage = lazy(() => import('./pages/MemberCardPage').then((m) => ({ default: m.MemberCardPage })));
+const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage').then((m) => ({ default: m.ForgotPasswordPage })));
+const PublicApplicationPage = lazy(() => import('./pages/PublicApplicationPage').then((m) => ({ default: m.PublicApplicationPage })));
+const PublicVerifyIndexPage = lazy(() => import('./pages/PublicVerifyIndexPage').then((m) => ({ default: m.PublicVerifyIndexPage })));
+const PublicVerifyPage = lazy(() => import('./pages/PublicVerifyPage').then((m) => ({ default: m.PublicVerifyPage })));
+const CreateClubPage = lazy(() => import('./pages/CreateClubPage').then((m) => ({ default: m.CreateClubPage })));
+const ClubSlugPublicPage = lazy(() => import('./pages/ClubSlugPublicPage').then((m) => ({ default: m.ClubSlugPublicPage })));
+const JoinClubPage = lazy(() => import('./pages/JoinClubPage').then((m) => ({ default: m.JoinClubPage })));
+const TenantClubWorkspacePage = lazy(() => import('./pages/TenantClubWorkspacePage').then((m) => ({ default: m.TenantClubWorkspacePage })));
+const SuperAdminLoginPage = lazy(() => import('./pages/SuperAdminLoginPage').then((m) => ({ default: m.SuperAdminLoginPage })));
+const SuperAdminDashboardPage = lazy(() => import('./pages/SuperAdminDashboardPage').then((m) => ({ default: m.SuperAdminDashboardPage })));
+const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
+const AttendanceCheckInPage = lazy(() => import('./pages/AttendanceCheckInPage').then((m) => ({ default: m.AttendanceCheckInPage })));
+const MemberDirectoryPrintPage = lazy(() => import('./pages/MemberDirectoryPrintPage').then((m) => ({ default: m.MemberDirectoryPrintPage })));
+const DocumentVaultPage = lazy(() => import('./pages/DocumentVaultPage').then((m) => ({ default: m.DocumentVaultPage })));
+const CommitteeHistoryPage = lazy(() => import('./pages/CommitteeHistoryPage').then((m) => ({ default: m.CommitteeHistoryPage })));
+const NotificationsPage = lazy(() => import('./pages/NotificationsPage').then((m) => ({ default: m.NotificationsPage })));
+const PermissionsMatrixPage = lazy(() => import('./pages/PermissionsMatrixPage').then((m) => ({ default: m.PermissionsMatrixPage })));
+const AuditLogPage = lazy(() => import('./pages/AuditLogPage').then((m) => ({ default: m.AuditLogPage })));
+const BackupExportPage = lazy(() => import('./pages/BackupExportPage').then((m) => ({ default: m.BackupExportPage })));
+const PublicPageSettingsPage = lazy(() => import('./pages/PublicPageSettingsPage').then((m) => ({ default: m.PublicPageSettingsPage })));
+const CalendarPlannerPage = lazy(() => import('./pages/CalendarPlannerPage').then((m) => ({ default: m.CalendarPlannerPage })));
+const TasksPage = lazy(() => import('./pages/TasksPage').then((m) => ({ default: m.TasksPage })));
+const FundraisingPage = lazy(() => import('./pages/FundraisingPage').then((m) => ({ default: m.FundraisingPage })));
+const AchievementsLeaderboardPage = lazy(() => import('./pages/AchievementsLeaderboardPage').then((m) => ({ default: m.AchievementsLeaderboardPage })));
+const ClubAssetsPage = lazy(() => import('./pages/ClubAssetsPage').then((m) => ({ default: m.ClubAssetsPage })));
+const AlumniDirectoryPage = lazy(() => import('./pages/AlumniDirectoryPage').then((m) => ({ default: m.AlumniDirectoryPage })));
+const VolunteerRosterPage = lazy(() => import('./pages/VolunteerRosterPage').then((m) => ({ default: m.VolunteerRosterPage })));
+const InsightsAnalyticsPage = lazy(() => import('./pages/InsightsAnalyticsPage').then((m) => ({ default: m.InsightsAnalyticsPage })));
+const HelpSetupPage = lazy(() => import('./pages/HelpSetupPage').then((m) => ({ default: m.HelpSetupPage })));
+const LibraryPage = lazy(() => import('./pages/LibraryPage').then((m) => ({ default: m.LibraryPage })));
+const CertificatesIdPage = lazy(() => import('./pages/CertificatesIdPage').then((m) => ({ default: m.CertificatesIdPage })));
+const AnnualReportPage = lazy(() => import('./pages/AnnualReportPage').then((m) => ({ default: m.AnnualReportPage })));
+const SponsorCrmPage = lazy(() => import('./pages/SponsorCrmPage').then((m) => ({ default: m.SponsorCrmPage })));
+const TrainingCoursesPage = lazy(() => import('./pages/TrainingCoursesPage').then((m) => ({ default: m.TrainingCoursesPage })));
+const ReliefCoordinationPage = lazy(() => import('./pages/ReliefCoordinationPage').then((m) => ({ default: m.ReliefCoordinationPage })));
+const ClubNetworkPage = lazy(() => import('./pages/ClubNetworkPage').then((m) => ({ default: m.ClubNetworkPage })));
+const ConstitutionPage = lazy(() => import('./pages/ConstitutionPage').then((m) => ({ default: m.ConstitutionPage })));
 
 function RoleRouteGuard({ children }: { children: React.ReactNode }) {
   const location = useLocation();
@@ -625,6 +629,7 @@ function AppRoutes() {
               </div>
             )}
             <RoleRouteGuard>
+            <Suspense fallback={<TabSkeleton />}>
             <Routes>
               <Route path="/" element={<ApprovedEntryRedirect />} />
               <Route path="/club-app" element={<Navigate to="/home" replace />} />
@@ -877,6 +882,7 @@ function AppRoutes() {
               <Route path="/constitution" element={<ConstitutionPage onToast={showToast} />} />
               <Route path="*" element={<NotFoundPage />} />
             </Routes>
+            </Suspense>
             </RoleRouteGuard>
             <Toast toast={toast} onDismiss={() => setToast(null)} />
           </AppShell>
@@ -907,7 +913,9 @@ export default function App() {
         <AuthProvider>
           <SettingsProvider>
             <PlatformProvider>
-              <AppRoutes />
+              <Suspense fallback={<AppLoading />}>
+                <AppRoutes />
+              </Suspense>
             </PlatformProvider>
           </SettingsProvider>
         </AuthProvider>

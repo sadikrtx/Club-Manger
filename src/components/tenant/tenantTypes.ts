@@ -135,6 +135,17 @@ export interface TenantTournament {
   updatedAt?: Timestamp;
 }
 
+export interface TenantInventoryIssueRecord {
+  id: string;
+  memberName: string;
+  memberId?: string;
+  qty: number;
+  issueDate: string;
+  dueDate?: string;
+  returnedDate?: string;
+  returned: boolean;
+}
+
 export interface TenantInventoryItem {
   id: string;
   clubId: string;
@@ -147,6 +158,8 @@ export interface TenantInventoryItem {
   minStock: number;
   location: string;
   issuedToNote: string;
+  photoDataUrl?: string;
+  issueRecords?: TenantInventoryIssueRecord[];
   archived: boolean;
   createdBy: string;
   createdByName: string;
@@ -277,7 +290,7 @@ export function canSeeTenantTab(
     return isCoreOrVp;
   }
   if (tab === 'members') {
-    return isCommitteeMember;
+    return true;
   }
   if (tab === 'tools') {
     return isCommitteeMember;

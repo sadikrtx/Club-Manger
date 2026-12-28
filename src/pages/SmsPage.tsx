@@ -71,6 +71,23 @@ export function SmsPage({
   tab: SmsTab;
   onToast: (type: 'success' | 'error', text: string) => void;
 }) {
+  const { isCommittee, isPresident } = useSms();
+  if (!isCommittee) {
+    return <Navigate to="/home" replace />;
+  }
+  if (tab === 'settings' && !isPresident) {
+    return <Navigate to="/sms" replace />;
+  }
+  return <SmsPageInner tab={tab} onToast={onToast} />;
+}
+
+function SmsPageInner({
+  tab,
+  onToast,
+}: {
+  tab: SmsTab;
+  onToast: (type: 'success' | 'error', text: string) => void;
+}) {
   const navigate = useNavigate();
   const { clubProfile } = useAuth();
   const { members } = useMembers();
@@ -105,15 +122,6 @@ export function SmsPage({
     setComposeDraft,
     resetComposeDraft,
   } = useSms();
-
-  // Strictly block non-committee members
-  if (!isCommittee) {
-    return <Navigate to="/home" replace />;
-  }
-  // Only president may view settings
-  if (tab === 'settings' && !isPresident) {
-    return <Navigate to="/sms" replace />;
-  }
 
   const [memberSearch, setMemberSearch] = useState('');
   const [showSkipped, setShowSkipped] = useState(false);

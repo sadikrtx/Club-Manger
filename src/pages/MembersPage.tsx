@@ -28,14 +28,14 @@ import { BottomSheet } from '../components/BottomSheet';
 import { MemberAvatar } from '../components/MemberAvatar';
 import { MemberFormSheet } from '../components/MemberFormSheet';
 import { MemberImportSheet } from '../components/MemberImportSheet';
+import { MemberSocialIcons } from '../components/MemberSocialIcons';
 import { SkeletonCards } from '../components/SkeletonCards';
-import { AccessDeniedPage } from '../components/AccessDeniedPage';
 import { downloadCsv } from '../lib/export';
 import { useAuth } from '../context/AuthContext';
 import { useRoleView } from '../context/RoleViewContext';
 import { useFinance } from '../context/FinanceContext';
 import { usePlatform } from '../context/PlatformContext';
-import { isCommitteeRole } from '../lib/rolePermissions';
+import { matchesMemberSearch } from '../lib/socialLinks';
 import {
   type MemberFilter,
   useMembers,
@@ -58,6 +58,7 @@ import { ROLE_META } from '../lib/roles';
 import {
   COMMITTEE_ROLES,
   ClubRole,
+  MEMBER_BLOOD_GROUPS,
   type MemberRecord,
   MemberStatus,
 } from '../types/club';
@@ -68,6 +69,7 @@ interface MembersPageProps {
 
 const FILTER_OPTIONS: Array<{ key: MemberFilter; label: string }> = [
   { key: 'all', label: 'সবাই' },
+  { key: 'committee', label: 'কমিটি' },
   { key: 'member', label: 'সাধারণ সদস্য' },
   { key: 'inactive', label: 'নিষ্ক্রিয়' },
 ];
@@ -111,6 +113,7 @@ export function MembersPage({ onToast }: MembersPageProps) {
   const [assignSearch, setAssignSearch] = useState('');
   const [assignBusyId, setAssignBusyId] = useState<string | null>(null);
   const [sortBy, setSortBy] = useState<'number' | 'name' | 'newest'>('number');
+  const [bloodFilter, setBloodFilter] = useState<string>('all');
   const [density, setDensity] = useState<'grid' | 'compact'>('grid');
   const [recentInvite, setRecentInvite] = useState<{ name: string; mobile: string; memberNumber: string } | null>(null);
   const [drawerMember, setDrawerMember] = useState<MemberRecord | null>(null);
@@ -207,17 +210,12 @@ export function MembersPage({ onToast }: MembersPageProps) {
       list = list.filter((m) => m.status === MemberStatus.ACTIVE);
     }
 
-    const q = searchQuery.trim().toLowerCase();
-    if (q) {
-      const qDigits = normalizeMobile(q);
-      list = list.filter((m) => {
-        const matchName = m.name.toLowerCase().includes(q);
-        const matchNumber = m.memberNumber.toLowerCase().includes(q);
-        const matchMobile =
-          m.mobile.toLowerCase().includes(q) ||
-          (qDigits.length > 0 && m.mobileNormalized.includes(qDigits));
-        return matchName || matchNumber || matchMobile;
-      });
+    if (bloodFilter !== 'all') {
+      list = list.filter((m) => (m.bloodGroup || 'unknown') === bloodFilter);
+    }
+
+    if (searchQuery.trim()) {
+      list = list.filter((m) => matchesMemberSearch(m, searchQuery));
     }
 
     const sorted = [...list];
@@ -229,7 +227,7 @@ export function MembersPage({ onToast }: MembersPageProps) {
       sorted.sort((a, b) => (a.memberNumber || '').localeCompare(b.memberNumber || '', 'en', { numeric: true }));
     }
     return sorted;
-  }, [members, filter, searchQuery, sortBy]);
+  }, [members, filter, bloodFilter, searchQuery, sortBy]);
 
   const handleSaved = (
     message: string,
@@ -308,9 +306,13 @@ export function MembersPage({ onToast }: MembersPageProps) {
     }
   };
 
-  if (!isCommitteeRole(effectiveRole)) {
-    return <AccessDeniedPage pathname="/members" />;
-  }
+  const myOwnMember = useMemo(() => {
+    const emailLower = (profile?.email || '').trim().toLowerCase();
+    if (!emailLower) return null;
+    return members.find((m) => (m.email || '').trim().toLowerCase() === emailLower) || null;
+  }, [members, profile?.email]);
+
+  const showChandaBadge = effectiveRole !== ClubRole.MEMBER;
 
   return (
     <div className="space-y-4">
@@ -343,9 +345,20 @@ export function MembersPage({ onToast }: MembersPageProps) {
             </button>
           </div>
 
-          {canManage && (
-            <div className="flex items-center gap-2">
-              {newThisMonthCount > 0 && (
+          <div className="flex items-center gap-2">
+            {myOwnMember && (
+              <Link
+                to={`/members/${myOwnMember.id}`}
+                className="tap-scale inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#059669]/25 bg-[#ECFDF5] px-3 text-xs font-bold text-[#065F46] hover:bg-emerald-100"
+              >
+                <Pencil className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">আমার প্রোফাইল ও লিংক</span>
+                <span className="sm:hidden">আমার লিংক</span>
+              </Link>
+            )}
+            {canManage && (
+              <>
+                {newThisMonthCount > 0 && (
                 <span className="hidden text-xs font-medium text-[#47635A] sm:inline">
                   এই মাসে নতুন: <strong className="tabular-nums text-[#10231C]">{toBanglaDigits(newThisMonthCount)}</strong>
                 </span>
@@ -414,8 +427,9 @@ export function MembersPage({ onToast }: MembersPageProps) {
                   </div>
                 )}
               </div>
-            </div>
-          )}
+              </>
+            )}
+          </div>
         </div>
       </section>
 
@@ -514,19 +528,41 @@ export function MembersPage({ onToast }: MembersPageProps) {
 
       {viewMode === 'list' ? (
         <>
-          {/* Filter Chips + Desktop Sort (Global Search lives in AppShell top bar) */}
+          {/* Beautiful Top Search Bar + Blood/Role/Sort Filters */}
           {members.length > 0 && (
-          <section className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-            <div className="flex w-full flex-wrap items-center justify-between gap-2.5 lg:flex-nowrap">
-              <div className="flex gap-2 overflow-x-auto no-scrollbar pb-0.5">
-                {FILTER_OPTIONS.map((opt) => {
+          <section className="space-y-2.5">
+            <div className="list-card flex items-center gap-2.5 rounded-[20px] border border-[#065F46]/15 bg-white/95 px-3.5 py-1.5 shadow-sm focus-within:border-[#059669] focus-within:ring-2 focus-within:ring-[#059669]/15">
+              <Search className="h-5 w-5 shrink-0 text-[#059669]" />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="নাম, রক্তের গ্রুপ, পদবি, মোবাইল বা সদস্য আইডি দিয়ে খুঁজুন…"
+                aria-label="সদস্য খুঁজুন"
+                className="min-h-[42px] w-full bg-transparent text-sm font-medium text-[#10231C] placeholder:text-[#47635A]/65 focus:outline-none sm:text-[15px]"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="সার্চ মুছুন"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[#47635A] hover:bg-slate-200"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+
+            <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
+              <div className="flex w-full items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+                {FILTER_OPTIONS.filter((opt) => opt.key !== 'inactive' || canManage).map((opt) => {
                   const active = filter === opt.key;
                   return (
                     <button
                       key={opt.key}
                       type="button"
                       onClick={() => setFilter(opt.key)}
-                      className={`tap-scale min-h-[44px] shrink-0 whitespace-nowrap rounded-full border px-4 text-sm font-semibold transition-colors ${
+                      className={`tap-scale min-h-[40px] shrink-0 whitespace-nowrap rounded-full border px-3.5 text-xs font-semibold transition-colors sm:text-sm ${
                         active
                           ? 'border-[#059669]/40 bg-[#ECFDF5] text-[#065F46]'
                           : 'border-white bg-white/85 text-[#47635A] hover:text-[#10231C]'
@@ -536,6 +572,19 @@ export function MembersPage({ onToast }: MembersPageProps) {
                     </button>
                   );
                 })}
+                <select
+                  aria-label="রক্তের গ্রুপ ফিল্টার"
+                  value={bloodFilter}
+                  onChange={(e) => setBloodFilter(e.target.value)}
+                  className="h-[40px] shrink-0 rounded-full border border-white bg-white/90 px-3 text-xs font-semibold text-[#10231C] shadow-xs focus:border-[#059669] focus:outline-none sm:text-sm"
+                >
+                  <option value="all">সব রক্তের গ্রুপ</option>
+                  {MEMBER_BLOOD_GROUPS.filter((bg) => bg.value !== 'unknown').map((bg) => (
+                    <option key={bg.value} value={bg.value}>
+                      {bg.label}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div className="hidden lg:flex items-center gap-2 shrink-0">
@@ -544,7 +593,7 @@ export function MembersPage({ onToast }: MembersPageProps) {
                     type="button"
                     onClick={() => setDensity('grid')}
                     aria-label="কার্ড ভিউ"
-                    className={`flex h-10 w-10 items-center justify-center rounded-lg ${density === 'grid' ? 'bg-[#ECFDF5] text-[#065F46]' : 'text-[#47635A]'}`}
+                    className={`flex h-9 w-9 items-center justify-center rounded-lg ${density === 'grid' ? 'bg-[#ECFDF5] text-[#065F46]' : 'text-[#47635A]'}`}
                   >
                     <LayoutGrid className="h-4 w-4" />
                   </button>
@@ -552,7 +601,7 @@ export function MembersPage({ onToast }: MembersPageProps) {
                     type="button"
                     onClick={() => setDensity('compact')}
                     aria-label="তালিকা ভিউ"
-                    className={`flex h-10 w-10 items-center justify-center rounded-lg ${density === 'compact' ? 'bg-[#ECFDF5] text-[#065F46]' : 'text-[#47635A]'}`}
+                    className={`flex h-9 w-9 items-center justify-center rounded-lg ${density === 'compact' ? 'bg-[#ECFDF5] text-[#065F46]' : 'text-[#47635A]'}`}
                   >
                     <List className="h-4 w-4" />
                   </button>
@@ -562,7 +611,7 @@ export function MembersPage({ onToast }: MembersPageProps) {
                   aria-label="সদস্য সাজান"
                   value={sortBy}
                   onChange={(e) => setSortBy(e.target.value as 'number' | 'name' | 'newest')}
-                  className="h-[44px] rounded-xl border border-white bg-white/90 px-3 text-sm font-semibold text-[#10231C] shadow-sm focus:border-[#059669] focus:outline-none"
+                  className="h-[40px] rounded-xl border border-white bg-white/90 px-3 text-sm font-semibold text-[#10231C] shadow-sm focus:border-[#059669] focus:outline-none"
                 >
                   <option value="number">নম্বর অনুযায়ী</option>
                   <option value="name">নাম অনুযায়ী</option>
@@ -617,7 +666,7 @@ export function MembersPage({ onToast }: MembersPageProps) {
                 const birthdayToday = isBirthdayToday(member.dateOfBirth);
                 const photoUrl = member.hasPhoto ? photoMap[member.id] : null;
                 const bloodLabel = getBloodGroupLabel(member.bloodGroup);
-                const chandaBadge = getChandaBadge(member.id);
+                const chandaBadge = showChandaBadge ? getChandaBadge(member.id) : null;
 
                 return (
                   <Link
@@ -669,11 +718,16 @@ export function MembersPage({ onToast }: MembersPageProps) {
                         )}
                       </div>
 
-                      <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-[#47635A]">
+                      <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs font-medium text-[#47635A]">
                         <span className="inline-flex items-center gap-1 tabular-nums">
                           <Phone className="h-3.5 w-3.5 shrink-0" />
                           <span>{member.mobile}</span>
                         </span>
+                        <MemberSocialIcons
+                          socialLinks={member.socialLinks}
+                          memberName={member.name}
+                          size="xs"
+                        />
                         <span
                           className={`inline-flex items-center rounded-full px-2 py-0.5 font-semibold ${
                             !member.bloodGroup || member.bloodGroup === 'unknown'
@@ -763,9 +817,16 @@ export function MembersPage({ onToast }: MembersPageProps) {
                             <p className="truncate text-base font-bold text-[#10231C]">
                               {holder.name}
                             </p>
-                            <p className="text-sm font-medium tabular-nums text-[#47635A]">
-                              {holder.mobile}
-                            </p>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <p className="text-sm font-medium tabular-nums text-[#47635A]">
+                                {holder.mobile}
+                              </p>
+                              <MemberSocialIcons
+                                socialLinks={holder.socialLinks}
+                                memberName={holder.name}
+                                size="xs"
+                              />
+                            </div>
                           </div>
                         </div>
                         <ChevronRight className="h-5 w-5 shrink-0 text-[#47635A]/60" />
@@ -825,7 +886,7 @@ export function MembersPage({ onToast }: MembersPageProps) {
       >
         {drawerMember && (() => {
           const rm = ROLE_META[drawerMember.role] || ROLE_META[ClubRole.MEMBER];
-          const cb = getChandaBadge(drawerMember.id);
+          const cb = showChandaBadge ? getChandaBadge(drawerMember.id) : null;
           return (
             <div className="space-y-4">
               <div className="flex items-center gap-4 rounded-2xl border border-white bg-white/85 p-4">
@@ -851,9 +912,16 @@ export function MembersPage({ onToast }: MembersPageProps) {
               </div>
 
               <dl className="divide-y divide-[#10231C]/8 rounded-2xl border border-white bg-white/85 px-4 text-sm">
-                <div className="flex items-center justify-between py-3">
-                  <dt className="flex items-center gap-2 text-[#47635A]"><Phone className="h-4 w-4" /> মোবাইল</dt>
-                  <dd className="font-semibold tabular-nums text-[#10231C]">{drawerMember.mobile}</dd>
+                <div className="flex items-center justify-between gap-2 py-3">
+                  <dt className="flex shrink-0 items-center gap-2 text-[#47635A]"><Phone className="h-4 w-4" /> মোবাইল</dt>
+                  <dd className="flex flex-wrap items-center justify-end gap-2 font-semibold tabular-nums text-[#10231C]">
+                    <span>{drawerMember.mobile}</span>
+                    <MemberSocialIcons
+                      socialLinks={drawerMember.socialLinks}
+                      memberName={drawerMember.name}
+                      size="xs"
+                    />
+                  </dd>
                 </div>
                 {drawerMember.email && (
                   <div className="flex items-center justify-between py-3">

@@ -1,12 +1,60 @@
+import { useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, Newspaper } from 'lucide-react';
 import { BrandMark } from '../components/BrandMark';
 import { ClubFeedView } from '../components/ClubFeedView';
 import { XadikFooter } from '../components/XadikFooter';
 import { useAuth } from '../context/AuthContext';
+import { useFinance } from '../context/FinanceContext';
+import { useMembers } from '../context/MembersContext';
 import { usePlatform } from '../context/PlatformContext';
+import { buildOwnerMonthlyReport } from '../lib/clubFeed';
 import { AccountStatus } from '../types/club';
 import { OWNER_CLUB_ID, OWNER_CLUB_SLUG } from '../types/platform';
+
+function OwnerFeedReportBridge({
+  clubId,
+  clubNameBn,
+  clubSlug,
+  clubLogoUrl,
+  userRole,
+  isSuperAdmin,
+}: {
+  clubId: string;
+  clubNameBn: string;
+  clubSlug: string;
+  clubLogoUrl: string;
+  userRole: string;
+  isSuperAdmin: boolean;
+}) {
+  const { funds, entries, chandaLedgers, chandaSettings } = useFinance();
+  const { members } = useMembers();
+
+  const buildMonthlyReport = useCallback(
+    (month: string) =>
+      buildOwnerMonthlyReport(
+        month,
+        funds,
+        entries,
+        members,
+        chandaLedgers,
+        chandaSettings?.amount ?? 0,
+      ),
+    [funds, entries, members, chandaLedgers, chandaSettings?.amount],
+  );
+
+  return (
+    <ClubFeedView
+      clubId={clubId}
+      clubNameBn={clubNameBn}
+      clubSlug={clubSlug}
+      clubLogoUrl={clubLogoUrl}
+      userRole={userRole}
+      isSuperAdmin={isSuperAdmin}
+      buildMonthlyReport={buildMonthlyReport}
+    />
+  );
+}
 
 export function NewsFeedPage({ standalone = false }: { standalone?: boolean }) {
   const { profile, clubProfile, clubLogoUrl } = useAuth();
@@ -59,20 +107,31 @@ export function NewsFeedPage({ standalone = false }: { standalone?: boolean }) {
               নিউজ ফিড
             </h1>
             <p className="text-xs text-[#47635A] dark:text-emerald-100/70">
-              ক্লাবের সর্বশেষ কার্যক্রম ও আপডেট
+              ক্লাবের সর্বশেষ কার্যক্রম, মাসিক রিপোর্ট ও আপডেট
             </p>
           </div>
         </div>
       </div>
 
-      <ClubFeedView
-        clubId={feedClubId}
-        clubNameBn={feedClubName}
-        clubSlug={feedClubSlug}
-        clubLogoUrl={feedClubLogo}
-        userRole={feedRole}
-        isSuperAdmin={isSuperAdmin}
-      />
+      {!standalone && feedClubId === OWNER_CLUB_ID ? (
+        <OwnerFeedReportBridge
+          clubId={feedClubId}
+          clubNameBn={feedClubName}
+          clubSlug={feedClubSlug}
+          clubLogoUrl={feedClubLogo}
+          userRole={feedRole}
+          isSuperAdmin={isSuperAdmin}
+        />
+      ) : (
+        <ClubFeedView
+          clubId={feedClubId}
+          clubNameBn={feedClubName}
+          clubSlug={feedClubSlug}
+          clubLogoUrl={feedClubLogo}
+          userRole={feedRole}
+          isSuperAdmin={isSuperAdmin}
+        />
+      )}
     </div>
   );
 

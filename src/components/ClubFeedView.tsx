@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
   Archive,
+  BarChart3,
   Check,
   Copy,
   Globe2,
@@ -21,6 +22,8 @@ import {
   query,
   where,
 } from 'firebase/firestore';
+import { BottomSheet } from './BottomSheet';
+import { MonthlyReportChartCard } from './MonthlyReportChartCard';
 import { useAuth } from '../context/AuthContext';
 import { db } from '../lib/firebase';
 import {
@@ -30,20 +33,24 @@ import {
   buildPostShareUrl,
   buildWhatsAppShareUrl,
   publishClubPost,
+  shareReportToClubChat,
   syncAutoActivityPosts,
   togglePostLike,
 } from '../lib/clubFeed';
 import { deriveClubMonogram } from '../lib/clubBranding';
 import { compressImageToDataUrl } from '../lib/clubTheme';
+import { getCurrentMonth } from '../lib/finance';
 import { toBanglaDigits } from '../lib/format';
 import { ROLE_META, isClubRole } from '../lib/roles';
 import { copyTextSafe } from '../lib/share';
 import {
   POST_SOURCE_META,
   canPostToClubFeed,
+  canPublishMonthlyReport,
   type ClubPost,
   type ClubPostComment,
   type ClubPostVisibility,
+  type MonthlyReportData,
 } from '../types/feed';
 
 interface ClubFeedViewProps {
@@ -55,6 +62,8 @@ interface ClubFeedViewProps {
   isSuperAdmin?: boolean;
   initialScope?: 'own' | 'public';
   compact?: boolean;
+  buildMonthlyReport?: (month: string) => MonthlyReportData;
+  onReportChatShared?: (msg: string) => void;
 }
 
 function formatRelativeTimeBn(ts?: { toMillis?: () => number } | null): string {
@@ -95,6 +104,8 @@ export function ClubFeedView({
   isSuperAdmin = false,
   initialScope,
   compact = false,
+  buildMonthlyReport,
+  onReportChatShared,
 }: ClubFeedViewProps) {
   const { firebaseUser, profile } = useAuth();
   const hasOwnClub = Boolean(clubId);
@@ -125,8 +136,25 @@ export function ClubFeedView({
   const [syncing, setSyncing] = useState(false);
   const photoInputRef = useRef<HTMLInputElement | null>(null);
 
+  // Monthly report sheet state
+  const [reportSheetOpen, setReportSheetOpen] = useState(false);
+  const [reportMonth, setReportMonth] = useState(() => getCurrentMonth());
+  const [reportNote, setReportNote] = useState('');
+  const [reportPublishing, setReportPublishing] = useState(false);
+  const [reportChatBusyId, setReportChatBusyId] = useState<string | null>(null);
+
   const canPostHere = Boolean(
     hasOwnClub && firebaseUser && (isSuperAdmin || canPostToClubFeed(userRole)),
+  );
+  const canPublishReport = Boolean(
+    hasOwnClub &&
+      firebaseUser &&
+      buildMonthlyReport &&
+      (isSuperAdmin || canPublishMonthlyReport(userRole)),
+  );
+  const liveReportPreview = useMemo(
+    () => (buildMonthlyReport && reportSheetOpen ? buildMonthlyReport(reportMonth) : null),
+    [buildMonthlyReport, reportMonth, reportSheetOpen],
   );
   const displayName = (profile?.name || firebaseUser?.displayName || 'সদস্য').trim();
 
@@ -378,6 +406,66 @@ export function ClubFeedView({
     setShareMenuId(null);
   };
 
+  const handlePublishMonthlyReport = async () => {
+    if (!firebaseUser || !canPublishReport || !liveReportPreview) return;
+    setReportPublishing(true);
+    try {
+      await publishClubPost({
+        clubId,
+        clubNameBn,
+        clubSlug,
+        clubLogoUrl,
+        authorUid: firebaseUser.uid,
+        authorName: displayName,
+        authorRole: userRole || 'member',
+        visibility: 'club',
+        sourceType: 'monthly_report',
+        sourceId: liveReportPreview.month,
+        title: `মাসিক আর্থিক রিপোর্ট — ${liveReportPreview.monthLabel}`,
+        text: reportNote.trim(),
+        reportData: liveReportPreview,
+      });
+      setScope('own');
+      setReportNote('');
+      setReportSheetOpen(false);
+      flash('ok', 'মাসিক রিপোর্ট নিজ ক্লাবের প্রাইভেট ফিডে প্রকাশিত হয়েছে।');
+    } catch {
+      flash('err', 'মাসিক রিপোর্ট প্রকাশ করা যায়নি।');
+    } finally {
+      setReportPublishing(false);
+    }
+  };
+
+  const handleShareReportToChat = async (
+    reportData: MonthlyReportData,
+    note = '',
+    busyKey = 'preview',
+  ) => {
+    if (!firebaseUser || !hasOwnClub || reportChatBusyId) return;
+    setReportChatBusyId(busyKey);
+    try {
+      await shareReportToClubChat({
+        clubId,
+        senderUid: firebaseUser.uid,
+        senderName: displayName,
+        senderRole: userRole || 'member',
+        reportData,
+        note,
+      });
+      const okMsg = 'মাসিক রিপোর্ট কার্ড ক্লাব চ্যাটে পাঠানো হয়েছে।';
+      flash('ok', okMsg);
+      onReportChatShared?.(okMsg);
+      if (busyKey === 'preview') {
+        setReportNote('');
+        setReportSheetOpen(false);
+      }
+    } catch {
+      flash('err', 'ক্লাব চ্যাটে রিপোর্ট পাঠানো যায়নি।');
+    } finally {
+      setReportChatBusyId(null);
+    }
+  };
+
   const canModeratePost = (post: ClubPost) =>
     Boolean(isSuperAdmin || (post.clubId === clubId && canPostToClubFeed(userRole)));
 
@@ -388,22 +476,31 @@ export function ClubFeedView({
         {hasOwnClub ? (
           <div className="inline-flex rounded-2xl border border-[#10231C]/10 bg-[#EEF3F0] p-1 dark:border-emerald-200/12 dark:bg-[#081712]">
             {[
-              { id: 'own' as const, label: 'আমার ক্লাব' },
-              { id: 'public' as const, label: 'সকল ক্লাব' },
+              { id: 'own' as const, label: 'আমার ক্লাব', sub: 'প্রাইভেট', icon: Lock },
+              { id: 'public' as const, label: 'সকল ক্লাব', sub: 'গ্লোবাল', icon: Globe2 },
             ].map((item) => {
               const active = scope === item.id;
+              const Icon = item.icon;
               return (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => setScope(item.id)}
-                  className={`min-h-[38px] rounded-xl px-4 text-xs font-bold transition-all ${
+                  className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-bold transition-all ${
                     active
                       ? 'bg-white text-[#065F46] shadow-sm dark:bg-[#132E24] dark:text-emerald-200'
                       : 'text-[#47635A] hover:text-[#10231C] dark:text-emerald-100/70'
                   }`}
                 >
-                  {item.label}
+                  <Icon className="h-3.5 w-3.5 shrink-0" />
+                  <span>{item.label}</span>
+                  <span
+                    className={`hidden text-[10px] font-semibold sm:inline ${
+                      active ? 'text-[#059669] dark:text-emerald-300' : 'opacity-70'
+                    }`}
+                  >
+                    ({item.sub})
+                  </span>
                 </button>
               );
             })}
@@ -411,21 +508,33 @@ export function ClubFeedView({
         ) : (
           <div className="inline-flex items-center gap-1.5 text-sm font-bold text-[#10231C] dark:text-white">
             <Globe2 className="h-4 w-4 text-[#059669]" />
-            <span>পাবলিক ক্লাব ফিড</span>
+            <span>সকল ক্লাব ফিড (গ্লোবাল)</span>
           </div>
         )}
 
-        {canPostHere && scope === 'own' && (
-          <button
-            type="button"
-            disabled={syncing}
-            onClick={() => void handleSyncActivities()}
-            className="tap-scale inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#059669]/25 bg-emerald-50/80 px-3 text-xs font-bold text-[#065F46] hover:bg-emerald-100 disabled:opacity-60 dark:border-emerald-400/25 dark:bg-emerald-500/15 dark:text-emerald-200"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`} />
-            <span>{syncing ? 'সিঙ্ক হচ্ছে…' : 'কার্যক্রম সিঙ্ক'}</span>
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {canPublishReport && scope === 'own' && (
+            <button
+              type="button"
+              onClick={() => setReportSheetOpen(true)}
+              className="tap-scale inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#065F46] to-[#059669] px-3.5 text-xs font-bold text-white shadow-sm hover:opacity-95"
+            >
+              <BarChart3 className="h-3.5 w-3.5" />
+              <span>মাসিক রিপোর্ট প্রকাশ</span>
+            </button>
+          )}
+          {canPostHere && scope === 'own' && (
+            <button
+              type="button"
+              disabled={syncing}
+              onClick={() => void handleSyncActivities()}
+              className="tap-scale inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#059669]/25 bg-emerald-50/80 px-3 text-xs font-bold text-[#065F46] hover:bg-emerald-100 disabled:opacity-60 dark:border-emerald-400/25 dark:bg-emerald-500/15 dark:text-emerald-200"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`} />
+              <span>{syncing ? 'সিঙ্ক হচ্ছে…' : 'কার্যক্রম সিঙ্ক'}</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {feedback && (
@@ -664,12 +773,24 @@ export function ClubFeedView({
                   )}
                 </div>
 
+                {/* Monthly Report Chart Card */}
+                {post.reportData && (
+                  <div className="px-4 pb-3">
+                    <MonthlyReportChartCard
+                      data={post.reportData}
+                      clubName={post.clubNameBn}
+                    />
+                  </div>
+                )}
+
                 {/* Photo */}
                 {post.photoDataUrl && (
                   <div className="border-y border-[#10231C]/6 bg-slate-50 dark:border-emerald-200/10 dark:bg-black/20">
                     <img
                       src={post.photoDataUrl}
                       alt={post.title || post.clubNameBn}
+                      loading="lazy"
+                      decoding="async"
                       className="max-h-[420px] w-full object-cover"
                     />
                   </div>
@@ -745,29 +866,78 @@ export function ClubFeedView({
                           onClick={() => setShareMenuId(null)}
                           aria-hidden="true"
                         />
-                        <div className="absolute bottom-full right-0 z-30 mb-1.5 w-44 rounded-2xl border border-[#10231C]/12 bg-white p-1.5 shadow-xl dark:border-emerald-200/15 dark:bg-[#0D241B]">
-                          <button
-                            type="button"
-                            onClick={() => void handleCopyShare(post)}
-                            className="flex min-h-[38px] w-full items-center gap-2 rounded-xl px-3 text-xs font-semibold text-[#10231C] hover:bg-[#F4F8F6] dark:text-white dark:hover:bg-white/10"
-                          >
-                            {copiedId === post.id ? (
-                              <Check className="h-3.5 w-3.5 text-[#059669]" />
-                            ) : (
-                              <Copy className="h-3.5 w-3.5 text-[#47635A]" />
+                        <div className="absolute bottom-full right-0 z-30 mb-1.5 w-48 rounded-2xl border border-[#10231C]/12 bg-white p-1.5 shadow-xl dark:border-emerald-200/15 dark:bg-[#0D241B]">
+                          {post.reportData &&
+                            post.clubId === clubId &&
+                            (isSuperAdmin ||
+                              canPublishMonthlyReport(userRole) ||
+                              userRole === 'general_secretary') && (
+                              <button
+                                type="button"
+                                disabled={reportChatBusyId === post.id}
+                                onClick={() => {
+                                  setShareMenuId(null);
+                                  void handleShareReportToChat(
+                                    post.reportData!,
+                                    post.text || '',
+                                    post.id,
+                                  );
+                                }}
+                                className="flex min-h-[40px] w-full items-center gap-2 rounded-xl px-3 text-xs font-bold text-[#065F46] hover:bg-emerald-50 disabled:opacity-60 dark:text-emerald-200 dark:hover:bg-emerald-500/15"
+                              >
+                                <MessageCircle className="h-3.5 w-3.5" />
+                                <span>
+                                  {reportChatBusyId === post.id
+                                    ? 'পাঠানো হচ্ছে…'
+                                    : 'ক্লাব চ্যাটে পাঠান'}
+                                </span>
+                              </button>
                             )}
-                            <span>লিংক কপি</span>
-                          </button>
-                          <a
-                            href={buildWhatsAppShareUrl(post)}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            onClick={() => setShareMenuId(null)}
-                            className="flex min-h-[38px] w-full items-center gap-2 rounded-xl px-3 text-xs font-semibold text-[#065F46] hover:bg-emerald-50 dark:text-emerald-300 dark:hover:bg-emerald-500/15"
-                          >
-                            <Share2 className="h-3.5 w-3.5" />
-                            <span>WhatsApp শেয়ার</span>
-                          </a>
+                          {post.visibility === 'public' && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => void handleCopyShare(post)}
+                                className="flex min-h-[38px] w-full items-center gap-2 rounded-xl px-3 text-xs font-semibold text-[#10231C] hover:bg-[#F4F8F6] dark:text-white dark:hover:bg-white/10"
+                              >
+                                {copiedId === post.id ? (
+                                  <Check className="h-3.5 w-3.5 text-[#059669]" />
+                                ) : (
+                                  <Copy className="h-3.5 w-3.5 text-[#47635A]" />
+                                )}
+                                <span>লিংক কপি</span>
+                              </button>
+                              <a
+                                href={buildWhatsAppShareUrl(post)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={() => setShareMenuId(null)}
+                                className="flex min-h-[38px] w-full items-center gap-2 rounded-xl px-3 text-xs font-semibold text-[#065F46] hover:bg-emerald-50 dark:text-emerald-300 dark:hover:bg-emerald-500/15"
+                              >
+                                <Share2 className="h-3.5 w-3.5" />
+                                <span>WhatsApp শেয়ার</span>
+                              </a>
+                            </>
+                          )}
+                          {post.visibility === 'club' && !post.reportData && (
+                            <button
+                              type="button"
+                              onClick={() => void handleCopyShare(post)}
+                              className="flex min-h-[38px] w-full items-center gap-2 rounded-xl px-3 text-xs font-semibold text-[#10231C] hover:bg-[#F4F8F6] dark:text-white dark:hover:bg-white/10"
+                            >
+                              {copiedId === post.id ? (
+                                <Check className="h-3.5 w-3.5 text-[#059669]" />
+                              ) : (
+                                <Copy className="h-3.5 w-3.5 text-[#47635A]" />
+                              )}
+                              <span>লিংক কপি</span>
+                            </button>
+                          )}
+                          {post.visibility === 'club' && post.reportData && (
+                            <p className="px-3 py-1.5 text-[10px] text-[#47635A] dark:text-emerald-200/70">
+                              প্রাইভেট রিপোর্ট — শুধু নিজ ক্লাবের সদস্যরা দেখতে পাবেন।
+                            </p>
+                          )}
                         </div>
                       </>
                     )}
@@ -862,6 +1032,77 @@ export function ClubFeedView({
           })}
         </div>
       )}
+
+      {/* Monthly Report Publishing Sheet */}
+      <BottomSheet
+        open={reportSheetOpen}
+        onClose={() => setReportSheetOpen(false)}
+        title="মাসিক আর্থিক রিপোর্ট প্রকাশ"
+        subtitle="শুধু নিজ ক্লাবের প্রাইভেট ফিড ও চ্যাটে প্রকাশিত হবে"
+      >
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label htmlFor="report-month-input" className="text-xs font-bold text-[#10231C]">
+              মাস নির্বাচন করুন
+            </label>
+            <input
+              id="report-month-input"
+              type="month"
+              value={reportMonth}
+              onChange={(e) => {
+                if (e.target.value) setReportMonth(e.target.value);
+              }}
+              className="min-h-[42px] rounded-xl border border-[#065F46]/20 bg-white px-3 text-sm font-semibold text-[#10231C]"
+            />
+          </div>
+
+          {liveReportPreview && (
+            <MonthlyReportChartCard
+              data={liveReportPreview}
+              clubName={clubNameBn}
+            />
+          )}
+
+          <div>
+            <label className="mb-1 block text-xs font-bold text-[#47635A]">
+              সংক্ষিপ্ত মন্তব্য (ঐচ্ছিক)
+            </label>
+            <textarea
+              rows={2}
+              value={reportNote}
+              onChange={(e) => setReportNote(e.target.value)}
+              placeholder="যেমন: এই মাসের সকল আয়-ব্যয় ও চাঁদার হিসাব চূড়ান্ত হয়েছে।"
+              className="w-full rounded-xl border border-[#065F46]/15 bg-white p-3 text-sm text-[#10231C] focus:border-[#059669] focus:outline-none"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <button
+              type="button"
+              disabled={reportPublishing || !liveReportPreview}
+              onClick={() => void handlePublishMonthlyReport()}
+              className="tap-scale inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#065F46] to-[#059669] px-4 text-xs font-bold text-white shadow-sm disabled:opacity-55"
+            >
+              <Lock className="h-4 w-4" />
+              <span>{reportPublishing ? 'প্রকাশ হচ্ছে…' : 'নিজ ফিডে প্রকাশ করুন'}</span>
+            </button>
+            <button
+              type="button"
+              disabled={reportChatBusyId === 'preview' || !liveReportPreview}
+              onClick={() =>
+                liveReportPreview &&
+                void handleShareReportToChat(liveReportPreview, reportNote, 'preview')
+              }
+              className="tap-scale inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl border border-[#059669]/30 bg-emerald-50 px-4 text-xs font-bold text-[#065F46] hover:bg-emerald-100 disabled:opacity-55"
+            >
+              <MessageCircle className="h-4 w-4" />
+              <span>
+                {reportChatBusyId === 'preview' ? 'পাঠানো হচ্ছে…' : 'ক্লাব চ্যাটে পাঠান'}
+              </span>
+            </button>
+          </div>
+        </div>
+      </BottomSheet>
     </div>
   );
 }

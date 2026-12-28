@@ -16,6 +16,7 @@ import {
   Pencil,
   Phone,
   RotateCcw,
+  Share2,
   Sparkles,
   UserX,
   Users,
@@ -26,6 +27,8 @@ import { db } from '../lib/firebase';
 import { BottomSheet } from '../components/BottomSheet';
 import { MemberAvatar } from '../components/MemberAvatar';
 import { MemberFormSheet } from '../components/MemberFormSheet';
+import { MemberSocialLinksList } from '../components/MemberSocialIcons';
+import { MemberSocialLinksFields } from '../components/MemberSocialLinksEditor';
 import { SkeletonCards } from '../components/SkeletonCards';
 import { useAuth } from '../context/AuthContext';
 import { useCardApplication } from '../context/CardApplicationContext';
@@ -55,8 +58,13 @@ import { ROLE_META, isClubRole } from '../lib/roles';
 import {
   AccountStatus,
   ClubRole,
+  type MemberSocialLinks,
   MemberStatus,
 } from '../types/club';
+import {
+  resolveMemberSocialLinks,
+  validateSocialLinksInput,
+} from '../lib/socialLinks';
 import {
   MoneyEntryStatus,
   MoneyEntryType,
@@ -76,6 +84,7 @@ export function MemberProfilePage({ onToast }: MemberProfilePageProps) {
     noteMap,
     loading,
     canManage,
+    updateMemberSocialLinks,
     setMemberStatus,
   } = useMembers();
   const { entries, chandaLedgers, chandaSettings } = useFinance();
@@ -90,6 +99,12 @@ export function MemberProfilePage({ onToast }: MemberProfilePageProps) {
   const [editOpen, setEditOpen] = useState(false);
   const [confirmStatusOpen, setConfirmStatusOpen] = useState(false);
   const [statusBusy, setStatusBusy] = useState(false);
+  const [socialModalOpen, setSocialModalOpen] = useState(false);
+  const [socialDraft, setSocialDraft] = useState<MemberSocialLinks>({});
+  const [socialErrors, setSocialErrors] = useState<
+    Partial<Record<'whatsapp' | 'facebook' | 'instagram' | 'other', string>>
+  >({});
+  const [socialSaving, setSocialSaving] = useState(false);
   const [memberHonors, setMemberHonors] = useState<
     Array<{ id: string; month: string; category: string; reason: string }>
   >([]);
@@ -198,6 +213,46 @@ export function MemberProfilePage({ onToast }: MemberProfilePageProps) {
   const note = canManage ? noteMap[member.id] || '' : '';
   const isActive = member.status === MemberStatus.ACTIVE;
   const birthdayToday = isBirthdayToday(member.dateOfBirth);
+  const isOwnMember = Boolean(
+    (myMemberRecord && myMemberRecord.id === member.id) ||
+      (profile?.email &&
+        member.email &&
+        normalizeEmail(profile.email) === normalizeEmail(member.email)),
+  );
+  const canEditSocial = canManage || isOwnMember;
+  const canViewChanda = isCommittee || isOwnMember;
+  const visibleSocialItems = resolveMemberSocialLinks(member.socialLinks, canEditSocial);
+
+  const openSocialEditor = () => {
+    setSocialDraft({
+      whatsapp: member.socialLinks?.whatsapp || '',
+      showWhatsapp: member.socialLinks?.showWhatsapp !== false,
+      facebook: member.socialLinks?.facebook || '',
+      showFacebook: member.socialLinks?.showFacebook !== false,
+      instagram: member.socialLinks?.instagram || '',
+      showInstagram: member.socialLinks?.showInstagram !== false,
+      other: member.socialLinks?.other || '',
+      showOther: member.socialLinks?.showOther !== false,
+    });
+    setSocialErrors({});
+    setSocialModalOpen(true);
+  };
+
+  const handleSaveSocialLinks = async () => {
+    const errs = validateSocialLinksInput(socialDraft);
+    setSocialErrors(errs);
+    if (Object.keys(errs).length > 0) return;
+    setSocialSaving(true);
+    try {
+      await updateMemberSocialLinks(member, socialDraft);
+      setSocialModalOpen(false);
+      onToast('success', 'সোশ্যাল ও যোগাযোগ লিংক সংরক্ষিত হয়েছে।');
+    } catch (err) {
+      onToast('error', getSaveErrorMessage(err));
+    } finally {
+      setSocialSaving(false);
+    }
+  };
 
   const currentMonth = getCurrentMonth();
   const monthlyFee = chandaSettings?.amount ?? 0;
@@ -457,7 +512,46 @@ export function MemberProfilePage({ onToast }: MemberProfilePageProps) {
         </article>
       </section>
 
-      {/* Member Chanda Section */}
+      {/* Social & Contact Links Section */}
+      {(visibleSocialItems.length > 0 || canEditSocial) && (
+        <section className="list-card rounded-[22px] p-5 space-y-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+                <Share2 className="h-5 w-5" />
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-base font-bold text-[#10231C]">সোশ্যাল ও যোগাযোগ লিংক</h2>
+                <p className="text-xs text-[#47635A]">
+                  {canEditSocial
+                    ? 'প্রতিটি লিংক আলাদাভাবে দেখাতে বা লুকাতে পারবেন'
+                    : 'সরাসরি যোগাযোগ করতে ট্যাপ করুন'}
+                </p>
+              </div>
+            </div>
+            {canEditSocial && (
+              <button
+                type="button"
+                onClick={openSocialEditor}
+                className="tap-scale inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl border border-[#059669]/25 bg-[#ECFDF5] px-3.5 text-xs font-bold text-[#065F46] hover:bg-emerald-100"
+              >
+                <Pencil className="h-3.5 w-3.5" />
+                <span>{visibleSocialItems.length > 0 ? 'সম্পাদনা / লুকান' : 'লিংক যোগ করুন'}</span>
+              </button>
+            )}
+          </div>
+          {visibleSocialItems.length > 0 ? (
+            <MemberSocialLinksList socialLinks={member.socialLinks} includeHidden={canEditSocial} />
+          ) : (
+            <p className="rounded-2xl bg-[#F8FAF9] px-4 py-3 text-xs text-[#47635A]">
+              এখনো কোনো WhatsApp, Facebook, Instagram বা অন্যান্য লিংক যুক্ত করা হয়নি।
+            </p>
+          )}
+        </section>
+      )}
+
+      {/* Member Chanda Section (committee or own member only) */}
+      {canViewChanda && (
       <section className="list-card rounded-[22px] p-5 space-y-4">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
@@ -560,6 +654,7 @@ export function MemberProfilePage({ onToast }: MemberProfilePageProps) {
           )}
         </div>
       </section>
+      )}
 
       {/* Meeting Attendance History */}
       {(() => {
@@ -838,6 +933,48 @@ export function MemberProfilePage({ onToast }: MemberProfilePageProps) {
             : 'সদস্যের পূর্বের সদস্য নম্বর, ছবি ও সব তথ্য আগের মতোই সংরক্ষিত থাকবে।'}
         </p>
       </BottomSheet>
+
+      {/* Social Links Editor Sheet */}
+      {canEditSocial && (
+        <BottomSheet
+          open={socialModalOpen}
+          onClose={() => {
+            if (!socialSaving) setSocialModalOpen(false);
+          }}
+          title="সোশ্যাল ও যোগাযোগ লিংক"
+          subtitle="যে লিংকগুলো 'দেখান' অবস্থায় থাকবে, শুধু সেগুলো অন্য সদস্যরা দেখবেন।"
+          footer={
+            <div className="grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                disabled={socialSaving}
+                onClick={() => setSocialModalOpen(false)}
+                className="tap-scale min-h-[48px] rounded-2xl border border-[#10231C]/15 bg-white px-4 text-sm font-semibold text-[#47635A]"
+              >
+                বাতিল
+              </button>
+              <button
+                type="button"
+                disabled={socialSaving}
+                onClick={() => void handleSaveSocialLinks()}
+                className="tap-scale min-h-[48px] rounded-2xl bg-[#059669] px-4 text-sm font-bold text-white hover:bg-[#065F46] disabled:opacity-60"
+              >
+                {socialSaving ? 'সংরক্ষণ হচ্ছে…' : 'সংরক্ষণ করুন'}
+              </button>
+            </div>
+          }
+        >
+          <MemberSocialLinksFields
+            value={socialDraft}
+            onChange={(next) => {
+              setSocialDraft(next);
+              setSocialErrors({});
+            }}
+            errors={socialErrors}
+            disabled={socialSaving}
+          />
+        </BottomSheet>
+      )}
     </div>
   );
 }

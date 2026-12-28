@@ -215,18 +215,19 @@ export function canAccessRoute(
     return isCoreCommitteeRole(role) || role === ClubRole.VICE_PRESIDENT;
   }
 
-  // Full member list — committee & executive members (plain member sees only own card/profile)
+  // Full member list — visible to ALL club members (own club only)
   if (path === '/members') {
-    return isCommitteeRole(role);
+    return true;
   }
 
-  // Individual member profile / card: committee can view, member only their own
+  // Individual member profile — visible to all club members (private notes/dues hidden in UI).
+  // Other members' QR cards remain restricted to committee or own card.
   if (matchesPrefix(path, '/members/')) {
     if (isCommitteeRole(role)) return true;
-    if (options?.myMemberId && path.startsWith(`/members/${options.myMemberId}`)) {
-      return true;
+    if (path.endsWith('/card')) {
+      return Boolean(options?.myMemberId && path.startsWith(`/members/${options.myMemberId}`));
     }
-    return false;
+    return true;
   }
 
   // Club card verifier scanner — committee only

@@ -74,8 +74,8 @@ export function getClubThemePreset(color?: string | null): ClubThemePreset {
  */
 export async function compressImageToDataUrl(
   file: File,
-  maxDim = 960,
-  maxBytes = 175000,
+  maxDim = 800,
+  maxBytes = 125000,
 ): Promise<string> {
   if (!file.type.startsWith('image/')) {
     throw new Error('শুধু ছবির ফাইল (JPG, PNG, WebP) নির্বাচন করুন।');
@@ -112,7 +112,7 @@ export async function compressImageToDataUrl(
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('ছবি প্রসেস করা যায়নি।');
 
-  let quality = 0.84;
+  let quality = 0.78;
   let currentWidth = width;
   let currentHeight = height;
 
@@ -123,14 +123,17 @@ export async function compressImageToDataUrl(
     ctx.fillRect(0, 0, currentWidth, currentHeight);
     ctx.drawImage(img, 0, 0, currentWidth, currentHeight);
 
-    const out = canvas.toDataURL('image/jpeg', quality);
+    const webp = canvas.toDataURL('image/webp', quality);
+    const jpeg = canvas.toDataURL('image/jpeg', quality);
+    const out =
+      webp.startsWith('data:image/webp') && webp.length < jpeg.length ? webp : jpeg;
     if (out.length <= maxBytes) {
       return out;
     }
-    quality = Math.max(0.42, quality - 0.12);
+    quality = Math.max(0.4, quality - 0.12);
     if (attempt >= 2) {
-      currentWidth = Math.max(160, Math.round(currentWidth * 0.8));
-      currentHeight = Math.max(160, Math.round(currentHeight * 0.8));
+      currentWidth = Math.max(160, Math.round(currentWidth * 0.78));
+      currentHeight = Math.max(160, Math.round(currentHeight * 0.78));
     }
   }
 

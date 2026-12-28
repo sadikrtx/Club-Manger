@@ -37,9 +37,11 @@ import {
   type MemberFormInput,
   type MemberNoteRecord,
   type MemberRecord,
+  type MemberSocialLinks,
   MemberStatus,
   OperationType,
 } from '../types/club';
+import { normalizeSocialLinksForSave } from '../lib/socialLinks';
 
 export type MemberFilter = 'all' | 'committee' | 'member' | 'inactive';
 export type MemberViewMode = 'list' | 'committee';
@@ -90,6 +92,7 @@ interface MembersContextValue {
   setViewMode: (value: MemberViewMode) => void;
   createMember: (input: MemberFormInput) => Promise<MemberRecord>;
   updateMember: (member: MemberRecord, input: MemberFormInput) => Promise<void>;
+  updateMemberSocialLinks: (member: MemberRecord, socialLinks: MemberSocialLinks) => Promise<void>;
   setMemberStatus: (member: MemberRecord, nextStatus: MemberStatus) => Promise<void>;
   findDuplicateByMobile: (mobile: string, excludeMemberId?: string) => MemberRecord | undefined;
   presidentMemberMissing: boolean;
@@ -433,6 +436,9 @@ export function MembersProvider({ children }: { children: ReactNode }) {
             role: input.role,
             status: MemberStatus.ACTIVE,
             hasPhoto,
+            ...(input.socialLinks
+              ? { socialLinks: normalizeSocialLinksForSave(input.socialLinks) }
+              : {}),
             createdBy: firebaseUser.uid,
             updatedBy: firebaseUser.uid,
             createdAt: serverTimestamp(),
@@ -474,6 +480,9 @@ export function MembersProvider({ children }: { children: ReactNode }) {
             role: input.role,
             status: MemberStatus.ACTIVE,
             hasPhoto,
+            ...(input.socialLinks
+              ? { socialLinks: normalizeSocialLinksForSave(input.socialLinks) }
+              : {}),
             createdBy: firebaseUser.uid,
             updatedBy: firebaseUser.uid,
           };
@@ -535,6 +544,9 @@ export function MembersProvider({ children }: { children: ReactNode }) {
           joinedDate: input.joinedDate,
           role: input.role,
           hasPhoto: finalHasPhoto,
+          ...(input.socialLinks
+            ? { socialLinks: normalizeSocialLinksForSave(input.socialLinks) }
+            : {}),
           updatedBy: firebaseUser.uid,
           updatedAt: serverTimestamp(),
         });
@@ -578,6 +590,9 @@ export function MembersProvider({ children }: { children: ReactNode }) {
           joinedDate: input.joinedDate,
           role: input.role,
           hasPhoto: finalHasPhoto,
+          ...(input.socialLinks
+            ? { socialLinks: normalizeSocialLinksForSave(input.socialLinks) }
+            : {}),
         };
         const nextPhotoDataUrl = finalHasPhoto
           ? input.photoChanged
@@ -641,6 +656,31 @@ export function MembersProvider({ children }: { children: ReactNode }) {
     [firebaseUser, canManage, members, photoMap, activeClub?.slug, activeClub?.id],
   );
 
+  const updateMemberSocialLinks = useCallback(
+    async (member: MemberRecord, rawLinks: MemberSocialLinks): Promise<void> => {
+      if (!firebaseUser) {
+        throw new Error('permission-denied');
+      }
+      const myEmail = normalizeEmail(profile?.email || '');
+      const memberEmail = normalizeEmail(member.email || '');
+      const isOwn = Boolean(myEmail && memberEmail && myEmail === memberEmail);
+      if (!canManage && !isOwn) {
+        throw new Error('permission-denied');
+      }
+      const socialLinks = normalizeSocialLinksForSave(rawLinks);
+      try {
+        await updateDoc(doc(db, 'members', member.id), {
+          socialLinks,
+          updatedBy: firebaseUser.uid,
+          updatedAt: serverTimestamp(),
+        });
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, `members/${member.id}`);
+      }
+    },
+    [firebaseUser, profile?.email, canManage],
+  );
+
   const value = useMemo<MembersContextValue>(
     () => ({
       members,
@@ -656,6 +696,7 @@ export function MembersProvider({ children }: { children: ReactNode }) {
       setViewMode,
       createMember,
       updateMember,
+      updateMemberSocialLinks,
       setMemberStatus,
       findDuplicateByMobile,
       presidentMemberMissing,
@@ -675,6 +716,7 @@ export function MembersProvider({ children }: { children: ReactNode }) {
       setViewMode,
       createMember,
       updateMember,
+      updateMemberSocialLinks,
       setMemberStatus,
       findDuplicateByMobile,
       presidentMemberMissing,

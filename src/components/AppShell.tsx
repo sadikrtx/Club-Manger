@@ -227,7 +227,10 @@ export function AppShell({ children }: { children: ReactNode }) {
     };
     try {
       const raw = window.localStorage.getItem('cm_sidebar_collapsed_v2');
-      return raw ? (JSON.parse(raw) as Record<string, boolean>) : defaults;
+      const parsed = raw ? JSON.parse(raw) : null;
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+        ? (parsed as Record<string, boolean>)
+        : defaults;
     } catch {
       return defaults;
     }
@@ -315,7 +318,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [location.pathname]);
 
   const role = effectiveRole;
-  const roleMeta = ROLE_META[role];
+  const roleMeta = ROLE_META[role] || ROLE_META[ClubRole.MEMBER];
   const isPresident = isPresidentOnly(role);
   const isManager = checkManagerRole(role);
   const isCommittee = checkCommitteeRole(role);

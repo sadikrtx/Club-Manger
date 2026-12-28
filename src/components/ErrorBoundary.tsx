@@ -1,5 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
-import { AlertTriangle, RotateCcw } from 'lucide-react';
+import { AlertTriangle, RotateCcw, Trash2 } from 'lucide-react';
 
 interface Props {
   children: ReactNode;
@@ -27,6 +27,35 @@ export class ErrorBoundary extends Component<Props, State> {
     window.location.reload();
   };
 
+  private handleResetAndReload = async () => {
+    try {
+      window.localStorage.removeItem('cm_sidebar_collapsed_v2');
+      window.localStorage.removeItem('cm_sidebar_pins');
+      window.localStorage.removeItem('bgsc_active_club_id');
+      window.sessionStorage.removeItem('cm_app_reloaded_build');
+    } catch {
+      /* ignore storage errors */
+    }
+    try {
+      if ('caches' in window) {
+        const keys = await window.caches.keys();
+        await Promise.all(keys.map((k) => window.caches.delete(k)));
+      }
+    } catch {
+      /* ignore cache errors */
+    }
+    try {
+      if ('serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.update()));
+      }
+    } catch {
+      /* ignore SW errors */
+    }
+    this.setState({ hasError: false });
+    window.location.reload();
+  };
+
   public render() {
     if (this.state.hasError) {
       return (
@@ -39,16 +68,26 @@ export class ErrorBoundary extends Component<Props, State> {
               একটি অপ্রত্যাশিত সমস্যা হয়েছে
             </h1>
             <p className="mt-2 text-sm leading-relaxed text-[#47635A]">
-              অ্যাপটি এই মুহূর্তে সঠিকভাবে লোড হয়নি। অনুগ্রহ করে পেজটি আবার লোড করুন।
+              অ্যাপটি এই মুহূর্তে সঠিকভাবে লোড হয়নি। অনুগ্রহ করে পেজটি আবার লোড করুন। সমস্যা থাকলে নিচের রিসেট বাটনে চাপ দিন।
             </p>
-            <button
-              type="button"
-              onClick={this.handleReload}
-              className="tap-scale mt-5 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-[#059669] px-5 py-3 text-base font-semibold text-white hover:bg-[#065F46]"
-            >
-              <RotateCcw className="h-5 w-5" />
-              <span>আবার লোড করুন</span>
-            </button>
+            <div className="mt-5 flex flex-col gap-2.5">
+              <button
+                type="button"
+                onClick={this.handleReload}
+                className="tap-scale inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-[#059669] px-5 py-3 text-base font-semibold text-white hover:bg-[#065F46]"
+              >
+                <RotateCcw className="h-5 w-5" />
+                <span>আবার লোড করুন</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void this.handleResetAndReload()}
+                className="tap-scale inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl border border-[#065F46]/20 bg-white px-5 py-2.5 text-sm font-semibold text-[#065F46] hover:bg-emerald-50"
+              >
+                <Trash2 className="h-4 w-4" />
+                <span>ক্যাশ রিসেট করে আবার খুলুন</span>
+              </button>
+            </div>
           </div>
         </div>
       );

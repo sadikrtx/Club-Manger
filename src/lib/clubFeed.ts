@@ -13,9 +13,29 @@ import {
   setDoc,
 } from 'firebase/firestore';
 import { db } from './firebase';
+import {
+  calculateFinanceTotals,
+  formatMoney,
+  formatMonthLabel,
+  getChandaStatusForMonth,
+  type MemberChandaLedger,
+} from './finance';
 import { toBanglaDigits } from './format';
-import { OWNER_CLUB_ID } from '../types/platform';
-import type { ClubPost, ClubPostSourceType, ClubPostVisibility } from '../types/feed';
+import { ROLE_META, isClubRole } from './roles';
+import {
+  OWNER_CLUB_ID,
+  type TenantEntry,
+  type TenantFund,
+  type TenantMember,
+} from '../types/platform';
+import type { FundRecord, MoneyEntryRecord } from '../types/finance';
+import type { MemberRecord } from '../types/club';
+import type {
+  ClubPost,
+  ClubPostSourceType,
+  ClubPostVisibility,
+  MonthlyReportData,
+} from '../types/feed';
 
 export interface CreateClubPostInput {
   id?: string;
@@ -32,6 +52,7 @@ export interface CreateClubPostInput {
   title?: string;
   text: string;
   photoDataUrl?: string;
+  reportData?: MonthlyReportData;
 }
 
 export async function publishClubPost(input: CreateClubPostInput): Promise<string> {
@@ -39,7 +60,10 @@ export async function publishClubPost(input: CreateClubPostInput): Promise<strin
     ? doc(db, 'clubPosts', input.id)
     : doc(collection(db, 'clubPosts'));
 
-  const payload = {
+  const visibility: ClubPostVisibility =
+    input.sourceType === 'monthly_report' ? 'club' : input.visibility;
+
+  const payload: Record<string, unknown> = {
     id: postRef.id,
     clubId: input.clubId,
     clubNameBn: (input.clubNameBn || '').trim().slice(0, 140),
@@ -48,7 +72,7 @@ export async function publishClubPost(input: CreateClubPostInput): Promise<strin
     authorUid: input.authorUid,
     authorName: (input.authorName || 'কমিটি').trim().slice(0, 120),
     authorRole: (input.authorRole || 'member').trim().slice(0, 40),
-    visibility: input.visibility,
+    visibility,
     sourceType: input.sourceType,
     sourceId: (input.sourceId || '').trim().slice(0, 128),
     title: (input.title || '').trim().slice(0, 160),
@@ -61,8 +85,259 @@ export async function publishClubPost(input: CreateClubPostInput): Promise<strin
     updatedAt: serverTimestamp(),
   };
 
+  if (input.reportData) {
+    payload.reportData = {
+      month: input.reportData.month.slice(0, 20),
+      monthLabel: input.reportData.monthLabel.slice(0, 60),
+      income: Number(input.reportData.income) || 0,
+      expense: Number(input.reportData.expense) || 0,
+      balance: Number(input.reportData.balance) || 0,
+      paidCount: Number(input.reportData.paidCount) || 0,
+      unpaidCount: Number(input.reportData.unpaidCount) || 0,
+      paidAmount: Number(input.reportData.paidAmount) || 0,
+      unpaidAmount: Number(input.reportData.unpaidAmount) || 0,
+      fundCount: Number(input.reportData.fundCount) || 0,
+    };
+  }
+
   await setDoc(postRef, payload);
   return postRef.id;
+}
+
+/**
+ * Computes real monthly financial report data for a tenant club from live memory state.
+ * Never invents fake or sample figures.
+ */
+export function buildTenantMonthlyReport(
+  month: string,
+  funds: TenantFund[],
+  entries: TenantEntry[],
+  members: TenantMember[],
+  chandaAmount = 0,
+): MonthlyReportData {
+  const safeMonth = /^\d{4}-\d{2}$/.test(month) ? month : new Date().toISOString().slice(0, 7);
+  let income = 0;
+  let expense = 0;
+
+  const chandaPaidByMember = new Map<string, number>();
+
+  for (const e of entries) {
+    if (!e.date?.startsWith(safeMonth)) continue;
+    const amt = Number(e.amount) || 0;
+    if (e.type === 'income') {
+      income += amt;
+      const cat = (e.category || '').toLowerCase();
+      const note = (e.note || '').toLowerCase();
+      const isChanda =
+        cat.includes('চাঁদা') ||
+        cat.includes('chanda') ||
+        note.includes('চাঁদা') ||
+        note.includes('chanda') ||
+        Boolean(e.memberId);
+      if (isChanda && e.memberId) {
+        chandaPaidByMember.set(e.memberId, (chandaPaidByMember.get(e.memberId) || 0) + amt);
+      }
+    } else if (e.type === 'expense') {
+      expense += amt;
+    }
+  }
+
+  const balance = funds.reduce((sum, f) => sum + (Number(f.balance) || 0), 0);
+
+  const activeMembers = members.filter(
+    (m) =>
+      m.status === 'active' &&
+      (!m.chandaStartMonth || m.chandaStartMonth <= safeMonth),
+  );
+
+  let paidCount = 0;
+  let unpaidCount = 0;
+  let paidAmount = 0;
+  let unpaidAmount = 0;
+
+  const fee = Math.max(0, Number(chandaAmount) || 0);
+  if (fee > 0) {
+    for (const m of activeMembers) {
+      const paid = chandaPaidByMember.get(m.id) || 0;
+      if (paid >= fee) {
+        paidCount += 1;
+        paidAmount += paid;
+      } else {
+        unpaidCount += 1;
+        paidAmount += paid;
+        unpaidAmount += Math.max(0, fee - paid);
+      }
+    }
+  } else {
+    for (const [_, paid] of chandaPaidByMember) {
+      if (paid > 0) {
+        paidCount += 1;
+        paidAmount += paid;
+      }
+    }
+  }
+
+  return {
+    month: safeMonth,
+    monthLabel: formatMonthLabel(safeMonth),
+    income,
+    expense,
+    balance,
+    paidCount,
+    unpaidCount,
+    paidAmount,
+    unpaidAmount,
+    fundCount: funds.length,
+  };
+}
+
+/**
+ * Computes real monthly financial report data for the owner club from live FinanceContext state.
+ */
+export function buildOwnerMonthlyReport(
+  month: string,
+  funds: FundRecord[],
+  entries: MoneyEntryRecord[],
+  members: MemberRecord[],
+  chandaLedgers: Record<string, MemberChandaLedger>,
+  monthlyFee: number,
+): MonthlyReportData {
+  const safeMonth = /^\d{4}-\d{2}$/.test(month) ? month : new Date().toISOString().slice(0, 7);
+  const totals = calculateFinanceTotals(funds, entries, safeMonth);
+
+  let paidCount = 0;
+  let unpaidCount = 0;
+  let paidAmount = 0;
+  let unpaidAmount = 0;
+
+  for (const m of members) {
+    if (m.status !== 'active') continue;
+    const ledger = chandaLedgers[m.id];
+    if (!ledger) continue;
+    const st = getChandaStatusForMonth(ledger, safeMonth, monthlyFee);
+    if (st.status === 'exempt') continue;
+    if (st.due > 0) {
+      unpaidCount += 1;
+      unpaidAmount += st.due;
+      paidAmount += st.applied;
+    } else {
+      paidCount += 1;
+      paidAmount += st.applied;
+    }
+  }
+
+  return {
+    month: safeMonth,
+    monthLabel: formatMonthLabel(safeMonth),
+    income: totals.monthIncome,
+    expense: totals.monthExpense,
+    balance: totals.totalBalance,
+    paidCount,
+    unpaidCount,
+    paidAmount,
+    unpaidAmount,
+    fundCount: funds.length,
+  };
+}
+
+export async function shareReportToClubChat(params: {
+  clubId: string;
+  senderUid: string;
+  senderName: string;
+  senderRole: string;
+  reportData: MonthlyReportData;
+  note?: string;
+}): Promise<void> {
+  const r = params.reportData;
+  const lines = [
+    `মাসিক আর্থিক রিপোর্ট — ${r.monthLabel}`,
+    `আয়: ${formatMoney(r.income)} | ব্যয়: ${formatMoney(r.expense)}`,
+    `মোট ব্যালেন্স: ${formatMoney(r.balance)}`,
+    `চাঁদা পরিশোধ: ${toBanglaDigits(r.paidCount)} জন (${formatMoney(r.paidAmount)}) · বকেয়া: ${toBanglaDigits(r.unpaidCount)} জন (${formatMoney(r.unpaidAmount)})`,
+    params.note?.trim() ? params.note.trim().slice(0, 280) : '',
+  ].filter(Boolean);
+  const summaryText = lines.join('\n').slice(0, 1800);
+
+  if (params.clubId === OWNER_CLUB_ID) {
+    const safeRole = isClubRole(params.senderRole) ? params.senderRole : 'member';
+    const msgRef = doc(collection(db, 'chatRooms', 'general', 'messages'));
+    const roomRef = doc(db, 'chatRooms', 'general');
+    const existingRoom = await getDoc(roomRef).catch(() => null);
+    const batch = writeBatch(db);
+    batch.set(msgRef, {
+      id: msgRef.id,
+      roomId: 'general',
+      type: 'text',
+      text: `${summaryText}\n\n(সম্পূর্ণ চার্ট কার্ড দেখতে নিউজ ফিডের 'আমার ক্লাব' ট্যাব দেখুন।)`,
+      hasPhoto: false,
+      senderUid: params.senderUid,
+      senderName: (params.senderName || 'কমিটি').trim().slice(0, 100),
+      senderRole: safeRole,
+      replyToId: '',
+      replyToSenderName: '',
+      replyToText: '',
+      edited: false,
+      deleted: false,
+      deletedBy: '',
+      deletedByType: '',
+      pinned: false,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    if (existingRoom?.exists()) {
+      batch.update(roomRef, {
+        lastMessageId: msgRef.id,
+        lastMessageText: `মাসিক রিপোর্ট: ${r.monthLabel}`.slice(0, 200),
+        lastMessageSenderName: (params.senderName || 'কমিটি').trim().slice(0, 100),
+        lastMessageType: 'text',
+        lastMessageAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      batch.set(roomRef, {
+        id: 'general',
+        lastMessageId: msgRef.id,
+        lastMessageText: `মাসিক রিপোর্ট: ${r.monthLabel}`.slice(0, 200),
+        lastMessageSenderName: (params.senderName || 'কমিটি').trim().slice(0, 100),
+        lastMessageType: 'text',
+        lastMessageAt: serverTimestamp(),
+        pinnedMessageId: '',
+        pinnedText: '',
+        pinnedSenderName: '',
+        pinnedBy: '',
+        updatedAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
+    return;
+  }
+
+  // Tenant club chat supports structured reportData cards directly
+  const msgRef = doc(collection(db, 'clubs', params.clubId, 'chatMessages'));
+  await setDoc(msgRef, {
+    id: msgRef.id,
+    clubId: params.clubId,
+    room: 'general',
+    text: params.note?.trim()
+      ? params.note.trim().slice(0, 500)
+      : `মাসিক আর্থিক রিপোর্ট — ${r.monthLabel}`,
+    senderUid: params.senderUid,
+    senderName: (params.senderName || (isClubRole(params.senderRole) ? ROLE_META[params.senderRole].label : 'সদস্য')).trim().slice(0, 120),
+    senderRole: params.senderRole || 'member',
+    reportData: {
+      month: r.month.slice(0, 20),
+      monthLabel: r.monthLabel.slice(0, 60),
+      income: Number(r.income) || 0,
+      expense: Number(r.expense) || 0,
+      balance: Number(r.balance) || 0,
+      paidCount: Number(r.paidCount) || 0,
+      unpaidCount: Number(r.unpaidCount) || 0,
+      paidAmount: Number(r.paidAmount) || 0,
+      unpaidAmount: Number(r.unpaidAmount) || 0,
+      fundCount: Number(r.fundCount) || 0,
+    },
+    createdAt: serverTimestamp(),
+  });
 }
 
 export async function togglePostLike(

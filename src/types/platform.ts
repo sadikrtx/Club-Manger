@@ -492,6 +492,7 @@ export interface TenantMember {
   chandaStartMonth: string;
   joinedDate: string;
   uid?: string;
+  socialLinks?: import('./club').MemberSocialLinks;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
 }
@@ -541,6 +542,7 @@ export interface TenantChatMessage {
   senderUid: string;
   senderName: string;
   senderRole: string;
+  reportData?: import('./feed').MonthlyReportData;
   createdAt?: Timestamp;
 }
 

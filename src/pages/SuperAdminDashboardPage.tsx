@@ -1147,6 +1147,102 @@ export function SuperAdminDashboardPage() {
     });
   }, [clubs, bcSegment, bcPlanId]);
 
+  const activeNavGroup = (() => {
+    const map: Record<string, string> = {
+      dashboard: 'ওভারভিউ',
+      insights: 'ওভারভিউ',
+      clubs: 'ক্লাব',
+      churn: 'ক্লাব',
+      moderation: 'ক্লাব',
+      users: 'ব্যবহারকারী',
+      support: 'ব্যবহারকারী',
+      plans: 'টাকা',
+      payments: 'টাকা',
+      coupons: 'টাকা',
+      broadcast: 'কন্টেন্ট',
+      settings: 'কন্টেন্ট',
+      cms: 'কন্টেন্ট',
+      health: 'সিস্টেম',
+      security: 'সিস্টেম',
+    };
+    return map[tab] || 'ওভারভিউ';
+  })();
+
+  const updateNavFade = useCallback(() => {
+    const el = navScrollRef.current;
+    if (!el) return;
+    const hasTop = el.scrollTop > 6;
+    const hasBottom = el.scrollTop + el.clientHeight < el.scrollHeight - 6;
+    setNavFade((prev) =>
+      prev.top === hasTop && prev.bottom === hasBottom ? prev : { top: hasTop, bottom: hasBottom },
+    );
+  }, []);
+
+  useEffect(() => {
+    if (!superAdminReady || !firebaseUser || !isSuperAdmin) return;
+    setCollapsedGroups((prev) =>
+      prev[activeNavGroup] ? { ...prev, [activeNavGroup]: false } : prev,
+    );
+  }, [activeNavGroup, superAdminReady, firebaseUser, isSuperAdmin]);
+
+  useEffect(() => {
+    if (!superAdminReady || !firebaseUser || !isSuperAdmin) return;
+    const raf = window.requestAnimationFrame(updateNavFade);
+    window.addEventListener('resize', updateNavFade);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.removeEventListener('resize', updateNavFade);
+    };
+  }, [updateNavFade, sidebarCollapsed, mobileMenuOpen, collapsedGroups, tab, superAdminReady, firebaseUser, isSuperAdmin]);
+
+  // Real 6-bucket sparklines tailored per metric (distinct curves/bars from live records)
+  const sparkData = useMemo(() => {
+    const now = Date.now();
+    const earliestClub = clubs.reduce((min, c) => {
+      const ms = c.createdAt?.toMillis?.() ?? 0;
+      return ms > 0 && ms < min ? ms : min;
+    }, now - 30 * 24 * 60 * 60 * 1000);
+    const rangeStart = dashboardRange === 'all' ? earliestClub : getRangeStartMs(dashboardRange);
+    const span = Math.max(6 * 24 * 60 * 60 * 1000, now - rangeStart);
+    const bucketMs = span / 6;
+    const startMs = now - span;
+
+    const bucketEnds = Array.from({ length: 6 }, (_, i) => startMs + (i + 1) * bucketMs);
+    const clubSeries = bucketEnds.map((endMs) =>
+      clubs.filter((c) => {
+        const ms = c.createdAt?.toMillis?.() ?? 0;
+        return ms > 0 ? ms <= endMs : endMs >= now - 1000;
+      }).length,
+    );
+
+    const activeSeries = Array(6).fill(0);
+    const userSeries = Array(6).fill(0);
+    const revSeries = Array(6).fill(0);
+
+    for (const c of clubs) {
+      const st = getEffectiveClubStatus(c);
+      if (st !== 'active' && st !== 'lifetime_free') continue;
+      const ms = c.lastActiveAt?.toMillis?.() ?? c.createdAt?.toMillis?.() ?? 0;
+      if (ms <= 0) continue;
+      const idx = Math.min(5, Math.max(0, Math.floor((ms - startMs) / bucketMs)));
+      activeSeries[idx] += 1;
+    }
+    for (const u of users) {
+      const ms = u.createdAt?.toMillis?.() ?? 0;
+      if (ms <= 0) continue;
+      const idx = Math.min(5, Math.max(0, Math.floor((ms - startMs) / bucketMs)));
+      userSeries[idx] += 1;
+    }
+    for (const p of payments) {
+      if (p.status !== 'confirmed') continue;
+      const ms = p.confirmedAt?.toMillis?.() ?? p.createdAt?.toMillis?.() ?? 0;
+      if (ms <= 0) continue;
+      const idx = Math.min(5, Math.max(0, Math.floor((ms - startMs) / bucketMs)));
+      revSeries[idx] += Number(p.amount || 0);
+    }
+    return { clubSeries, activeSeries, userSeries, revSeries };
+  }, [clubs, users, payments, dashboardRange]);
+
   if (!superAdminReady) {
     return <AdminPortalSkeleton />;
   }
@@ -2009,83 +2105,10 @@ export function SuperAdminDashboardPage() {
   const totalNotifs =
     metrics.pendingPayments + metrics.expiringIn7.length + openTicketsCount + pendingReportsCount;
 
-  const updateNavFade = useCallback(() => {
-    const el = navScrollRef.current;
-    if (!el) return;
-    const hasTop = el.scrollTop > 6;
-    const hasBottom = el.scrollTop + el.clientHeight < el.scrollHeight - 6;
-    setNavFade((prev) =>
-      prev.top === hasTop && prev.bottom === hasBottom ? prev : { top: hasTop, bottom: hasBottom },
-    );
-  }, []);
-
-  useEffect(() => {
-    setCollapsedGroups((prev) =>
-      prev[activeNavItem.group] ? { ...prev, [activeNavItem.group]: false } : prev,
-    );
-  }, [activeNavItem.group]);
-
-  useEffect(() => {
-    const raf = window.requestAnimationFrame(updateNavFade);
-    window.addEventListener('resize', updateNavFade);
-    return () => {
-      window.cancelAnimationFrame(raf);
-      window.removeEventListener('resize', updateNavFade);
-    };
-  }, [updateNavFade, sidebarCollapsed, mobileMenuOpen, collapsedGroups, tab]);
-
   const adminInitials = (firebaseUser?.displayName || firebaseUser?.email || 'সু')
     .trim()
     .slice(0, 2)
     .toUpperCase();
-
-  // Real 6-bucket sparklines tailored per metric (distinct curves/bars from live records)
-  const sparkData = useMemo(() => {
-    const now = Date.now();
-    const earliestClub = clubs.reduce((min, c) => {
-      const ms = c.createdAt?.toMillis?.() ?? 0;
-      return ms > 0 && ms < min ? ms : min;
-    }, now - 30 * 24 * 60 * 60 * 1000);
-    const rangeStart = dashboardRange === 'all' ? earliestClub : getRangeStartMs(dashboardRange);
-    const span = Math.max(6 * 24 * 60 * 60 * 1000, now - rangeStart);
-    const bucketMs = span / 6;
-    const startMs = now - span;
-
-    const bucketEnds = Array.from({ length: 6 }, (_, i) => startMs + (i + 1) * bucketMs);
-    const clubSeries = bucketEnds.map((endMs) =>
-      clubs.filter((c) => {
-        const ms = c.createdAt?.toMillis?.() ?? 0;
-        return ms > 0 ? ms <= endMs : endMs >= now - 1000;
-      }).length,
-    );
-
-    const activeSeries = Array(6).fill(0);
-    const userSeries = Array(6).fill(0);
-    const revSeries = Array(6).fill(0);
-
-    for (const c of clubs) {
-      const st = getEffectiveClubStatus(c);
-      if (st !== 'active' && st !== 'lifetime_free') continue;
-      const ms = c.lastActiveAt?.toMillis?.() ?? c.createdAt?.toMillis?.() ?? 0;
-      if (ms <= 0) continue;
-      const idx = Math.min(5, Math.max(0, Math.floor((ms - startMs) / bucketMs)));
-      activeSeries[idx] += 1;
-    }
-    for (const u of users) {
-      const ms = u.createdAt?.toMillis?.() ?? 0;
-      if (ms <= 0) continue;
-      const idx = Math.min(5, Math.max(0, Math.floor((ms - startMs) / bucketMs)));
-      userSeries[idx] += 1;
-    }
-    for (const p of payments) {
-      if (p.status !== 'confirmed') continue;
-      const ms = p.confirmedAt?.toMillis?.() ?? p.createdAt?.toMillis?.() ?? 0;
-      if (ms <= 0) continue;
-      const idx = Math.min(5, Math.max(0, Math.floor((ms - startMs) / bucketMs)));
-      revSeries[idx] += Number(p.amount || 0);
-    }
-    return { clubSeries, activeSeries, userSeries, revSeries };
-  }, [clubs, users, payments, dashboardRange]);
 
   const handleBulkExportSelectedClubs = () => {
     const rowsData = clubs.filter((c) => selectedClubIds.includes(c.id));
