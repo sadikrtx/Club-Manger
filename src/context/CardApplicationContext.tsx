@@ -54,7 +54,7 @@ export interface ApproveApplicationInput {
   chandaStartMonth: string; // YYYY-MM
 }
 
-interface CardApplicationContextValue {
+export interface CardApplicationContextValue {
   publicClubInfo: PublicClubInfo | null;
   myMemberRecord: MemberRecord | null;
   cardTokenMap: Record<string, string>;
@@ -84,7 +84,7 @@ interface CardApplicationContextValue {
   ) => Promise<void>;
 }
 
-const CardApplicationContext = createContext<CardApplicationContextValue | null>(null);
+export const CardApplicationContext = createContext<CardApplicationContextValue | null>(null);
 
 export function CardApplicationProvider({ children }: { children: ReactNode }) {
   const { firebaseUser, profile, clubProfile, clubLogoUrl } = useAuth();

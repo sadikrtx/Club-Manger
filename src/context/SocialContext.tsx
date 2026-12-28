@@ -180,7 +180,7 @@ export interface MemberDonationStats {
   donorId: string | null;
 }
 
-interface SocialContextValue {
+export interface SocialContextValue {
   donors: BloodDonorRecord[];
   activeDonors: BloodDonorRecord[];
   donorNoteMap: Record<string, string>;
@@ -245,7 +245,7 @@ interface SocialContextValue {
   canToggleWillingForDonor: (donor: BloodDonorRecord) => boolean;
 }
 
-const SocialContext = createContext<SocialContextValue | null>(null);
+export const SocialContext = createContext<SocialContextValue | null>(null);
 
 export function SocialProvider({ children }: { children: ReactNode }) {
   const { firebaseUser, profile, clubProfile } = useAuth();

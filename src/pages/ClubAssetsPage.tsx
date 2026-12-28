@@ -24,6 +24,8 @@ import { EmptyState } from '../components/DesignSystem';
 import { db } from '../lib/firebase';
 import { matchesAllWords } from '../lib/search';
 import { useAuth } from '../context/AuthContext';
+import { useDemoMode } from '../context/DemoModeContext';
+import { useDemoRichData } from '../demo/DemoProviders';
 import { useRoleView } from '../context/RoleViewContext';
 import { useMembers } from '../context/MembersContext';
 import { usePlatform } from '../context/PlatformContext';
@@ -95,6 +97,8 @@ interface ClubAssetsPageProps {
 
 export function ClubAssetsPage({ onToast }: ClubAssetsPageProps) {
   const { firebaseUser, profile } = useAuth();
+  const { isDemo, triggerReadOnly } = useDemoMode();
+  const demoRichData = useDemoRichData();
   const { effectiveRole } = useRoleView();
   const { activeClubId } = usePlatform();
   const effectiveClubId = resolveEffectiveClubId(activeClubId);
@@ -135,6 +139,11 @@ export function ClubAssetsPage({ onToast }: ClubAssetsPageProps) {
   );
 
   useEffect(() => {
+    if (isDemo && demoRichData) {
+      setAssets(demoRichData.assets);
+      setIssues([]);
+      return;
+    }
     const qAssets = query(
       collection(db, 'clubAssetsItems'),
       where('clubId', '==', effectiveClubId),
@@ -170,7 +179,7 @@ export function ClubAssetsPage({ onToast }: ClubAssetsPageProps) {
       unsubAssets();
       unsubIssues();
     };
-  }, [effectiveClubId]);
+  }, [effectiveClubId, isDemo, demoRichData]);
 
   const filteredAssets = useMemo(() => {
     if (!search.trim()) return assets;
@@ -191,6 +200,10 @@ export function ClubAssetsPage({ onToast }: ClubAssetsPageProps) {
 
   const handleCreateAsset = async (e: FormEvent) => {
     e.preventDefault();
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     if (!firebaseUser || !profile || !isCommittee) return;
     const qty = Math.max(1, Math.round(Number(qtyTotal) || 0));
     const value = Math.max(0, Math.round(Number(unitValue) || 0));
@@ -246,6 +259,10 @@ export function ClubAssetsPage({ onToast }: ClubAssetsPageProps) {
 
   const handleIssue = async (e: FormEvent) => {
     e.preventDefault();
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     if (!firebaseUser || !profile || !isCommittee || !issueAsset) return;
     const member = activeMembers.find((m) => m.id === issueMemberId);
     if (!member) {
@@ -301,6 +318,10 @@ export function ClubAssetsPage({ onToast }: ClubAssetsPageProps) {
   };
 
   const handleReturn = async (issue: ClubAssetIssue) => {
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     if (!isCommittee) return;
     const asset = assets.find((a) => a.id === issue.assetId);
     try {

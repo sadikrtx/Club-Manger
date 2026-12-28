@@ -560,10 +560,10 @@ export function AttendanceCheckInPage({ onToast }: AttendanceCheckInPageProps) {
 
   return (
     <div className="space-y-4 pb-8">
-      <section className="rounded-2xl border border-[#10231C]/10 bg-white p-4 space-y-3">
-        {/* Session selector + link */}
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="grid flex-1 min-w-[220px] grid-cols-3 gap-1 rounded-xl bg-[#F3F6F5] p-1">
+      <section className="rounded-2xl border border-[#10231C]/10 bg-white p-3.5 sm:p-4 space-y-3">
+        {/* Session selector + quiet inline link */}
+        <div className="flex items-center justify-between gap-2">
+          <div className="inline-grid flex-1 grid-cols-3 gap-1 rounded-xl bg-[#F3F6F5] p-1">
             {(
               [
                 { key: 'meeting', label: 'সভা' },
@@ -578,7 +578,7 @@ export function AttendanceCheckInPage({ onToast }: AttendanceCheckInPageProps) {
                   void stopCamera();
                   setSessionType(opt.key);
                 }}
-                className={`tap-scale min-h-[38px] rounded-lg text-xs font-bold transition-colors ${
+                className={`tap-scale min-h-[36px] rounded-lg px-2 text-xs font-semibold whitespace-nowrap transition-colors ${
                   sessionType === opt.key
                     ? 'bg-white text-[#065F46] shadow-xs'
                     : 'text-[#47635A] hover:text-[#10231C]'
@@ -588,19 +588,21 @@ export function AttendanceCheckInPage({ onToast }: AttendanceCheckInPageProps) {
               </button>
             ))}
           </div>
-          <Link
-            to="/notices"
-            className="inline-flex min-h-[40px] items-center rounded-xl border border-[#10231C]/12 bg-white px-3.5 text-xs font-bold text-[#10231C] hover:bg-[#F3F6F5]"
-          >
-            নোটিশ ও সভা
-          </Link>
+          {sessionType === 'meeting' && (
+            <Link
+              to="/notices"
+              className="shrink-0 px-1 text-xs font-semibold text-[#065F46] hover:underline whitespace-nowrap"
+            >
+              সব সভা
+            </Link>
+          )}
         </div>
 
         {sessionType === 'meeting' && (
           <select
             value={selectedMeetingId}
             onChange={(e) => setSelectedMeetingId(e.target.value)}
-            className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/12 bg-white px-4 text-sm font-semibold text-[#10231C]"
+            className="min-h-[42px] w-full rounded-xl border border-[#10231C]/12 bg-white px-3 text-sm font-medium text-[#10231C]"
           >
             {meetings.length === 0 ? (
               <option value="">কোনো সভা নেই</option>
@@ -618,7 +620,7 @@ export function AttendanceCheckInPage({ onToast }: AttendanceCheckInPageProps) {
           <select
             value={selectedEventId}
             onChange={(e) => setSelectedEventId(e.target.value)}
-            className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/12 bg-white px-4 text-sm font-semibold text-[#10231C]"
+            className="min-h-[42px] w-full rounded-xl border border-[#10231C]/12 bg-white px-3 text-sm font-medium text-[#10231C]"
           >
             {events.length === 0 ? (
               <option value="">কোনো অনুষ্ঠান নেই</option>
@@ -633,54 +635,54 @@ export function AttendanceCheckInPage({ onToast }: AttendanceCheckInPageProps) {
         )}
 
         {sessionType === 'practice' && (
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <BanglaDateInput
               value={practiceDate}
               onChange={(val) => setPracticeDate(val)}
-              className="min-h-[48px] rounded-2xl border border-[#10231C]/12 bg-white px-4 text-sm text-[#10231C]"
+              className="min-h-[42px] rounded-xl border border-[#10231C]/12 bg-white px-3 text-sm text-[#10231C]"
             />
             <input
               type="text"
               value={practiceTitle}
               onChange={(e) => setPracticeTitle(e.target.value)}
-              placeholder="সেশনের নাম (যেমন: ক্রিকেট অনুশীলন)"
-              className="min-h-[48px] rounded-2xl border border-[#10231C]/12 bg-white px-4 text-sm text-[#10231C]"
+              placeholder="সেশনের নাম"
+              className="min-h-[42px] rounded-xl border border-[#10231C]/12 bg-white px-3 text-sm text-[#10231C]"
             />
           </div>
         )}
 
         {/* Quick stats — shown only when attendance is recorded today */}
         {hasRecordedToday && (
-          <div className="grid grid-cols-3 divide-x divide-[#10231C]/10 rounded-xl border border-[#10231C]/10 bg-[#F4F7F6]">
+          <div className="grid grid-cols-3 divide-x divide-[#10231C]/10 border-t border-[#10231C]/10 pt-2.5">
             {activeMembers.length > 0 && (
-              <div className="p-2.5 text-center">
-                <p className="text-[11px] font-semibold text-[#47635A]">সক্রিয়</p>
-                <p className="text-lg font-bold tabular-nums text-[#10231C]">{toBanglaDigits(activeMembers.length)}</p>
+              <div className="text-center">
+                <p className="text-[11px] font-medium text-[#47635A]">সক্রিয়</p>
+                <p className="text-base font-bold tabular-nums text-[#10231C]">{toBanglaDigits(activeMembers.length)}</p>
               </div>
             )}
             {presentCount > 0 && (
-              <div className="p-2.5 text-center">
-                <p className="text-[11px] font-semibold text-[#065F46]">উপস্থিত</p>
-                <p className="text-lg font-bold tabular-nums text-[#065F46]">{toBanglaDigits(presentCount)}</p>
+              <div className="text-center">
+                <p className="text-[11px] font-medium text-[#065F46]">উপস্থিত</p>
+                <p className="text-base font-bold tabular-nums text-[#065F46]">{toBanglaDigits(presentCount)}</p>
               </div>
             )}
             {absentCount > 0 && (
-              <div className="p-2.5 text-center">
-                <p className="text-[11px] font-semibold text-rose-700">অনুপস্থিত</p>
-                <p className="text-lg font-bold tabular-nums text-rose-700">{toBanglaDigits(absentCount)}</p>
+              <div className="text-center">
+                <p className="text-[11px] font-medium text-rose-700">অনুপস্থিত</p>
+                <p className="text-base font-bold tabular-nums text-rose-700">{toBanglaDigits(absentCount)}</p>
               </div>
             )}
           </div>
         )}
       </section>
 
-      {/* Tabs */}
-      <div className="grid grid-cols-3 gap-1 rounded-xl bg-[#F3F6F5] p-1">
+      {/* Uniform View Switcher */}
+      <div className="grid grid-cols-3 gap-1 rounded-xl border border-[#10231C]/10 bg-[#F3F6F5] p-1">
         <button
           type="button"
           onClick={() => setTab('scan')}
-          className={`min-h-[42px] rounded-lg text-xs font-bold sm:text-sm ${
-            tab === 'scan' ? 'bg-white text-[#065F46] shadow-xs' : 'text-[#47635A]'
+          className={`min-h-[40px] rounded-lg px-2 text-xs font-semibold whitespace-nowrap transition-colors sm:text-sm ${
+            tab === 'scan' ? 'bg-white text-[#065F46] shadow-xs' : 'text-[#47635A] hover:text-[#10231C]'
           }`}
         >
           QR স্ক্যান
@@ -691,8 +693,8 @@ export function AttendanceCheckInPage({ onToast }: AttendanceCheckInPageProps) {
             void stopCamera();
             setTab('manual');
           }}
-          className={`min-h-[48px] rounded-xl text-sm font-bold ${
-            tab === 'manual' ? 'bg-white text-[#065F46] shadow-xs' : 'text-[#47635A]'
+          className={`min-h-[40px] rounded-lg px-2 text-xs font-semibold whitespace-nowrap transition-colors sm:text-sm ${
+            tab === 'manual' ? 'bg-white text-[#065F46] shadow-xs' : 'text-[#47635A] hover:text-[#10231C]'
           }`}
         >
           টিক তালিকা
@@ -703,8 +705,8 @@ export function AttendanceCheckInPage({ onToast }: AttendanceCheckInPageProps) {
             void stopCamera();
             setTab('stats');
           }}
-          className={`min-h-[48px] rounded-xl text-sm font-bold ${
-            tab === 'stats' ? 'bg-white text-[#065F46] shadow-xs' : 'text-[#47635A]'
+          className={`min-h-[40px] rounded-lg px-2 text-xs font-semibold whitespace-nowrap transition-colors sm:text-sm ${
+            tab === 'stats' ? 'bg-white text-[#065F46] shadow-xs' : 'text-[#47635A] hover:text-[#10231C]'
           }`}
         >
           শতকরা হার (%)
@@ -712,58 +714,69 @@ export function AttendanceCheckInPage({ onToast }: AttendanceCheckInPageProps) {
       </div>
 
       {tab === 'scan' && (
-        <section className="rounded-2xl border border-[#10231C]/10 bg-white p-4 sm:p-5 space-y-4">
+        <section className="rounded-2xl border border-[#10231C]/10 bg-white p-4 space-y-3">
           {!isCommittee ? (
             <p className="text-sm font-medium text-[#47635A]">
               QR হাজিরার অনুমতি নেই
             </p>
           ) : (
             <>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#ECFDF5] text-[#065F46]">
+                    {cameraActive ? <CameraOff className="h-5 w-5" /> : <Camera className="h-5 w-5" />}
+                  </div>
+                  <p className="truncate text-sm font-semibold text-[#10231C]">
+                    {cameraActive ? 'ক্যামেরা চালু আছে' : 'QR কার্ড স্ক্যান'}
+                  </p>
+                </div>
+
+                {cameraActive ? (
+                  <button
+                    type="button"
+                    onClick={() => void stopCamera()}
+                    className="tap-scale inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl bg-rose-600 px-4 text-xs font-semibold text-white sm:text-sm"
+                  >
+                    <CameraOff className="h-4 w-4" />
+                    <span>বন্ধ করুন</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => void startCamera()}
+                    className="tap-scale inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl bg-[#065F46] px-4 text-xs font-semibold text-white hover:bg-[#054d39] sm:text-sm"
+                  >
+                    <Camera className="h-4 w-4" />
+                    <span>স্ক্যান করুন</span>
+                  </button>
+                )}
+              </div>
+
               <div
                 id="attendance-qr-reader"
-                className={`mx-auto w-full max-w-[320px] overflow-hidden rounded-2xl bg-slate-900 ${
+                className={`mx-auto w-full max-w-[320px] overflow-hidden rounded-xl bg-slate-900 ${
                   cameraActive ? 'min-h-[260px]' : 'h-0'
                 }`}
               />
 
-              {cameraActive ? (
-                <button
-                  type="button"
-                  onClick={() => void stopCamera()}
-                  className="tap-scale flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl bg-rose-600 text-sm font-bold text-white"
-                >
-                  <CameraOff className="h-5 w-5" />
-                  <span>ক্যামেরা বন্ধ করুন</span>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => void startCamera()}
-                  className="tap-scale flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl bg-[#059669] text-sm font-bold text-white hover:bg-[#047857]"
-                >
-                  <Camera className="h-5 w-5" />
-                  <span>QR স্ক্যান করে উপস্থিতি নিন</span>
-                </button>
-              )}
-
               {cameraError && (
-                <p className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800">
+                <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800">
                   {cameraError}
                 </p>
               )}
 
               {lastScanResult && (
                 <div
-                  className={`flex items-center gap-2.5 rounded-2xl border px-4 py-3 text-sm font-semibold ${
+                  className={`flex items-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-semibold sm:text-sm ${
                     lastScanResult.ok
                       ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
                       : 'border-rose-200 bg-rose-50 text-rose-900'
                   }`}
                 >
                   {lastScanResult.ok ? (
-                    <CheckCircle2 className="h-5 w-5 shrink-0 text-[#059669]" />
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-[#059669]" />
                   ) : (
-                    <XCircle className="h-5 w-5 shrink-0 text-rose-600" />
+                    <XCircle className="h-4 w-4 shrink-0 text-rose-600" />
                   )}
                   <span>{lastScanResult.message}</span>
                 </div>

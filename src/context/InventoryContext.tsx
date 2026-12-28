@@ -9,6 +9,7 @@ import {
 } from 'react';
 import {
   collection,
+  deleteDoc,
   doc,
   onSnapshot,
   orderBy,
@@ -40,6 +41,7 @@ import {
   isIssueOverdue,
   isItemLowStock,
   type InventoryAdjustmentRecord,
+  type InventoryBuyListItemRecord,
   type InventoryIssueEvent,
   type InventoryIssueRecord,
   type InventoryIssueStatus,
@@ -127,7 +129,7 @@ export interface StockAdjustmentInput {
   reason: string;
 }
 
-interface InventoryContextValue {
+export interface InventoryContextValue {
   items: InventoryItemRecord[];
   activeItems: InventoryItemRecord[];
   itemPhotoMap: Record<string, string>;
@@ -137,6 +139,8 @@ interface InventoryContextValue {
   purchases: InventoryPurchaseRecord[];
   repairs: InventoryRepairRecord[];
   adjustments: InventoryAdjustmentRecord[];
+  buyList: InventoryBuyListItemRecord[];
+  pendingBuyList: InventoryBuyListItemRecord[];
   summary: InventorySummaryStats;
   lowStockItems: InventoryItemRecord[];
   allCategories: string[];
@@ -163,9 +167,19 @@ interface InventoryContextValue {
     input: RepairFormInput,
   ) => Promise<{ mode: 'free' | 'paid' | 'pending_approval' }>;
   adjustStock: (input: StockAdjustmentInput) => Promise<void>;
+  addBuyListItem: (input: {
+    name: string;
+    qty: number;
+    category?: string;
+    note?: string;
+  }) => Promise<void>;
+  markBuyListItemBought: (
+    buyItem: InventoryBuyListItemRecord,
+  ) => Promise<{ itemId: string; merged: boolean }>;
+  deleteBuyListItem: (buyItemId: string) => Promise<void>;
 }
 
-const InventoryContext = createContext<InventoryContextValue | null>(null);
+export const InventoryContext = createContext<InventoryContextValue | null>(null);
 
 export function InventoryProvider({ children }: { children: ReactNode }) {
   const { firebaseUser, profile } = useAuth();
@@ -196,6 +210,7 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
   const [purchases, setPurchases] = useState<InventoryPurchaseRecord[]>([]);
   const [repairs, setRepairs] = useState<InventoryRepairRecord[]>([]);
   const [adjustments, setAdjustments] = useState<InventoryAdjustmentRecord[]>([]);
+  const [buyList, setBuyList] = useState<InventoryBuyListItemRecord[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -206,6 +221,7 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
       setPurchases([]);
       setRepairs([]);
       setAdjustments([]);
+      setBuyList([]);
       setLoading(false);
       return;
     }
@@ -282,6 +298,14 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
       (err) => console.warn('inventoryAdjustments listener error', err),
     );
 
+    const unsubBuyList = onSnapshot(
+      query(collection(db, 'inventoryBuyList'), orderBy('createdAt', 'desc')),
+      (snap) => {
+        setBuyList(snap.docs.map((d) => d.data() as InventoryBuyListItemRecord));
+      },
+      (err) => console.warn('inventoryBuyList listener error', err),
+    );
+
     return () => {
       unsubItems();
       unsubPhotos();
@@ -289,6 +313,7 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
       unsubPurchases();
       unsubRepairs();
       unsubAdj();
+      unsubBuyList();
     };
   }, [isApproved]);
 
@@ -305,6 +330,10 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
   const lowStockItems = useMemo(
     () => items.filter((it) => isItemLowStock(it, issues)),
     [items, issues],
+  );
+  const pendingBuyList = useMemo(
+    () => buyList.filter((b) => b.status === 'pending'),
+    [buyList],
   );
   const allCategories = useMemo(() => {
     const set = new Set<string>(DEFAULT_INVENTORY_CATEGORIES);
@@ -1126,6 +1155,120 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
     [firebaseUser, canAdminInventory, issues, uid, actorName],
   );
 
+  const addBuyListItem = useCallback(
+    async (input: { name: string; qty: number; category?: string; note?: string }) => {
+      if (!firebaseUser || !canAdminInventory) throw new Error('permission-denied');
+      const name = input.name.trim().slice(0, INVENTORY_LIMITS.NAME_MAX);
+      const qty = Math.trunc(input.qty);
+      if (!name) throw new Error('জিনিসের নাম লিখুন।');
+      if (!Number.isFinite(qty) || qty <= 0) throw new Error('সঠিক সংখ্যা লিখুন (কমপক্ষে 1)।');
+
+      const id = makeId('buy');
+      const category = (input.category || 'সাধারণ').trim().slice(0, INVENTORY_LIMITS.CATEGORY_MAX) || 'সাধারণ';
+      const note = (input.note || '').trim().slice(0, INVENTORY_LIMITS.NOTE_MAX);
+      const batch = writeBatch(db);
+      batch.set(doc(db, 'inventoryBuyList', id), {
+        id,
+        name,
+        qty,
+        category,
+        note,
+        status: 'pending',
+        linkedItemId: '',
+        createdBy: uid,
+        createdByName: actorName,
+        boughtBy: '',
+        boughtByName: '',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      try {
+        await batch.commit();
+      } catch (err) {
+        handleFirestoreError(err, OperationType.CREATE, `inventoryBuyList/${id}`);
+      }
+    },
+    [firebaseUser, canAdminInventory, uid, actorName],
+  );
+
+  const markBuyListItemBought = useCallback(
+    async (
+      buyItem: InventoryBuyListItemRecord,
+    ): Promise<{ itemId: string; merged: boolean }> => {
+      if (!firebaseUser || !canAdminInventory) throw new Error('permission-denied');
+      if (buyItem.status !== 'pending') {
+        throw new Error('এই জিনিসটি আগেই কেনা হিসেবে চিহ্নিত হয়েছে।');
+      }
+
+      const normalizedName = buyItem.name.trim().toLowerCase();
+      const existing = items.find(
+        (it) => !it.archived && it.name.trim().toLowerCase() === normalizedName,
+      );
+
+      const batch = writeBatch(db);
+      let targetItemId = '';
+
+      if (existing) {
+        targetItemId = existing.id;
+        batch.update(doc(db, 'inventoryItems', existing.id), {
+          totalQty: existing.totalQty + buyItem.qty,
+          goodQty: existing.goodQty + buyItem.qty,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        targetItemId = makeId('inv');
+        batch.set(doc(db, 'inventoryItems', targetItemId), {
+          id: targetItemId,
+          name: buyItem.name.trim().slice(0, INVENTORY_LIMITS.NAME_MAX),
+          category: (buyItem.category || 'সাধারণ').trim().slice(0, INVENTORY_LIMITS.CATEGORY_MAX) || 'সাধারণ',
+          totalQty: buyItem.qty,
+          goodQty: buyItem.qty,
+          repairQty: 0,
+          damagedQty: 0,
+          minStockLevel: null,
+          location: '',
+          note: (buyItem.note || '').trim().slice(0, INVENTORY_LIMITS.NOTE_MAX),
+          hasPhoto: false,
+          archived: false,
+          createdBy: uid,
+          createdByName: actorName,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      batch.update(doc(db, 'inventoryBuyList', buyItem.id), {
+        status: 'bought',
+        linkedItemId: targetItemId,
+        boughtBy: uid,
+        boughtByName: actorName,
+        boughtAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+
+      try {
+        await batch.commit();
+      } catch (err) {
+        handleFirestoreError(err, OperationType.UPDATE, `inventoryBuyList/${buyItem.id}`);
+      }
+
+      return { itemId: targetItemId, merged: Boolean(existing) };
+    },
+    [firebaseUser, canAdminInventory, items, uid, actorName],
+  );
+
+  const deleteBuyListItem = useCallback(
+    async (buyItemId: string) => {
+      if (!firebaseUser || !canAdminInventory) throw new Error('permission-denied');
+      try {
+        await deleteDoc(doc(db, 'inventoryBuyList', buyItemId));
+      } catch (err) {
+        handleFirestoreError(err, OperationType.DELETE, `inventoryBuyList/${buyItemId}`);
+      }
+    },
+    [firebaseUser, canAdminInventory],
+  );
+
   const value = useMemo<InventoryContextValue>(
     () => ({
       items,
@@ -1137,6 +1280,8 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
       purchases,
       repairs,
       adjustments,
+      buyList,
+      pendingBuyList,
       summary,
       lowStockItems,
       allCategories,
@@ -1156,6 +1301,9 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
       recordPurchase,
       recordRepair,
       adjustStock,
+      addBuyListItem,
+      markBuyListItemBought,
+      deleteBuyListItem,
     }),
     [
       items,
@@ -1167,6 +1315,8 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
       purchases,
       repairs,
       adjustments,
+      buyList,
+      pendingBuyList,
       summary,
       lowStockItems,
       allCategories,
@@ -1186,6 +1336,9 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
       recordPurchase,
       recordRepair,
       adjustStock,
+      addBuyListItem,
+      markBuyListItemBought,
+      deleteBuyListItem,
     ],
   );
 

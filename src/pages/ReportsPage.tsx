@@ -295,155 +295,169 @@ export function ReportsPage({ onToast }: ReportsPageProps) {
         <p className="mt-1 text-base font-bold text-[#10231C]">{report.period.label}</p>
       </div>
 
-      {/* Period Picker */}
-      <section className="glass-surface no-print rounded-[22px] p-3.5 space-y-3">
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {PERIOD_OPTIONS.map((opt) => {
-            const active = reportPreset === opt.key;
-            return (
+      {/* Top Controls: Segmented Period + Compact Export Row */}
+      <section className="no-print space-y-2.5">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div
+            role="tablist"
+            aria-label="রিপোর্টের সময়কাল"
+            className="grid grid-cols-4 gap-1 rounded-xl border border-[#10231C]/10 bg-[#F3F6F5] p-1 sm:inline-flex"
+          >
+            {PERIOD_OPTIONS.map((opt) => {
+              const active = reportPreset === opt.key;
+              return (
+                <button
+                  key={opt.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setReportPreset(opt.key)}
+                  className={`tap-scale min-h-[36px] rounded-lg px-2 text-xs font-semibold whitespace-nowrap transition-colors sm:px-3 ${
+                    active
+                      ? 'bg-white text-[#065F46] shadow-xs'
+                      : 'text-[#47635A] hover:text-[#10231C]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center justify-between gap-1.5 sm:justify-end">
+            <div className="flex items-center gap-1.5">
               <button
-                key={opt.key}
                 type="button"
-                onClick={() => setReportPreset(opt.key)}
-                className={`tap-scale min-h-[46px] rounded-xl border px-2 text-sm font-bold whitespace-nowrap transition-colors ${
-                  active
-                    ? 'border-[#065F46] bg-[#065F46] text-white shadow-sm'
-                    : 'border-[#10231C]/10 bg-white text-[#47635A]'
-                }`}
+                disabled={dlBusy !== null}
+                onClick={() => void handleDownloadPdf()}
+                title="PDF ডাউনলোড"
+                aria-label="PDF ডাউনলোড"
+                className="tap-scale inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#10231C]/12 bg-white px-2.5 text-xs font-semibold text-[#10231C] hover:bg-[#ECFDF5] hover:text-[#065F46] disabled:opacity-50"
               >
-                {opt.label}
+                <FileText className="h-3.5 w-3.5 text-[#065F46]" />
+                <span>{dlBusy === 'pdf' ? '…' : 'PDF'}</span>
               </button>
-            );
-          })}
+              <button
+                type="button"
+                disabled={dlBusy !== null}
+                onClick={() => void handleDownloadPng()}
+                title="ছবি ডাউনলোড"
+                aria-label="ছবি ডাউনলোড"
+                className="tap-scale inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#10231C]/12 bg-white text-[#47635A] hover:bg-[#ECFDF5] hover:text-[#065F46] disabled:opacity-50"
+              >
+                <ImageIcon className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                title="প্রিন্ট"
+                aria-label="প্রিন্ট"
+                className="tap-scale inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#10231C]/12 bg-white text-[#47635A] hover:bg-[#ECFDF5] hover:text-[#065F46]"
+              >
+                <Printer className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleCopySummary()}
+                title="সারসংক্ষেপ কপি"
+                aria-label="সারসংক্ষেপ কপি"
+                className="tap-scale inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#10231C]/12 bg-white text-[#47635A] hover:bg-[#ECFDF5] hover:text-[#065F46]"
+              >
+                <ClipboardCopy className="h-4 w-4" />
+              </button>
+              {canManageFinance && (
+                <button
+                  type="button"
+                  onClick={handleDownloadCsv}
+                  title="CSV ডাউনলোড"
+                  aria-label="CSV ডাউনলোড"
+                  className="tap-scale inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#10231C]/12 bg-white text-[#47635A] hover:bg-[#ECFDF5] hover:text-[#065F46]"
+                >
+                  <Download className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+
+            <Link
+              to="/finance/annual-report"
+              className="tap-scale inline-flex h-9 shrink-0 items-center gap-1 rounded-lg border border-[#065F46]/25 bg-[#ECFDF5] px-2.5 text-xs font-semibold text-[#065F46] whitespace-nowrap hover:bg-emerald-100"
+            >
+              <span>বার্ষিক PDF</span>
+            </Link>
+          </div>
         </div>
 
         {reportPreset === 'custom' && (
-          <div className="grid grid-cols-2 gap-2.5 pt-1">
+          <div className="grid grid-cols-2 gap-2.5 rounded-xl border border-[#10231C]/10 bg-white p-3">
             <div>
-              <label htmlFor="report-from" className="mb-1 block text-xs font-semibold text-[#47635A]">
+              <label htmlFor="report-from" className="mb-1 block text-[11px] font-semibold text-[#47635A]">
                 শুরুর তারিখ
               </label>
               <BanglaDateInput
                 id="report-from"
                 value={reportCustomFrom}
                 onChange={(val) => setReportCustomFrom(val)}
-                className="min-h-[46px] w-full rounded-xl border border-[#065F46]/15 bg-white px-2.5 text-sm text-[#10231C]"
+                className="min-h-[40px] w-full rounded-lg border border-[#10231C]/12 bg-white px-2.5 text-xs text-[#10231C]"
               />
             </div>
             <div>
-              <label htmlFor="report-to" className="mb-1 block text-xs font-semibold text-[#47635A]">
+              <label htmlFor="report-to" className="mb-1 block text-[11px] font-semibold text-[#47635A]">
                 শেষ তারিখ
               </label>
               <BanglaDateInput
                 id="report-to"
                 value={reportCustomTo}
                 onChange={(val) => setReportCustomTo(val)}
-                className="min-h-[46px] w-full rounded-xl border border-[#065F46]/15 bg-white px-2.5 text-sm text-[#10231C]"
+                className="min-h-[40px] w-full rounded-lg border border-[#10231C]/12 bg-white px-2.5 text-xs text-[#10231C]"
               />
             </div>
           </div>
         )}
       </section>
 
-      {/* Action Buttons: PDF / PNG / Print / Copy / CSV (manager only) */}
-      <div className={`no-print grid gap-2 ${canManageFinance ? 'grid-cols-2 sm:grid-cols-5' : 'grid-cols-2 sm:grid-cols-4'}`}>
-        <button
-          type="button"
-          disabled={dlBusy !== null}
-          onClick={() => void handleDownloadPdf()}
-          className="tap-scale flex min-h-[46px] items-center justify-center gap-1.5 rounded-2xl bg-[#065F46] px-2 text-xs font-bold text-white shadow-sm disabled:opacity-60 sm:text-sm"
-        >
-          <FileText className="h-4 w-4 shrink-0" />
-          <span className="truncate">{dlBusy === 'pdf' ? 'তৈরি…' : 'PDF ডাউনলোড'}</span>
-        </button>
+      {/* Clean White Report Summary Card */}
+      <section className="print-hero rounded-2xl border border-[#10231C]/10 bg-white p-4 sm:p-5">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <p className="text-xs font-semibold text-[#065F46]">{report.period.label}</p>
+            <p className="mt-1 text-2xl font-bold tracking-tight tabular-nums text-[#10231C] sm:text-3xl">
+              {formatMoney(report.currentTotalBalance)}
+            </p>
+          </div>
+          <div className="text-right text-xs text-[#47635A]">
+            <span className="block text-[11px]">বকেয়া চাঁদা</span>
+            <span className="font-bold tabular-nums text-amber-700">
+              {formatMoney(report.totalDue)}
+            </span>
+          </div>
+        </div>
 
-        <button
-          type="button"
-          disabled={dlBusy !== null}
-          onClick={() => void handleDownloadPng()}
-          className="tap-scale flex min-h-[46px] items-center justify-center gap-1.5 rounded-2xl border border-[#065F46]/20 bg-[#ECFDF5] px-2 text-xs font-bold text-[#065F46] shadow-sm disabled:opacity-60 sm:text-sm"
-        >
-          <ImageIcon className="h-4 w-4 shrink-0" />
-          <span className="truncate">{dlBusy === 'png' ? 'তৈরি…' : 'PNG ছবি'}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => window.print()}
-          className="tap-scale flex min-h-[46px] items-center justify-center gap-1.5 rounded-2xl border border-white bg-white/90 px-2 text-xs font-bold text-[#065F46] shadow-sm sm:text-sm"
-        >
-          <Printer className="h-4 w-4 shrink-0" />
-          <span className="truncate">প্রিন্ট</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => void handleCopySummary()}
-          className="tap-scale flex min-h-[46px] items-center justify-center gap-1.5 rounded-2xl border border-white bg-white/90 px-2 text-xs font-bold text-[#065F46] shadow-sm sm:text-sm"
-        >
-          <ClipboardCopy className="h-4 w-4 shrink-0" />
-          <span className="truncate">সারসংক্ষেপ কপি</span>
-        </button>
-
-        {canManageFinance && (
-          <button
-            type="button"
-            onClick={handleDownloadCsv}
-            className="tap-scale col-span-2 flex min-h-[46px] items-center justify-center gap-1.5 rounded-2xl border border-white bg-white/90 px-2 text-xs font-bold text-[#065F46] shadow-sm sm:col-span-1 sm:text-sm"
-          >
-            <Download className="h-4 w-4 shrink-0" />
-            <span className="truncate">CSV ডাউনলোড</span>
-          </button>
-        )}
-      </div>
-
-      <div className="no-print flex justify-end">
-        <Link
-          to="/finance/annual-report"
-          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-emerald-200 bg-[#ECFDF5] px-3.5 text-xs font-bold text-[#065F46] hover:bg-emerald-100"
-        >
-          <Printer className="h-3.5 w-3.5" />
-          <span>বার্ষিক / অডিট ও হ্যান্ডওভার প্যাক (PDF)</span>
-        </Link>
-      </div>
-
-      {/* 1. Solid Emerald Report Hero Summary */}
-      <section className="print-hero overflow-hidden rounded-[24px] bg-[#065F46] p-5 text-white shadow-sm sm:p-6">
-        <p className="text-xs font-semibold text-emerald-100">{report.period.label}</p>
-        <p className="mt-1 text-xs text-emerald-100/90">বর্তমান মোট ব্যালেন্স</p>
-        <h1 className="mt-0.5 text-3xl font-bold tracking-tight tabular-nums sm:text-4xl">
-          {formatMoney(report.currentTotalBalance)}
-        </h1>
-
-        <div className="mt-4 grid grid-cols-3 gap-1.5 sm:gap-2.5">
-          <div className="rounded-2xl border border-white/25 bg-white/14 px-2 py-2.5 sm:px-3">
-            <p className="text-[11px] font-medium text-emerald-50">আয়</p>
-            <p className="mt-0.5 text-[13px] font-bold tabular-nums text-white sm:text-base">
+        <div className="mt-4 grid grid-cols-3 divide-x divide-[#10231C]/10 border-t border-[#10231C]/10 pt-3">
+          <div className="pr-2.5">
+            <p className="text-[11px] font-medium text-[#47635A]">আয়</p>
+            <p className="mt-0.5 text-sm font-bold tabular-nums text-[#065F46] sm:text-base">
               {formatMoney(report.income)}
             </p>
           </div>
-          <div className="rounded-2xl border border-white/25 bg-white/14 px-2 py-2.5 sm:px-3">
-            <p className="text-[11px] font-medium text-emerald-50">ব্যয়</p>
-            <p className="mt-0.5 text-[13px] font-bold tabular-nums text-white sm:text-base">
+          <div className="px-2.5">
+            <p className="text-[11px] font-medium text-[#47635A]">ব্যয়</p>
+            <p className="mt-0.5 text-sm font-bold tabular-nums text-rose-700 sm:text-base">
               {formatMoney(report.expense)}
             </p>
           </div>
-          <div className="rounded-2xl border border-white/25 bg-white/14 px-2 py-2.5 sm:px-3">
-            <p className="text-[11px] font-medium text-emerald-50">নিট</p>
-            <p className="mt-0.5 text-[13px] font-bold tabular-nums text-white sm:text-base">
+          <div className="pl-2.5">
+            <p className="text-[11px] font-medium text-[#47635A]">নিট</p>
+            <p className="mt-0.5 text-sm font-bold tabular-nums text-[#10231C] sm:text-base">
               {formatMoney(report.net)}
             </p>
           </div>
         </div>
 
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-white/12 px-3.5 py-2 text-xs font-semibold">
-          <span className="tabular-nums">মোট বকেয়া চাঁদা: {formatMoney(report.totalDue)}</span>
-          {report.openingTotal > 0 && (
-            <span className="tabular-nums text-emerald-100">
-              শুরুর ব্যালেন্স (আয় নয়): {formatMoney(report.openingTotal)}
-            </span>
-          )}
-        </div>
+        {report.openingTotal > 0 && (
+          <p className="mt-2.5 border-t border-[#10231C]/8 pt-2 text-[11px] font-medium tabular-nums text-[#47635A]">
+            শুরুর ব্যালেন্স: {formatMoney(report.openingTotal)}
+          </p>
+        )}
       </section>
 
       {report.presidentDirectExpenseCount > 0 && (

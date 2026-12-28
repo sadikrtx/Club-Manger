@@ -11,7 +11,7 @@ import { getDashboardArchetype, type DashboardArchetype } from '../lib/rolePermi
 import { isClubRole } from '../lib/roles';
 import { ClubRole } from '../types/club';
 
-interface RoleViewContextValue {
+export interface RoleViewContextValue {
   /** Real Firestore-assigned role (never overridden). */
   actualRole: ClubRole;
   /** Effective role — strictly equals actualRole for all club users. */
@@ -28,7 +28,7 @@ interface RoleViewContextValue {
   resetRoleView: () => void;
 }
 
-const RoleViewContext = createContext<RoleViewContextValue | null>(null);
+export const RoleViewContext = createContext<RoleViewContextValue | null>(null);
 
 function legacyStorageKey(uid: string): string {
   return `cm_role_view_${uid}`;

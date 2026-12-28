@@ -261,22 +261,32 @@ export function ClubProfilePage({ onToast }: ClubProfilePageProps) {
   return (
     <div className="space-y-5 lg:grid lg:grid-cols-[360px_1fr] lg:items-start lg:gap-5 lg:space-y-0">
       {/* Hero Club Card */}
-      <section className="rounded-2xl border border-[#10231C]/10 bg-white lg:sticky lg:top-20">
-        <div className="px-5 pb-6 pt-6 text-center sm:px-6">
-          <div className="flex flex-col items-center">
-            <BrandMark logoUrl={clubLogoUrl} monogram={deriveClubMonogram(saved.nameEn, saved.nameBn)} size="xl" />
-            <h1 className="mt-4 text-xl font-bold leading-snug text-[#10231C] break-words">
+      <section className="overflow-hidden rounded-2xl border border-[#10231C]/10 bg-white lg:sticky lg:top-20">
+        <div className="relative h-14 overflow-hidden border-b-2 border-[#D4A843]/60 bg-[#064E3B]">
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-2 -top-3 select-none text-6xl font-black tracking-tighter text-white/[0.08]"
+          >
+            {deriveClubMonogram(saved.nameEn, saved.nameBn)}
+          </span>
+        </div>
+        <div className="-mt-10 px-5 pb-6 text-center sm:px-6">
+          <div className="relative flex flex-col items-center">
+            <div className="rounded-full bg-white p-1 shadow-sm ring-1 ring-[#D4A843]/50">
+              <BrandMark logoUrl={clubLogoUrl} monogram={deriveClubMonogram(saved.nameEn, saved.nameBn)} size="xl" />
+            </div>
+            <h1 className="mt-3.5 text-xl font-bold leading-snug text-[#10231C] break-words">
               {saved.nameBn || OFFICIAL_CLUB_NAME_BN}
             </h1>
             <p className="mt-0.5 text-sm font-medium text-[#47635A] break-words">
               {saved.nameEn || OFFICIAL_CLUB_NAME_EN}
             </p>
-            <div className="mt-3 flex flex-wrap items-center justify-center gap-2 text-xs font-semibold text-[#065F46]">
-              <span className="rounded-md bg-[#F3F6F5] px-2.5 py-1 tabular-nums">
-                মোট সদস্য: {formatCount(activeMemberCount, 'bn')} জন
+            <div className="mt-3 flex flex-wrap items-center justify-center gap-2 text-xs font-bold text-[#064E3B]">
+              <span className="rounded-lg border border-[#064E3B]/15 bg-[#ECF3F0] px-2.5 py-1 tabular-nums">
+                সদস্য: {formatCount(activeMemberCount, 'bn')} জন
               </span>
               {saved.foundedDate && (
-                <span className="rounded-md bg-[#F3F6F5] px-2.5 py-1">
+                <span className="rounded-lg border border-[#D4A843]/40 bg-[#FBF7EC] px-2.5 py-1 text-[#6B4F10]">
                   প্রতিষ্ঠা: {toBanglaDigits(saved.foundedDate)}
                 </span>
               )}
@@ -295,12 +305,12 @@ export function ClubProfilePage({ onToast }: ClubProfilePageProps) {
                   type="button"
                   onClick={() => quickLogoInputRef.current?.click()}
                   disabled={logoBusy}
-                  className="tap-scale inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-[#10231C]/12 bg-white px-3.5 text-xs font-bold text-[#10231C] hover:bg-[#F3F6F5] disabled:opacity-60"
+                  className="tap-scale inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-[#10231C]/12 bg-white px-3.5 text-xs font-bold text-[#10231C] hover:bg-[#F3F6F5] disabled:opacity-60"
                 >
-                  <Camera className="h-4 w-4 shrink-0 text-[#065F46]" />
+                  <Camera className="h-4 w-4 shrink-0 text-[#064E3B]" />
                   <span>
                     {logoBusy
-                      ? 'লোগো সংরক্ষণ হচ্ছে…'
+                      ? 'সংরক্ষণ হচ্ছে…'
                       : hasSavedLogo
                         ? 'লোগো পরিবর্তন'
                         : 'লোগো আপলোড'}
@@ -310,9 +320,9 @@ export function ClubProfilePage({ onToast }: ClubProfilePageProps) {
                 <button
                   type="button"
                   onClick={openEditor}
-                  className="tap-scale inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-[#059669] px-3.5 text-xs font-bold text-white hover:bg-[#065F46]"
+                  className="tap-scale inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-[#064E3B] px-3.5 text-xs font-bold text-white hover:bg-[#053D2E]"
                 >
-                  <Pencil className="h-4 w-4 shrink-0" />
+                  <Pencil className="h-3.5 w-3.5 shrink-0" />
                   <span>তথ্য সম্পাদনা</span>
                 </button>
               </div>
@@ -330,29 +340,29 @@ export function ClubProfilePage({ onToast }: ClubProfilePageProps) {
 
       {/* Club Details Column */}
       <div className="space-y-4">
-      <section className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <article className="list-card rounded-[22px] p-4">
-          <div className="flex items-start gap-3.5">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+      <section className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+        <article className="rounded-2xl border border-[#10231C]/10 bg-white p-4">
+          <div className="flex items-start gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#F3F6F5] text-[#064E3B]">
               <MapPin className="h-5 w-5" />
             </div>
             <div className="min-w-0">
-              <h2 className="text-sm font-semibold text-[#47635A]">ঠিকানা</h2>
-              <p className="mt-1 break-words text-base font-semibold leading-snug text-[#10231C]">
+              <h2 className="text-xs font-semibold text-[#47635A]">ঠিকানা</h2>
+              <p className="mt-1 break-words text-sm font-bold leading-snug text-[#10231C]">
                 {saved.address ? saved.address : 'এখনো যুক্ত করা হয়নি'}
               </p>
             </div>
           </div>
         </article>
 
-        <article className="list-card rounded-[22px] p-4">
-          <div className="flex items-start gap-3.5">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+        <article className="rounded-2xl border border-[#10231C]/10 bg-white p-4">
+          <div className="flex items-start gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#F3F6F5] text-[#064E3B]">
               <Calendar className="h-5 w-5" />
             </div>
             <div className="min-w-0">
-              <h2 className="text-sm font-semibold text-[#47635A]">প্রতিষ্ঠার তারিখ</h2>
-              <p className="mt-1 break-words text-base font-semibold leading-snug text-[#10231C]">
+              <h2 className="text-xs font-semibold text-[#47635A]">প্রতিষ্ঠার তারিখ</h2>
+              <p className="mt-1 break-words text-sm font-bold leading-snug text-[#10231C]">
                 {saved.foundedDate ? toBanglaDigits(saved.foundedDate) : 'এখনো যুক্ত করা হয়নি'}
               </p>
             </div>
@@ -360,19 +370,19 @@ export function ClubProfilePage({ onToast }: ClubProfilePageProps) {
         </article>
       </section>
 
-      <article className="list-card rounded-[22px] p-5">
-        <div className="flex items-start gap-3.5">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+      <article className="rounded-2xl border border-[#10231C]/10 bg-white p-4 sm:p-5">
+        <div className="flex items-start gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#F3F6F5] text-[#064E3B]">
             <FileText className="h-5 w-5" />
           </div>
           <div className="min-w-0 flex-1">
-            <h2 className="text-sm font-semibold text-[#47635A]">ক্লাব সম্পর্কে</h2>
-            <p className="mt-1.5 whitespace-pre-wrap break-words text-base leading-relaxed text-[#10231C]">
+            <h2 className="text-xs font-semibold text-[#47635A]">ক্লাব সম্পর্কে</h2>
+            <p className="mt-1.5 whitespace-pre-wrap break-words text-sm leading-relaxed text-[#10231C]">
               {saved.about ? saved.about : 'ক্লাবের বিবরণ এখনো যুক্ত করা হয়নি।'}
             </p>
             {saved.bkashNumber && (
-              <p className="mt-3 rounded-xl bg-[#F3F6F5] px-3 py-2 text-sm font-semibold text-[#10231C]">
-                bKash নম্বর: <span className="tabular-nums text-[#065F46]">{toBanglaDigits(saved.bkashNumber)}</span>
+              <p className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-[#10231C]/10 bg-[#F3F6F5] px-3 py-1.5 text-xs font-semibold text-[#10231C]">
+                bKash: <span className="tabular-nums text-[#064E3B]">{toBanglaDigits(saved.bkashNumber)}</span>
               </p>
             )}
           </div>
@@ -389,9 +399,9 @@ export function ClubProfilePage({ onToast }: ClubProfilePageProps) {
 
       <Link
         to="/club/summary"
-        className="tap-scale flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl border border-[#10231C]/12 bg-white px-4 text-sm font-bold text-[#065F46] hover:bg-[#ECFDF5]"
+        className="tap-scale flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl border border-[#10231C]/12 bg-white px-4 text-xs font-bold text-[#064E3B] hover:bg-[#F3F6F5]"
       >
-        <Sparkles className="h-4 w-4" />
+        <Sparkles className="h-4 w-4 text-[#B88A24]" />
         <span>আমাদের ক্লাব সারাংশ দেখুন</span>
       </Link>
       </div>

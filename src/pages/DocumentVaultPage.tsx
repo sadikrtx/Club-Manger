@@ -29,6 +29,8 @@ import { BottomSheet } from '../components/BottomSheet';
 import { EmptyState } from '../components/DesignSystem';
 import { db } from '../lib/firebase';
 import { useAuth } from '../context/AuthContext';
+import { useDemoMode } from '../context/DemoModeContext';
+import { useDemoRichData } from '../demo/DemoProviders';
 import { useRoleView } from '../context/RoleViewContext';
 import { usePlatform } from '../context/PlatformContext';
 import { logClubAudit } from '../lib/audit';
@@ -81,6 +83,8 @@ interface DocumentVaultPageProps {
 
 export function DocumentVaultPage({ onToast }: DocumentVaultPageProps) {
   const { profile, firebaseUser } = useAuth();
+  const { isDemo, triggerReadOnly } = useDemoMode();
+  const demoRichData = useDemoRichData();
   const { effectiveRole } = useRoleView();
   const { activeClubId } = usePlatform();
   const effectiveClubId = resolveEffectiveClubId(activeClubId);
@@ -106,6 +110,10 @@ export function DocumentVaultPage({ onToast }: DocumentVaultPageProps) {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
+    if (isDemo && demoRichData) {
+      setDocs(demoRichData.vaultDocs);
+      return;
+    }
     const qDocs =
       effectiveClubId === OWNER_CLUB_ID
         ? query(collection(db, 'clubDocuments'), orderBy('createdAt', 'desc'))
@@ -132,7 +140,7 @@ export function DocumentVaultPage({ onToast }: DocumentVaultPageProps) {
       () => {},
     );
     return () => unsub();
-  }, [effectiveClubId]);
+  }, [effectiveClubId, isDemo, demoRichData]);
 
   const visibleDocs = useMemo(() => {
     return docs.filter((item) => {
@@ -214,6 +222,10 @@ export function DocumentVaultPage({ onToast }: DocumentVaultPageProps) {
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     if (!firebaseUser || !profile || !isCommittee) return;
     if (!title.trim()) {
       onToast('error', 'নথির শিরোনাম লিখুন।');

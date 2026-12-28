@@ -12,18 +12,14 @@ import {
 import {
   Cake,
   Camera,
-  CheckCircle2,
   Droplet,
   History,
-  IdCard,
   LogOut,
-  Mail,
   MapPin,
   Pencil,
   Phone,
   Share2,
   Trash2,
-  User as UserIcon,
 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { formatDateUnified } from '../lib/format';
@@ -367,12 +363,27 @@ export function UserProfilePage({ onToast }: UserProfilePageProps) {
 
   const initialChar = (profile.name || '?').trim().charAt(0).toUpperCase();
 
+  const dobValue = profile.dateOfBirth || linkedMember?.dateOfBirth || '';
+  const filledRows: Array<{ key: string; label: string; value: string; icon: typeof Phone }> = [];
+  if (profile.phone) filledRows.push({ key: 'phone', label: 'মোবাইল', value: profile.phone, icon: Phone });
+  if (profile.bloodGroup) filledRows.push({ key: 'blood', label: 'রক্তের গ্রুপ', value: profile.bloodGroup, icon: Droplet });
+  if (dobValue) filledRows.push({ key: 'dob', label: 'জন্মতারিখ', value: formatDateUnified(dobValue), icon: Cake });
+  if (profile.address) filledRows.push({ key: 'address', label: 'ঠিকানা', value: profile.address, icon: MapPin });
+
+  const missingLabels: string[] = [];
+  if (!profile.phone) missingLabels.push('মোবাইল');
+  if (!profile.bloodGroup) missingLabels.push('রক্তের গ্রুপ');
+  if (!dobValue) missingLabels.push('জন্মতারিখ');
+  if (!profile.address) missingLabels.push('ঠিকানা');
+
+  const needsAmberWarning = !dobValue || !profile.bloodGroup;
+
   return (
-    <div className="space-y-5 lg:grid lg:grid-cols-[340px_1fr] lg:items-start lg:gap-5 lg:space-y-0">
-      {/* Profile Header Card */}
-      <section className="glass-surface rounded-[24px] p-6 text-center lg:sticky lg:top-20">
-        <div className="flex flex-col items-center">
-          <div className="h-24 w-24 overflow-hidden rounded-full border-3 border-white bg-gradient-to-br from-[#065F46] to-[#059669] shadow-md">
+    <div className="space-y-4 lg:grid lg:grid-cols-[320px_1fr] lg:items-start lg:gap-5 lg:space-y-0">
+      {/* Compact Identity Card */}
+      <section className="rounded-2xl border border-[#10231C]/10 bg-white p-5 lg:sticky lg:top-20">
+        <div className="flex items-center gap-4 lg:flex-col lg:text-center">
+          <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-2xl border border-[#10231C]/10 bg-[#064E3B] lg:h-20 lg:w-20">
             {hasSavedPhoto && avatarUrl ? (
               <img
                 src={avatarUrl}
@@ -382,345 +393,272 @@ export function UserProfilePage({ onToast }: UserProfilePageProps) {
                 className="h-full w-full object-cover"
               />
             ) : (
-              <div className="flex h-full w-full items-center justify-center text-3xl font-bold text-white">
+              <div className="flex h-full w-full items-center justify-center text-2xl font-bold text-[#E8C97A]">
                 {initialChar}
               </div>
             )}
           </div>
 
-          <h1 className="mt-4 break-words text-2xl font-bold text-[#10231C]">
-            {profile.name}
-          </h1>
-
-          <div
-            className={`mt-2.5 inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-semibold ${roleMeta.badgeBg} ${roleMeta.badgeText}`}
-          >
-            <RoleIcon className="h-4 w-4 shrink-0" />
-            <span>{roleMeta.label}</span>
-          </div>
-          {!isPresident && (
-            <p className="mt-1 text-xs text-[#47635A]">
-              ভূমিকা শুধু সভাপতি পরিবর্তন করতে পারবেন
+          <div className="min-w-0 flex-1 lg:w-full">
+            <h1 className="truncate text-lg font-bold text-[#10231C] lg:text-xl">
+              {profile.name}
+            </h1>
+            <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs font-semibold text-[#064E3B] lg:justify-center">
+              <RoleIcon className="h-3.5 w-3.5 shrink-0" />
+              <span>{roleMeta.label}</span>
+              {linkedMember?.memberNumber && (
+                <>
+                  <span aria-hidden="true" className="text-[#47635A]/60">·</span>
+                  <span className="tabular-nums text-[#47635A]">{linkedMember.memberNumber}</span>
+                </>
+              )}
             </p>
-          )}
-
-          <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
-            <input
-              ref={quickPhotoInputRef}
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              className="hidden"
-              onChange={handleQuickPhotoUpload}
-            />
-            <button
-              type="button"
-              onClick={() => quickPhotoInputRef.current?.click()}
-              disabled={photoBusy}
-              className="tap-scale inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl border border-[#065F46]/15 bg-white px-4 text-sm font-semibold text-[#065F46] shadow-sm hover:bg-emerald-50 disabled:opacity-60"
-            >
-              <Camera className="h-4 w-4 shrink-0" />
-              <span>
-                {photoBusy
-                  ? 'ছবি সংরক্ষণ হচ্ছে…'
-                  : hasSavedPhoto
-                    ? 'ছবি পরিবর্তন করুন'
-                    : 'ছবি আপলোড করুন'}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={openEditor}
-              className="tap-scale inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#059669] px-4 text-sm font-bold text-white shadow-sm hover:bg-[#065F46]"
-            >
-              <Pencil className="h-4 w-4 shrink-0" />
-              <span>তথ্য সম্পাদনা</span>
-            </button>
+            {profile.email && (
+              <p className="mt-0.5 truncate text-xs text-[#47635A]">{profile.email}</p>
+            )}
           </div>
-
-          {hasSavedPhoto && (
-            <p className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-[#065F46]">
-              <CheckCircle2 className="h-4 w-4 shrink-0" />
-              <span>প্রোফাইল ছবি আপলোড করা আছে</span>
-            </p>
-          )}
         </div>
-      </section>
 
-      {/* Info & Actions Column */}
-      <div className="space-y-4">
-      {(!profile.dateOfBirth && !linkedMember?.dateOfBirth) || !profile.bloodGroup ? (
-        <section className="flex flex-wrap items-center justify-between gap-3 rounded-[22px] border border-emerald-200 bg-emerald-50/90 p-4">
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-bold text-[#065F46]">প্রোফাইল সম্পূর্ণ করুন</p>
-            <p className="mt-0.5 text-xs text-[#47635A]">
-              {!profile.dateOfBirth && !linkedMember?.dateOfBirth && !profile.bloodGroup
-                ? 'জন্মতারিখ ও রক্তের গ্রুপ যুক্ত করলে জন্মদিন তালিকা ও রক্তদান ডিরেক্টরিতে আপনার তথ্য দেখা যাবে।'
-                : !profile.dateOfBirth && !linkedMember?.dateOfBirth
-                  ? 'জন্মতারিখ যুক্ত করলে ক্লাবের জন্মদিন তালিকায় আপনার শুভেচ্ছা দেখা যাবে।'
-                  : 'রক্তের গ্রুপ যুক্ত করলে জরুরি প্রয়োজনে রক্তদান ডিরেক্টরিতে সাহায্য পাওয়া যাবে।'}
-            </p>
-          </div>
+        <div className="mt-4 flex flex-wrap items-center gap-2 lg:justify-center">
+          <input
+            ref={quickPhotoInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            className="hidden"
+            onChange={handleQuickPhotoUpload}
+          />
+          <button
+            type="button"
+            onClick={() => quickPhotoInputRef.current?.click()}
+            disabled={photoBusy}
+            className="tap-scale inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-[#10231C]/12 bg-white px-3 text-xs font-semibold text-[#10231C] hover:bg-[#F3F6F5] disabled:opacity-60"
+          >
+            <Camera className="h-3.5 w-3.5 shrink-0 text-[#064E3B]" />
+            <span>{photoBusy ? 'সংরক্ষণ হচ্ছে…' : hasSavedPhoto ? 'ছবি পরিবর্তন' : 'ছবি আপলোড'}</span>
+          </button>
           <button
             type="button"
             onClick={openEditor}
-            className="tap-scale min-h-[48px] shrink-0 rounded-2xl bg-[#059669] px-4 text-sm font-bold text-white hover:bg-[#065F46]"
+            className="tap-scale inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl bg-[#064E3B] px-3.5 text-xs font-semibold text-white hover:bg-[#053D2E]"
           >
-            যুক্ত করুন
+            <Pencil className="h-3.5 w-3.5 shrink-0" />
+            <span>সম্পাদনা</span>
           </button>
-        </section>
-      ) : null}
-
-      <section className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <article className="list-card rounded-[22px] p-4">
-          <div className="flex items-start gap-3.5">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
-              <UserIcon className="h-5 w-5" />
-            </div>
-            <div className="min-w-0">
-              <h2 className="text-xs font-semibold text-[#47635A]">নাম</h2>
-              <p className="mt-0.5 break-words text-base font-semibold text-[#10231C]">
-                {profile.name}
-              </p>
-            </div>
-          </div>
-        </article>
-
-        <article className="list-card rounded-[22px] p-4">
-          <div className="flex items-start gap-3.5">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
-              <Phone className="h-5 w-5" />
-            </div>
-            <div className="min-w-0">
-              <h2 className="text-xs font-semibold text-[#47635A]">মোবাইল</h2>
-              <p className="mt-0.5 break-words text-base font-semibold text-[#10231C]">
-                {profile.phone ? profile.phone : 'এখনো যুক্ত করা হয়নি'}
-              </p>
-            </div>
-          </div>
-        </article>
-
-        <article className="list-card rounded-[22px] p-4">
-          <div className="flex items-start gap-3.5">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
-              <Mail className="h-5 w-5" />
-            </div>
-            <div className="min-w-0">
-              <h2 className="text-xs font-semibold text-[#47635A]">ইমেইল</h2>
-              <p className="mt-0.5 break-all text-base font-semibold text-[#10231C]">
-                {profile.email}
-              </p>
-            </div>
-          </div>
-        </article>
-
-        <article className="list-card rounded-[22px] p-4">
-          <div className="flex items-start gap-3.5">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-rose-100 text-rose-700">
-              <Droplet className="h-5 w-5" />
-            </div>
-            <div className="min-w-0">
-              <h2 className="text-xs font-semibold text-[#47635A]">রক্তের গ্রুপ</h2>
-              <p className="mt-0.5 text-base font-semibold text-[#10231C]">
-                {profile.bloodGroup ? profile.bloodGroup : 'জানা নেই'}
-              </p>
-            </div>
-          </div>
-        </article>
-
-        <article className="list-card rounded-[22px] p-4">
-          <div className="flex items-start gap-3.5">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700">
-              <Cake className="h-5 w-5" />
-            </div>
-            <div className="min-w-0">
-              <h2 className="text-xs font-semibold text-[#47635A]">জন্মতারিখ</h2>
-              <p className="mt-0.5 text-base font-semibold tabular-nums text-[#10231C]">
-                {profile.dateOfBirth || linkedMember?.dateOfBirth
-                  ? formatDateUnified(profile.dateOfBirth || linkedMember?.dateOfBirth || '')
-                  : 'এখনো যুক্ত করা হয়নি'}
-              </p>
-            </div>
-          </div>
-        </article>
-
-        <article className="list-card rounded-[22px] p-4 sm:col-span-2">
-          <div className="flex items-start gap-3.5">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700">
-              <MapPin className="h-5 w-5" />
-            </div>
-            <div className="min-w-0">
-              <h2 className="text-xs font-semibold text-[#47635A]">ঠিকানা</h2>
-              <p className="mt-0.5 break-words text-base font-semibold leading-snug text-[#10231C]">
-                {profile.address ? profile.address : 'এখনো যুক্ত করা হয়নি'}
-              </p>
-            </div>
-          </div>
-        </article>
-
-        <article className="list-card rounded-[22px] p-4 sm:col-span-2">
-          <div className="flex items-start gap-3.5">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
-              <IdCard className="h-5 w-5" />
-            </div>
-            <div className="min-w-0">
-              <h2 className="text-xs font-semibold text-[#47635A]">সদস্য নম্বর</h2>
-              <p className="mt-0.5 text-base font-bold tabular-nums text-[#10231C]">
-                {linkedMember ? linkedMember.memberNumber : 'এখনো যুক্ত হয়নি'}
-              </p>
-            </div>
-          </div>
-        </article>
+        </div>
       </section>
 
-      {/* Social & Contact Links */}
-      {linkedMember && (
-        <section className="list-card rounded-[24px] p-5 space-y-3.5">
-          <div className="flex flex-wrap items-center justify-between gap-2.5">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-emerald-100 text-[#065F46]">
-                <Share2 className="h-5 w-5" />
+      {/* Main Details & Settings Column */}
+      <div className="space-y-4">
+        {needsAmberWarning && (
+          <section className="flex items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3">
+            <p className="min-w-0 text-xs font-semibold text-amber-900">
+              অসম্পূর্ণ:{' '}
+              {[!dobValue && 'জন্মতারিখ', !profile.bloodGroup && 'রক্তের গ্রুপ']
+                .filter(Boolean)
+                .join(' ও ')}
+            </p>
+            <button
+              type="button"
+              onClick={openEditor}
+              className="tap-scale min-h-[34px] shrink-0 rounded-lg bg-amber-600 px-3 text-xs font-semibold text-white hover:bg-amber-700"
+            >
+              যুক্ত করুন
+            </button>
+          </section>
+        )}
+
+        {/* Personal Details — populated rows only; empty collapsed */}
+        <section className="divide-y divide-[#10231C]/8 overflow-hidden rounded-2xl border border-[#10231C]/10 bg-white">
+          <div className="flex items-center justify-between px-4 py-3">
+            <h2 className="text-sm font-bold text-[#10231C]">ব্যক্তিগত তথ্য</h2>
+            <button
+              type="button"
+              onClick={openEditor}
+              className="text-xs font-semibold text-[#064E3B] hover:underline"
+            >
+              সম্পাদনা
+            </button>
+          </div>
+
+          {filledRows.map((row) => {
+            const Icon = row.icon;
+            return (
+              <div key={row.key} className="flex items-center gap-3 px-4 py-3">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F3F6F5] text-[#064E3B]">
+                  <Icon className="h-4 w-4" />
+                </span>
+                <span className="w-24 shrink-0 text-xs font-medium text-[#47635A]">
+                  {row.label}
+                </span>
+                <span className="min-w-0 flex-1 break-words text-sm font-semibold tabular-nums text-[#10231C]">
+                  {row.value}
+                </span>
               </div>
-              <h2 className="truncate text-base font-bold text-[#10231C]">সোশ্যাল ও যোগাযোগ লিংক</h2>
+            );
+          })}
+
+          {missingLabels.length > 0 && (
+            <div className="flex items-center justify-between gap-2 bg-[#F8FAF9] px-4 py-2.5 text-xs">
+              <span className="truncate text-[#47635A]">
+                যোগ করা হয়নি: {missingLabels.join(', ')}
+              </span>
+              <button
+                type="button"
+                onClick={openEditor}
+                className="shrink-0 font-semibold text-[#064E3B] hover:underline"
+              >
+                যোগ করুন
+              </button>
+            </div>
+          )}
+        </section>
+
+        {/* Social & Contact Links */}
+        {linkedMember && (
+          <section className="space-y-3 rounded-2xl border border-[#10231C]/10 bg-white p-4">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2">
+                <Share2 className="h-4 w-4 shrink-0 text-[#064E3B]" />
+                <h2 className="truncate text-sm font-bold text-[#10231C]">সোশ্যাল ও যোগাযোগ লিংক</h2>
+              </div>
+              <button
+                type="button"
+                onClick={openSocialEditor}
+                className="tap-scale inline-flex min-h-[34px] shrink-0 items-center gap-1 rounded-lg border border-[#10231C]/12 bg-white px-2.5 text-xs font-semibold text-[#064E3B] hover:bg-[#F3F6F5]"
+              >
+                <Pencil className="h-3 w-3" />
+                <span>{linkedSocialItems.length > 0 ? 'সম্পাদনা' : 'যোগ করুন'}</span>
+              </button>
+            </div>
+            {linkedSocialItems.length > 0 && (
+              <MemberSocialLinksList socialLinks={linkedMember.socialLinks} includeHidden />
+            )}
+          </section>
+        )}
+
+        {/* My Role History */}
+        <section className="space-y-3 rounded-2xl border border-[#10231C]/10 bg-white p-4">
+          <div className="flex items-center justify-between gap-2 border-b border-[#10231C]/8 pb-2.5">
+            <div className="flex items-center gap-2">
+              <History className="h-4 w-4 shrink-0 text-[#064E3B]" />
+              <h2 className="text-sm font-bold text-[#10231C]">আমার পদবির ইতিহাস</h2>
+            </div>
+            <Link to="/committee-history" className="text-xs font-semibold text-[#064E3B] hover:underline">
+              কমিটির ইতিহাস
+            </Link>
+          </div>
+
+          {myRoleHistory.length === 0 ? (
+            <p className="text-xs text-[#47635A]">
+              বর্তমান পদবি: <strong className="text-[#10231C]">{roleMeta.label}</strong>
+            </p>
+          ) : (
+            <div className="divide-y divide-[#10231C]/8">
+              {myRoleHistory.map((item) => {
+                const fromLabel = ROLE_META[item.fromRole]?.label || item.fromRole;
+                const toLabel = ROLE_META[item.toRole]?.label || item.toRole;
+                return (
+                  <div key={item.id} className="space-y-0.5 py-2.5 text-xs first:pt-0 last:pb-0">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="font-bold text-[#10231C]">
+                        {fromLabel} → <span className="text-[#064E3B]">{toLabel}</span>
+                        {item.isActing && (
+                          <span className="ml-1.5 text-[11px] font-semibold text-amber-800">
+                            · ভারপ্রাপ্ত{item.actingUntil ? ` (${item.actingUntil})` : ''}
+                          </span>
+                        )}
+                      </p>
+                      {item.noticeId && (
+                        <Link to={`/notices/${item.noticeId}`} className="font-semibold text-[#064E3B] hover:underline">
+                          নোটিশ
+                        </Link>
+                      )}
+                    </div>
+                    <p className="text-[#47635A]">{item.reason}</p>
+                    <p className="text-[11px] text-[#5B7068]">
+                      {[
+                        item.termStart || item.termEnd ? `${item.termStart || '—'} → ${item.termEnd || 'চলমান'}` : '',
+                        item.changedByName,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 divide-x divide-[#10231C]/8 border-t border-[#10231C]/8 pt-3 text-center">
+            <div>
+              <p className="text-[11px] font-medium text-[#47635A]">পোস্ট</p>
+              <p className="text-base font-bold tabular-nums text-[#10231C]">{myPostCount}</p>
+            </div>
+            <div>
+              <p className="text-[11px] font-medium text-[#47635A]">মন্তব্য</p>
+              <p className="text-base font-bold tabular-nums text-[#10231C]">{myCommentCount}</p>
+            </div>
+          </div>
+        </section>
+
+        {/* Login & Security */}
+        <LoginSecuritySection onToast={onToast} />
+
+        {/* Organized Settings Rows (Online status + Logout) */}
+        <section className="divide-y divide-[#10231C]/8 overflow-hidden rounded-2xl border border-[#10231C]/10 bg-white">
+          <div className="flex items-center justify-between gap-4 px-4 py-3.5">
+            <div className="flex items-center gap-2.5">
+              <span
+                className={`h-2.5 w-2.5 shrink-0 rounded-full ${
+                  showOnlineStatus ? 'bg-emerald-500' : 'bg-slate-300'
+                }`}
+                aria-hidden="true"
+              />
+              <span className="text-sm font-semibold text-[#10231C]">অনলাইন অবস্থা দেখান</span>
             </div>
             <button
               type="button"
-              onClick={openSocialEditor}
-              className="tap-scale inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl border border-[#059669]/25 bg-[#ECFDF5] px-3.5 text-xs font-bold text-[#065F46] hover:bg-emerald-100"
+              role="switch"
+              aria-checked={showOnlineStatus}
+              aria-label="অনলাইন অবস্থা দেখান"
+              disabled={presenceBusy}
+              onClick={() => {
+                setPresenceBusy(true);
+                void setShowOnlineStatus(!showOnlineStatus)
+                  .then(() => {
+                    onToast(
+                      'success',
+                      !showOnlineStatus ? 'অনলাইন অবস্থা এখন দেখা যাবে।' : 'অনলাইন অবস্থা লুকানো হয়েছে।',
+                    );
+                  })
+                  .catch(() => onToast('error', 'পরিবর্তন সংরক্ষণ করা যায়নি।'))
+                  .finally(() => setPresenceBusy(false));
+              }}
+              className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors disabled:opacity-60 ${
+                showOnlineStatus ? 'bg-[#064E3B]' : 'bg-slate-300'
+              }`}
             >
-              <Pencil className="h-3.5 w-3.5" />
-              <span>{linkedSocialItems.length > 0 ? 'সম্পাদনা / লুকান' : 'লিংক যোগ করুন'}</span>
+              <span
+                className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                  showOnlineStatus ? 'translate-x-6' : 'translate-x-1'
+                }`}
+              />
             </button>
           </div>
-          {linkedSocialItems.length > 0 ? (
-            <MemberSocialLinksList socialLinks={linkedMember.socialLinks} includeHidden />
-          ) : null}
+
+          <div className="flex items-center justify-between gap-4 px-4 py-3">
+            <span className="text-sm font-semibold text-[#10231C]">সেশন</span>
+            <button
+              type="button"
+              disabled={logoutBusy}
+              onClick={() => void handleLogoutClick()}
+              className="tap-scale inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#10231C]/15 bg-white px-3.5 text-xs font-semibold text-rose-700 hover:border-rose-200 hover:bg-rose-50 disabled:opacity-60"
+            >
+              <LogOut className="h-3.5 w-3.5 shrink-0" />
+              <span>{logoutBusy ? 'লগআউট হচ্ছে…' : 'লগআউট'}</span>
+            </button>
+          </div>
         </section>
-      )}
-
-      {/* My Role History */}
-      <section className="list-card rounded-[24px] p-5 space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-emerald-100 text-[#065F46]">
-              <History className="h-5 w-5" />
-            </div>
-            <div>
-              <h2 className="text-base font-bold text-[#10231C]">আমার পদবির ইতিহাস</h2>
-              <p className="text-xs text-[#47635A]">আপনার পদবি পরিবর্তন, ভারপ্রাপ্ত মেয়াদ ও কারণ।</p>
-            </div>
-          </div>
-          <Link to="/committee-history" className="text-xs font-semibold text-[#059669] hover:underline">
-            কমিটির ইতিহাস
-          </Link>
-        </div>
-
-        {myRoleHistory.length === 0 ? (
-          <p className="rounded-2xl border border-dashed border-[#10231C]/15 bg-[#F7FAF8] px-4 py-4 text-center text-xs text-[#47635A]">
-            এখনো কোনো পদবি পরিবর্তনের রেকর্ড নেই। বর্তমান পদবি: <strong>{roleMeta.label}</strong>।
-          </p>
-        ) : (
-          <div className="divide-y divide-[#10231C]/8 rounded-2xl border border-[#10231C]/10 bg-white/80">
-            {myRoleHistory.map((item) => {
-              const fromLabel = ROLE_META[item.fromRole]?.label || item.fromRole;
-              const toLabel = ROLE_META[item.toRole]?.label || item.toRole;
-              return (
-                <div key={item.id} className="space-y-1 p-3.5 text-xs">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="font-bold text-[#10231C]">
-                      {fromLabel} → <span className="text-[#065F46]">{toLabel}</span>
-                      {item.isActing && (
-                        <span className="ml-1.5 rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
-                          ভারপ্রাপ্ত{item.actingUntil ? ` (${item.actingUntil})` : ''}
-                        </span>
-                      )}
-                    </p>
-                    {item.noticeId && (
-                      <Link to={`/notices/${item.noticeId}`} className="font-semibold text-[#059669] hover:underline">
-                        নোটিশ দেখুন
-                      </Link>
-                    )}
-                  </div>
-                  <p className="text-[#47635A]">কারণ: {item.reason}</p>
-                  {(item.termStart || item.termEnd) && (
-                    <p className="text-[11px] text-[#5B7068]">
-                      মেয়াদ: {item.termStart || '—'} → {item.termEnd || 'চলমান'}
-                    </p>
-                  )}
-                  <p className="text-[11px] text-[#5B7068]">ঘোষণাকারী: {item.changedByName}</p>
-                </div>
-              );
-            })}
-          </div>
-        )}
-
-        <div className="grid grid-cols-2 gap-2.5 border-t border-[#10231C]/8 pt-3">
-          <div className="rounded-2xl bg-[#F7FAF8] px-3.5 py-2.5">
-            <p className="text-[11px] font-semibold text-[#47635A]">আমার প্রকাশিত পোস্ট (রিড-অনলি)</p>
-            <p className="mt-0.5 text-lg font-bold tabular-nums text-[#065F46]">{myPostCount}</p>
-          </div>
-          <div className="rounded-2xl bg-[#F7FAF8] px-3.5 py-2.5">
-            <p className="text-[11px] font-semibold text-[#47635A]">আমার মন্তব্য (রিড-অনলি)</p>
-            <p className="mt-0.5 text-lg font-bold tabular-nums text-[#065F46]">{myCommentCount}</p>
-          </div>
-        </div>
-      </section>
-
-      {/* Login & Security (linking, password, Gmail transfer, verification) */}
-      <LoginSecuritySection onToast={onToast} />
-
-      {/* Online Status Privacy Toggle */}
-      <section className="list-card flex items-center justify-between gap-4 rounded-[22px] px-5 py-4">
-        <div className="flex items-center gap-2.5">
-          <span
-            className={`h-2.5 w-2.5 shrink-0 rounded-full ${
-              showOnlineStatus ? 'bg-emerald-500' : 'bg-slate-300'
-            }`}
-            aria-hidden="true"
-          />
-          <span className="text-sm font-bold text-[#10231C]">অনলাইন অবস্থা দেখান</span>
-        </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={showOnlineStatus}
-          aria-label="অনলাইন অবস্থা দেখান"
-          disabled={presenceBusy}
-          onClick={() => {
-            setPresenceBusy(true);
-            void setShowOnlineStatus(!showOnlineStatus)
-              .then(() => {
-                onToast(
-                  'success',
-                  !showOnlineStatus ? 'অনলাইন অবস্থা এখন দেখা যাবে।' : 'অনলাইন অবস্থা লুকানো হয়েছে।',
-                );
-              })
-              .catch(() => onToast('error', 'পরিবর্তন সংরক্ষণ করা যায়নি।'))
-              .finally(() => setPresenceBusy(false));
-          }}
-          className={`relative inline-flex h-8 w-14 shrink-0 items-center rounded-full transition-colors disabled:opacity-60 ${
-            showOnlineStatus ? 'bg-[#059669]' : 'bg-slate-300 dark:bg-slate-700'
-          }`}
-        >
-          <span
-            className={`inline-block h-6 w-6 transform rounded-full bg-white shadow transition-transform ${
-              showOnlineStatus ? 'translate-x-7' : 'translate-x-1'
-            }`}
-          />
-        </button>
-      </section>
-
-      {/* Logout */}
-      <section>
-        <button
-          type="button"
-          disabled={logoutBusy}
-          onClick={() => void handleLogoutClick()}
-          className="tap-scale flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 text-sm font-bold text-rose-700 hover:bg-rose-100 disabled:opacity-60"
-        >
-          <LogOut className="h-4 w-4 shrink-0" />
-          <span>{logoutBusy ? 'লগআউট হচ্ছে…' : 'লগআউট'}</span>
-        </button>
-      </section>
       </div>
 
       {/* Edit Own Profile Bottom Sheet */}

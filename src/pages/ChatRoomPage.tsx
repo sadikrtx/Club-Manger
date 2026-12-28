@@ -44,6 +44,8 @@ import { DesktopChatSidebar } from '../components/DesktopChatSidebar';
 import { ReportFullViewerModal } from '../components/ReportChartCard';
 import { SkeletonCards } from '../components/SkeletonCards';
 import { useAuth } from '../context/AuthContext';
+import { useDemoMode } from '../context/DemoModeContext';
+import { useDemoRichData } from '../demo/DemoProviders';
 import type { UniversalReportPayload } from '../types/feed';
 import { useChat } from '../context/ChatContext';
 import { useMembers } from '../context/MembersContext';
@@ -86,6 +88,8 @@ interface ChatRoomPageProps {
 export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
   const { roomId: rawRoomId } = useParams<{ roomId: string }>();
   const { firebaseUser, profile, clubProfile, clubLogoUrl } = useAuth();
+  const { isDemo, triggerReadOnly } = useDemoMode();
+  const demoRichData = useDemoRichData();
   const { members, photoMap } = useMembers();
   const { getMemberPresence } = usePresence();
   const activeMembers = useMemo(
@@ -354,6 +358,13 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
   // Real-time listener on latest 50 messages in the active room
   useEffect(() => {
     if (!roomId) return;
+    if (isDemo && demoRichData) {
+      const demoMsgs = demoRichData.chatMessagesByRoom[roomId] || [];
+      setLiveMessages([...demoMsgs].reverse());
+      setLoadingInitial(false);
+      setHasMoreOlder(false);
+      return;
+    }
 
     const q = query(
       collection(db, 'chatRooms', roomId, 'messages'),
@@ -387,11 +398,11 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
     );
 
     return () => unsub();
-  }, [roomId, markRoomRead, onToast]);
+  }, [roomId, markRoomRead, onToast, isDemo, demoRichData]);
 
   // Lazy lookup for reply quotes referencing unloaded older messages
   useEffect(() => {
-    if (!roomId) return;
+    if (!roomId || isDemo) return;
     let active = true;
     const toCheck: string[] = [];
     for (const msg of messages) {
@@ -412,7 +423,7 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
     return () => {
       active = false;
     };
-  }, [roomId, messages, messageMap, checkReplyDeleted, getCachedDeletedStatus]);
+  }, [roomId, messages, messageMap, checkReplyDeleted, getCachedDeletedStatus, isDemo]);
 
   const scrollToBottom = useCallback((behavior: ScrollBehavior = 'auto') => {
     const el = scrollContainerRef.current;
@@ -478,7 +489,7 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
   }, [showNewPill]);
 
   const handleLoadOlder = useCallback(async () => {
-    if (!roomId || loadingOlder || !hasMoreOlder) return;
+    if (isDemo || !roomId || loadingOlder || !hasMoreOlder) return;
     const cursor = oldestDocRef.current || liveOldestDocRef.current;
     if (!cursor) {
       setHasMoreOlder(false);
@@ -517,7 +528,7 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
     } finally {
       setLoadingOlder(false);
     }
-  }, [roomId, loadingOlder, hasMoreOlder, onToast]);
+  }, [isDemo, roomId, loadingOlder, hasMoreOlder, onToast]);
 
   const handleJumpToMessage = useCallback(
     (targetId: string) => {
@@ -561,6 +572,11 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
   // Remote search loader (scans up to 500 recent messages in this room for accurate Bangla substring search)
   useEffect(() => {
     if (!searchOpen || !roomId) return;
+    if (isDemo) {
+      setSearchPool(messages);
+      setSearchingRemote(false);
+      return;
+    }
     if (searchPool !== null) return;
     let active = true;
     setSearchingRemote(true);
@@ -583,7 +599,7 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
     return () => {
       active = false;
     };
-  }, [searchOpen, roomId, searchPool]);
+  }, [searchOpen, roomId, searchPool, isDemo, messages]);
 
   const searchResults = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -641,6 +657,10 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
   const handleSubmit = async (e?: FormEvent) => {
     if (e) e.preventDefault();
     if (!roomId) return;
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
 
     if (editingMessage) {
       setSavingEdit(true);

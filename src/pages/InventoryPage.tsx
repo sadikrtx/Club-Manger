@@ -54,6 +54,7 @@ export function InventoryPage({ onToast }: InventoryPageProps) {
     issues,
     summary,
     lowStockItems,
+    pendingBuyList,
     loading,
     canEditInventory,
   } = useInventory();
@@ -144,7 +145,7 @@ export function InventoryPage({ onToast }: InventoryPageProps) {
               className="tap-scale inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold text-[#47635A] whitespace-nowrap transition-colors hover:text-[#10231C] sm:text-sm"
             >
               <ShoppingBag className="h-3.5 w-3.5" />
-              <span>কিনতে হবে ({toBanglaDigits(lowStockItems.length)})</span>
+              <span>কিনতে হবে ({toBanglaDigits(lowStockItems.length + pendingBuyList.length)})</span>
             </Link>
           </div>
 
@@ -384,6 +385,11 @@ export function InventoryPage({ onToast }: InventoryPageProps) {
                         <span className="truncate">{it.location}</span>
                       </p>
                     )}
+                    {it.createdByName && (
+                      <p className="mt-0.5 truncate text-[10px] font-medium text-[#47635A]">
+                        যোগ: {it.createdByName}
+                      </p>
+                    )}
                   </div>
 
                   {/* Live availability progress bar */}
@@ -436,22 +442,29 @@ export function InventoryPage({ onToast }: InventoryPageProps) {
                     </div>
                   </div>
 
-                  {/* Active borrower line (name + date) */}
+                  {/* Active borrower line (name + date + issuer) */}
                   {firstIssue && (
-                    <div className="flex items-center justify-between gap-2 rounded-lg border border-[#10231C]/10 bg-[#F3F6F5] px-2.5 py-1.5 text-[11px] text-[#10231C]">
-                      <span className="flex min-w-0 items-center gap-1 font-semibold">
-                        <User className="h-3 w-3 shrink-0 text-[#065F46]" />
-                        <span className="truncate">{firstIssue.memberName}</span>
-                      </span>
-                      <span className="flex shrink-0 items-center gap-1 text-[10px] font-medium text-[#47635A]">
-                        <Calendar className="h-2.5 w-2.5" />
-                        {formatDateUnified(firstIssue.issuedDate)}
-                        {activeIssues.length > 1 && (
-                          <span className="rounded bg-[#065F46]/10 px-1 text-[9px] font-bold text-[#065F46]">
-                            +{toBanglaDigits(activeIssues.length - 1)}
-                          </span>
-                        )}
-                      </span>
+                    <div className="space-y-0.5 rounded-lg border border-[#10231C]/10 bg-[#F3F6F5] px-2.5 py-1.5 text-[11px] text-[#10231C]">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="flex min-w-0 items-center gap-1 font-semibold">
+                          <User className="h-3 w-3 shrink-0 text-[#065F46]" />
+                          <span className="truncate">{firstIssue.memberName}</span>
+                        </span>
+                        <span className="flex shrink-0 items-center gap-1 text-[10px] font-medium text-[#47635A]">
+                          <Calendar className="h-2.5 w-2.5" />
+                          {formatDateUnified(firstIssue.issuedDate)}
+                          {activeIssues.length > 1 && (
+                            <span className="rounded bg-[#065F46]/10 px-1 text-[9px] font-bold text-[#065F46]">
+                              +{toBanglaDigits(activeIssues.length - 1)}
+                            </span>
+                          )}
+                        </span>
+                      </div>
+                      {firstIssue.issuedByName && (
+                        <p className="truncate text-[10px] text-[#47635A]">
+                          দিয়েছেন: {firstIssue.issuedByName}
+                        </p>
+                      )}
                     </div>
                   )}
 

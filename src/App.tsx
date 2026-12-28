@@ -15,6 +15,8 @@ import { SettingsProvider } from './context/SettingsContext';
 import { PlatformProvider, usePlatform } from './context/PlatformContext';
 import { PresenceProvider } from './context/PresenceContext';
 import { CardApplicationProvider, useCardApplication } from './context/CardApplicationContext';
+import { DemoModeProvider, useDemoMode } from './context/DemoModeContext';
+import { DemoProviders } from './demo/DemoProviders';
 import { canAccessRoute } from './lib/rolePermissions';
 import { ChatProvider } from './context/ChatContext';
 import { EventsProvider } from './context/EventsContext';
@@ -95,7 +97,6 @@ const PublicApplicationPage = lazy(() => import('./pages/PublicApplicationPage')
 const PublicVerifyIndexPage = lazy(() => import('./pages/PublicVerifyIndexPage').then((m) => ({ default: m.PublicVerifyIndexPage })));
 const PublicVerifyPage = lazy(() => import('./pages/PublicVerifyPage').then((m) => ({ default: m.PublicVerifyPage })));
 const CreateClubPage = lazy(() => import('./pages/CreateClubPage').then((m) => ({ default: m.CreateClubPage })));
-const DemoWorkspacePage = lazy(() => import('./pages/DemoWorkspacePage').then((m) => ({ default: m.DemoWorkspacePage })));
 const ClubSlugPublicPage = lazy(() => import('./pages/ClubSlugPublicPage').then((m) => ({ default: m.ClubSlugPublicPage })));
 const JoinClubPage = lazy(() => import('./pages/JoinClubPage').then((m) => ({ default: m.JoinClubPage })));
 const TenantClubWorkspacePage = lazy(() => import('./pages/TenantClubWorkspacePage').then((m) => ({ default: m.TenantClubWorkspacePage })));
@@ -132,15 +133,31 @@ function RoleRouteGuard({ children }: { children: React.ReactNode }) {
   const location = useLocation();
   const { effectiveRole } = useRoleView();
   const { myMemberRecord } = useCardApplication();
+  const { isDemo } = useDemoMode();
 
   if (
     !canAccessRoute(effectiveRole, location.pathname, {
       myMemberId: myMemberRecord?.id ?? null,
     })
   ) {
+    if (isDemo) {
+      return <Navigate to="/home" replace />;
+    }
     return <AccessDeniedPage pathname={location.pathname} />;
   }
   return <>{children}</>;
+}
+
+function DemoEntryRedirect() {
+  const location = useLocation();
+  useEffect(() => {
+    const target =
+      location.pathname === '/demo' || location.pathname === '/demo/'
+        ? '/demo/home'
+        : `${location.pathname}${location.search}${location.hash}`;
+    window.location.replace(target);
+  }, [location.pathname, location.search, location.hash]);
+  return <AppLoading />;
 }
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { AccountStatus, COMMITTEE_ROLES, ClubRole } from './types/club';
@@ -365,14 +382,7 @@ function AppRoutes() {
     return <Navigate to={`/create-club${location.search}`} replace />;
   }
   if (path === '/demo' || path.startsWith('/demo/')) {
-    return (
-      <>
-        <Suspense fallback={<TabSkeleton />}>
-          <DemoWorkspacePage />
-        </Suspense>
-        <Toast toast={toast} onDismiss={() => setToast(null)} />
-      </>
-    );
+    return <DemoEntryRedirect />;
   }
   if (path === '/create-club') {
     return (
@@ -619,30 +629,71 @@ function AppRoutes() {
                         <ElectionProvider>
                           <GalleryProvider>
                             <SmsProvider>
-              <AppShell>
-              {gateNotice && (
-              <div
-                role="alert"
-                className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-950 shadow-sm"
-              >
-                <div className="flex items-center gap-2.5">
-                  <AlertCircle className="h-5 w-5 shrink-0 text-amber-600" />
-                  <span>{gateNotice}</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={clearGateNotice}
-                  aria-label="বার্তা বন্ধ করুন"
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-amber-800 hover:bg-amber-100"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-            )}
-            <RoleRouteGuard>
-            <Suspense fallback={<TabSkeleton />}>
-            <Routes>
-              <Route path="/" element={<ApprovedEntryRedirect />} />
+                              <ClubWorkspaceRoutes
+                                showToast={showToast}
+                                toast={toast}
+                                onDismissToast={() => setToast(null)}
+                                gateNotice={gateNotice}
+                                clearGateNotice={clearGateNotice}
+                                rootElement={<ApprovedEntryRedirect />}
+                              />
+                            </SmsProvider>
+                          </GalleryProvider>
+                        </ElectionProvider>
+                      </CardApplicationProvider>
+                    </SocialProvider>
+                  </InventoryProvider>
+                  </TournamentProvider>
+                </SportsProvider>
+              </ChatProvider>
+            </EventsProvider>
+          </NoticeMeetingProvider>
+        </FinanceProvider>
+        </MembersProvider>
+      </RoleViewProvider>
+  );
+}
+
+function ClubWorkspaceRoutes({
+  showToast,
+  toast,
+  onDismissToast,
+  gateNotice,
+  clearGateNotice,
+  rootElement,
+}: {
+  showToast: (type: 'success' | 'error', text: string) => void;
+  toast: ToastMessage | null;
+  onDismissToast: () => void;
+  gateNotice?: string | null;
+  clearGateNotice?: () => void;
+  rootElement?: React.ReactNode;
+}) {
+  return (
+    <AppShell>
+      {gateNotice && clearGateNotice && (
+        <div
+          role="alert"
+          className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-950 shadow-sm"
+        >
+          <div className="flex items-center gap-2.5">
+            <AlertCircle className="h-5 w-5 shrink-0 text-amber-600" />
+            <span>{gateNotice}</span>
+          </div>
+          <button
+            type="button"
+            onClick={clearGateNotice}
+            aria-label="বার্তা বন্ধ করুন"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-amber-800 hover:bg-amber-100"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+      <RoleRouteGuard>
+        <Suspense fallback={<TabSkeleton />}>
+          <Routes>
+            <Route path="/" element={rootElement || <Navigate to="/home" replace />} />
               <Route path="/club-app" element={<Navigate to="/home" replace />} />
               <Route path="/app" element={<Navigate to="/home" replace />} />
               <Route path="/dashboard" element={<Navigate to="/home" replace />} />
@@ -892,24 +943,48 @@ function AppRoutes() {
               <Route path="/constitution" element={<ConstitutionPage onToast={showToast} />} />
               <Route path="*" element={<NotFoundPage />} />
             </Routes>
-            </Suspense>
-            </RoleRouteGuard>
-            <Toast toast={toast} onDismiss={() => setToast(null)} />
-          </AppShell>
-                          </SmsProvider>
-                        </GalleryProvider>
-                      </ElectionProvider>
-                    </CardApplicationProvider>
-                  </SocialProvider>
-                </InventoryProvider>
-                </TournamentProvider>
-              </SportsProvider>
-            </ChatProvider>
-          </EventsProvider>
-        </NoticeMeetingProvider>
-      </FinanceProvider>
-      </MembersProvider>
-    </RoleViewProvider>
+          </Suspense>
+        </RoleRouteGuard>
+        <Toast toast={toast} onDismiss={onDismissToast} />
+      </AppShell>
+  );
+}
+
+function DemoWorkspaceShell() {
+  const { demoEnabled, triggerReadOnly, exitDemo } = useDemoMode();
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+  const showDemoToast = useCallback(
+    (_type: 'success' | 'error', _text: string) => {
+      triggerReadOnly();
+    },
+    [triggerReadOnly],
+  );
+
+  if (!demoEnabled) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-[#F4F7F6] p-4">
+        <div className="w-full max-w-md rounded-2xl border border-[#10231C]/10 bg-white p-6 text-center shadow-sm">
+          <h1 className="text-lg font-bold text-[#10231C]">ডেমো মোড বর্তমানে বন্ধ আছে</h1>
+          <button
+            type="button"
+            onClick={() => exitDemo('/')}
+            className="mt-4 inline-flex min-h-[42px] items-center justify-center rounded-xl bg-[#064E3B] px-5 text-sm font-bold text-white hover:bg-[#065F46]"
+          >
+            হোম পেজে ফিরুন
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <DemoProviders>
+      <ClubWorkspaceRoutes
+        showToast={showDemoToast}
+        toast={toast}
+        onDismissToast={() => setToast(null)}
+      />
+    </DemoProviders>
   );
 }
 
@@ -959,6 +1034,29 @@ function ScrollToTop() {
 }
 
 export default function App() {
+  const isDemoPath =
+    typeof window !== 'undefined' &&
+    (window.location.pathname === '/demo' || window.location.pathname.startsWith('/demo/'));
+
+  if (isDemoPath) {
+    return (
+      <ErrorBoundary>
+        <div className="bg-glow-emerald" aria-hidden="true" />
+        <div className="bg-glow-sky" aria-hidden="true" />
+        <OfflineIndicator />
+        <GlobalReportPrintPortal />
+        <BrowserRouter basename="/demo">
+          <ScrollToTop />
+          <DemoModeProvider>
+            <Suspense fallback={<AppLoading />}>
+              <DemoWorkspaceShell />
+            </Suspense>
+          </DemoModeProvider>
+        </BrowserRouter>
+      </ErrorBoundary>
+    );
+  }
+
   return (
     <ErrorBoundary>
       <div className="bg-glow-emerald" aria-hidden="true" />

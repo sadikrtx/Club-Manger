@@ -121,7 +121,7 @@ export interface EmailTransferInput {
   useGoogleReauth?: boolean;
 }
 
-interface AuthContextValue {
+export interface AuthContextValue {
   firebaseUser: User | null;
   profile: UserProfile | null;
   avatarUrl: string | null;
@@ -165,7 +165,7 @@ interface AuthContextValue {
   refreshUserBootstrap: () => Promise<void>;
 }
 
-const AuthContext = createContext<AuthContextValue | null>(null);
+export const AuthContext = createContext<AuthContextValue | null>(null);
 
 export const DEFAULT_CLUB_PROFILE: ClubProfile = {
   nameEn: OFFICIAL_CLUB_NAME_EN,

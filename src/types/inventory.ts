@@ -247,6 +247,23 @@ export interface InventoryAdjustmentRecord {
   createdAt?: Timestamp | null;
 }
 
+export interface InventoryBuyListItemRecord {
+  id: string;
+  name: string;
+  qty: number;
+  category: string;
+  note: string;
+  status: 'pending' | 'bought';
+  linkedItemId: string;
+  createdBy: string;
+  createdByName: string;
+  boughtBy: string;
+  boughtByName: string;
+  boughtAt?: Timestamp | null;
+  createdAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
+}
+
 export interface InventorySummaryStats {
   itemTypes: number;
   totalQty: number;

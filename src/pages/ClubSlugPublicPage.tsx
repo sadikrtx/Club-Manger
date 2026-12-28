@@ -1,26 +1,20 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import QRCode from 'qrcode';
 import {
   ArrowLeft,
   Award,
-  Bell,
-  CalendarHeart,
+  Check,
   Copy,
   Download,
-  Hash,
-  Images,
   LogIn,
   MapPin,
   MessageCircle,
   QrCode,
-  Sparkles,
+  Share2,
   UserPlus,
-  Users,
 } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
-import { AuthDesktopShell } from '../components/AuthDesktopShell';
-import { BrandMark } from '../components/BrandMark';
 import { BottomSheet } from '../components/BottomSheet';
 import { PublicClubFacebookLinks } from '../components/ClubQuickLinks';
 import { SkeletonCards } from '../components/SkeletonCards';
@@ -28,16 +22,27 @@ import { useAuth } from '../context/AuthContext';
 import { usePlatform } from '../context/PlatformContext';
 import { db } from '../lib/firebase';
 import { deriveClubMonogram } from '../lib/clubBranding';
-import { toBanglaDigits } from '../lib/format';
+import { BANGLA_MONTHS, toBanglaDigits } from '../lib/format';
 import { ROLE_META } from '../lib/roles';
 import { buildWhatsAppShareUrl, copyTextSafe } from '../lib/share';
-import { AccountStatus, COMMITTEE_ROLES, OFFICIAL_CLUB_NAME_BN, OFFICIAL_CLUB_NAME_EN } from '../types/club';
-import { CLUB_TYPE_LABELS, OWNER_CLUB_ID, OWNER_CLUB_SLUG, type ClubSlugRecord } from '../types/platform';
+import {
+  AccountStatus,
+  COMMITTEE_ROLES,
+  OFFICIAL_CLUB_NAME_BN,
+  OFFICIAL_CLUB_NAME_EN,
+} from '../types/club';
+import {
+  CLUB_TYPE_LABELS,
+  OWNER_CLUB_ID,
+  OWNER_CLUB_SLUG,
+  type ClubSlugRecord,
+} from '../types/platform';
 
 interface PublicClubSnapshot {
   clubNameBn: string;
   clubNameEn?: string;
   district?: string;
+  foundedDate?: string;
   about?: string;
   logoUrl?: string;
   coverUrl?: string;
@@ -52,10 +57,29 @@ interface PublicClubSnapshot {
   publicSocialLinks?: { facebookPage?: string; facebookGroup?: string };
 }
 
+function parseEventDateBlock(raw: string): { day: string; month: string } | null {
+  if (!raw) return null;
+  const iso = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (iso) {
+    const monthIdx = Math.max(0, Math.min(11, Number(iso[2]) - 1));
+    return {
+      day: toBanglaDigits(Number(iso[3])),
+      month: (BANGLA_MONTHS[monthIdx] || '').slice(0, 6),
+    };
+  }
+  const d = new Date(raw);
+  if (!Number.isNaN(d.getTime())) {
+    return {
+      day: toBanglaDigits(d.getDate()),
+      month: (BANGLA_MONTHS[d.getMonth()] || '').slice(0, 6),
+    };
+  }
+  return null;
+}
+
 /**
- * Pure per-club public showcase page (/c/:slug) for ALL clubs (including owner club).
- * Shows club info, logo, district, member count, committee intro, events, gallery, QR.
- * Primary CTA links to /c/:slug/apply (no duplicated inline application form).
+ * Full-width public showcase page (/c/:slug) for ALL clubs.
+ * Keeps apply/login/code/QR flows working end-to-end.
  */
 export function ClubSlugPublicPage() {
   const { slug = '' } = useParams<{ slug: string }>();
@@ -71,15 +95,21 @@ export function ClubSlugPublicPage() {
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
 
-  const [qrOpen, setQrOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState('');
   const [qrError, setQrError] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
+  const [copiedCode, setCopiedCode] = useState(false);
+  const [logoBroken, setLogoBroken] = useState(false);
 
   const pageUrl =
     typeof window !== 'undefined' ? `${window.location.origin}/c/${cleanSlug}` : `/c/${cleanSlug}`;
   const applyPath = `/c/${cleanSlug}/apply${inviteId ? `?invite=${encodeURIComponent(inviteId)}` : ''}`;
   const loginPath = `/c/${cleanSlug}/login`;
+
+  useEffect(() => {
+    setLogoBroken(false);
+  }, [snapshot?.logoUrl]);
 
   useEffect(() => {
     if (!cleanSlug) return;
@@ -169,13 +199,13 @@ export function ClubSlugPublicPage() {
   }, [cleanSlug]);
 
   useEffect(() => {
-    if (!qrOpen || qrDataUrl) return;
+    if (!shareOpen || qrDataUrl) return;
     let active = true;
     setQrError(false);
     void QRCode.toDataURL(pageUrl, {
       width: 320,
       margin: 2,
-      color: { dark: '#065F46', light: '#FFFFFF' },
+      color: { dark: '#064E3B', light: '#FFFFFF' },
     })
       .then((url) => {
         if (active) setQrDataUrl(url);
@@ -186,13 +216,24 @@ export function ClubSlugPublicPage() {
     return () => {
       active = false;
     };
-  }, [qrOpen, qrDataUrl, pageUrl]);
+  }, [shareOpen, qrDataUrl, pageUrl]);
+
+  const orderedCommittee = useMemo(() => {
+    const roleOrder = COMMITTEE_ROLES.map((r) => (ROLE_META[r]?.label || '').trim());
+    return [...(snapshot?.committee || [])]
+      .map((m, origIdx) => {
+        const rank = roleOrder.indexOf((m.roleLabel || '').trim());
+        return { m, origIdx, rank: rank === -1 ? 999 : rank };
+      })
+      .sort((a, b) => (a.rank !== b.rank ? a.rank - b.rank : a.origIdx - b.origIdx))
+      .map((x) => x.m);
+  }, [snapshot?.committee]);
 
   if (loading) {
     return (
-      <div className="relative z-10 mx-auto flex min-h-dvh w-full max-w-lg items-center px-4 py-8">
-        <div className="w-full">
-          <SkeletonCards count={2} />
+      <div className="min-h-dvh bg-[#F6F8F7] px-4 py-10">
+        <div className="mx-auto max-w-4xl">
+          <SkeletonCards count={3} />
         </div>
       </div>
     );
@@ -200,22 +241,19 @@ export function ClubSlugPublicPage() {
 
   if (notFound || !clubSlugInfo) {
     return (
-      <div className="relative z-10 flex min-h-dvh items-center justify-center px-4">
-        <div className="glass-surface w-full max-w-md rounded-[24px] p-6 text-center">
+      <div className="flex min-h-dvh items-center justify-center bg-[#F6F8F7] px-4">
+        <div className="w-full max-w-md rounded-2xl border border-[#10231C]/10 bg-white p-6 text-center">
           <h1 className="text-xl font-bold text-[#10231C]">ক্লাবটি পাওয়া যায়নি</h1>
-          <p className="mt-2 text-sm text-[#47635A]">
-            লিংকটি সঠিক নয় অথবা ক্লাবটি বর্তমানে বন্ধ আছে।
-          </p>
-          <div className="mt-5 flex flex-wrap justify-center gap-2">
+          <div className="mt-5 flex flex-wrap justify-center gap-2.5">
             <Link
               to="/join"
-              className="tap-scale inline-flex min-h-[46px] items-center justify-center gap-2 rounded-2xl bg-[#059669] px-5 text-sm font-bold text-white"
+              className="tap-scale inline-flex min-h-[44px] items-center justify-center rounded-xl bg-[#064E3B] px-5 text-sm font-semibold text-white hover:bg-[#053D2E]"
             >
               ক্লাব খুঁজুন
             </Link>
             <Link
               to="/"
-              className="tap-scale inline-flex min-h-[46px] items-center justify-center gap-2 rounded-2xl border border-[#10231C]/15 bg-white px-5 text-sm font-semibold text-[#10231C]"
+              className="tap-scale inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#10231C]/15 bg-white px-5 text-sm font-semibold text-[#10231C] hover:bg-[#F6F8F7]"
             >
               <ArrowLeft className="h-4 w-4" />
               <span>হোম</span>
@@ -226,19 +264,33 @@ export function ClubSlugPublicPage() {
     );
   }
 
-  const handleCopy = async () => {
+  const handleCopyLink = async () => {
     const ok = await copyTextSafe(pageUrl);
     if (ok) {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2000);
+    }
+  };
+
+  const handleCopyCode = async () => {
+    if (!clubCode) return;
+    const ok = await copyTextSafe(clubCode);
+    if (ok) {
+      setCopiedCode(true);
+      setTimeout(() => setCopiedCode(false), 2000);
     }
   };
 
   const titleBn = snapshot?.clubNameBn || clubSlugInfo.clubNameBn;
   const titleEn = snapshot?.clubNameEn || clubSlugInfo.clubNameEn;
   const district = snapshot?.district || clubSlugInfo.district;
+  const foundedDate = snapshot?.foundedDate || '';
   const memberCount = snapshot?.memberCount ?? clubSlugInfo.memberCount ?? 0;
   const clubCode = snapshot?.clubCode || clubSlugInfo.clubCode || '';
+  const clubTypeLabel = CLUB_TYPE_LABELS[clubSlugInfo.clubType] || 'ক্লাব';
+  const monogram = deriveClubMonogram(titleEn, titleBn);
+  const showLogoImg = Boolean(snapshot?.logoUrl && !logoBroken);
+
   const hasApprovedOwnerClubProfile =
     Boolean(firebaseUser) &&
     profile?.status === AccountStatus.APPROVED &&
@@ -257,7 +309,9 @@ export function ClubSlugPublicPage() {
   const handleEnterClub = () => {
     const targetId =
       resolvedClubId ||
-      memberships.find((m) => m.status === 'active' && (m.clubSlug || '').trim().toLowerCase() === cleanSlug)?.clubId ||
+      memberships.find(
+        (m) => m.status === 'active' && (m.clubSlug || '').trim().toLowerCase() === cleanSlug,
+      )?.clubId ||
       (cleanSlug === OWNER_CLUB_SLUG ? OWNER_CLUB_ID : '');
     if (targetId) {
       switchClub(targetId);
@@ -265,311 +319,402 @@ export function ClubSlugPublicPage() {
     }
   };
 
+  const presidentLabel = (ROLE_META.president?.label || 'সভাপতি').trim();
+  const featuredPresident =
+    orderedCommittee.length > 0 && orderedCommittee[0].roleLabel.trim() === presidentLabel
+      ? orderedCommittee[0]
+      : null;
+  const restCommittee = featuredPresident ? orderedCommittee.slice(1) : orderedCommittee;
+  const notices = snapshot?.notices || [];
+  const upcomingEvents = snapshot?.upcomingEvents || [];
+  const gallery = snapshot?.gallery || [];
+  const achievements = snapshot?.achievements || [];
+  const sponsors = snapshot?.sponsors || [];
+
+  const metaParts: string[] = [];
+  if (district) metaParts.push(district);
+  if (clubTypeLabel) metaParts.push(clubTypeLabel);
+  if (foundedDate) metaParts.push(`প্রতিষ্ঠা ${toBanglaDigits(foundedDate)}`);
+  if (memberCount > 0) metaParts.push(`${toBanglaDigits(memberCount)} জন সদস্য`);
+
   return (
-    <AuthDesktopShell
-      wideForm
-      clubNameBn={titleBn}
-      clubNameEn={titleEn}
-      logoUrl={snapshot?.logoUrl || null}
-      tagline={`${district} · ${CLUB_TYPE_LABELS[clubSlugInfo.clubType] || 'ক্লাব'}`}
-    >
-      <div className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+    <div className="flex min-h-dvh flex-col bg-[#F6F8F7] text-[#10231C]">
+      {/* Quiet Sticky Top Navigation */}
+      <header className="sticky top-0 z-30 border-b border-[#10231C]/8 bg-white/95 backdrop-blur-sm">
+        <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-3 px-4 sm:px-6">
           <Link
             to="/join"
-            className="inline-flex items-center gap-1 font-semibold text-[#47635A] hover:text-[#059669]"
+            className="inline-flex min-h-[38px] items-center gap-1.5 text-xs font-semibold text-[#47635A] transition-colors hover:text-[#064E3B]"
           >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            <span>অন্য ক্লাব খুঁজুন</span>
+            <ArrowLeft className="h-4 w-4 shrink-0" />
+            <span>অন্য ক্লাব</span>
           </Link>
+
           {isMemberOfThisClub ? (
             <button
               type="button"
               onClick={handleEnterClub}
-              className="inline-flex items-center gap-1 font-bold text-[#059669] hover:underline"
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-2.5 text-xs font-bold text-[#064E3B] hover:bg-[#F3F6F5]"
             >
               <LogIn className="h-3.5 w-3.5" />
               <span>ঢুকুন</span>
             </button>
           ) : (
-            <Link to={loginPath} className="inline-flex items-center gap-1 font-bold text-[#059669] hover:underline">
+            <Link
+              to={loginPath}
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold text-[#064E3B] hover:bg-[#F3F6F5]"
+            >
               <LogIn className="h-3.5 w-3.5" />
               <span>সদস্য লগইন</span>
             </Link>
           )}
         </div>
+      </header>
 
-        {inviteId && (
-          <div className="rounded-2xl border border-[#059669]/25 bg-[#ECFDF5] px-4 py-3 text-xs font-semibold text-[#065F46]">
-            {isMemberOfThisClub ? (
-              <>
-                আপনি ইতিমধ্যেই <strong>{titleBn}</strong>-এর সদস্য। নিচের &ldquo;ঢুকুন&rdquo; বোতামে ট্যাপ করে ক্লাবে প্রবেশ করুন।
-              </>
-            ) : (
-              <>
-                আপনাকে <strong>{titleBn}</strong>-এ যোগ দেওয়ার জন্য আমন্ত্রণ জানানো হয়েছে। নিচের &ldquo;সদস্য আবেদন&rdquo; বোতামে ট্যাপ করুন।
-              </>
-            )}
+      {/* Invite Banner (only when opened via invite link) */}
+      {inviteId && (
+        <div className="border-b border-[#D4A843]/35 bg-[#FBF7EC] px-4 py-2.5 text-center text-xs font-semibold text-[#5C4410]">
+          {isMemberOfThisClub ? (
+            <>আপনি ইতিমধ্যেই এই ক্লাবের সদস্য।</>
+          ) : (
+            <>আপনাকে যোগ দেওয়ার জন্য আমন্ত্রণ জানানো হয়েছে।</>
+          )}
+        </div>
+      )}
+
+      {/* Full-Width Club Hero */}
+      <section
+        className="relative w-full overflow-hidden border-b-2 border-[#D4A843]/70 bg-[#064E3B] text-white"
+      >
+        {snapshot?.coverUrl ? (
+          <>
+            <img
+              src={snapshot.coverUrl}
+              alt={titleBn}
+              className="absolute inset-0 h-full w-full object-cover"
+            />
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 bg-gradient-to-t from-[#042A20]/92 via-[#064E3B]/72 to-[#064E3B]/38"
+            />
+          </>
+        ) : (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-12 -top-12 select-none text-[160px] font-black leading-none tracking-tighter text-white/[0.045] sm:text-[220px]"
+          >
+            {monogram}
           </div>
         )}
 
-        {/* Club Hero Showcase Card */}
-        <section className="glass-surface overflow-hidden rounded-[24px] text-center">
-          {snapshot?.coverUrl && (
-            <img src={snapshot.coverUrl} alt={titleBn} className="h-44 w-full object-cover" />
-          )}
-          <div className="space-y-4 p-5 sm:p-8">
-            <div className="flex flex-col items-center">
-              <BrandMark
-                logoUrl={snapshot?.logoUrl}
-                monogram={deriveClubMonogram(titleEn, titleBn)}
-                size="lg"
-              />
-              <h1 className="mt-3 text-2xl font-bold text-[#065F46] sm:text-3xl">{titleBn}</h1>
-              <p className="mt-0.5 text-xs font-medium text-[#47635A]">{titleEn}</p>
+        <div className="relative mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-12">
+          <div className="flex flex-col items-start gap-5 sm:flex-row sm:items-end sm:gap-6">
+            {/* Real Club Logo (or crisp monogram frame) */}
+            <div className="h-20 w-20 shrink-0 overflow-hidden rounded-2xl border-2 border-[#D4A843]/70 bg-white shadow-md sm:h-24 sm:w-24">
+              {showLogoImg && snapshot?.logoUrl ? (
+                <img
+                  src={snapshot.logoUrl}
+                  alt={titleBn}
+                  referrerPolicy="no-referrer"
+                  onError={() => setLogoBroken(true)}
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <div className="flex h-full w-full items-center justify-center bg-[#053D2E] text-xl font-black tracking-tight text-[#E8C97A] sm:text-2xl">
+                  {monogram}
+                </div>
+              )}
+            </div>
 
-              <div className="mt-3 flex flex-wrap items-center justify-center gap-2 text-xs font-semibold text-[#47635A]">
-                {district && (
-                  <span className="inline-flex items-center gap-1 rounded-xl bg-[#F3F6F5] px-3 py-1">
-                    <MapPin className="h-3.5 w-3.5 text-[#059669]" />
-                    {district}
-                  </span>
-                )}
-                <span className="inline-flex items-center gap-1 rounded-xl bg-[#F3F6F5] px-3 py-1">
-                  {CLUB_TYPE_LABELS[clubSlugInfo.clubType] || 'ক্লাব'}
-                </span>
-                {memberCount > 0 && (
-                  <span className="inline-flex items-center gap-1 rounded-xl bg-[#ECFDF5] px-3 py-1 text-[#065F46] tabular-nums">
-                    <Users className="h-3.5 w-3.5" />
-                    {toBanglaDigits(memberCount)} জন সদস্য
-                  </span>
-                )}
-                {clubCode && (
-                  <span className="inline-flex items-center gap-1 rounded-xl bg-[#F3F6F5] px-3 py-1 font-mono text-[#065F46]">
-                    <Hash className="h-3.5 w-3.5" />
-                    {clubCode}
-                  </span>
-                )}
-              </div>
+            <div className="min-w-0 flex-1">
+              <h1 className="text-2xl font-bold leading-tight tracking-tight text-white sm:text-4xl">
+                {titleBn}
+              </h1>
+              {titleEn && titleEn.trim().toLowerCase() !== titleBn.trim().toLowerCase() && (
+                <p className="mt-1 text-xs font-medium text-white/75 sm:text-sm">
+                  {titleEn}
+                </p>
+              )}
+
+              {metaParts.length > 0 && (
+                <p className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-[#F5E7BE] sm:text-sm">
+                  {metaParts.map((part, idx) => (
+                    <span key={part} className="inline-flex items-center gap-2">
+                      {idx > 0 && <span aria-hidden="true" className="text-[#D4A843]">·</span>}
+                      <span>{part}</span>
+                    </span>
+                  ))}
+                </p>
+              )}
 
               {snapshot?.about && (
-                <p className="mt-4 max-w-xl text-sm leading-relaxed text-[#10231C]">
+                <p className="mt-3 max-w-2xl text-sm leading-relaxed text-white/90">
                   {snapshot.about}
                 </p>
               )}
-            </div>
 
-            <div className="flex flex-col gap-2.5 pt-2 sm:flex-row sm:justify-center">
-              {isMemberOfThisClub ? (
-                <button
-                  type="button"
-                  onClick={handleEnterClub}
-                  className="tap-scale inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#059669] px-7 text-sm font-bold text-white shadow-sm hover:bg-[#065F46]"
-                >
-                  <LogIn className="h-4 w-4" />
-                  <span>ঢুকুন</span>
-                </button>
-              ) : (
-                <>
+              <div className="mt-5 flex flex-wrap items-center gap-2.5">
+                {isMemberOfThisClub ? (
+                  <button
+                    type="button"
+                    onClick={handleEnterClub}
+                    className="tap-scale inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#D4A843] px-5 text-sm font-bold text-[#042A20] hover:bg-[#E0B95A]"
+                  >
+                    <LogIn className="h-4 w-4" />
+                    <span>ঢুকুন</span>
+                  </button>
+                ) : (
                   <Link
                     to={applyPath}
-                    className="tap-scale inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#059669] px-6 text-sm font-bold text-white shadow-sm hover:bg-[#065F46]"
+                    className="tap-scale inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#D4A843] px-5 text-sm font-bold text-[#042A20] hover:bg-[#E0B95A]"
                   >
                     <UserPlus className="h-4 w-4" />
-                    <span>সদস্য আবেদন করুন</span>
+                    <span>সদস্য হতে আবেদন করুন</span>
                   </Link>
-                  <Link
-                    to={loginPath}
-                    className="tap-scale inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-[#10231C]/15 bg-white px-5 text-sm font-semibold text-[#10231C] hover:bg-[#F3F6F5]"
-                  >
-                    <LogIn className="h-4 w-4 text-[#059669]" />
-                    <span>ইতিমধ্যেই সদস্য? লগইন</span>
-                  </Link>
-                </>
-              )}
-            </div>
+                )}
 
-            <div className="flex flex-wrap justify-center gap-2 border-t border-[#10231C]/8 pt-4">
-              <button
-                type="button"
-                onClick={() => void handleCopy()}
-                className="tap-scale inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#10231C]/12 bg-white px-3.5 text-xs font-semibold text-[#065F46] hover:bg-emerald-50"
-              >
-                <Copy className="h-3.5 w-3.5" />
-                <span>{copied ? 'কপি হয়েছে' : 'লিংক কপি'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setQrOpen(true)}
-                className="tap-scale inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#10231C]/12 bg-white px-3.5 text-xs font-semibold text-[#065F46] hover:bg-emerald-50"
-              >
-                <QrCode className="h-3.5 w-3.5" />
-                <span>QR কোড</span>
-              </button>
-              <a
-                href={buildWhatsAppShareUrl(`${titleBn}-এর পাবলিক পেজ ও সদস্য আবেদন: ${pageUrl}`)}
-                target="_blank"
-                rel="noreferrer"
-                className="tap-scale inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#10231C]/12 bg-white px-3.5 text-xs font-semibold text-[#065F46] hover:bg-emerald-50"
-              >
-                <MessageCircle className="h-3.5 w-3.5" />
-                <span>WhatsApp</span>
-              </a>
-            </div>
+                <button
+                  type="button"
+                  onClick={() => setShareOpen(true)}
+                  aria-label="শেয়ার ও QR কোড"
+                  title="শেয়ার ও QR কোড"
+                  className="tap-scale inline-flex h-[44px] items-center justify-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-3.5 text-xs font-semibold text-white hover:bg-white/20"
+                >
+                  <QrCode className="h-4 w-4" />
+                  <span>কোড ও QR</span>
+                </button>
 
-            <PublicClubFacebookLinks links={snapshot?.publicSocialLinks} />
+                <button
+                  type="button"
+                  onClick={() => void handleCopyLink()}
+                  aria-label="লিংক কপি"
+                  title="লিংক কপি"
+                  className="tap-scale inline-flex h-[44px] w-[44px] items-center justify-center rounded-xl border border-white/25 bg-white/10 text-white hover:bg-white/20"
+                >
+                  {copiedLink ? <Check className="h-4 w-4 text-[#E8C97A]" /> : <Share2 className="h-4 w-4" />}
+                </button>
+
+                <a
+                  href={buildWhatsAppShareUrl(`${titleBn}: ${pageUrl}`)}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label="WhatsApp শেয়ার"
+                  title="WhatsApp শেয়ার"
+                  className="tap-scale inline-flex h-[44px] w-[44px] items-center justify-center rounded-xl border border-white/25 bg-white/10 text-white hover:bg-white/20"
+                >
+                  <MessageCircle className="h-4 w-4" />
+                </a>
+              </div>
+            </div>
           </div>
-        </section>
+        </div>
+      </section>
 
-        {/* Public Committee (Name, Role, Photo ONLY) */}
-        {(() => {
-          const roleOrder = COMMITTEE_ROLES.map((r) => (ROLE_META[r]?.label || '').trim());
-          const orderedCommittee = [...(snapshot?.committee || [])]
-            .map((m, origIdx) => {
-              const rank = roleOrder.indexOf((m.roleLabel || '').trim());
-              return { m, origIdx, rank: rank === -1 ? 999 : rank };
-            })
-            .sort((a, b) => (a.rank !== b.rank ? a.rank - b.rank : a.origIdx - b.origIdx))
-            .map((x) => x.m);
-          if (orderedCommittee.length === 0) return null;
-          return (
-            <section className="glass-surface space-y-3 rounded-[24px] p-5">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Users className="h-5 w-5 text-[#059669]" />
-                  <h2 className="text-base font-bold text-[#10231C]">
-                    কমিটি পরিচিতি ({toBanglaDigits(orderedCommittee.length)})
-                  </h2>
+      {/* Main Content */}
+      <main className="mx-auto w-full max-w-5xl flex-1 space-y-8 px-4 py-7 sm:px-6 sm:py-10">
+        {/* Committee Section — Featured President + Clean Photo Grid */}
+        {orderedCommittee.length > 0 && (
+          <section className="space-y-4">
+            <div className="flex items-baseline justify-between border-b border-[#10231C]/10 pb-2.5">
+              <h2 className="text-lg font-bold text-[#10231C]">কার্যনির্বাহী কমিটি</h2>
+              <span className="text-xs font-semibold tabular-nums text-[#47635A]">
+                {toBanglaDigits(orderedCommittee.length)} জন
+              </span>
+            </div>
+
+            {featuredPresident && (
+              <div className="flex items-center gap-4 rounded-2xl border border-[#D4A843]/45 bg-white p-4 sm:p-5">
+                {featuredPresident.photoUrl ? (
+                  <img
+                    src={featuredPresident.photoUrl}
+                    alt={featuredPresident.name}
+                    className="h-20 w-20 shrink-0 rounded-2xl border border-[#D4A843]/40 object-cover sm:h-24 sm:w-24"
+                  />
+                ) : (
+                  <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-[#064E3B] text-2xl font-bold text-[#E8C97A] sm:h-24 sm:w-24">
+                    {(featuredPresident.name[0] || '?').toUpperCase()}
+                  </div>
+                )}
+                <div className="min-w-0">
+                  <p className="text-xs font-bold uppercase tracking-wide text-[#9A7119]">
+                    {featuredPresident.roleLabel}
+                  </p>
+                  <p className="mt-0.5 truncate text-lg font-bold text-[#10231C] sm:text-xl">
+                    {featuredPresident.name}
+                  </p>
                 </div>
               </div>
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                {orderedCommittee.map((m, idx) => (
+            )}
+
+            {restCommittee.length > 0 && (
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 sm:gap-4">
+                {restCommittee.map((m, idx) => (
                   <div
                     key={`${m.name}_${m.roleLabel}_${idx}`}
-                    className="flex items-center gap-3 rounded-2xl border border-[#10231C]/8 bg-white/80 p-3"
+                    className="overflow-hidden rounded-xl border border-[#10231C]/10 bg-white"
                   >
-                    {m.photoUrl ? (
-                      <img src={m.photoUrl} alt={m.name} className="h-11 w-11 rounded-full object-cover" />
-                    ) : (
-                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-sm font-bold text-[#065F46]">
-                        {(m.name[0] || '?').toUpperCase()}
-                      </div>
-                    )}
-                    <div className="min-w-0">
+                    <div className="aspect-[4/3] w-full bg-[#EDF2F0]">
+                      {m.photoUrl ? (
+                        <img
+                          src={m.photoUrl}
+                          alt={m.name}
+                          loading="lazy"
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-full w-full items-center justify-center text-2xl font-bold text-[#064E3B]/70">
+                          {(m.name[0] || '?').toUpperCase()}
+                        </div>
+                      )}
+                    </div>
+                    <div className="p-3">
                       <p className="truncate text-sm font-bold text-[#10231C]">{m.name}</p>
-                      <p className="text-xs font-semibold text-[#065F46]">{m.roleLabel}</p>
+                      <p className="mt-0.5 truncate text-xs font-medium text-[#065F46]">
+                        {m.roleLabel}
+                      </p>
                     </div>
                   </div>
                 ))}
               </div>
-            </section>
-          );
-        })()}
-
-        {/* Public Notices */}
-        <section className="glass-surface space-y-3 rounded-[24px] p-5">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Bell className="h-5 w-5 text-[#059669]" />
-              <h2 className="text-base font-bold text-[#10231C]">পাবলিক নোটিশ</h2>
-            </div>
-            {snapshot?.notices && snapshot.notices.length > 0 && (
-              <span className="text-xs font-bold text-[#065F46]">
-                {toBanglaDigits(snapshot.notices.length)} টি
-              </span>
             )}
-          </div>
-          {snapshot?.notices && snapshot.notices.length > 0 ? (
-            <div className="space-y-2">
-              {snapshot.notices.map((n, idx) => (
-                <div key={`${n.title}_${idx}`} className="rounded-2xl border border-[#10231C]/8 bg-white/85 p-3.5">
-                  <p className="text-sm font-bold text-[#10231C]">{n.title}</p>
-                  {n.date && <p className="mt-0.5 text-[11px] font-semibold text-[#059669]">{n.date}</p>}
-                  {n.summary && <p className="mt-1 text-xs leading-relaxed text-[#47635A]">{n.summary}</p>}
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="rounded-2xl border border-dashed border-[#10231C]/15 bg-white/60 px-4 py-6 text-center">
-              <Bell className="mx-auto h-6 w-6 text-[#059669]/60" aria-hidden="true" />
-              <p className="mt-2 text-sm font-bold text-[#10231C]">এখনো কোনো পাবলিক নোটিশ নেই</p>
-              <p className="mt-0.5 text-xs text-[#47635A]">
-                ক্লাব কর্তৃপক্ষ নতুন পাবলিক নোটিশ প্রকাশ করলে এখানে দেখা যাবে।
-              </p>
-            </div>
-          )}
-        </section>
+          </section>
+        )}
 
-        {/* Upcoming Events */}
-        <section className="glass-surface space-y-3 rounded-[24px] p-5">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <CalendarHeart className="h-5 w-5 text-[#059669]" />
+        {/* Notices & Upcoming Events — Editorial 2-column grid */}
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:gap-8">
+          <section className="rounded-2xl border border-[#10231C]/10 bg-white p-5">
+            <div className="flex items-baseline justify-between border-b border-[#10231C]/8 pb-2.5">
+              <h2 className="text-base font-bold text-[#10231C]">সাম্প্রতিক নোটিশ</h2>
+              {notices.length > 0 && (
+                <span className="text-xs font-semibold tabular-nums text-[#47635A]">
+                  {toBanglaDigits(notices.length)}
+                </span>
+              )}
+            </div>
+            {notices.length > 0 ? (
+              <div className="divide-y divide-[#10231C]/8">
+                {notices.map((n, idx) => (
+                  <article key={`${n.title}_${idx}`} className="py-3 first:pt-3 last:pb-0">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <h3 className="text-sm font-bold text-[#10231C]">{n.title}</h3>
+                      {n.date && (
+                        <span className="shrink-0 text-[11px] font-medium tabular-nums text-[#47635A]">
+                          {n.date}
+                        </span>
+                      )}
+                    </div>
+                    {n.summary && (
+                      <p className="mt-1 text-xs leading-relaxed text-[#47635A]">{n.summary}</p>
+                    )}
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <p className="pt-3 text-xs text-[#47635A]">কোনো নোটিশ নেই</p>
+            )}
+          </section>
+
+          <section className="rounded-2xl border border-[#10231C]/10 bg-white p-5">
+            <div className="flex items-baseline justify-between border-b border-[#10231C]/8 pb-2.5">
               <h2 className="text-base font-bold text-[#10231C]">আসন্ন অনুষ্ঠান</h2>
+              {upcomingEvents.length > 0 && (
+                <span className="text-xs font-semibold tabular-nums text-[#47635A]">
+                  {toBanglaDigits(upcomingEvents.length)}
+                </span>
+              )}
             </div>
-            {snapshot?.upcomingEvents && snapshot.upcomingEvents.length > 0 && (
-              <span className="text-xs font-bold text-[#065F46]">
-                {toBanglaDigits(snapshot.upcomingEvents.length)} টি
-              </span>
+            {upcomingEvents.length > 0 ? (
+              <div className="divide-y divide-[#10231C]/8">
+                {upcomingEvents.map((ev, idx) => {
+                  const block = parseEventDateBlock(ev.date);
+                  return (
+                    <article
+                      key={`${ev.name}_${idx}`}
+                      className="flex items-center gap-3.5 py-3 first:pt-3 last:pb-0"
+                    >
+                      <div className="flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-xl border border-[#D4A843]/40 bg-[#064E3B] text-white">
+                        {block ? (
+                          <>
+                            <span className="text-sm font-bold leading-none tabular-nums">
+                              {block.day}
+                            </span>
+                            <span className="mt-0.5 text-[9px] font-medium text-[#F5E7BE]">
+                              {block.month}
+                            </span>
+                          </>
+                        ) : (
+                          <span className="text-[10px] font-bold">তারিখ</span>
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <h3 className="truncate text-sm font-bold text-[#10231C]">{ev.name}</h3>
+                        <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-[#47635A]">
+                          {!block && ev.date && <span>{ev.date}</span>}
+                          {ev.place && (
+                            <span className="inline-flex items-center gap-1 truncate">
+                              <MapPin className="h-3 w-3 shrink-0 text-[#065F46]" />
+                              {ev.place}
+                            </span>
+                          )}
+                        </p>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="pt-3 text-xs text-[#47635A]">কোনো আসন্ন অনুষ্ঠান নেই</p>
             )}
-          </div>
-          {snapshot?.upcomingEvents && snapshot.upcomingEvents.length > 0 ? (
-            <div className="space-y-2">
-              {snapshot.upcomingEvents.map((ev, idx) => (
-                <div key={`${ev.name}_${idx}`} className="rounded-2xl border border-[#10231C]/8 bg-white/80 p-3.5">
-                  <p className="text-sm font-bold text-[#10231C]">{ev.name}</p>
-                  <p className="text-xs text-[#47635A]">
-                    {ev.date}
-                    {ev.place ? ` · ${ev.place}` : ''}
-                  </p>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="rounded-2xl border border-dashed border-[#10231C]/15 bg-white/60 px-4 py-6 text-center">
-              <CalendarHeart className="mx-auto h-6 w-6 text-[#059669]/60" aria-hidden="true" />
-              <p className="mt-2 text-sm font-bold text-[#10231C]">এখনো কোনো আসন্ন অনুষ্ঠান নেই</p>
-              <p className="mt-0.5 text-xs text-[#47635A]">
-                ক্লাবের নতুন ইভেন্ট বা আয়োজনের তারিখ নির্ধারিত হলে এখানে প্রদর্শিত হবে।
-              </p>
-            </div>
-          )}
-        </section>
+          </section>
+        </div>
 
-        {/* Gallery Highlights */}
-        {snapshot?.gallery && snapshot.gallery.length > 0 && (
-          <section className="glass-surface space-y-3 rounded-[24px] p-5">
-            <div className="flex items-center gap-2">
-              <Images className="h-5 w-5 text-[#059669]" />
-              <h2 className="text-base font-bold text-[#10231C]">গ্যালারি ঝলক</h2>
+        {/* Gallery Strip */}
+        {gallery.length > 0 && (
+          <section className="space-y-3.5">
+            <div className="flex items-baseline justify-between border-b border-[#10231C]/10 pb-2.5">
+              <h2 className="text-lg font-bold text-[#10231C]">গ্যালারি</h2>
+              <span className="text-xs font-semibold tabular-nums text-[#47635A]">
+                {toBanglaDigits(gallery.length)} ছবি
+              </span>
             </div>
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-              {snapshot.gallery.slice(0, 6).map((g, idx) => (
-                <div key={`${g.title}_${idx}`} className="overflow-hidden rounded-2xl border border-[#10231C]/8 bg-white">
-                  <img src={g.imageUrl} alt={g.title} className="h-28 w-full object-cover" />
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+              {gallery.slice(0, 8).map((g, idx) => (
+                <figure
+                  key={`${g.title}_${idx}`}
+                  className="overflow-hidden rounded-xl border border-[#10231C]/10 bg-white"
+                >
+                  <img
+                    src={g.imageUrl}
+                    alt={g.title}
+                    loading="lazy"
+                    className="aspect-[4/3] w-full object-cover"
+                  />
                   {g.title && (
-                    <p className="truncate px-2.5 py-1.5 text-[11px] font-semibold text-[#10231C]">
+                    <figcaption className="truncate px-2.5 py-2 text-[11px] font-medium text-[#10231C]">
                       {g.title}
-                    </p>
+                    </figcaption>
                   )}
-                </div>
+                </figure>
               ))}
             </div>
           </section>
         )}
 
-        {/* Achievements & Sponsors */}
-        {snapshot?.achievements && snapshot.achievements.length > 0 && (
-          <section className="glass-surface space-y-3 rounded-[24px] p-5">
-            <div className="flex items-center gap-2">
-              <Award className="h-5 w-5 text-[#059669]" />
+        {/* Achievements */}
+        {achievements.length > 0 && (
+          <section className="rounded-2xl border border-[#10231C]/10 bg-white p-5">
+            <div className="flex items-center gap-2 border-b border-[#10231C]/8 pb-2.5">
+              <Award className="h-4 w-4 text-[#B88A24]" />
               <h2 className="text-base font-bold text-[#10231C]">অর্জন ও সম্মাননা</h2>
             </div>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {snapshot.achievements.map((aw, idx) => (
-                <div key={`${aw.title}_${idx}`} className="rounded-2xl border border-[#10231C]/8 bg-white/80 p-3">
+            <div className="grid grid-cols-1 gap-x-6 divide-y divide-[#10231C]/8 sm:grid-cols-2 sm:divide-y-0">
+              {achievements.map((aw, idx) => (
+                <div
+                  key={`${aw.title}_${idx}`}
+                  className="py-2.5 sm:border-b sm:border-[#10231C]/8 sm:last:border-b-0"
+                >
                   <p className="text-sm font-bold text-[#10231C]">{aw.title}</p>
-                  <p className="text-xs text-[#47635A]">
+                  <p className="mt-0.5 text-xs text-[#47635A]">
                     {aw.recipientName}
                     {aw.awardedDate ? ` · ${aw.awardedDate}` : ''}
                   </p>
@@ -579,17 +724,15 @@ export function ClubSlugPublicPage() {
           </section>
         )}
 
-        {snapshot?.sponsors && snapshot.sponsors.length > 0 && (
-          <section className="glass-surface space-y-3 rounded-[24px] p-5">
-            <div className="flex items-center gap-2">
-              <Sparkles className="h-5 w-5 text-[#059669]" />
-              <h2 className="text-base font-bold text-[#10231C]">সহযোগী স্পন্সর</h2>
-            </div>
-            <div className="flex flex-wrap gap-2.5">
-              {snapshot.sponsors.map((sp, idx) => (
+        {/* Sponsors */}
+        {sponsors.length > 0 && (
+          <section className="space-y-3">
+            <h2 className="text-sm font-bold text-[#47635A]">সহযোগী স্পন্সর</h2>
+            <div className="flex flex-wrap items-center gap-4">
+              {sponsors.map((sp, idx) => (
                 <div
                   key={`${sp.name}_${idx}`}
-                  className="inline-flex items-center gap-2 rounded-2xl border border-[#10231C]/10 bg-white px-3.5 py-2 text-xs font-bold text-[#10231C]"
+                  className="inline-flex items-center gap-2 rounded-xl border border-[#10231C]/10 bg-white px-3.5 py-2 text-xs font-semibold text-[#10231C]"
                 >
                   {sp.logoDataUrl && (
                     <img src={sp.logoDataUrl} alt={sp.name} className="h-5 w-5 rounded object-cover" />
@@ -600,44 +743,80 @@ export function ClubSlugPublicPage() {
             </div>
           </section>
         )}
-      </div>
+      </main>
 
-      <BottomSheet open={qrOpen} onClose={() => setQrOpen(false)} title="পাবলিক পেজ QR" subtitle={titleBn}>
+      {/* Full-Width Footer */}
+      <footer className="mt-auto w-full border-t border-[#10231C]/10 bg-white">
+        <div className="mx-auto flex max-w-5xl flex-col gap-4 px-4 py-6 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <div className="space-y-1">
+            <p className="text-sm font-bold text-[#10231C]">{titleBn}</p>
+            {district && <p className="text-xs text-[#47635A]">{district}</p>}
+          </div>
+
+          <div className="flex flex-col items-start gap-3 sm:items-end">
+            <PublicClubFacebookLinks links={snapshot?.publicSocialLinks} />
+            <p className="text-[11px] font-medium text-[#47635A]">Developed by XADIK</p>
+          </div>
+        </div>
+      </footer>
+
+      {/* Share, Join Code & QR Dialog */}
+      <BottomSheet open={shareOpen} onClose={() => setShareOpen(false)} title="ক্লাব কোড ও QR">
         <div className="space-y-4 text-center">
-          <div className="mx-auto flex w-full max-w-[290px] flex-col items-center rounded-3xl border border-[#059669]/20 bg-white p-4 shadow-sm sm:p-5">
+          {clubCode && (
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-[#D4A843]/50 bg-[#FBF7EC] px-4 py-3 text-left">
+              <div>
+                <p className="text-[11px] font-semibold text-[#7A5B14]">ক্লাব কোড</p>
+                <p className="font-mono text-2xl font-extrabold tracking-widest text-[#064E3B]">
+                  {clubCode}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleCopyCode()}
+                className="tap-scale inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#064E3B] px-3 text-xs font-semibold text-white hover:bg-[#053D2E]"
+              >
+                {copiedCode ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                <span>{copiedCode ? 'কপি হয়েছে' : 'কপি'}</span>
+              </button>
+            </div>
+          )}
+
+          <div className="mx-auto flex w-full max-w-[260px] flex-col items-center rounded-2xl border border-[#10231C]/10 bg-white p-4">
             {qrDataUrl ? (
               <img
                 src={qrDataUrl}
                 alt="ক্লাব QR কোড"
-                className="aspect-square w-full max-w-[220px] rounded-xl object-contain"
+                className="aspect-square w-full max-w-[200px] rounded-xl object-contain"
               />
             ) : qrError ? (
-              <div className="flex aspect-square w-full max-w-[220px] flex-col items-center justify-center gap-2 rounded-xl bg-rose-50 p-4 text-xs text-rose-700">
-                <span>QR তৈরি করা যায়নি।</span>
+              <div className="flex aspect-square w-full max-w-[200px] flex-col items-center justify-center gap-2 rounded-xl bg-rose-50 p-4 text-xs text-rose-700">
+                <span>QR তৈরি করা যায়নি</span>
                 <button
                   type="button"
                   onClick={() => {
                     setQrError(false);
                     setQrDataUrl('');
                   }}
-                  className="rounded-lg bg-white px-3 py-1.5 font-bold text-rose-800 shadow-xs"
+                  className="rounded-lg bg-white px-3 py-1.5 font-semibold text-rose-800"
                 >
                   আবার চেষ্টা করুন
                 </button>
               </div>
             ) : (
-              <div className="flex aspect-square w-full max-w-[220px] items-center justify-center rounded-xl bg-emerald-50 text-xs text-[#47635A]">
-                QR তৈরি হচ্ছে…
+              <div className="flex aspect-square w-full max-w-[200px] items-center justify-center rounded-xl bg-[#F3F6F5] text-xs text-[#47635A]">
+                তৈরি হচ্ছে…
               </div>
             )}
-            <p className="mt-2.5 w-full truncate text-xs text-[#47635A]">{pageUrl}</p>
+            <p className="mt-2.5 w-full truncate text-[11px] text-[#47635A]">{pageUrl}</p>
           </div>
+
           <div className="flex flex-wrap justify-center gap-2">
             {qrDataUrl && (
               <a
                 href={qrDataUrl}
                 download={`${cleanSlug}-qr.png`}
-                className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#059669] px-5 text-sm font-bold text-white"
+                className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-[#064E3B] px-4 text-xs font-semibold text-white hover:bg-[#053D2E]"
               >
                 <Download className="h-4 w-4" />
                 <span>QR ডাউনলোড</span>
@@ -645,15 +824,24 @@ export function ClubSlugPublicPage() {
             )}
             <button
               type="button"
-              onClick={() => void handleCopy()}
-              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl border border-[#059669]/25 bg-emerald-50 px-5 text-sm font-bold text-[#065F46]"
+              onClick={() => void handleCopyLink()}
+              className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-[#10231C]/15 bg-white px-4 text-xs font-semibold text-[#10231C] hover:bg-[#F3F6F5]"
             >
-              <Copy className="h-4 w-4" />
-              <span>{copied ? 'লিংক কপি হয়েছে' : 'লিংক কপি'}</span>
+              <Copy className="h-4 w-4 text-[#064E3B]" />
+              <span>{copiedLink ? 'কপি হয়েছে' : 'লিংক কপি'}</span>
             </button>
+            <a
+              href={buildWhatsAppShareUrl(`${titleBn}: ${pageUrl}`)}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-[#10231C]/15 bg-white px-4 text-xs font-semibold text-[#10231C] hover:bg-[#F3F6F5]"
+            >
+              <MessageCircle className="h-4 w-4 text-[#065F46]" />
+              <span>WhatsApp</span>
+            </a>
           </div>
         </div>
       </BottomSheet>
-    </AuthDesktopShell>
+    </div>
   );
 }

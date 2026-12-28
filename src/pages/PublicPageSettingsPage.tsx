@@ -1,25 +1,29 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import {
-  Award,
-  CalendarHeart,
+  AlertTriangle,
   Check,
   Copy,
   Download,
   ExternalLink,
   Eye,
-  Globe,
-  Images,
   QrCode,
   ShieldAlert,
-  Sparkles,
   Trash2,
   Upload,
   UploadCloud,
-  Users,
 } from 'lucide-react';
 import QRCode from 'qrcode';
-import { collection, doc, getDoc, getDocs, onSnapshot, query, serverTimestamp, setDoc, where } from 'firebase/firestore';
-import { BrandMark } from '../components/BrandMark';
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  onSnapshot,
+  query,
+  serverTimestamp,
+  setDoc,
+  where,
+} from 'firebase/firestore';
 import { ClubInviteTools } from '../components/ClubInviteTools';
 import { db } from '../lib/firebase';
 import { useAuth } from '../context/AuthContext';
@@ -32,7 +36,7 @@ import { logClubAudit } from '../lib/audit';
 import { resolveEffectiveClubId } from '../lib/clubScope';
 import { deriveClubMonogram } from '../lib/clubBranding';
 import { getSaveErrorMessage } from '../lib/errors';
-import { getLocalTodayIso, toBanglaDigits } from '../lib/format';
+import { BANGLA_MONTHS, getLocalTodayIso, toBanglaDigits } from '../lib/format';
 import { compressImageToDataUrl } from '../lib/image';
 import { syncPublicClubSnapshot } from '../lib/publicClubSync';
 import { ROLE_META } from '../lib/roles';
@@ -50,6 +54,13 @@ interface PublicPageSettingsPageProps {
   onToast: (type: 'success' | 'error', text: string) => void;
 }
 
+function previewEventDate(raw: string): { day: string; month: string } | null {
+  const m = (raw || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return null;
+  const idx = Math.max(0, Math.min(11, Number(m[2]) - 1));
+  return { day: toBanglaDigits(Number(m[3])), month: (BANGLA_MONTHS[idx] || '').slice(0, 6) };
+}
+
 export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps) {
   const { firebaseUser, profile, clubProfile, clubLogoUrl } = useAuth();
   const { effectiveRole } = useRoleView();
@@ -64,10 +75,11 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
     effectiveRole === ClubRole.GENERAL_SECRETARY;
 
   const slug = (activeClub?.slug || (isOwnerClubActive ? OWNER_CLUB_SLUG : '')).toLowerCase();
-  const [about, setAbout] = useState(
-    (clubProfile as { description?: string } | null)?.description || '',
-  );
+  const initialDefaultAbout = (clubProfile as { description?: string } | null)?.description || '';
+  const [about, setAbout] = useState(initialDefaultAbout);
+  const [savedAbout, setSavedAbout] = useState(initialDefaultAbout);
   const [coverUrl, setCoverUrl] = useState('');
+  const [savedCoverUrl, setSavedCoverUrl] = useState('');
   const [publicSponsors, setPublicSponsors] = useState<Array<{ name: string; logoDataUrl?: string }>>([]);
   const [busy, setBusy] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState('');
@@ -109,7 +121,7 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
     try {
       await navigator.clipboard.writeText(publicUrl);
       setCopiedLink(true);
-      onToast('success', 'পাবলিক পেজের লিংক কপি হয়েছে।');
+      onToast('success', 'লিংক কপি হয়েছে।');
       window.setTimeout(() => setCopiedLink(false), 2000);
     } catch {
       onToast('error', 'লিংক কপি করা যায়নি।');
@@ -125,27 +137,29 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
     if (!ctx) return;
     ctx.fillStyle = '#FFFFFF';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = '#065F46';
+    ctx.fillStyle = '#064E3B';
     ctx.fillRect(0, 0, canvas.width, 190);
+    ctx.fillStyle = '#D4A843';
+    ctx.fillRect(0, 186, canvas.width, 6);
     ctx.fillStyle = '#FFFFFF';
     ctx.textAlign = 'center';
     ctx.font = 'bold 34px sans-serif';
     ctx.fillText(clubProfile?.nameBn || OFFICIAL_CLUB_NAME_BN, 360, 96);
     ctx.font = '20px sans-serif';
-    ctx.fillStyle = '#D1FAE5';
+    ctx.fillStyle = '#F5E7BE';
     ctx.fillText('স্ক্যান করে ক্লাবের পাবলিক পেজ দেখুন ও আবেদন করুন', 360, 142);
 
     const img = new Image();
     img.onload = () => {
-      ctx.strokeStyle = '#A7F3D0';
+      ctx.strokeStyle = '#D4A843';
       ctx.lineWidth = 4;
       ctx.strokeRect(140, 250, 440, 440);
       ctx.drawImage(img, 160, 270, 400, 400);
       let textY = 760;
       if (resolvedClubCode) {
-        ctx.fillStyle = '#ECFDF5';
+        ctx.fillStyle = '#FBF7EC';
         ctx.fillRect(190, 725, 340, 68);
-        ctx.fillStyle = '#065F46';
+        ctx.fillStyle = '#064E3B';
         ctx.font = 'bold 30px monospace';
         ctx.fillText(`CODE: ${resolvedClubCode}`, 360, 769);
         textY = 845;
@@ -176,8 +190,14 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
           committee?: Array<{ name: string; roleLabel: string }>;
           memberCount?: number;
         };
-        if (data.about && !about) setAbout(data.about);
-        if (data.coverUrl) setCoverUrl(data.coverUrl);
+        if (typeof data.about === 'string') {
+          setAbout(data.about);
+          setSavedAbout(data.about);
+        }
+        if (typeof data.coverUrl === 'string') {
+          setCoverUrl(data.coverUrl);
+          setSavedCoverUrl(data.coverUrl);
+        }
         const pubList = Array.isArray(data.committee) ? data.committee : [];
         const sig = pubList
           .map((m) => `${(m.name || '').trim()}|${(m.roleLabel || '').trim()}`)
@@ -309,16 +329,15 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
 
   if (!isManager) {
     return (
-      <div className="rounded-[24px] border border-rose-200 bg-rose-50 p-6 text-center">
-        <ShieldAlert className="mx-auto h-10 w-10 text-rose-600" />
-        <h2 className="mt-3 text-lg font-bold text-rose-900">
+      <div className="rounded-2xl border border-rose-200 bg-rose-50 p-6 text-center">
+        <ShieldAlert className="mx-auto h-9 w-9 text-rose-600" />
+        <h2 className="mt-2.5 text-base font-bold text-rose-900">
           শুধু সভাপতি ও সাধারণ সম্পাদকের জন্য
         </h2>
       </div>
     );
   }
 
-  // Strictly sanitized public-only snapshot (ZERO mobile, email, address, money, chat, notes)
   const publicCommittee = members
     .filter((m) => m.status === MemberStatus.ACTIVE && COMMITTEE_ROLES.includes(m.role))
     .sort((a, b) => COMMITTEE_ROLES.indexOf(a.role) - COMMITTEE_ROLES.indexOf(b.role))
@@ -374,6 +393,7 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
     if (!firebaseUser || !profile) return;
     setBusy(true);
     try {
+      const cleanAbout = about.trim().slice(0, 800);
       await setDoc(
         doc(db, 'publicClubPages', slug),
         {
@@ -382,7 +402,7 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
           clubNameBn: clubProfile?.nameBn || OFFICIAL_CLUB_NAME_BN,
           clubNameEn: clubProfile?.nameEn || OFFICIAL_CLUB_NAME_EN,
           district: activeClub?.district || '',
-          about: about.trim().slice(0, 800),
+          about: cleanAbout,
           logoUrl: clubLogoUrl || '',
           coverUrl: coverUrl || '',
           committee: publicCommittee,
@@ -414,6 +434,8 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
         actorName: profile.name || 'কমিটি',
         actorRole: profile.role || '',
       });
+      setSavedAbout(about);
+      setSavedCoverUrl(coverUrl);
       setPublishedMeta({
         loaded: true,
         committeeCount: publicCommittee.length,
@@ -423,7 +445,7 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
           .join('||'),
         memberCount: members.filter((m) => m.status === MemberStatus.ACTIVE).length,
       });
-      onToast('success', 'পাবলিক ক্লাব পেজ সফলভাবে প্রকাশিত হয়েছে!');
+      onToast('success', 'পাবলিক ক্লাব পেজ প্রকাশিত হয়েছে।');
     } catch (err) {
       onToast('error', getSaveErrorMessage(err));
     } finally {
@@ -432,6 +454,7 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
   };
 
   const clubNameBn = clubProfile?.nameBn || OFFICIAL_CLUB_NAME_BN;
+  const monogram = deriveClubMonogram(clubProfile?.nameEn, clubNameBn);
   const activeMemberCount = members.filter((m) => m.status === MemberStatus.ACTIVE).length;
   const liveCommitteeSig = publicCommittee
     .map((m) => `${(m.name || '').trim()}|${(m.roleLabel || '').trim()}`)
@@ -442,138 +465,157 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
     (publishedMeta.committeeCount !== publicCommittee.length ||
       publishedMeta.committeeSig !== liveCommitteeSig ||
       publishedMeta.memberCount !== activeMemberCount);
+  const isDirty = about !== savedAbout || coverUrl !== savedCoverUrl;
+  const showStickySave = isDirty || hasUnpublishedCommitteeDiff;
+
+  const presidentLabel = (ROLE_META.president?.label || 'সভাপতি').trim();
+  const previewPresident =
+    publicCommittee.length > 0 && publicCommittee[0].roleLabel.trim() === presidentLabel
+      ? publicCommittee[0]
+      : null;
+  const previewRestCommittee = previewPresident ? publicCommittee.slice(1) : publicCommittee;
 
   return (
-    <div className="space-y-4 pb-8">
-      <section className="glass-surface rounded-[24px] p-5 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#ECFDF5] text-[#065F46]">
-            <Globe className="h-6 w-6" />
-          </div>
-          <div>
-            <h1 className="text-xl font-bold text-[#10231C]">পাবলিক ক্লাব পেজ</h1>
-            <p className="text-xs text-[#47635A]">
-              কোনো ব্যক্তিগত তথ্য (মোবাইল, ইমেইল, ঠিকানা, টাকা বা চ্যাট) কখনো প্রকাশ হয় না।
-            </p>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => void handleCopyPublicLink()}
-            className="tap-scale inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#10231C]/12 bg-white px-3.5 text-xs font-bold text-[#10231C] hover:bg-[#F3F6F5]"
-          >
-            {copiedLink ? <Check className="h-4 w-4 text-[#059669]" /> : <Copy className="h-4 w-4 text-[#059669]" />}
-            <span>{copiedLink ? 'কপি হয়েছে' : 'লিংক কপি'}</span>
-          </button>
+    <div className={`space-y-5 ${showStickySave ? 'pb-24' : 'pb-8'}`}>
+      {/* Top Action Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex min-w-0 items-center gap-2">
           <a
             href={`/c/${slug}`}
             target="_blank"
             rel="noreferrer"
-            className="tap-scale inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#059669]/25 bg-[#ECFDF5] px-4 text-xs font-bold text-[#065F46]"
+            className="tap-scale inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#064E3B] px-3.5 text-xs font-semibold text-white hover:bg-[#053D2E]"
           >
-            <ExternalLink className="h-4 w-4" />
-            <span>লাইভ পেজ দেখুন</span>
+            <ExternalLink className="h-3.5 w-3.5" />
+            <span>লাইভ পেজ</span>
           </a>
-        </div>
-      </section>
-
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        {/* Editor */}
-        <section className="list-card rounded-[24px] p-5 space-y-4 lg:col-span-6">
-          <div>
-            <label className="mb-1.5 block text-sm font-bold text-[#10231C]">
-              কভার ব্যানার ছবি (ঐচ্ছিক)
-            </label>
-            {coverUrl ? (
-              <div className="relative overflow-hidden rounded-2xl border border-[#10231C]/10">
-                <img src={coverUrl} alt="কভার" className="h-36 w-full object-cover" />
-                <button
-                  type="button"
-                  onClick={() => setCoverUrl('')}
-                  className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-xl bg-white/90 px-2.5 py-1.5 text-xs font-bold text-rose-700 shadow"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  সরান
-                </button>
-              </div>
-            ) : (
-              <label className="flex min-h-[84px] cursor-pointer flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-[#059669]/25 bg-[#ECFDF5]/40 p-3 text-center">
-                <Upload className="h-5 w-5 text-[#059669]" />
-                <span className="text-xs font-bold text-[#065F46]">
-                  ক্লাবের কভার ছবি আপলোড করুন
-                </span>
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={(e) => void handleCoverPick(e)}
-                  className="sr-only"
-                />
-              </label>
-            )}
-          </div>
-
-          <div>
-            <label className="mb-1.5 block text-sm font-bold text-[#10231C]">
-              ক্লাব সম্পর্কে (পাবলিক বিবরণ)
-            </label>
-            <textarea
-              rows={4}
-              value={about}
-              onChange={(e) => setAbout(e.target.value)}
-              placeholder="ক্লাবের লক্ষ্য, কার্যক্রম ও পরিচিতি সংক্ষেপে লিখুন…"
-              className="w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 py-3 text-sm"
-            />
-          </div>
-
-          <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 text-xs text-[#065F46] space-y-1">
-            <p className="font-bold">যা প্রকাশিত হবে (নিরাপদ তথ্যমাত্র):</p>
-            <p>• ক্লাবের নাম, লোগো, কভার ছবি ও পরিচিতি</p>
-            <p>• কমিটির {toBanglaDigits(publicCommittee.length)} জনের নাম, পদবি ও ছবি</p>
-            <p>• আসন্ন {toBanglaDigits(upcomingEvents.length)}টি অনুষ্ঠান, {toBanglaDigits(publicAchievements.length)}টি অর্জন ও {toBanglaDigits(publicGallery.length)}টি ছবি</p>
-            <p>• {toBanglaDigits(publicSponsors.length)} জন অনুমোদিত স্পন্সর ও অনলাইন সদস্য আবেদন ফর্ম</p>
-            <p className="pt-1 font-bold text-rose-700">
-              গোপন থাকবে: মোবাইল নম্বর, ইমেইল, ঠিকানা, তহবিলের টাকা, চ্যাট ও নোট।
-            </p>
-          </div>
-
-          {hasUnpublishedCommitteeDiff && (
-            <div className="rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-950">
-              পাবলিক পেজে প্রকাশিত তথ্য বর্তমান প্রিভিউয়ের সাথে মিলছে না (প্রকাশিত কমিটি:{' '}
-              {toBanglaDigits(publishedMeta.committeeCount)} জন · বর্তমান প্রিভিউ:{' '}
-              {toBanglaDigits(publicCommittee.length)} জন)। লাইভ পেজ সিঙ্ক করতে নিচের বোতামে চাপুন।
-            </div>
-          )}
-
           <button
             type="button"
-            disabled={busy}
-            onClick={() => void handlePublish()}
-            className="tap-scale flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl bg-[#059669] px-5 text-sm font-bold text-white hover:bg-[#065F46] disabled:opacity-60"
+            onClick={() => void handleCopyPublicLink()}
+            className="tap-scale inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#10231C]/12 bg-white px-3 text-xs font-semibold text-[#10231C] hover:bg-[#F3F6F5]"
           >
-            <UploadCloud className="h-5 w-5" />
-            <span>{busy ? 'প্রকাশ হচ্ছে…' : 'পাবলিক পেজ প্রকাশ / আপডেট করুন'}</span>
+            {copiedLink ? <Check className="h-3.5 w-3.5 text-[#065F46]" /> : <Copy className="h-3.5 w-3.5 text-[#065F46]" />}
+            <span>{copiedLink ? 'কপি হয়েছে' : 'লিংক কপি'}</span>
           </button>
+        </div>
 
-          {/* Share & QR Poster Card */}
-          <div className="rounded-2xl border border-[#10231C]/10 bg-[#F4F7F6]/70 p-4 flex flex-col gap-4 sm:flex-row sm:items-center">
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void handlePublish()}
+          className="tap-scale inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#064E3B]/20 bg-white px-3.5 text-xs font-bold text-[#064E3B] hover:bg-[#F3F6F5] disabled:opacity-60"
+        >
+          <UploadCloud className="h-4 w-4" />
+          <span>{busy ? 'প্রকাশ হচ্ছে…' : 'প্রকাশ / সিঙ্ক'}</span>
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        {/* Left: Grouped Editor Settings */}
+        <div className="space-y-4 lg:col-span-6">
+          {/* Group 1: Content */}
+          <section className="space-y-4 rounded-2xl border border-[#10231C]/10 bg-white p-4 sm:p-5">
+            <h2 className="border-b border-[#10231C]/8 pb-2 text-sm font-bold text-[#10231C]">
+              পেজ কনটেন্ট
+            </h2>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-[#47635A]">
+                কভার ব্যানার ছবি
+              </label>
+              {coverUrl ? (
+                <div className="relative overflow-hidden rounded-xl border border-[#10231C]/10">
+                  <img src={coverUrl} alt="কভার" className="h-36 w-full object-cover" />
+                  <button
+                    type="button"
+                    onClick={() => setCoverUrl('')}
+                    className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-lg bg-white/95 px-2.5 py-1.5 text-xs font-semibold text-rose-700 shadow-xs"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>সরান</span>
+                  </button>
+                </div>
+              ) : (
+                <label className="flex min-h-[76px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[#064E3B]/25 bg-[#F6F8F7] px-4 text-xs font-semibold text-[#064E3B] hover:bg-[#ECF2EF]">
+                  <Upload className="h-4 w-4" />
+                  <span>কভার ছবি আপলোড</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => void handleCoverPick(e)}
+                    className="sr-only"
+                  />
+                </label>
+              )}
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-[#47635A]">
+                ক্লাব পরিচিতি
+              </label>
+              <textarea
+                rows={3}
+                value={about}
+                onChange={(e) => setAbout(e.target.value)}
+                placeholder="ক্লাবের সংক্ষিপ্ত পরিচিতি"
+                className="w-full rounded-xl border border-[#10231C]/15 bg-white px-3.5 py-2.5 text-sm text-[#10231C] focus:border-[#064E3B] focus:outline-none"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-[#10231C]/8 pt-3 text-[11px] font-medium text-[#47635A]">
+              <span>কমিটি: {toBanglaDigits(publicCommittee.length)}</span>
+              <span>·</span>
+              <span>অনুষ্ঠান: {toBanglaDigits(upcomingEvents.length)}</span>
+              <span>·</span>
+              <span>অর্জন: {toBanglaDigits(publicAchievements.length)}</span>
+              <span>·</span>
+              <span>ছবি: {toBanglaDigits(publicGallery.length)}</span>
+              <span>·</span>
+              <span>স্পন্সর: {toBanglaDigits(publicSponsors.length)}</span>
+            </div>
+          </section>
+
+          {/* Group 2: Slug & Link Warning */}
+          <section className="space-y-3 rounded-2xl border border-[#10231C]/10 bg-white p-4 sm:p-5">
+            <h2 className="border-b border-[#10231C]/8 pb-2 text-sm font-bold text-[#10231C]">
+              পাবলিক লিংক ও স্লাগ
+            </h2>
+            <div className="flex items-center justify-between gap-2 rounded-xl bg-[#F6F8F7] px-3 py-2.5">
+              <span className="truncate font-mono text-xs font-semibold text-[#064E3B]">
+                /c/{slug}
+              </span>
+              <button
+                type="button"
+                onClick={() => void handleCopyPublicLink()}
+                className="shrink-0 text-xs font-semibold text-[#064E3B] hover:underline"
+              >
+                {copiedLink ? 'কপি হয়েছে' : 'কপি'}
+              </button>
+            </div>
+            <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-900">
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700" />
+              <span>স্লাগ/লিংক পরিবর্তন করলে পুরোনো শেয়ার করা লিংক ও QR কাজ করবে না।</span>
+            </div>
+          </section>
+
+          {/* Group 3: QR Poster */}
+          <section className="flex flex-col gap-4 rounded-2xl border border-[#10231C]/10 bg-white p-4 sm:flex-row sm:items-center sm:p-5">
             {qrDataUrl ? (
               <img
                 src={qrDataUrl}
                 alt="পাবলিক পেজ QR কোড"
-                className="h-24 w-24 shrink-0 rounded-xl border border-[#065F46]/15 bg-white p-1.5"
+                className="h-24 w-24 shrink-0 rounded-xl border border-[#10231C]/10 bg-white p-1.5"
               />
             ) : (
-              <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-xl bg-white text-[#059669]">
+              <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-xl bg-[#F6F8F7] text-[#064E3B]">
                 <QrCode className="h-8 w-8" />
               </div>
             )}
             <div className="min-w-0 flex-1 space-y-2">
-              <p className="text-sm font-bold text-[#10231C]">QR কোড পোস্টার</p>
-              <p className="truncate text-xs text-[#47635A]">{publicUrl}</p>
+              <p className="text-sm font-bold text-[#10231C]">QR পোস্টার</p>
               {resolvedClubCode && (
-                <p className="inline-flex items-center rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 font-mono text-xs font-extrabold tracking-widest text-[#065F46]">
-                  কোড: {resolvedClubCode}
+                <p className="inline-flex rounded-lg border border-[#D4A843]/45 bg-[#FBF7EC] px-2.5 py-0.5 font-mono text-xs font-bold tracking-widest text-[#064E3B]">
+                  {resolvedClubCode}
                 </p>
               )}
               <div className="flex flex-wrap gap-2">
@@ -581,124 +623,147 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
                   type="button"
                   onClick={handleDownloadQrPoster}
                   disabled={!qrDataUrl}
-                  className="tap-scale inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#059669] px-3.5 text-xs font-bold text-white hover:bg-[#065F46] disabled:opacity-50"
+                  className="tap-scale inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-[#064E3B] px-3 text-xs font-semibold text-white hover:bg-[#053D2E] disabled:opacity-50"
                 >
                   <Download className="h-3.5 w-3.5" />
                   <span>পোস্টার ডাউনলোড</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => void handleCopyPublicLink()}
-                  className="tap-scale inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#10231C]/12 bg-white px-3 text-xs font-bold text-[#10231C] hover:bg-emerald-50"
-                >
-                  <Copy className="h-3.5 w-3.5 text-[#059669]" />
-                  <span>লিংক কপি</span>
-                </button>
               </div>
             </div>
-          </div>
-        </section>
+          </section>
+        </div>
 
-        {/* Live Preview */}
-        <section className="list-card rounded-[24px] p-5 space-y-4 lg:col-span-6">
-          <div className="flex items-center justify-between gap-2 border-b border-[#10231C]/8 pb-2.5">
-            <span className="inline-flex items-center gap-1.5 text-sm font-bold text-[#065F46]">
+        {/* Right: Faithful Live Preview matching ClubSlugPublicPage */}
+        <section className="rounded-2xl border border-[#10231C]/10 bg-white p-4 lg:col-span-6">
+          <div className="mb-3 flex items-center justify-between border-b border-[#10231C]/8 pb-2">
+            <span className="inline-flex items-center gap-1.5 text-sm font-bold text-[#064E3B]">
               <Eye className="h-4 w-4" />
-              লাইভ প্রিভিউ
+              <span>লাইভ প্রিভিউ</span>
             </span>
-            <span className="text-[11px] text-[#47635A]">দর্শকেরা যেমন দেখবেন</span>
+            <span className="text-[11px] font-medium text-[#47635A]">/c/{slug}</span>
           </div>
 
-          <div className="overflow-hidden rounded-2xl border border-[#10231C]/10 bg-[#F4F7F6]">
-            {coverUrl && (
-              <img src={coverUrl} alt="প্রিভিউ কভার" className="h-32 w-full object-cover" />
-            )}
-            <div className="p-4 text-center space-y-2 bg-white">
-              <div className="flex justify-center">
-                <BrandMark
-                  logoUrl={clubLogoUrl}
-                  monogram={deriveClubMonogram(clubProfile?.nameEn, clubNameBn)}
-                  size="sm"
-                />
-              </div>
-              <h2 className="text-lg font-bold text-[#065F46]">{clubNameBn}</h2>
-              <p className="text-xs leading-relaxed text-[#47635A]">
-                {about.trim() || 'ক্লাব সম্পর্কে সংক্ষিপ্ত বিবরণ এখানে প্রদর্শিত হবে।'}
-              </p>
-              <span className="inline-flex rounded-xl bg-[#059669] px-3.5 py-1.5 text-xs font-bold text-white">
-                নতুন সদস্য হিসেবে যোগ দিন
-              </span>
-            </div>
-
-            <div className="space-y-3 p-4 text-xs">
-              {publicCommittee.length > 0 && (
-                <div className="rounded-xl bg-white p-3 space-y-1.5">
-                  <p className="flex items-center gap-1.5 font-bold text-[#10231C]">
-                    <Users className="h-3.5 w-3.5 text-[#059669]" />
-                    কমিটি ({toBanglaDigits(publicCommittee.length)})
-                  </p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {publicCommittee.map((m, i) => (
-                      <span key={i} className="rounded-lg bg-[#F3F6F5] px-2 py-1 text-[11px]">
-                        {m.name} ({m.roleLabel})
-                      </span>
-                    ))}
-                  </div>
-                </div>
+          <div className="overflow-hidden rounded-xl border border-[#10231C]/10 bg-[#F6F8F7]">
+            {/* Matching Hero */}
+            <div className="relative overflow-hidden border-b-2 border-[#D4A843]/70 bg-[#064E3B] px-4 py-5 text-white">
+              {coverUrl ? (
+                <>
+                  <img src={coverUrl} alt="প্রিভিউ কভার" className="absolute inset-0 h-full w-full object-cover" />
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-0 bg-gradient-to-t from-[#042A20]/92 via-[#064E3B]/72 to-[#064E3B]/40"
+                  />
+                </>
+              ) : (
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -right-4 -top-4 text-7xl font-black text-white/[0.05]"
+                >
+                  {monogram}
+                </span>
               )}
 
-              {publicAchievements.length > 0 && (
-                <div className="rounded-xl bg-white p-3 space-y-1">
-                  <p className="flex items-center gap-1.5 font-bold text-[#10231C]">
-                    <Award className="h-3.5 w-3.5 text-[#059669]" />
-                    অর্জন ({toBanglaDigits(publicAchievements.length)})
+              <div className="relative flex items-end gap-3">
+                <div className="h-12 w-12 shrink-0 overflow-hidden rounded-xl border border-[#D4A843]/70 bg-white">
+                  {clubLogoUrl ? (
+                    <img src={clubLogoUrl} alt={clubNameBn} className="h-full w-full object-cover" />
+                  ) : (
+                    <div className="flex h-full w-full items-center justify-center bg-[#053D2E] text-xs font-black text-[#E8C97A]">
+                      {monogram}
+                    </div>
+                  )}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-base font-bold text-white">{clubNameBn}</p>
+                  <p className="truncate text-[11px] text-[#F5E7BE]">
+                    {[
+                      activeClub?.district,
+                      activeMemberCount > 0 ? `${toBanglaDigits(activeMemberCount)} জন সদস্য` : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
                   </p>
-                  {publicAchievements.slice(0, 2).map((a, i) => (
-                    <p key={i} className="truncate text-[11px] text-[#47635A]">
-                      • {a.title} — {a.recipientName}
-                    </p>
-                  ))}
+                </div>
+              </div>
+
+              {about.trim() && (
+                <p className="relative mt-2.5 line-clamp-2 text-[11px] leading-relaxed text-white/90">
+                  {about.trim()}
+                </p>
+              )}
+
+              <div className="relative mt-3 flex items-center gap-2">
+                <span className="inline-flex rounded-lg bg-[#D4A843] px-3 py-1.5 text-[11px] font-bold text-[#042A20]">
+                  সদস্য হতে আবেদন করুন
+                </span>
+                <span className="inline-flex rounded-lg border border-white/25 bg-white/10 px-2.5 py-1.5 text-[10px] font-semibold text-white">
+                  কোড ও QR
+                </span>
+              </div>
+            </div>
+
+            {/* Matching Body */}
+            <div className="space-y-3 p-3.5 text-xs">
+              {publicCommittee.length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-[11px] font-bold text-[#10231C]">কার্যনির্বাহী কমিটি</p>
+                  {previewPresident && (
+                    <div className="flex items-center gap-2.5 rounded-xl border border-[#D4A843]/45 bg-white p-2.5">
+                      {previewPresident.photoUrl ? (
+                        <img src={previewPresident.photoUrl} alt={previewPresident.name} className="h-9 w-9 rounded-lg object-cover" />
+                      ) : (
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#064E3B] text-xs font-bold text-[#E8C97A]">
+                          {(previewPresident.name[0] || '?').toUpperCase()}
+                        </div>
+                      )}
+                      <div className="min-w-0">
+                        <p className="text-[10px] font-bold text-[#9A7119]">{previewPresident.roleLabel}</p>
+                        <p className="truncate text-xs font-bold text-[#10231C]">{previewPresident.name}</p>
+                      </div>
+                    </div>
+                  )}
+                  {previewRestCommittee.length > 0 && (
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {previewRestCommittee.slice(0, 6).map((m, i) => (
+                        <div key={i} className="overflow-hidden rounded-lg border border-[#10231C]/8 bg-white p-1.5">
+                          <p className="truncate text-[10px] font-bold text-[#10231C]">{m.name}</p>
+                          <p className="truncate text-[9px] text-[#065F46]">{m.roleLabel}</p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
 
               {upcomingEvents.length > 0 && (
-                <div className="rounded-xl bg-white p-3 space-y-1">
-                  <p className="flex items-center gap-1.5 font-bold text-[#10231C]">
-                    <CalendarHeart className="h-3.5 w-3.5 text-[#059669]" />
-                    আসন্ন অনুষ্ঠান ({toBanglaDigits(upcomingEvents.length)})
-                  </p>
-                  {upcomingEvents.slice(0, 2).map((ev, i) => (
-                    <p key={i} className="truncate text-[11px] text-[#47635A]">
-                      • {ev.name} ({ev.date})
-                    </p>
-                  ))}
+                <div className="space-y-1.5 rounded-xl border border-[#10231C]/8 bg-white p-2.5">
+                  <p className="text-[11px] font-bold text-[#10231C]">আসন্ন অনুষ্ঠান</p>
+                  {upcomingEvents.slice(0, 2).map((ev, i) => {
+                    const b = previewEventDate(ev.date);
+                    return (
+                      <div key={i} className="flex items-center gap-2">
+                        <span className="flex h-8 w-8 shrink-0 flex-col items-center justify-center rounded-lg bg-[#064E3B] text-[9px] font-bold leading-none text-white">
+                          {b ? b.day : '•'}
+                        </span>
+                        <span className="truncate text-[11px] font-semibold text-[#10231C]">{ev.name}</span>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
 
               {publicGallery.length > 0 && (
-                <div className="rounded-xl bg-white p-3 space-y-1.5">
-                  <p className="flex items-center gap-1.5 font-bold text-[#10231C]">
-                    <Images className="h-3.5 w-3.5 text-[#059669]" />
-                    গ্যালারি ({toBanglaDigits(publicGallery.length)}টি ছবি)
-                  </p>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {publicGallery.slice(0, 3).map((g, i) => (
+                    <img key={i} src={g.imageUrl} alt={g.title} className="aspect-[4/3] w-full rounded-lg object-cover" />
+                  ))}
                 </div>
               )}
+            </div>
 
-              {publicSponsors.length > 0 && (
-                <div className="rounded-xl bg-white p-3 space-y-1.5">
-                  <p className="flex items-center gap-1.5 font-bold text-[#10231C]">
-                    <Sparkles className="h-3.5 w-3.5 text-[#059669]" />
-                    স্পন্সর ({toBanglaDigits(publicSponsors.length)})
-                  </p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {publicSponsors.map((sp, i) => (
-                      <span key={i} className="rounded-lg bg-[#ECFDF5] px-2 py-0.5 text-[11px] text-[#065F46]">
-                        {sp.name}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              )}
+            <div className="flex items-center justify-between border-t border-[#10231C]/8 bg-white px-3.5 py-2 text-[10px] text-[#47635A]">
+              <span className="truncate font-semibold text-[#10231C]">{clubNameBn}</span>
+              <span>Developed by XADIK</span>
             </div>
           </div>
         </section>
@@ -717,6 +782,40 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
         canManageCode={effectiveRole === ClubRole.PRESIDENT}
         onToast={onToast}
       />
+
+      {/* Sticky Save Bar when Dirty or Out-of-Sync */}
+      {showStickySave && (
+        <div className="fixed bottom-16 left-0 right-0 z-40 px-4 lg:bottom-4 lg:pl-72">
+          <div className="mx-auto flex max-w-2xl items-center justify-between gap-3 rounded-2xl border border-[#D4A843]/50 bg-[#064E3B] px-4 py-3 text-white shadow-lg">
+            <span className="truncate text-xs font-semibold">
+              {isDirty ? 'অসংরক্ষিত পরিবর্তন আছে' : 'লাইভ পেজ সিঙ্ক করা প্রয়োজন'}
+            </span>
+            <div className="flex shrink-0 items-center gap-2">
+              {isDirty && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    setAbout(savedAbout);
+                    setCoverUrl(savedCoverUrl);
+                  }}
+                  className="min-h-[36px] rounded-xl px-3 text-xs font-semibold text-white/85 hover:bg-white/10"
+                >
+                  বাতিল
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handlePublish()}
+                className="tap-scale min-h-[36px] rounded-xl bg-[#D4A843] px-4 text-xs font-bold text-[#042A20] hover:bg-[#E0B95A] disabled:opacity-60"
+              >
+                {busy ? 'সংরক্ষণ হচ্ছে…' : 'প্রকাশ করুন'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

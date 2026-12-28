@@ -30,7 +30,7 @@ import {
 import { AccountStatus } from '../types/club';
 import { OWNER_CLUB_ID } from '../types/platform';
 
-interface PresenceContextValue {
+export interface PresenceContextValue {
   /** Whether current user's online status is visible to clubmates (default: true). */
   showOnlineStatus: boolean;
   /** Toggle visibility of own online status; saved in userPreferences/{uid}. */
@@ -52,7 +52,7 @@ const OFFLINE_INFO: MemberPresenceInfo = {
   lastActiveLabel: '',
 };
 
-const PresenceContext = createContext<PresenceContextValue>({
+export const PresenceContext = createContext<PresenceContextValue>({
   showOnlineStatus: true,
   setShowOnlineStatus: async () => {},
   setMyMemberId: () => {},

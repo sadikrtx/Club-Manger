@@ -149,7 +149,7 @@ function loadFinanceUi(): SavedFinanceUi {
   }
 }
 
-interface FinanceContextValue {
+export interface FinanceContextValue {
   funds: FundRecord[];
   entries: MoneyEntryRecord[];
   audits: MoneyEntryAuditRecord[];
@@ -215,7 +215,7 @@ interface FinanceContextValue {
   getFundName: (fundId: string) => string;
 }
 
-const FinanceContext = createContext<FinanceContextValue | null>(null);
+export const FinanceContext = createContext<FinanceContextValue | null>(null);
 
 export function FinanceProvider({ children }: { children: ReactNode }) {
   const { firebaseUser, profile } = useAuth();

@@ -30,6 +30,8 @@ import { BottomSheet } from '../components/BottomSheet';
 import { EmptyState } from '../components/DesignSystem';
 import { db } from '../lib/firebase';
 import { useAuth } from '../context/AuthContext';
+import { useDemoMode } from '../context/DemoModeContext';
+import { useDemoRichData } from '../demo/DemoProviders';
 import { useRoleView } from '../context/RoleViewContext';
 import { useMembers } from '../context/MembersContext';
 import { usePlatform } from '../context/PlatformContext';
@@ -80,6 +82,8 @@ export function TasksPage({
 }) {
   const [searchParams] = useSearchParams();
   const { firebaseUser, profile } = useAuth();
+  const { isDemo, triggerReadOnly } = useDemoMode();
+  const demoRichData = useDemoRichData();
   const { effectiveRole } = useRoleView();
   const { members } = useMembers();
   const { activeClubId } = usePlatform();
@@ -122,6 +126,11 @@ export function TasksPage({
   }, [members, profile?.email]);
 
   useEffect(() => {
+    if (isDemo && demoRichData) {
+      setTasks(demoRichData.tasks);
+      setLoading(false);
+      return;
+    }
     const q = query(
       collection(db, 'clubTasks'),
       where('clubId', '==', clubId),
@@ -142,7 +151,7 @@ export function TasksPage({
       },
     );
     return () => unsub();
-  }, [clubId]);
+  }, [clubId, isDemo, demoRichData]);
 
   const todayIso = useMemo(() => getLocalTodayIso(), []);
 
@@ -174,6 +183,10 @@ export function TasksPage({
 
   const handleCreate = async (e: FormEvent) => {
     e.preventDefault();
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     if (!firebaseUser || !profile || !isCommittee) return;
     if (!title.trim()) {
       onToast('error', 'কাজের শিরোনাম লিখুন।');
@@ -236,6 +249,10 @@ export function TasksPage({
   };
 
   const handleStatusChange = async (task: ClubTaskRecord, next: TaskStatus) => {
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     try {
       await updateDoc(doc(db, 'clubTasks', task.id), {
         status: next,
@@ -248,6 +265,10 @@ export function TasksPage({
   };
 
   const handleSendReminder = async (task: ClubTaskRecord) => {
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     if (!firebaseUser || !profile || !isCommittee) return;
     try {
       await updateDoc(doc(db, 'clubTasks', task.id), {
@@ -271,6 +292,10 @@ export function TasksPage({
   };
 
   const handleDelete = async (task: ClubTaskRecord) => {
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     if (!isPresident) return;
     try {
       await deleteDoc(doc(db, 'clubTasks', task.id));

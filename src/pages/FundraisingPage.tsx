@@ -26,6 +26,8 @@ import { BottomSheet } from '../components/BottomSheet';
 import { EmptyState } from '../components/DesignSystem';
 import { db } from '../lib/firebase';
 import { useAuth } from '../context/AuthContext';
+import { useDemoMode } from '../context/DemoModeContext';
+import { useDemoRichData } from '../demo/DemoProviders';
 import { useRoleView } from '../context/RoleViewContext';
 import { useFinance } from '../context/FinanceContext';
 import { useMembers } from '../context/MembersContext';
@@ -95,6 +97,8 @@ interface FundraisingPageProps {
 
 export function FundraisingPage({ onToast }: FundraisingPageProps) {
   const { firebaseUser, profile } = useAuth();
+  const { isDemo, triggerReadOnly } = useDemoMode();
+  const demoRichData = useDemoRichData();
   const { effectiveRole } = useRoleView();
   const [searchParams, setSearchParams] = useSearchParams();
   const { activeClubId } = usePlatform();
@@ -176,6 +180,11 @@ export function FundraisingPage({ onToast }: FundraisingPageProps) {
   }, [searchParams, setSearchParams, canManage]);
 
   useEffect(() => {
+    if (isDemo && demoRichData) {
+      setCampaigns(demoRichData.campaigns);
+      setDonations(demoRichData.campaignDonations);
+      return;
+    }
     const qCamp = query(
       collection(db, 'fundraisingCampaigns'),
       where('clubId', '==', effectiveClubId),
@@ -213,7 +222,7 @@ export function FundraisingPage({ onToast }: FundraisingPageProps) {
       unsubCamp();
       unsubDon();
     };
-  }, [effectiveClubId]);
+  }, [effectiveClubId, isDemo, demoRichData]);
 
   const raisedByCampaign = useMemo(() => {
     const map: Record<string, { total: number; count: number }> = {};
@@ -279,6 +288,10 @@ export function FundraisingPage({ onToast }: FundraisingPageProps) {
 
   const handleCreateCampaign = async (e: FormEvent) => {
     e.preventDefault();
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     if (!firebaseUser || !profile || !canManage) return;
     const targetNum = Number(targetAmount);
     if (!title.trim()) {
@@ -338,6 +351,10 @@ export function FundraisingPage({ onToast }: FundraisingPageProps) {
 
   const handleRecordDonation = async (e: FormEvent) => {
     e.preventDefault();
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     if (!firebaseUser || !profile || !canManage || !donateCampaign) return;
     const amt = Number(amount);
     if (!Number.isFinite(amt) || amt <= 0) {

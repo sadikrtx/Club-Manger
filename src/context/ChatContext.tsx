@@ -104,7 +104,7 @@ export interface SendMessageInput {
   retryClientId?: string;
 }
 
-interface ChatContextValue {
+export interface ChatContextValue {
   isCommittee: boolean;
   isManager: boolean;
   accessibleRooms: ChatRoomId[];
@@ -131,7 +131,7 @@ interface ChatContextValue {
   getCachedDeletedStatus: (roomId: ChatRoomId, messageId: string) => boolean | undefined;
 }
 
-const ChatContext = createContext<ChatContextValue | null>(null);
+export const ChatContext = createContext<ChatContextValue | null>(null);
 
 export function ChatProvider({ children }: { children: ReactNode }) {
   const { firebaseUser, profile, avatarUrl } = useAuth();

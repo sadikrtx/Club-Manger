@@ -46,7 +46,7 @@ const DEFAULT_PREFS: UserPreferences = {
   notifPrefs: DEFAULT_NOTIF_PREFS,
 };
 
-interface SettingsContextValue extends UserPreferences {
+export interface SettingsContextValue extends UserPreferences {
   setLanguage: (lang: AppLanguage) => void;
   setTheme: (theme: AppTheme) => void;
   toggleTheme: () => void;
@@ -56,7 +56,7 @@ interface SettingsContextValue extends UserPreferences {
   pushSupport: 'granted' | 'denied' | 'default' | 'unsupported';
 }
 
-const SettingsContext = createContext<SettingsContextValue | null>(null);
+export const SettingsContext = createContext<SettingsContextValue | null>(null);
 
 function storageKeyFor(uid?: string | null): string {
   return uid ? `bgsc_prefs_${uid}` : 'bgsc_prefs_guest';

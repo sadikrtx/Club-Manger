@@ -68,7 +68,7 @@ export interface SendBatchInput {
   }>;
 }
 
-interface SmsContextValue {
+export interface SmsContextValue {
   settings: SmsSettingsRecord | null;
   serverStatus: SmsServerStatus | null;
   templates: SmsTemplateRecord[];
@@ -141,7 +141,7 @@ function loadInitialComposeDraft(): SavedComposeDraft {
   }
 }
 
-const SmsContext = createContext<SmsContextValue | null>(null);
+export const SmsContext = createContext<SmsContextValue | null>(null);
 
 export function SmsProvider({ children }: { children: ReactNode }) {
   const { firebaseUser, profile } = useAuth();

@@ -100,7 +100,7 @@ export interface VoterEligibilityPreview {
   totalActiveMembers: number;
 }
 
-interface ElectionContextValue {
+export interface ElectionContextValue {
   elections: ElectionRecord[];
   candidates: ElectionCandidate[];
   voterMarks: ElectionVoterMark[];
@@ -164,7 +164,7 @@ interface ElectionContextValue {
   dismissPollSuggestion: (suggestion: PollSuggestionRecord, reason: string) => Promise<void>;
 }
 
-const ElectionContext = createContext<ElectionContextValue | null>(null);
+export const ElectionContext = createContext<ElectionContextValue | null>(null);
 
 function makeRandomBallotId(prefix: string): string {
   const bytes = new Uint8Array(12);

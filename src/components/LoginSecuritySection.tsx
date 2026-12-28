@@ -273,313 +273,254 @@ export function LoginSecuritySection({ onToast }: LoginSecuritySectionProps) {
   };
 
   return (
-    <section className="glass-surface rounded-3xl border border-[#10231C]/10 bg-white/95 p-4 shadow-[0_8px_30px_rgba(6,24,18,0.05)] sm:p-5 dark:border-white/10 dark:bg-[#0B1722]/90 dark:shadow-[0_12px_36px_rgba(0,0,0,0.3)]">
+    <section className="divide-y divide-[#10231C]/8 overflow-hidden rounded-2xl border border-[#10231C]/10 bg-white dark:divide-white/10 dark:border-white/10 dark:bg-[#0B1722]/90">
       {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-emerald-100 text-[#065F46] dark:bg-emerald-500/15 dark:text-emerald-300">
-            <ShieldCheck className="h-5 w-5" />
-          </div>
-          <div>
-            <h2 className="text-base font-bold text-[#10231C] dark:text-white">লগইন ও নিরাপত্তা</h2>
-            <p className="text-xs text-[#47635A] dark:text-slate-400">
-              একক অ্যাকাউন্ট সংযোগ, পাসওয়ার্ড ও Gmail স্থানান্তর
-            </p>
-          </div>
+      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3.5">
+        <div className="flex items-center gap-2">
+          <ShieldCheck className="h-4 w-4 shrink-0 text-[#064E3B] dark:text-emerald-400" />
+          <h2 className="text-sm font-bold text-[#10231C] dark:text-white">লগইন ও নিরাপত্তা</h2>
         </div>
-        <div className="inline-flex items-center gap-1.5 rounded-full bg-white/85 px-3 py-1 text-[11px] font-medium text-[#47635A] ring-1 ring-[#065F46]/10 dark:bg-white/[0.06] dark:text-slate-300 dark:ring-white/10">
-          <Clock className="h-3.5 w-3.5 text-[#059669] dark:text-emerald-400" />
-          <span>সর্বশেষ লগইন: {formatBnDateTime(loginProviders.lastSignInTime)}</span>
-        </div>
+        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#47635A] dark:text-slate-400">
+          <Clock className="h-3 w-3 shrink-0" />
+          <span>{formatBnDateTime(loginProviders.lastSignInTime)}</span>
+        </span>
       </div>
 
-      {/* Email verification status bar */}
-      <div
-        className={`mt-4 flex flex-col gap-2.5 rounded-2xl border p-3.5 sm:flex-row sm:items-center sm:justify-between ${
-          loginProviders.emailVerified
-            ? 'border-emerald-200 bg-emerald-50/80 dark:border-emerald-500/25 dark:bg-emerald-500/10'
-            : 'border-amber-200 bg-amber-50/90 dark:border-amber-500/30 dark:bg-amber-500/10'
-        }`}
-      >
-        <div className="flex items-start gap-2.5">
-          {loginProviders.emailVerified ? (
-            <MailCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#059669] dark:text-emerald-400" />
-          ) : (
-            <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
-          )}
-          <div className="min-w-0">
-            <p className="text-sm font-bold text-[#10231C] dark:text-white">
-              ইমেইল যাচাই:{' '}
-              <span className={loginProviders.emailVerified ? 'text-[#065F46] dark:text-emerald-300' : 'text-amber-800 dark:text-amber-300'}>
-                {loginProviders.emailVerified ? 'যাচাইকৃত' : 'যাচাই বাকি'}
-              </span>
+      {/* Amber warnings (unverified / pending transfer / mismatch) */}
+      {pendingTransfer && (
+        <div className="flex flex-wrap items-center justify-between gap-2.5 bg-amber-50 px-4 py-3 dark:bg-amber-500/10">
+          <div className="flex min-w-0 items-start gap-2">
+            <ArrowRightLeft className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" />
+            <p className="min-w-0 break-all text-xs font-semibold text-amber-950 dark:text-amber-100">
+              স্থানান্তর অপেক্ষমাণ: {pendingTransfer.newEmail}
             </p>
-            <p className="break-all text-xs text-[#47635A] dark:text-slate-300">{currentEmail}</p>
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              disabled={reloadBusy}
+              onClick={() => void handleReloadStatus()}
+              className="tap-scale inline-flex min-h-[32px] items-center gap-1 rounded-lg bg-amber-600 px-2.5 text-[11px] font-semibold text-white hover:bg-amber-700 disabled:opacity-60"
+            >
+              <RefreshCw className={`h-3 w-3 ${reloadBusy ? 'animate-spin' : ''}`} />
+              <span>যাচাই</span>
+            </button>
+            <button
+              type="button"
+              disabled={cancelTransferBusy}
+              onClick={() => void handleCancelTransfer()}
+              className="tap-scale inline-flex min-h-[32px] items-center rounded-lg border border-amber-300 bg-white px-2.5 text-[11px] font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-60"
+            >
+              বাতিল
+            </button>
           </div>
         </div>
-        <div className="flex flex-wrap gap-2">
+      )}
+
+      {hasGoogleMismatch && (
+        <div className="flex flex-wrap items-center justify-between gap-2.5 bg-amber-50 px-4 py-3 dark:bg-amber-500/10">
+          <div className="flex min-w-0 items-start gap-2">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" />
+            <p className="min-w-0 break-all text-xs font-semibold text-amber-950 dark:text-amber-100">
+              Google ইমেইল মিলছে না: {hasGoogleEmailMismatch ? loginProviders.googleEmail : profileEmailNorm}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setRelinkErr(null);
+              setRelinkPw('');
+              setRelinkOpen(true);
+            }}
+            className="tap-scale inline-flex min-h-[32px] shrink-0 items-center gap-1 rounded-lg bg-amber-600 px-2.5 text-[11px] font-semibold text-white hover:bg-amber-700"
+          >
+            <Link2 className="h-3 w-3" />
+            <span>সংশোধন</span>
+          </button>
+        </div>
+      )}
+
+      {/* Row 1: Email verification */}
+      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
+        <div className="flex min-w-0 items-center gap-3">
+          <span
+            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+              loginProviders.emailVerified
+                ? 'bg-[#F3F6F5] text-[#064E3B] dark:bg-emerald-500/15 dark:text-emerald-300'
+                : 'bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300'
+            }`}
+          >
+            {loginProviders.emailVerified ? (
+              <MailCheck className="h-4.5 w-4.5" />
+            ) : (
+              <ShieldAlert className="h-4.5 w-4.5" />
+            )}
+          </span>
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-[#10231C] dark:text-white">ইমেইল যাচাই</p>
+            <p
+              className={`text-xs font-medium ${
+                loginProviders.emailVerified
+                  ? 'text-[#065F46] dark:text-emerald-300'
+                  : 'text-amber-700 dark:text-amber-300'
+              }`}
+            >
+              {loginProviders.emailVerified ? 'যাচাইকৃত' : 'যাচাই বাকি'}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1.5">
           {!loginProviders.emailVerified && (
             <button
               type="button"
               disabled={verifyBusy}
               onClick={() => void handleSendVerification()}
-              className="tap-scale inline-flex min-h-[40px] items-center justify-center rounded-xl bg-amber-600 px-3.5 text-xs font-bold text-white hover:bg-amber-700 disabled:opacity-60"
+              className="tap-scale inline-flex min-h-[34px] items-center rounded-lg bg-amber-600 px-3 text-xs font-semibold text-white hover:bg-amber-700 disabled:opacity-60"
             >
-              {verifyBusy ? 'পাঠানো হচ্ছে…' : 'যাচাই লিংক পাঠান'}
+              {verifyBusy ? 'পাঠানো হচ্ছে…' : 'যাচাই লিংক'}
             </button>
           )}
           <button
             type="button"
             disabled={reloadBusy}
             onClick={() => void handleReloadStatus()}
-            className="tap-scale inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-[#065F46]/15 bg-white px-3 text-xs font-semibold text-[#065F46] hover:bg-emerald-50 disabled:opacity-60 dark:border-white/15 dark:bg-white/5 dark:text-emerald-300 dark:hover:bg-white/10"
+            aria-label="অবস্থা যাচাই"
+            title="অবস্থা যাচাই"
+            className="tap-scale inline-flex h-[34px] w-[34px] items-center justify-center rounded-lg border border-[#10231C]/12 bg-white text-[#47635A] hover:bg-[#F3F6F5] disabled:opacity-60 dark:border-white/15 dark:bg-white/5 dark:text-slate-300"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${reloadBusy ? 'animate-spin' : ''}`} />
-            <span>অবস্থা যাচাই</span>
           </button>
         </div>
       </div>
 
-      {/* Pending transfer banner */}
-      {pendingTransfer && (
-        <div className="mt-3 rounded-2xl border border-emerald-200 bg-emerald-50/90 p-3.5 dark:border-emerald-500/25 dark:bg-emerald-500/10">
-          <div className="flex items-start gap-2.5">
-            <ArrowRightLeft className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700 dark:text-emerald-300" />
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-bold text-emerald-950 dark:text-emerald-100">ইমেইল স্থানান্তর অপেক্ষমাণ</p>
-              <p className="mt-0.5 break-all text-xs leading-relaxed text-emerald-900 dark:text-emerald-200/90">
-                <strong>{pendingTransfer.oldEmail}</strong> → <strong>{pendingTransfer.newEmail}</strong>। নতুন Gmail-এ পাঠানো লিংকে ক্লিক করে নিশ্চিত করুন। নিশ্চিত না হওয়া পর্যন্ত পুরোনো ইমেইল চালু থাকবে।
-              </p>
-              <div className="mt-2.5 flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  disabled={reloadBusy}
-                  onClick={() => void handleReloadStatus()}
-                  className="tap-scale inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-emerald-700 px-3 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-60"
-                >
-                  <RefreshCw className={`h-3.5 w-3.5 ${reloadBusy ? 'animate-spin' : ''}`} />
-                  <span>নিশ্চিত হয়েছে কি না দেখুন</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={cancelTransferBusy}
-                  onClick={() => void handleCancelTransfer()}
-                  className="tap-scale inline-flex min-h-[38px] items-center rounded-xl border border-emerald-300 bg-white px-3 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 disabled:opacity-60 dark:border-emerald-500/30 dark:bg-white/5 dark:text-emerald-200 dark:hover:bg-white/10"
-                >
-                  {cancelTransferBusy ? 'বাতিল হচ্ছে…' : 'বাতিল করুন'}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Post-transfer / Email-mismatch Google warning banner */}
-      {hasGoogleMismatch && (
-        <div className="mt-3 rounded-2xl border border-amber-300 bg-amber-50 p-3.5 dark:border-amber-500/30 dark:bg-amber-500/10">
-          <div className="flex items-start gap-2.5">
-            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700 dark:text-amber-300" />
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-bold text-amber-950 dark:text-amber-100">
-                সতর্কতা: Google ইমেইল মিলছে না (Mismatch)
-              </p>
-              <div className="mt-1.5 grid grid-cols-1 gap-1.5 rounded-xl bg-white/80 p-2.5 text-xs text-amber-950 sm:grid-cols-2 dark:bg-black/20 dark:text-amber-100">
-                <p className="break-all">
-                  <span className="font-semibold">লগইন ইমেইল:</span> {currentEmail}
-                </p>
-                <p className="break-all">
-                  <span className="font-semibold">
-                    {hasGoogleEmailMismatch ? 'যুক্ত Google:' : 'প্রোফাইল ইমেইল:'}
-                  </span>{' '}
-                  {hasGoogleEmailMismatch ? loginProviders.googleEmail : profileEmailNorm}
-                </p>
-              </div>
-              <p className="mt-1.5 text-xs leading-relaxed text-amber-900 dark:text-amber-200/90">
-                দুটি ইমেইল আলাদা থাকায় Google লগইন ও প্রোফাইল সিঙ্কে সমস্যা হতে পারে। সঠিক <strong>{currentEmail}</strong>-এর Google যুক্ত করুন অথবা নতুন Gmail-এ অ্যাকাউন্ট স্থানান্তর করুন।
-              </p>
-              <div className="mt-2.5 flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setRelinkErr(null);
-                    setRelinkPw('');
-                    setRelinkOpen(true);
-                  }}
-                  className="tap-scale inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-amber-700 px-3.5 text-xs font-bold text-white hover:bg-amber-800"
-                >
-                  <Link2 className="h-3.5 w-3.5" />
-                  <span>সঠিক Gmail Google যুক্ত করুন</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleOpenTransfer}
-                  className="tap-scale inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-amber-400 bg-white px-3.5 text-xs font-bold text-amber-900 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-white/10 dark:text-amber-100"
-                >
-                  <ArrowRightLeft className="h-3.5 w-3.5" />
-                  <span>অন্য Gmail-এ স্থানান্তর</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Login methods cards */}
-      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {/* Email + Password */}
-        <article className="flex flex-col justify-between rounded-2xl border border-[#10231C]/10 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-white/[0.03]">
-          <div>
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-[#065F46] dark:bg-emerald-500/15 dark:text-emerald-300">
-                  <KeyRound className="h-4.5 w-4.5" />
-                </div>
-                <span className="text-sm font-bold text-[#10231C] dark:text-white">ইমেইল + পাসওয়ার্ড</span>
-              </div>
-              <span
-                className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                  loginProviders.hasPassword
-                    ? 'bg-emerald-100 text-[#065F46] dark:bg-emerald-500/20 dark:text-emerald-300'
-                    : 'bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300'
-                }`}
-              >
-                {loginProviders.hasPassword ? 'যুক্ত' : 'যুক্ত নয়'}
-              </span>
-            </div>
-            <p className="mt-2 break-all text-xs text-[#47635A] dark:text-slate-400">
-              {loginProviders.hasPassword
-                ? currentEmail
-                : 'Google-এর পাশাপাশি পাসওয়ার্ড দিয়েও লগইন করতে পাসওয়ার্ড সেট করুন।'}
+      {/* Row 2: Google connect */}
+      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#10231C]/10 bg-white">
+            <GoogleIcon />
+          </span>
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-[#10231C] dark:text-white">Google</p>
+            <p
+              className={`text-xs font-medium ${
+                loginProviders.hasGoogle
+                  ? 'text-[#065F46] dark:text-emerald-300'
+                  : 'text-[#47635A] dark:text-slate-400'
+              }`}
+            >
+              {loginProviders.hasGoogle ? 'সংযুক্ত' : 'যুক্ত নয়'}
             </p>
           </div>
+        </div>
+
+        {loginProviders.hasGoogle ? (
+          <CheckCircle2 className="h-4.5 w-4.5 shrink-0 text-[#065F46] dark:text-emerald-400" />
+        ) : (
           <button
             type="button"
             onClick={() => {
-              setPwErr(null);
-              setCurPw('');
-              setNewPw('');
-              setConfirmPw('');
-              setPwOpen(true);
+              setLinkGoogleErr(null);
+              setLinkGoogleOpen(true);
             }}
-            className="tap-scale mt-3.5 flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-[#065F46]/15 bg-white px-3 text-xs font-bold text-[#065F46] hover:bg-emerald-50 dark:border-white/12 dark:bg-white/5 dark:text-emerald-300 dark:hover:bg-white/10"
+            className="tap-scale inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-lg bg-[#064E3B] px-3 text-xs font-semibold text-white hover:bg-[#053D2E]"
           >
-            <KeyRound className="h-3.5 w-3.5" />
-            <span>{loginProviders.hasPassword ? 'পাসওয়ার্ড পরিবর্তন' : 'পাসওয়ার্ড সেট করুন'}</span>
+            <Link2 className="h-3.5 w-3.5" />
+            <span>যুক্ত করুন</span>
           </button>
-        </article>
-
-        {/* Google */}
-        <article className="flex flex-col justify-between rounded-2xl border border-[#10231C]/10 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-white/[0.03]">
-          <div>
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white ring-1 ring-[#10231C]/10 dark:bg-white/95">
-                  <GoogleIcon />
-                </div>
-                <span className="text-sm font-bold text-[#10231C] dark:text-white">Google</span>
-              </div>
-              <span
-                className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                  loginProviders.hasGoogle
-                    ? 'bg-emerald-100 text-[#065F46] dark:bg-emerald-500/20 dark:text-emerald-300'
-                    : 'bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300'
-                }`}
-              >
-                {loginProviders.hasGoogle ? 'যুক্ত' : 'যুক্ত নয়'}
-              </span>
-            </div>
-            <p className="mt-2 break-all text-xs text-[#47635A] dark:text-slate-400">
-              {loginProviders.hasGoogle
-                ? loginProviders.googleEmail || currentEmail
-                : `সতর্কতা: শুধু এই ইমেইলের (${currentEmail}) Google অ্যাকাউন্ট যুক্ত করা যাবে — অন্য Gmail নয়।`}
-            </p>
-          </div>
-          {loginProviders.hasGoogle ? (
-            <div className="mt-3.5 flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-emerald-50 px-3 text-xs font-semibold text-[#065F46] dark:bg-emerald-500/15 dark:text-emerald-300">
-              <CheckCircle2 className="h-4 w-4" />
-              <span>সংযুক্ত আছে</span>
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => {
-                setLinkGoogleErr(null);
-                setLinkGoogleOpen(true);
-              }}
-              className="tap-scale mt-3.5 flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl bg-[#059669] px-3 text-xs font-bold text-white hover:bg-[#065F46]"
-            >
-              <Link2 className="h-3.5 w-3.5" />
-              <span>Google যুক্ত করুন</span>
-            </button>
-          )}
-        </article>
+        )}
       </div>
 
-      {/* Transfer to another Gmail */}
-      <div className="mt-3.5 rounded-2xl border border-[#065F46]/12 bg-white/80 p-4 dark:border-white/10 dark:bg-white/[0.03]">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      {/* Row 3: Password set / change */}
+      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F3F6F5] text-[#064E3B] dark:bg-emerald-500/15 dark:text-emerald-300">
+            <KeyRound className="h-4.5 w-4.5" />
+          </span>
           <div className="min-w-0">
-            <p className="flex items-center gap-2 text-sm font-bold text-[#10231C] dark:text-white">
-              <ArrowRightLeft className="h-4 w-4 shrink-0 text-[#059669] dark:text-emerald-400" />
-              <span>অন্য Gmail-এ অ্যাকাউন্ট স্থানান্তর</span>
-            </p>
-            <p className="mt-0.5 text-xs leading-relaxed text-[#47635A] dark:text-slate-400">
-              সদস্য নম্বর, ভূমিকা, চাঁদা, হিসাব, চ্যাট ও সব তথ্য অক্ষুণ্ণ রেখে আপনার অ্যাকাউন্ট নতুন Gmail-এ নিন।
+            <p className="text-sm font-semibold text-[#10231C] dark:text-white">পাসওয়ার্ড</p>
+            <p
+              className={`text-xs font-medium ${
+                loginProviders.hasPassword
+                  ? 'text-[#065F46] dark:text-emerald-300'
+                  : 'text-[#47635A] dark:text-slate-400'
+              }`}
+            >
+              {loginProviders.hasPassword ? 'সেট করা আছে' : 'সেট করা হয়নি'}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={handleOpenTransfer}
-            className="tap-scale inline-flex min-h-[46px] shrink-0 items-center justify-center gap-1.5 rounded-xl border border-[#065F46]/20 bg-emerald-50 px-4 text-xs font-bold text-[#065F46] hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-200 dark:hover:bg-emerald-500/25"
-          >
-            <ArrowRightLeft className="h-4 w-4" />
-            <span>স্থানান্তর শুরু করুন</span>
-          </button>
         </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            setPwErr(null);
+            setCurPw('');
+            setNewPw('');
+            setConfirmPw('');
+            setPwOpen(true);
+          }}
+          className="tap-scale inline-flex min-h-[34px] shrink-0 items-center rounded-lg border border-[#10231C]/12 bg-white px-3 text-xs font-semibold text-[#064E3B] hover:bg-[#F3F6F5] dark:border-white/15 dark:bg-white/5 dark:text-emerald-300"
+        >
+          {loginProviders.hasPassword ? 'পরিবর্তন' : 'সেট করুন'}
+        </button>
+      </div>
+
+      {/* Row 4: Email transfer */}
+      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F3F6F5] text-[#064E3B] dark:bg-emerald-500/15 dark:text-emerald-300">
+            <ArrowRightLeft className="h-4.5 w-4.5" />
+          </span>
+          <p className="text-sm font-semibold text-[#10231C] dark:text-white">ইমেইল স্থানান্তর</p>
+        </div>
+
+        <button
+          type="button"
+          onClick={handleOpenTransfer}
+          className="tap-scale inline-flex min-h-[34px] shrink-0 items-center rounded-lg border border-[#10231C]/12 bg-white px-3 text-xs font-semibold text-[#064E3B] hover:bg-[#F3F6F5] dark:border-white/15 dark:bg-white/5 dark:text-emerald-300"
+        >
+          স্থানান্তর
+        </button>
       </div>
 
       {/* President-only Transfer Audit Logs */}
       {isPresident && (
-        <div className="mt-3.5 overflow-hidden rounded-2xl border border-[#064E3B]/12 bg-white/80 dark:border-white/10 dark:bg-white/[0.03]">
+        <div>
           <button
             type="button"
             onClick={() => setLogsExpanded((prev) => !prev)}
-            className="flex min-h-[48px] w-full items-center justify-between gap-2 px-4 py-3 text-left hover:bg-emerald-50/50 dark:hover:bg-white/[0.04]"
+            className="flex min-h-[44px] w-full items-center justify-between gap-2 px-4 py-2.5 text-left hover:bg-[#F6F8F7] dark:hover:bg-white/[0.04]"
           >
-            <span className="text-sm font-bold text-[#064E3B] dark:text-emerald-300">
-              স্থানান্তর লগ (সভাপতি) — {toBanglaDigits(transferLogs.length)} টি
+            <span className="text-xs font-bold text-[#47635A] dark:text-slate-300">
+              স্থানান্তর লগ ({toBanglaDigits(transferLogs.length)})
             </span>
             {logsExpanded ? (
-              <ChevronUp className="h-4 w-4 text-[#064E3B] dark:text-emerald-300" />
+              <ChevronUp className="h-4 w-4 text-[#47635A]" />
             ) : (
-              <ChevronDown className="h-4 w-4 text-[#064E3B] dark:text-emerald-300" />
+              <ChevronDown className="h-4 w-4 text-[#47635A]" />
             )}
           </button>
           {logsExpanded && (
-            <div className="border-t border-[#064E3B]/10 p-3.5 dark:border-white/10">
+            <div className="border-t border-[#10231C]/8 px-4 py-3 dark:border-white/10">
               {transferLogs.length === 0 ? (
-                <p className="text-center text-xs text-[#47635A] dark:text-slate-400">
-                  এখনো কোনো অ্যাকাউন্ট স্থানান্তরের রেকর্ড নেই।
-                </p>
+                <p className="text-xs text-[#47635A] dark:text-slate-400">কোনো রেকর্ড নেই</p>
               ) : (
-                <div className="space-y-2.5">
+                <div className="divide-y divide-[#10231C]/8">
                   {transferLogs.map((log) => {
                     const roleLabel = isClubRole(log.role) ? ROLE_META[log.role].label : 'সদস্য';
                     return (
-                      <div
-                        key={log.id}
-                        className="rounded-xl border border-[#065F46]/10 bg-emerald-50/40 p-3 text-xs dark:border-emerald-500/20 dark:bg-emerald-500/10"
-                      >
+                      <div key={log.id} className="py-2 text-xs first:pt-0 last:pb-0">
                         <div className="flex flex-wrap items-center justify-between gap-1">
-                          <span className="font-bold text-[#10231C] dark:text-white">
-                            {log.userName || 'সদস্য'} ({roleLabel})
+                          <span className="font-semibold text-[#10231C] dark:text-white">
+                            {log.userName || 'সদস্য'} · {roleLabel}
                           </span>
                           <span className="text-[11px] text-[#47635A] dark:text-slate-400">
                             {formatBnDateTime(log.createdAt?.toDate?.() ?? null)}
                           </span>
                         </div>
-                        <p className="mt-1 break-all text-[#47635A] dark:text-slate-300">
-                          {log.oldEmail} → <strong className="text-[#065F46] dark:text-emerald-300">{log.newEmail}</strong>
+                        <p className="mt-0.5 break-all text-[#47635A] dark:text-slate-300">
+                          {log.oldEmail} → <span className="font-semibold text-[#064E3B] dark:text-emerald-300">{log.newEmail}</span>
                         </p>
                       </div>
                     );

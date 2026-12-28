@@ -23,6 +23,8 @@ import {
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { useAuth } from '../context/AuthContext';
+import { useDemoMode } from '../context/DemoModeContext';
+import { useDemoRichData } from '../demo/DemoProviders';
 import { useRoleView } from '../context/RoleViewContext';
 import { useCardApplication } from '../context/CardApplicationContext';
 import { useMembers } from '../context/MembersContext';
@@ -67,6 +69,8 @@ interface NotificationsPageProps {
 
 export function NotificationsPage({ onToast }: NotificationsPageProps) {
   const { firebaseUser, profile, clubProfile, pendingCount } = useAuth();
+  const { isDemo, triggerReadOnly } = useDemoMode();
+  const demoRichData = useDemoRichData();
   const { effectiveRole } = useRoleView();
   const { activeClubId } = usePlatform();
   const effectiveClubId = resolveEffectiveClubId(activeClubId);
@@ -101,6 +105,14 @@ export function NotificationsPage({ onToast }: NotificationsPageProps) {
 
   // Audience-aligned Firestore listeners so list rule conditions always pass
   useEffect(() => {
+    if (isDemo && demoRichData) {
+      setAllNotifs(demoRichData.notifications.filter((n) => n.audience === 'all'));
+      setCommitteeNotifs(
+        isCommittee ? demoRichData.notifications.filter((n) => n.audience === 'committee') : [],
+      );
+      setPersonalNotifs([]);
+      return;
+    }
     if (!uid) return;
     const unsubAll = onSnapshot(
       query(
@@ -146,7 +158,7 @@ export function NotificationsPage({ onToast }: NotificationsPageProps) {
       unsubCommittee();
       unsubUser();
     };
-  }, [effectiveClubId, isCommittee, uid]);
+  }, [effectiveClubId, isCommittee, uid, isDemo, demoRichData]);
 
   const mergedClubNotifs = useMemo(() => {
     const map = new Map<string, ClubNotificationDoc>();
@@ -284,6 +296,10 @@ export function NotificationsPage({ onToast }: NotificationsPageProps) {
   ]);
 
   const markNotifDocRead = async (n: ClubNotificationDoc) => {
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     if (!uid || n.readByUids?.includes(uid)) return;
     await updateDoc(doc(db, 'clubNotifications', n.id), {
       readByUids: arrayUnion(uid),
@@ -291,6 +307,10 @@ export function NotificationsPage({ onToast }: NotificationsPageProps) {
   };
 
   const handleMarkAllRead = async () => {
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     const unreadNotices = notices.filter((n) => !readNoticeIds.has(n.id));
     await Promise.all([
       ...unreadNotices.map((n) => markNoticeRead(n)),
@@ -301,6 +321,10 @@ export function NotificationsPage({ onToast }: NotificationsPageProps) {
 
   const handleBloodBroadcast = (e: FormEvent) => {
     e.preventDefault();
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     if (!hospital.trim() || !contactMobile.trim()) {
       onToast('error', 'হাসপাতালের নাম ও যোগাযোগের মোবাইল নম্বর লিখুন।');
       return;

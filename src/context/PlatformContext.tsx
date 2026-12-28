@@ -69,7 +69,7 @@ export interface CreateClubInput {
   themeColor?: string;
 }
 
-interface PlatformContextValue {
+export interface PlatformContextValue {
   platformSettings: PlatformSettings;
   platformLogoUrl: string | null;
   platformHeroBannerUrl: string | null;
@@ -104,7 +104,7 @@ interface PlatformContextValue {
   ensureOwnerClubMigrated: () => Promise<void>;
 }
 
-const PlatformContext = createContext<PlatformContextValue | null>(null);
+export const PlatformContext = createContext<PlatformContextValue | null>(null);
 
 function makeFallbackPlans(): SubscriptionPlan[] {
   return DEFAULT_PLANS.map((p) => ({ ...p }));

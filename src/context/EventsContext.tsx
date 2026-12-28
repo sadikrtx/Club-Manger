@@ -56,7 +56,7 @@ export interface EventFinanceSummary {
   usedPct: number;
 }
 
-interface EventsContextValue {
+export interface EventsContextValue {
   events: EventRecord[];
   coversMap: Record<string, string>;
   volunteersByEvent: Record<string, EventVolunteerRecord[]>;
@@ -102,7 +102,7 @@ interface EventsContextValue {
   deleteEventPhoto: (photo: EventPhotoRecord) => Promise<void>;
 }
 
-const EventsContext = createContext<EventsContextValue | null>(null);
+export const EventsContext = createContext<EventsContextValue | null>(null);
 
 const SEGMENT_KEY = 'bgsc_events_segment';
 const SEARCH_KEY = 'bgsc_events_search';

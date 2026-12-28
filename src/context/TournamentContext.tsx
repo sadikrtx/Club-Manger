@@ -145,7 +145,7 @@ export interface TournamentResultInput {
   correctionReason?: string;
 }
 
-interface TournamentContextValue {
+export interface TournamentContextValue {
   tournaments: TournamentRecord[];
   teamEntries: TournamentTeamEntryRecord[];
   teamSecretsMap: Record<string, TournamentTeamSecretRecord>;
@@ -220,7 +220,7 @@ interface TournamentContextValue {
   cancelTournament: (tournament: TournamentRecord, reason: string) => Promise<void>;
 }
 
-const TournamentContext = createContext<TournamentContextValue | null>(null);
+export const TournamentContext = createContext<TournamentContextValue | null>(null);
 
 export function TournamentProvider({ children }: { children: ReactNode }) {
   const { firebaseUser, profile } = useAuth();

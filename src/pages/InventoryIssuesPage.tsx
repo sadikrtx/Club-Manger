@@ -7,20 +7,25 @@ import {
   ChevronUp,
   Package,
   Phone,
+  Plus,
   RotateCcw,
+  Search,
   Shirt,
   UserRound,
+  X,
 } from 'lucide-react';
-import { ReturnIssueSheet } from '../components/InventoryFormSheets';
+import { IssueFormSheet, ReturnIssueSheet } from '../components/InventoryFormSheets';
 import { SkeletonCards } from '../components/SkeletonCards';
-import { useAuth } from '../context/AuthContext';
 import { useRoleView } from '../context/RoleViewContext';
 import { useInventory } from '../context/InventoryContext';
 import { formatDateBnEn } from '../lib/finance';
+import { toBanglaDigits } from '../lib/format';
+import { matchesAllWords } from '../lib/search';
 import { ClubRole } from '../types/club';
 import {
   getOverdueDays,
   type InventoryIssueRecord,
+  type InventoryItemRecord,
 } from '../types/inventory';
 
 interface InventoryIssuesPageProps {
@@ -37,11 +42,19 @@ interface PersonGroup {
 }
 
 export function InventoryIssuesPage({ onToast }: InventoryIssuesPageProps) {
-  const { profile } = useAuth();
   const { effectiveRole } = useRoleView();
-  const { openIssues, loading, canEditInventory } = useInventory();
+  const { activeItems, openIssues, getOnHandQty, loading, canEditInventory } = useInventory();
   const [expandedMemberId, setExpandedMemberId] = useState<string | null>(null);
   const [returningIssue, setReturningIssue] = useState<InventoryIssueRecord | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerSearch, setPickerSearch] = useState('');
+  const [selectedIssueItem, setSelectedIssueItem] = useState<InventoryItemRecord | null>(null);
+
+  const issuableItems = useMemo(() => {
+    const list = activeItems.filter((it) => getOnHandQty(it) > 0);
+    if (!pickerSearch.trim()) return list;
+    return list.filter((it) => matchesAllWords([it.name, it.category, it.location], pickerSearch));
+  }, [activeItems, getOnHandQty, pickerSearch]);
 
   const isCommittee = [
     ClubRole.PRESIDENT,
@@ -97,34 +110,58 @@ export function InventoryIssuesPage({ onToast }: InventoryIssuesPageProps) {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between gap-3">
-        <Link
-          to="/sports/inventory"
-          className="tap-scale inline-flex min-h-[48px] items-center gap-2 rounded-2xl border border-white bg-white/85 px-4 text-sm font-semibold text-[#10231C] shadow-xs hover:bg-white"
-        >
-          <ArrowLeft className="h-4 w-4 shrink-0" />
-          <span>জিনিসপত্র</span>
-        </Link>
-      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-[16px] border border-[#10231C]/10 bg-white px-3.5 py-3 sm:px-4">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <Link
+            to="/sports/inventory"
+            className="tap-scale inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-[#10231C]/12 bg-white px-3 text-xs font-semibold text-[#10231C] hover:bg-[#F3F6F5]"
+          >
+            <ArrowLeft className="h-3.5 w-3.5 shrink-0" />
+            <span>জিনিসপত্র</span>
+          </Link>
+          <h1 className="truncate text-lg font-bold text-[#10231C]">বাইরে আছে</h1>
+        </div>
 
-      <div className="glass-surface rounded-[24px] p-5">
-        <h1 className="text-xl font-bold text-[#10231C]">বাইরে আছে (কার কাছে কী)</h1>
-        <p className="mt-1 text-xs text-[#47635A]">
-          মেয়াদ পেরিয়ে যাওয়া ফেরতগুলো সবার উপরে লাল চিহ্নে দেখানো হয়েছে।
-        </p>
+        {canEditInventory && (
+          <button
+            type="button"
+            onClick={() => {
+              setPickerSearch('');
+              setPickerOpen(true);
+            }}
+            className="tap-scale inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-xl bg-[#065F46] px-3.5 text-xs font-semibold text-white hover:bg-[#054d39]"
+          >
+            <Plus className="h-4 w-4" />
+            <span>জিনিস দিন</span>
+          </button>
+        )}
       </div>
 
       {loading ? (
         <SkeletonCards count={3} />
       ) : groups.length === 0 ? (
-        <div className="list-card rounded-[22px] p-8 text-center">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
-            <Package className="h-6 w-6" />
+        <div className="flex items-center justify-between gap-3 rounded-[16px] border border-[#10231C]/10 bg-white px-4 py-3.5">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F3F6F5] text-[#065F46]">
+              <Package className="h-4.5 w-4.5" />
+            </span>
+            <p className="truncate text-sm font-semibold text-[#10231C]">
+              সব জিনিস ক্লাবে জমা আছে
+            </p>
           </div>
-          <p className="mt-3 text-base font-bold text-[#10231C]">সব জিনিস ক্লাবে জমা আছে</p>
-          <p className="mt-1 text-xs text-[#47635A]">
-            এই মুহূর্তে কারো কাছে কোনো জিনিস বাইরে নেই।
-          </p>
+          {canEditInventory && (
+            <button
+              type="button"
+              onClick={() => {
+                setPickerSearch('');
+                setPickerOpen(true);
+              }}
+              className="tap-scale inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-xl border border-[#10231C]/12 bg-white px-3 text-xs font-semibold text-[#10231C] hover:bg-[#F3F6F5]"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>জিনিস দিন</span>
+            </button>
+          )}
         </div>
       ) : (
         <div className="space-y-3">
@@ -234,6 +271,9 @@ export function InventoryIssuesPage({ onToast }: InventoryIssuesPageProps) {
                                     · ফেরত: {formatDateBnEn(iss.dueDate)}
                                   </span>
                                 )}
+                                {iss.issuedByName && (
+                                  <span>· দিয়েছেন: {iss.issuedByName}</span>
+                                )}
                               </div>
                               {overdueDays > 0 && (
                                 <span className="mt-1 inline-flex rounded-full bg-rose-600 px-2 py-0.5 text-[10px] font-bold text-white">
@@ -285,6 +325,89 @@ export function InventoryIssuesPage({ onToast }: InventoryIssuesPageProps) {
           })}
         </div>
       )}
+
+      {pickerOpen && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#10231C]/45 p-0 sm:items-center sm:p-4">
+          <div className="w-full max-w-md overflow-hidden rounded-t-[20px] bg-white shadow-xl sm:rounded-[20px]">
+            <div className="flex items-center justify-between border-b border-[#10231C]/10 px-4 py-3">
+              <h2 className="text-base font-bold text-[#10231C]">জিনিস নির্বাচন করুন</h2>
+              <button
+                type="button"
+                onClick={() => setPickerOpen(false)}
+                aria-label="বন্ধ করুন"
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-[#F3F6F5] text-[#47635A] hover:text-[#10231C]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {activeItems.length > 6 && (
+              <div className="border-b border-[#10231C]/8 px-4 py-2.5">
+                <div className="flex items-center gap-2 rounded-xl border border-[#10231C]/12 bg-[#F4F7F6] px-3 py-2">
+                  <Search className="h-4 w-4 shrink-0 text-[#47635A]" />
+                  <input
+                    type="search"
+                    value={pickerSearch}
+                    onChange={(e) => setPickerSearch(e.target.value)}
+                    placeholder="জিনিস খুঁজুন…"
+                    className="w-full bg-transparent text-sm text-[#10231C] placeholder:text-[#47635A]/70 focus:outline-none"
+                  />
+                </div>
+              </div>
+            )}
+
+            <div className="max-h-[60vh] divide-y divide-[#10231C]/8 overflow-y-auto">
+              {issuableItems.length === 0 ? (
+                <p className="px-4 py-6 text-center text-sm font-medium text-[#47635A]">
+                  দেওয়ার মতো কোনো জিনিস হাতে নেই
+                </p>
+              ) : (
+                issuableItems.map((it) => {
+                  const onHand = getOnHandQty(it);
+                  return (
+                    <button
+                      key={it.id}
+                      type="button"
+                      onClick={() => {
+                        setPickerOpen(false);
+                        setSelectedIssueItem(it);
+                      }}
+                      className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-[#F3F6F5]"
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F3F6F5] text-[#065F46]">
+                          <Package className="h-4.5 w-4.5" />
+                        </span>
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-bold text-[#10231C]">
+                            {it.name}
+                          </p>
+                          <p className="truncate text-[11px] text-[#47635A]">
+                            {it.category}
+                          </p>
+                        </div>
+                      </div>
+                      <span className="shrink-0 rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-bold tabular-nums text-[#065F46]">
+                        হাতে: {toBanglaDigits(onHand)}
+                      </span>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      <IssueFormSheet
+        open={Boolean(selectedIssueItem)}
+        item={selectedIssueItem}
+        onClose={() => setSelectedIssueItem(null)}
+        onSaved={(msg) => {
+          setSelectedIssueItem(null);
+          onToast('success', msg);
+        }}
+      />
 
       <ReturnIssueSheet
         open={Boolean(returningIssue)}

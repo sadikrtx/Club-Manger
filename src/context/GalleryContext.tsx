@@ -108,7 +108,7 @@ export interface SubmitComplaintInput {
   anonymous: boolean;
 }
 
-interface GalleryContextValue {
+export interface GalleryContextValue {
   albums: GalleryAlbumRecord[];
   photos: GalleryPhotoRecord[];
   historyEntries: ClubHistoryEntryRecord[];
@@ -165,7 +165,7 @@ interface GalleryContextValue {
   };
 }
 
-const GalleryContext = createContext<GalleryContextValue | null>(null);
+export const GalleryContext = createContext<GalleryContextValue | null>(null);
 
 function makeReplyId(): string {
   return `rep_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;

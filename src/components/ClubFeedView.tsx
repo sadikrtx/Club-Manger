@@ -48,6 +48,8 @@ import { ReportChartCard, ReportFullViewerModal } from './ReportChartCard';
 import { printUniversalReport } from './ReportPrintPortal';
 import { SearchHighlightText } from './SearchHighlightText';
 import { useAuth } from '../context/AuthContext';
+import { useDemoMode } from '../context/DemoModeContext';
+import { useDemoRichData } from '../demo/DemoProviders';
 import { db } from '../lib/firebase';
 import type { AccessAction } from '../lib/accessControl';
 import {
@@ -180,6 +182,8 @@ export function ClubFeedView({
   canCreatePost,
 }: ClubFeedViewProps) {
   const { firebaseUser, profile } = useAuth();
+  const { isDemo, triggerReadOnly } = useDemoMode();
+  const demoRichData = useDemoRichData();
   const hasOwnClub = Boolean(clubId);
   const [scope, setScope] = useState<'own' | 'public'>(
     initialScope || (hasOwnClub ? 'own' : 'public'),
@@ -313,6 +317,11 @@ export function ClubFeedView({
   }, [hasOwnClub, scope]);
 
   useEffect(() => {
+    if (isDemo && demoRichData) {
+      setPosts(demoRichData.feedPosts.filter((p) => !p.archived));
+      setLoading(false);
+      return;
+    }
     if (!firebaseUser) {
       setPosts([]);
       setLoading(false);
@@ -344,10 +353,10 @@ export function ClubFeedView({
       },
     );
     return unsub;
-  }, [firebaseUser, scope, hasOwnClub, clubId]);
+  }, [firebaseUser, scope, hasOwnClub, clubId, isDemo, demoRichData]);
 
   useEffect(() => {
-    if (!firebaseUser) {
+    if (isDemo || !firebaseUser) {
       setLikedPostIds(new Set());
       return;
     }
@@ -365,10 +374,10 @@ export function ClubFeedView({
       () => {},
     );
     return unsub;
-  }, [firebaseUser]);
+  }, [firebaseUser, isDemo]);
 
   useEffect(() => {
-    if (!firebaseUser || !expandedPostId) return;
+    if (isDemo || !firebaseUser || !expandedPostId) return;
     const q = query(
       collection(db, 'clubPostComments'),
       where('postId', '==', expandedPostId),
@@ -386,7 +395,7 @@ export function ClubFeedView({
       () => {},
     );
     return unsub;
-  }, [firebaseUser, expandedPostId]);
+  }, [firebaseUser, expandedPostId, isDemo]);
 
   const filteredPosts = useMemo(() => {
     const q = searchQuery.trim();
@@ -432,6 +441,10 @@ export function ClubFeedView({
 
   const handlePublish = async (e: FormEvent) => {
     e.preventDefault();
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     if (!firebaseUser || !canPostHere) return;
     if (!draftText.trim() && !draftPhoto) {
       flash('err', 'পোস্টের লেখা অথবা একটি ছবি দিন।');
@@ -465,6 +478,10 @@ export function ClubFeedView({
   };
 
   const handleSyncActivities = async () => {
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     if (!firebaseUser || !canPostHere || syncing) return;
     setSyncing(true);
     try {
@@ -491,6 +508,10 @@ export function ClubFeedView({
   };
 
   const handleToggleLike = async (post: ClubPost) => {
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     if (!firebaseUser || likeBusyIds.has(post.id)) return;
     const currentlyLiked = likedPostIds.has(post.id);
     setLikeBusyIds((prev) => new Set(prev).add(post.id));
@@ -508,6 +529,10 @@ export function ClubFeedView({
   };
 
   const handleAddComment = async (post: ClubPost) => {
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     if (!firebaseUser) return;
     const text = (commentDrafts[post.id] || '').trim();
     if (!text) return;
@@ -530,6 +555,10 @@ export function ClubFeedView({
   };
 
   const handleArchivePost = async (post: ClubPost) => {
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     if (!firebaseUser) return;
     setArchiveBusyId(post.id);
     try {
@@ -544,6 +573,10 @@ export function ClubFeedView({
   };
 
   const handleArchiveComment = async (comment: ClubPostComment) => {
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     if (!firebaseUser) return;
     try {
       await archivePostComment(comment.id, firebaseUser.uid, 'মডারেশন আর্কাইভ');
@@ -567,6 +600,10 @@ export function ClubFeedView({
   };
 
   const handlePublishUniversalReport = async () => {
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     if (!firebaseUser || !liveReportPreview) return;
     if (!canPublishReportType(userRole, selectedReportType, hasExplicitGrant, isSuperAdmin)) {
       flash('err', 'এই রিপোর্ট প্রকাশের অনুমতি নেই।');
@@ -613,6 +650,10 @@ export function ClubFeedView({
     note = '',
     busyKey = 'preview',
   ) => {
+    if (isDemo) {
+      triggerReadOnly();
+      return;
+    }
     if (!firebaseUser || !hasOwnClub || reportChatBusyId) return;
     setReportChatBusyId(busyKey);
     try {

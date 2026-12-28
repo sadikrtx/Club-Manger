@@ -98,7 +98,7 @@ export interface MemberAttendanceStats {
   totalMeetings: number;
 }
 
-interface NoticeMeetingContextValue {
+export interface NoticeMeetingContextValue {
   notices: NoticeRecord[];
   activeNotices: NoticeRecord[];
   archivedNotices: NoticeRecord[];
@@ -163,7 +163,7 @@ interface NoticeMeetingContextValue {
   canCompleteDecision: (decision: MeetingDecisionRecord) => boolean;
 }
 
-const NoticeMeetingContext = createContext<NoticeMeetingContextValue | null>(null);
+export const NoticeMeetingContext = createContext<NoticeMeetingContextValue | null>(null);
 
 function tsMillis(ts?: { toMillis?: () => number } | null): number {
   if (!ts || typeof ts.toMillis !== 'function') return 0;

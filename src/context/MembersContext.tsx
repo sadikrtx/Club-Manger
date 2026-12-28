@@ -80,7 +80,7 @@ function loadUiState(): SavedMembersUiState {
   }
 }
 
-interface MembersContextValue {
+export interface MembersContextValue {
   members: MemberRecord[];
   photoMap: Record<string, string>;
   noteMap: Record<string, string>;
@@ -101,7 +101,7 @@ interface MembersContextValue {
   repairPresidentMember: (mobile: string, chandaStartMonth?: string) => Promise<void>;
 }
 
-const MembersContext = createContext<MembersContextValue | null>(null);
+export const MembersContext = createContext<MembersContextValue | null>(null);
 
 export function MembersProvider({ children }: { children: ReactNode }) {
   const { firebaseUser, profile } = useAuth();

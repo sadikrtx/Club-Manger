@@ -210,40 +210,40 @@ export function FinancePage({ onToast }: FinancePageProps) {
   if (!isCommitteeView) {
     return (
       <div className="space-y-4 pb-8">
-        <section className="overflow-hidden rounded-[22px] bg-[#065F46] p-5 text-white sm:p-6">
+        <section className="rounded-2xl border border-[#10231C]/10 bg-white p-4 sm:p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <p className="text-xs font-semibold text-emerald-100">আমার চাঁদা ও বকেয়া</p>
-              <p className="mt-1 text-3xl font-bold tracking-tight tabular-nums sm:text-4xl">
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-[#065F46]">আমার চাঁদা ও বকেয়া</p>
+              <p className="mt-1 text-3xl font-bold tracking-tight tabular-nums text-[#10231C] sm:text-4xl">
                 {myDueAmount > 0 ? formatMoney(myDueAmount) : formatMoney(0)}
               </p>
-              <p className="mt-1 text-xs text-emerald-100">
+              <p className="mt-1 text-xs text-[#47635A]">
                 {myMemberRecord
                   ? myDueAmount > 0
-                    ? `${toBanglaDigits(myLedger?.dueMonths.length ?? 0)} মাসের চাঁদা বাকি আছে`
-                    : 'আপনার সব মাসিক চাঁদা পরিশোধিত আছে'
-                  : 'আপনার সদস্য প্রোফাইল লিংক হলে বকেয়া ও রসিদ এখানে দেখাবে'}
+                    ? `${toBanglaDigits(myLedger?.dueMonths.length ?? 0)} মাসের চাঁদা বাকি`
+                    : 'সব মাসিক চাঁদা পরিশোধিত'
+                  : 'সদস্য প্রোফাইল লিংক হয়নি'}
               </p>
             </div>
             <Link
               to="/card"
-              className="tap-scale inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-white px-4 text-xs font-bold text-[#065F46] hover:bg-emerald-50"
+              className="tap-scale inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#10231C]/12 bg-[#F4F7F6] px-3.5 text-xs font-semibold text-[#10231C] hover:bg-[#ECFDF5] hover:text-[#065F46]"
             >
-              <CreditCard className="h-4 w-4" />
+              <CreditCard className="h-4 w-4 text-[#065F46]" />
               <span>আমার কার্ড</span>
             </Link>
           </div>
 
-          <div className="mt-4 grid grid-cols-2 gap-3 border-t border-white/15 pt-4">
-            <div className="rounded-xl bg-white/10 p-3">
-              <p className="text-xs text-emerald-100">এই বছর পরিশোধিত</p>
-              <p className="mt-1 text-lg font-bold tabular-nums text-white">
+          <div className="mt-4 grid grid-cols-2 divide-x divide-[#10231C]/10 border-t border-[#10231C]/10 pt-3.5">
+            <div className="pr-3">
+              <p className="text-[11px] font-medium text-[#47635A]">এই বছর পরিশোধিত</p>
+              <p className="mt-0.5 text-base font-bold tabular-nums text-[#065F46] sm:text-lg">
                 {formatMoney(myPaidThisYear)}
               </p>
             </div>
-            <div className="rounded-xl bg-white/10 p-3">
-              <p className="text-xs text-emerald-100">মাসিক চাঁদার হার</p>
-              <p className="mt-1 text-lg font-bold tabular-nums text-white">
+            <div className="pl-3">
+              <p className="text-[11px] font-medium text-[#47635A]">মাসিক চাঁদার হার</p>
+              <p className="mt-0.5 text-base font-bold tabular-nums text-[#10231C] sm:text-lg">
                 {chandaSettings && chandaSettings.amount > 0
                   ? formatMoney(chandaSettings.amount)
                   : 'নির্ধারিত হয়নি'}
@@ -325,92 +325,86 @@ export function FinancePage({ onToast }: FinancePageProps) {
 
       {/* Hero Row: 2:1 on desktop, stacked on mobile */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <section className="overflow-hidden rounded-[22px] bg-[#065F46] p-5 text-white sm:p-6 lg:col-span-2 lg:flex lg:flex-col lg:justify-between">
+        <section className="rounded-2xl border border-[#10231C]/10 bg-white p-5 sm:p-6 lg:col-span-2 lg:flex lg:flex-col lg:justify-between">
           <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <p className="text-sm font-medium text-emerald-100">মোট ব্যালেন্স</p>
-              <p className="mt-1 text-3xl font-bold tracking-tight tabular-nums sm:text-4xl lg:text-5xl">
-                {formatMoney(totals.totalBalance)}
-              </p>
+            <div className="flex items-start gap-3">
+              <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#ECFDF5] text-[#065F46]">
+                <Wallet className="h-5 w-5" />
+              </div>
+              <div>
+                <p className="text-xs font-semibold text-[#47635A]">মোট ব্যালেন্স</p>
+                <p className="mt-0.5 text-3xl font-bold tracking-tight tabular-nums text-[#10231C] sm:text-4xl">
+                  {formatMoney(totals.totalBalance)}
+                </p>
+              </div>
             </div>
-            <div className="flex items-center gap-2">
-              {canManageFinance && (
-                <button
-                  type="button"
-                  onClick={() => setQuickAddOpen(true)}
-                  className="tap-scale hidden lg:inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-white px-4 text-sm font-semibold text-[#065F46] hover:bg-emerald-50"
-                >
-                  <Plus className="h-4 w-4" />
-                  <span>নতুন লেনদেন</span>
-                </button>
-              )}
-            </div>
+            {canManageFinance && (
+              <button
+                type="button"
+                onClick={() => setQuickAddOpen(true)}
+                className="tap-scale hidden lg:inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#065F46] px-4 text-xs font-semibold text-white hover:bg-[#054d39]"
+              >
+                <Plus className="h-4 w-4" />
+                <span>নতুন লেনদেন</span>
+              </button>
+            )}
           </div>
 
           {entries.length > 0 && (
             <div className="mt-4">
               <AreaSparklineChart
                 data={balanceTrend}
-                darkSurface
-                height={108}
+                height={96}
+                color="#065F46"
+                gradientFrom="#A7F3D0"
                 seriesLabel="মোট জের"
                 valueFormat="money"
               />
             </div>
           )}
 
-          {/* Income vs Expense visual comparison bars */}
-          <div className="mt-4 grid grid-cols-2 gap-3 border-t border-white/15 pt-4">
+          {/* Neat Income / Expense / Dues Row */}
+          <div className="mt-4 grid grid-cols-3 divide-x divide-[#10231C]/10 border-t border-[#10231C]/10 pt-3.5">
             <button
               type="button"
               onClick={() => navigate('/finance/entries?type=income')}
-              className="tap-scale rounded-xl bg-white/10 p-3 text-left transition hover:bg-white/15"
+              className="pr-2.5 text-left transition-colors hover:opacity-80 sm:pr-4"
             >
-              <div className="flex items-center gap-1.5 text-xs text-emerald-100">
-                <ArrowDownLeft className="h-3.5 w-3.5 shrink-0" />
-                <span>এই মাসের আয়</span>
+              <div className="flex items-center gap-1 text-[11px] font-medium text-[#47635A]">
+                <ArrowDownLeft className="h-3.5 w-3.5 shrink-0 text-[#059669]" />
+                <span className="truncate">আয়</span>
               </div>
-              <p className="mt-1 text-lg font-bold tabular-nums text-white sm:text-xl">
+              <p className="mt-0.5 truncate text-sm font-bold tabular-nums text-[#065F46] sm:text-lg">
                 {formatMoney(totals.monthIncome)}
               </p>
-              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-white/15">
-                <div
-                  className="h-full rounded-full bg-emerald-300"
-                  style={{
-                    width: `${
-                      totals.monthIncome + totals.monthExpense > 0
-                        ? Math.round((totals.monthIncome / (totals.monthIncome + totals.monthExpense)) * 100)
-                        : 0
-                    }%`,
-                  }}
-                />
-              </div>
             </button>
+
             <button
               type="button"
               onClick={() => navigate('/finance/entries?type=expense')}
-              className="tap-scale rounded-xl bg-white/10 p-3 text-left transition hover:bg-white/15"
+              className="px-2.5 text-left transition-colors hover:opacity-80 sm:px-4"
             >
-              <div className="flex items-center gap-1.5 text-xs text-emerald-100">
-                <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
-                <span>এই মাসের ব্যয়</span>
+              <div className="flex items-center gap-1 text-[11px] font-medium text-[#47635A]">
+                <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-rose-600" />
+                <span className="truncate">ব্যয়</span>
               </div>
-              <p className="mt-1 text-lg font-bold tabular-nums text-white sm:text-xl">
+              <p className="mt-0.5 truncate text-sm font-bold tabular-nums text-rose-700 sm:text-lg">
                 {formatMoney(totals.monthExpense)}
               </p>
-              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-white/15">
-                <div
-                  className="h-full rounded-full bg-rose-300"
-                  style={{
-                    width: `${
-                      totals.monthIncome + totals.monthExpense > 0
-                        ? Math.round((totals.monthExpense / (totals.monthIncome + totals.monthExpense)) * 100)
-                        : 0
-                    }%`,
-                  }}
-                />
-              </div>
             </button>
+
+            <Link
+              to="/finance/dues"
+              className="pl-2.5 text-left transition-colors hover:opacity-80 sm:pl-4"
+            >
+              <div className="flex items-center gap-1 text-[11px] font-medium text-[#47635A]">
+                <AlertCircle className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+                <span className="truncate">বকেয়া</span>
+              </div>
+              <p className="mt-0.5 truncate text-sm font-bold tabular-nums text-amber-700 sm:text-lg">
+                {formatMoney(totalDueAmount)}
+              </p>
+            </Link>
           </div>
         </section>
 

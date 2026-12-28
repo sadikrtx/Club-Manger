@@ -164,7 +164,7 @@ export interface MatchResultInput {
   correctionReason?: string;
 }
 
-interface SportsContextValue {
+export interface SportsContextValue {
   players: SportsPlayerRecord[];
   activePlayers: SportsPlayerRecord[];
   teams: SportsTeamRecord[];
@@ -197,7 +197,7 @@ interface SportsContextValue {
   loadMatchPhoto: (matchId: string) => Promise<string | null>;
 }
 
-const SportsContext = createContext<SportsContextValue | null>(null);
+export const SportsContext = createContext<SportsContextValue | null>(null);
 
 export function SportsProvider({ children }: { children: ReactNode }) {
   const { firebaseUser, profile } = useAuth();
