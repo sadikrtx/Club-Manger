@@ -23,6 +23,7 @@ import {
   Package,
   Printer,
   RefreshCw,
+  Search,
   Send,
   Share2,
   ShieldCheck,
@@ -45,6 +46,7 @@ import { BanglaDateInput } from './BanglaDateInput';
 import { BottomSheet } from './BottomSheet';
 import { ReportChartCard, ReportFullViewerModal } from './ReportChartCard';
 import { printUniversalReport } from './ReportPrintPortal';
+import { SearchHighlightText } from './SearchHighlightText';
 import { useAuth } from '../context/AuthContext';
 import { db } from '../lib/firebase';
 import type { AccessAction } from '../lib/accessControl';
@@ -70,6 +72,7 @@ import { compressImageToDataUrl } from '../lib/clubTheme';
 import { getLocalTodayIso, toBanglaDigits } from '../lib/format';
 import { downloadReportPdf, downloadReportPng } from '../lib/reportChartCanvas';
 import { ROLE_META, isClubRole } from '../lib/roles';
+import { getRoleSearchTerms, matchesAllWords } from '../lib/search';
 import { copyTextSafe } from '../lib/share';
 import {
   POST_SOURCE_META,
@@ -126,6 +129,7 @@ interface ClubFeedViewProps {
   buildMonthlyReport?: (month: string) => MonthlyReportData;
   loadReportDataset?: () => Promise<ClubReportDataset>;
   accessCan?: (moduleKey: string, action: AccessAction) => boolean;
+  hasExplicitGrant?: (moduleKey: string, action: AccessAction) => boolean;
   onReportChatShared?: (msg: string) => void;
   canCreatePost?: boolean;
   canManagePosts?: boolean;
@@ -171,7 +175,7 @@ export function ClubFeedView({
   compact = false,
   buildMonthlyReport,
   loadReportDataset,
-  accessCan,
+  hasExplicitGrant,
   onReportChatShared,
   canCreatePost,
 }: ClubFeedViewProps) {
@@ -182,6 +186,7 @@ export function ClubFeedView({
   );
   const [posts, setPosts] = useState<ClubPost[]>([]);
   const [loading, setLoading] = useState(true);
+  const [searchQuery, setSearchQuery] = useState('');
   const [likedPostIds, setLikedPostIds] = useState<Set<string>>(new Set());
   const [expandedPostId, setExpandedPostId] = useState<string | null>(null);
   const [commentsByPost, setCommentsByPost] = useState<Record<string, ClubPostComment[]>>({});
@@ -208,9 +213,9 @@ export function ClubFeedView({
   const allowedReportMetas = useMemo(
     () =>
       REPORT_CATALOG.filter((item) =>
-        canPublishReportType(userRole, item.key, accessCan, isSuperAdmin),
+        canPublishReportType(userRole, item.key, hasExplicitGrant, isSuperAdmin),
       ),
-    [userRole, accessCan, isSuperAdmin],
+    [userRole, hasExplicitGrant, isSuperAdmin],
   );
   const canOpenReportComposer = Boolean(
     hasOwnClub &&
@@ -383,9 +388,31 @@ export function ClubFeedView({
     return unsub;
   }, [firebaseUser, expandedPostId]);
 
+  const filteredPosts = useMemo(() => {
+    const q = searchQuery.trim();
+    if (!q) return posts;
+    return posts.filter((p) => {
+      const sourceMeta = POST_SOURCE_META[p.sourceType] || POST_SOURCE_META.manual;
+      return matchesAllWords(
+        [
+          p.title,
+          p.text,
+          p.authorName,
+          roleLabelBn(p.authorRole),
+          getRoleSearchTerms(p.authorRole),
+          p.reportPayload?.title,
+          p.reportPayload?.periodLabel,
+          sourceMeta.label,
+          p.clubNameBn,
+        ],
+        q,
+      );
+    });
+  }, [posts, searchQuery]);
+
   const visiblePosts = useMemo(
-    () => (compact ? posts.slice(0, 6) : posts),
-    [compact, posts],
+    () => (compact ? filteredPosts.slice(0, 6) : filteredPosts),
+    [compact, filteredPosts],
   );
 
   const handlePhotoPick = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -541,7 +568,7 @@ export function ClubFeedView({
 
   const handlePublishUniversalReport = async () => {
     if (!firebaseUser || !liveReportPreview) return;
-    if (!canPublishReportType(userRole, selectedReportType, accessCan, isSuperAdmin)) {
+    if (!canPublishReportType(userRole, selectedReportType, hasExplicitGrant, isSuperAdmin)) {
       flash('err', 'এই রিপোর্ট প্রকাশের অনুমতি নেই।');
       return;
     }
@@ -562,11 +589,7 @@ export function ClubFeedView({
         title: `${liveReportPreview.title} — ${liveReportPreview.periodLabel}`,
         text: reportNote.trim(),
         reportPayload: liveReportPreview,
-        reportModule:
-          (accessCan &&
-            !accessCan(activeReportMeta.moduleKey, 'create') &&
-            activeReportMeta.altModuleKeys?.find((alt) => accessCan(alt, 'create'))) ||
-          activeReportMeta.moduleKey,
+        reportModule: activeReportMeta.moduleKey,
       });
       setScope(targetVisibility === 'public' ? 'public' : 'own');
       setReportNote('');
@@ -685,6 +708,31 @@ export function ClubFeedView({
           )}
         </div>
       </div>
+
+      {/* Live Feed Search */}
+      {!compact && (posts.length > 0 || searchQuery.trim()) && (
+        <div className="flex min-h-[44px] items-center gap-2 rounded-2xl border border-[#10231C]/12 bg-white px-3.5 shadow-sm focus-within:border-[#059669] focus-within:ring-2 focus-within:ring-[#059669]/15 dark:border-emerald-200/15 dark:bg-[#0B1F17]">
+          <Search className="h-4 w-4 shrink-0 text-[#059669]" />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="পোস্ট, লেখক বা রিপোর্ট খুঁজুন…"
+            aria-label="ফিড খুঁজুন"
+            className="w-full min-w-0 bg-transparent text-sm text-[#10231C] placeholder:text-[#47635A]/60 focus:outline-none dark:text-white dark:placeholder:text-emerald-100/45"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              aria-label="খোঁজ মুছুন"
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[#47635A] hover:bg-slate-200 dark:bg-white/10 dark:text-emerald-100"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+      )}
 
       {feedback && (
         <div
@@ -811,11 +859,21 @@ export function ClubFeedView({
           ))}
         </div>
       ) : visiblePosts.length === 0 ? (
-        <div className="rounded-[24px] border border-dashed border-[#10231C]/15 bg-white px-5 py-12 text-center dark:border-emerald-200/15 dark:bg-[#0B1F17]">
-          <Newspaper className="mx-auto h-10 w-10 text-[#47635A]/45 dark:text-emerald-200/40" />
+        <div className="rounded-[24px] border border-[#10231C]/12 bg-white px-5 py-10 text-center dark:border-emerald-200/15 dark:bg-[#0B1F17]">
+          <Newspaper className="mx-auto h-9 w-9 text-[#47635A]/45 dark:text-emerald-200/40" />
           <p className="mt-3 text-sm font-bold text-[#10231C] dark:text-white">
-            এখনো কোনো পোস্ট নেই
+            {searchQuery.trim() ? 'কোনো ফলাফল পাওয়া যায়নি' : 'এখনো কোনো পোস্ট নেই'}
           </p>
+          {searchQuery.trim() && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              className="tap-scale mt-3 inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-[#10231C]/12 bg-white px-4 text-xs font-semibold text-[#10231C] hover:bg-[#F3F6F5] dark:border-emerald-200/18 dark:bg-white/10 dark:text-emerald-50"
+            >
+              <X className="h-3.5 w-3.5" />
+              <span>খোঁজ মুছুন</span>
+            </button>
+          )}
         </div>
       ) : (
         <div className="space-y-4">
@@ -867,7 +925,9 @@ export function ClubFeedView({
                         </span>
                       </div>
                       <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-[#47635A] dark:text-emerald-100/70">
-                        <span className="font-semibold">{post.authorName}</span>
+                        <span className="font-semibold">
+                          <SearchHighlightText text={post.authorName} query={searchQuery} />
+                        </span>
                         <span className="rounded bg-emerald-50 px-1.5 py-0.2 text-[10px] font-bold text-[#065F46] dark:bg-emerald-500/15 dark:text-emerald-200">
                           {roleLabelBn(post.authorRole)}
                         </span>
@@ -920,12 +980,12 @@ export function ClubFeedView({
                   <div className="space-y-1.5 px-4 pb-3">
                     {post.title && !postReportPayload && (
                       <h3 className="text-base font-bold leading-snug text-[#10231C] dark:text-white">
-                        {post.title}
+                        <SearchHighlightText text={post.title} query={searchQuery} />
                       </h3>
                     )}
                     {post.text && (
                       <p className="whitespace-pre-line text-sm leading-relaxed text-[#253B33] dark:text-emerald-50/90">
-                        {post.text}
+                        <SearchHighlightText text={post.text} query={searchQuery} />
                       </p>
                     )}
                   </div>

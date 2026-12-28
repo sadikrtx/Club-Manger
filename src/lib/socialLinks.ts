@@ -1,5 +1,11 @@
 import type { MemberSocialLinks } from '../types/club';
 import { ROLE_META } from './roles';
+import {
+  formatCanonicalMemberId,
+  getBloodSearchTerms,
+  getRoleSearchTerms,
+  matchesAllWords,
+} from './search';
 
 export interface ResolvedSocialLink {
   key: 'whatsapp' | 'facebook' | 'instagram' | 'other';
@@ -215,30 +221,6 @@ export function resolveMemberSocialLinks(
   return items;
 }
 
-const BLOOD_ALIAS_MAP: Record<string, string[]> = {
-  'a+': ['a+', 'apos', 'a positive', 'এ পজিটিভ', 'এ+'],
-  'a-': ['a-', 'aneg', 'a negative', 'এ নেগেটিভ', 'এ-'],
-  'b+': ['b+', 'bpos', 'b positive', 'বি পজিটিভ', 'বি+'],
-  'b-': ['b-', 'bneg', 'b negative', 'বি নেগেটিভ', 'বি-'],
-  'ab+': ['ab+', 'abpos', 'ab positive', 'এবি পজিটিভ', 'এবি+'],
-  'ab-': ['ab-', 'abneg', 'ab negative', 'এবি নেগেটিভ', 'এবি-'],
-  'o+': ['o+', 'opos', 'o positive', 'ও পজিটিভ', 'ও+'],
-  'o-': ['o-', 'oneg', 'o negative', 'ও নেগেটিভ', 'ও-'],
-};
-
-const ROLE_ALIAS_MAP: Record<string, string[]> = {
-  president: ['president', 'সভাপতি', 'সোভাপতি', 'pres'],
-  vice_president: ['vice president', 'vice_president', 'সহ-সভাপতি', 'সহ সভাপতি', 'vp'],
-  general_secretary: ['general secretary', 'general_secretary', 'secretary', 'সাধারণ সম্পাদক', 'সম্পাদক', 'gs'],
-  joint_secretary: ['joint secretary', 'joint_secretary', 'যুগ্ম সম্পাদক', 'যুগ্ম সাধারণ সম্পাদক'],
-  assistant_secretary: ['assistant secretary', 'assistant_secretary', 'সহ সম্পাদক', 'সহ-সম্পাদক'],
-  cashier: ['cashier', 'treasurer', 'কোষাধ্যক্ষ', 'ক্যাশিয়ার', 'হিসাব'],
-  sports_secretary: ['sports', 'sports secretary', 'sports_secretary', 'ক্রীড়া সম্পাদক', 'ক্রীড়া', 'খেলা'],
-  social_welfare_secretary: ['social', 'welfare', 'social_welfare_secretary', 'সমাজকল্যাণ সম্পাদক', 'সমাজকল্যাণ', 'কল্যাণ'],
-  executive_member: ['executive', 'executive_member', 'কার্যনির্বাহী সদস্য', 'কার্যনির্বাহী'],
-  member: ['member', 'সদস্য', 'সাধারণ সদস্য'],
-};
-
 export interface SearchableMemberFields {
   name?: string;
   memberNumber?: string;
@@ -252,8 +234,9 @@ export interface SearchableMemberFields {
 }
 
 /**
- * Multi-field Bangla + English search matcher across:
- * name, member ID, phone (incl. visible WhatsApp), blood group, role, email, and address/group.
+ * Multi-field Bangla + English live word-by-word search matcher across:
+ * name, canonical member ID, phone (incl. visible WhatsApp), blood group (incl. জানা নেই / unknown),
+ * role, email, and address/group.
  */
 export function matchesMemberSearch(
   member: SearchableMemberFields,
@@ -262,60 +245,28 @@ export function matchesMemberSearch(
   const trimmed = (rawQuery || '').trim();
   if (!trimmed) return true;
 
-  const q = trimmed.toLowerCase();
-  const qCompact = q.replace(/\s+/g, '');
-  const qAscii = toAsciiDigits(q);
-  const qDigits = qAscii.replace(/\D/g, '');
-
-  const name = (member.name || '').toLowerCase();
-  const memberNumber = toAsciiDigits(member.memberNumber || '').toLowerCase();
-  const mobileRaw = toAsciiDigits(member.mobile || '').toLowerCase();
-  const mobileNorm = (member.mobileNormalized || mobileRaw).replace(/\D/g, '');
-  const email = (member.email || '').toLowerCase();
-  const address = (member.address || '').toLowerCase();
   const waVisible =
     member.socialLinks?.showWhatsapp !== false
       ? toAsciiDigits(member.socialLinks?.whatsapp || '').replace(/\D/g, '')
       : '';
-
-  if (name.includes(q) || email.includes(q) || address.includes(q)) {
-    return true;
-  }
-
-  if (memberNumber.includes(qAscii) || memberNumber.replace(/[-\s]/g, '').includes(qAscii.replace(/[-\s]/g, ''))) {
-    return true;
-  }
-
-  if (mobileRaw.includes(qAscii)) {
-    return true;
-  }
-
-  if (qDigits.length >= 3 && (mobileNorm.includes(qDigits) || (waVisible && waVisible.includes(qDigits)))) {
-    return true;
-  }
-
-  // Blood group match (handles "O+", "o +", "ও পজিটিভ", etc.)
-  const bloodRaw = (member.bloodGroup || '').toLowerCase().trim();
-  if (bloodRaw && bloodRaw !== 'unknown') {
-    if (bloodRaw === qCompact || bloodRaw.includes(qCompact)) {
-      return true;
-    }
-    const aliases = BLOOD_ALIAS_MAP[bloodRaw];
-    if (aliases?.some((a) => a.includes(q) || a.replace(/\s+/g, '').includes(qCompact))) {
-      return true;
-    }
-  }
-
-  // Role match (handles Bangla label + English aliases)
   const roleKey = (member.role || '').toLowerCase();
   const roleMeta = ROLE_META[roleKey as keyof typeof ROLE_META];
-  if (roleMeta && roleMeta.label.toLowerCase().includes(q)) {
-    return true;
-  }
-  const roleAliases = ROLE_ALIAS_MAP[roleKey];
-  if (roleAliases?.some((a) => a.includes(q))) {
-    return true;
-  }
+  const canonicalId = formatCanonicalMemberId(member.memberNumber);
 
-  return false;
+  return matchesAllWords(
+    [
+      member.name || '',
+      member.memberNumber || '',
+      canonicalId,
+      member.mobile || '',
+      member.mobileNormalized || '',
+      waVisible,
+      member.email || '',
+      member.address || '',
+      getBloodSearchTerms(member.bloodGroup),
+      roleMeta?.label || '',
+      getRoleSearchTerms(member.role),
+    ],
+    trimmed,
+  );
 }

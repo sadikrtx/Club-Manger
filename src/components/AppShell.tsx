@@ -41,11 +41,16 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react';
-import { collection, onSnapshot, query, where } from 'firebase/firestore';
+import { collection, limit, onSnapshot, query, where } from 'firebase/firestore';
 import { BrandMark } from './BrandMark';
 import { ClubSwitcher } from './ClubSwitcher';
 import { PWAInstallButton } from './PWAInstallButton';
-import { CommandPalette, type CommandPaletteRoute, type CommandPaletteSportHit } from './CommandPalette';
+import { CommandPalette } from './CommandPalette';
+import {
+  GlobalSearchResults,
+  type GlobalSearchHit,
+  type PopularPageChip,
+} from './GlobalSearchResults';
 import { XadikFooter } from './XadikFooter';
 import { markCleanLogout, useAuth } from '../context/AuthContext';
 import { useRoleView } from '../context/RoleViewContext';
@@ -55,12 +60,25 @@ import { useChat } from '../context/ChatContext';
 import { useElection } from '../context/ElectionContext';
 import { useEvents } from '../context/EventsContext';
 import { useGallery } from '../context/GalleryContext';
+import { useInventory } from '../context/InventoryContext';
 import { useMembers } from '../context/MembersContext';
 import { useNoticeMeeting } from '../context/NoticeMeetingContext';
 import { useSettings } from '../context/SettingsContext';
 import { useSports } from '../context/SportsContext';
 import { resolveEffectiveClubId } from '../lib/clubScope';
 import { deriveClubMonogram } from '../lib/clubBranding';
+import {
+  buildClubSearchTerms,
+  clearRecentSearches,
+  formatCanonicalMemberId,
+  getBloodSearchTerms,
+  getPageSearchTerms,
+  getRoleSearchTerms,
+  loadRecentSearches,
+  matchesAllWords,
+  saveRecentSearch,
+} from '../lib/search';
+import { getBloodGroupLabel } from '../lib/members';
 import { db } from '../lib/firebase';
 import { formatDateBnEn } from '../lib/finance';
 import { formatCount, getLocalTodayIso, toBanglaDigits } from '../lib/format';
@@ -185,9 +203,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { profile, avatarUrl, clubProfile, clubLogoUrl, pendingCount, logout, firebaseUser } = useAuth();
   const { effectiveRole } = useRoleView();
   const { visibleBroadcasts, dismissBroadcast, memberships, activeClubId } = usePlatform();
-  const { members } = useMembers();
+  const { members, photoMap: memberPhotoMap } = useMembers();
   const { notices, unreadNoticeCount, readNoticeIds, markNoticeRead } = useNoticeMeeting();
   const { events } = useEvents();
+  const { items: inventoryItems, itemPhotoMap: inventoryPhotoMap } = useInventory();
   const { totalUnreadBadge } = useChat();
   const {
     myMemberRecord,
@@ -202,11 +221,24 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
+  const [searchActiveIndex, setSearchActiveIndex] = useState(0);
+  const [recentSearches, setRecentSearches] = useState<string[]>(() => loadRecentSearches());
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [mobileFabOpen, setMobileFabOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [feedSearchPosts, setFeedSearchPosts] = useState<
+    Array<{
+      id: string;
+      title?: string;
+      text?: string;
+      authorName?: string;
+      authorRole?: string;
+      reportPayload?: { title?: string; periodLabel?: string };
+      createdAt?: { toMillis?: () => number } | null;
+    }>
+  >([]);
 
   const [pinnedRoutes, setPinnedRoutes] = useState<string[]>(() => {
     try {
@@ -422,6 +454,42 @@ export function AppShell({ children }: { children: ReactNode }) {
       unsubUser();
     };
   }, [uid, effectiveClubId, isCommittee, isPresident, isManager]);
+
+  // Lazy-subscribe to own-club feed posts only when a search surface is open
+  useEffect(() => {
+    if (!uid || !effectiveClubId || (!searchOpen && !mobileSearchOpen && !paletteOpen)) {
+      return;
+    }
+    const q = query(
+      collection(db, 'clubPosts'),
+      where('clubId', '==', effectiveClubId),
+      limit(50),
+    );
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => {
+            const data = d.data() as {
+              id?: string;
+              title?: string;
+              text?: string;
+              authorName?: string;
+              authorRole?: string;
+              archived?: boolean;
+              reportPayload?: { title?: string; periodLabel?: string };
+              createdAt?: { toMillis?: () => number } | null;
+            };
+            return { id: data.id || d.id, ...data };
+          })
+          .filter((p) => !p.archived)
+          .sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0));
+        setFeedSearchPosts(list);
+      },
+      () => {},
+    );
+    return unsub;
+  }, [uid, effectiveClubId, searchOpen, mobileSearchOpen, paletteOpen]);
 
   const unreadClubNotifCount = useMemo(() => {
     const uniq = new Set([...unreadAllIds, ...unreadCommitteeIds, ...unreadPersonalIds]);
@@ -811,104 +879,272 @@ export function AppShell({ children }: { children: ReactNode }) {
     };
   }, [collapsedGroups, pinnedItems, sidebarGroups]);
 
-  const paletteRoutes = useMemo<CommandPaletteRoute[]>(
-    () => flatNavItems.map((i) => ({ to: i.to, label: i.label, group: i.group, icon: i.icon })),
-    [flatNavItems],
-  );
+  const popularPages = useMemo<PopularPageChip[]>(() => {
+    const preferred = ['/home', '/feed', '/members', '/finance', '/chat/general', '/notices', '/sports/inventory'];
+    const found: PopularPageChip[] = [];
+    for (const path of preferred) {
+      const item = flatNavItems.find((i) => i.to === path);
+      if (item) found.push({ to: item.to, label: item.label, icon: item.icon });
+    }
+    return found.length > 0 ? found : flatNavItems.slice(0, 6).map((i) => ({ to: i.to, label: i.label, icon: i.icon }));
+  }, [flatNavItems]);
 
-  const paletteSports = useMemo<CommandPaletteSportHit[]>(() => {
-    const list: CommandPaletteSportHit[] = [];
-    for (const m of matches) {
-      list.push({
-        id: `match-${m.id}`,
-        title: `${m.teamName} বনাম ${m.opponent}`,
-        subtitle: `${m.sport} · ${m.venue || 'ম্যাচ'}`,
-        to: `/sports/matches/${m.id}`,
+  const buildGlobalSearchHits = useMemo(() => {
+    return (rawQuery: string): GlobalSearchHit[] => {
+      const q = rawQuery.trim();
+      if (!q) return [];
+      const hits: GlobalSearchHit[] = [];
+
+      // 1. Members (own club — role, canonical ID, name, mobile, blood incl. জানা নেই, email, address)
+      let memberCount = 0;
+      for (const m of members) {
+        const mRoleLabel = ROLE_META[m.role]?.label || 'সদস্য';
+        const canonicalId = formatCanonicalMemberId(m.memberNumber);
+        const waPhone = m.socialLinks?.showWhatsapp !== false ? m.socialLinks?.whatsapp || '' : '';
+        if (
+          matchesAllWords(
+            [
+              m.name,
+              m.memberNumber,
+              canonicalId,
+              m.mobile,
+              m.mobileNormalized,
+              waPhone,
+              m.email,
+              m.address,
+              mRoleLabel,
+              getRoleSearchTerms(m.role),
+              getBloodGroupLabel(m.bloodGroup),
+              getBloodSearchTerms(m.bloodGroup),
+            ],
+            q,
+          )
+        ) {
+          hits.push({
+            id: `member-${m.id}`,
+            group: 'member',
+            title: m.name,
+            subtitle: `${mRoleLabel}${canonicalId ? ` · ${canonicalId}` : ''}`,
+            to: `/members/${m.id}`,
+            icon: Users,
+            photoUrl: m.hasPhoto ? memberPhotoMap[m.id] || null : null,
+          });
+          memberCount += 1;
+          if (memberCount >= 6) break;
+        }
+      }
+
+      // 2. Pages & tabs (Bangla + English + keyword aliases)
+      let pageCount = 0;
+      for (const item of flatNavItems) {
+        if (matchesAllWords(getPageSearchTerms(item.to, item.label, item.group), q)) {
+          hits.push({
+            id: `page-${item.to}`,
+            group: 'page',
+            title: item.label,
+            subtitle: item.group,
+            to: item.to,
+            icon: item.icon,
+          });
+          pageCount += 1;
+          if (pageCount >= 6) break;
+        }
+      }
+
+      // 3. Feed posts & reports (own club only)
+      let postCount = 0;
+      for (const post of feedSearchPosts) {
+        const pTitle = post.title || post.reportPayload?.title || (post.text || '').slice(0, 60) || 'পোস্ট';
+        const pRole = post.authorRole ? ROLE_META[post.authorRole as ClubRole]?.label || '' : '';
+        if (
+          matchesAllWords(
+            [
+              post.title,
+              post.text,
+              post.authorName,
+              pRole,
+              getRoleSearchTerms(post.authorRole),
+              post.reportPayload?.title,
+              post.reportPayload?.periodLabel,
+            ],
+            q,
+          )
+        ) {
+          const postMs = post.createdAt?.toMillis?.();
+          const postDate = postMs ? new Date(postMs).toLocaleDateString('bn-BD', { day: 'numeric', month: 'short' }) : '';
+          hits.push({
+            id: `post-${post.id}`,
+            group: 'post',
+            title: pTitle,
+            subtitle: [post.authorName, postDate].filter(Boolean).join(' · ') || 'নিউজ ফিড',
+            to: '/feed',
+            icon: Newspaper,
+          });
+          postCount += 1;
+          if (postCount >= 4) break;
+        }
+      }
+
+      // 4. Notices
+      let noticeCount = 0;
+      for (const n of notices) {
+        if (matchesAllWords([n.title, n.body, n.category], q)) {
+          const nMs = n.createdAt?.toMillis?.();
+          const nDate = nMs ? new Date(nMs).toLocaleDateString('bn-BD', { day: 'numeric', month: 'short' }) : n.expiryDate || '';
+          hits.push({
+            id: `notice-${n.id}`,
+            group: 'notice',
+            title: n.title,
+            subtitle: nDate || 'নোটিশ',
+            to: `/notices/${n.id}`,
+            icon: Megaphone,
+          });
+          noticeCount += 1;
+          if (noticeCount >= 4) break;
+        }
+      }
+
+      // 5. Events
+      let eventCount = 0;
+      for (const ev of events) {
+        if (matchesAllWords([ev.name, ev.place, ev.details, ev.date], q)) {
+          hits.push({
+            id: `event-${ev.id}`,
+            group: 'event',
+            title: ev.name,
+            subtitle: [ev.place, ev.date ? formatDateBnEn(ev.date) : ''].filter(Boolean).join(' · ') || 'অনুষ্ঠান',
+            to: `/events/${ev.id}`,
+            icon: CalendarHeart,
+          });
+          eventCount += 1;
+          if (eventCount >= 4) break;
+        }
+      }
+
+      // 6. Sports
+      let sportCount = 0;
+      for (const m of matches) {
+        if (matchesAllWords([m.teamName, m.opponent, m.sport, m.venue], q)) {
+          hits.push({
+            id: `match-${m.id}`,
+            group: 'sport',
+            title: `${m.teamName} বনাম ${m.opponent}`,
+            subtitle: `${m.sport} · ${m.venue || 'ম্যাচ'}`,
+            to: `/sports/matches/${m.id}`,
+            icon: Trophy,
+          });
+          sportCount += 1;
+          if (sportCount >= 3) break;
+        }
+      }
+      if (sportCount < 4) {
+        for (const tm of teams) {
+          if (matchesAllWords([tm.name, tm.sport], q)) {
+            hits.push({
+              id: `team-${tm.id}`,
+              group: 'sport',
+              title: tm.name,
+              subtitle: `${tm.sport} দল`,
+              to: `/sports/teams/${tm.id}`,
+              icon: Trophy,
+            });
+            sportCount += 1;
+            if (sportCount >= 4) break;
+          }
+        }
+      }
+      if (sportCount < 4) {
+        for (const p of players) {
+          if (matchesAllWords([p.memberName, p.sport], q)) {
+            hits.push({
+              id: `player-${p.id}`,
+              group: 'sport',
+              title: p.memberName,
+              subtitle: `${p.sport} খেলোয়াড়`,
+              to: `/sports/players/${p.id}`,
+              icon: Trophy,
+            });
+            sportCount += 1;
+            if (sportCount >= 4) break;
+          }
+        }
+      }
+
+      // 7. Inventory items
+      let invCount = 0;
+      for (const it of inventoryItems) {
+        if (it.archived) continue;
+        if (matchesAllWords([it.name, it.category, it.location, it.note], q)) {
+          hits.push({
+            id: `inv-${it.id}`,
+            group: 'inventory',
+            title: it.name,
+            subtitle: [it.category, it.location, `${toBanglaDigits(it.totalQty)}টি`].filter(Boolean).join(' · '),
+            to: `/sports/inventory/${it.id}`,
+            icon: Package,
+            photoUrl: it.hasPhoto ? inventoryPhotoMap[it.id] || null : null,
+          });
+          invCount += 1;
+          if (invCount >= 4) break;
+        }
+      }
+
+      // 8. Own club itself
+      const clubTerms = buildClubSearchTerms({
+        clubNameBn,
+        clubNameEn,
+        district: clubProfile?.address || '',
+        slug: '',
+        clubCode: '',
       });
-    }
-    for (const tm of teams) {
-      list.push({ id: `team-${tm.id}`, title: tm.name, subtitle: `${tm.sport} দল`, to: `/sports/teams/${tm.id}` });
-    }
-    for (const p of players) {
-      list.push({ id: `player-${p.id}`, title: p.memberName, subtitle: `${p.sport} খেলোয়াড়`, to: `/sports/players/${p.id}` });
-    }
-    return list;
-  }, [matches, teams, players]);
-
-  const searchResults = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return { members: [], notices: [], events: [], sports: [] as Array<{ id: string; title: string; subtitle: string; to: string }> };
-
-    const sportsHits: Array<{ id: string; title: string; subtitle: string; to: string }> = [];
-    for (const m of matches) {
-      if (
-        m.opponent.toLowerCase().includes(q) ||
-        m.sport.toLowerCase().includes(q) ||
-        m.teamName.toLowerCase().includes(q) ||
-        m.venue.toLowerCase().includes(q)
-      ) {
-        sportsHits.push({
-          id: `match-${m.id}`,
-          title: `${m.teamName} বনাম ${m.opponent}`,
-          subtitle: `${m.sport} · ${m.venue || 'ম্যাচ'}`,
-          to: `/sports/matches/${m.id}`,
+      if (matchesAllWords([clubTerms, clubProfile?.about || ''], q)) {
+        hits.push({
+          id: 'own-club',
+          group: 'club',
+          title: clubNameBn,
+          subtitle: clubProfile?.address || clubNameEn,
+          to: isManager ? '/club' : '/club/summary',
+          icon: Building2,
+          photoUrl: clubLogoUrl || null,
         });
       }
-      if (sportsHits.length >= 3) break;
-    }
-    if (sportsHits.length < 3) {
-      for (const tm of teams) {
-        if (tm.name.toLowerCase().includes(q) || tm.sport.toLowerCase().includes(q)) {
-          sportsHits.push({
-            id: `team-${tm.id}`,
-            title: tm.name,
-            subtitle: `${tm.sport} দল`,
-            to: `/sports/teams/${tm.id}`,
-          });
-        }
-        if (sportsHits.length >= 3) break;
-      }
-    }
-    if (sportsHits.length < 3) {
-      for (const p of players) {
-        if (p.memberName.toLowerCase().includes(q) || p.sport.toLowerCase().includes(q)) {
-          sportsHits.push({
-            id: `player-${p.id}`,
-            title: p.memberName,
-            subtitle: `${p.sport} খেলোয়াড়`,
-            to: `/sports/players/${p.id}`,
-          });
-        }
-        if (sportsHits.length >= 4) break;
-      }
-    }
 
-    return {
-      members: isCommittee
-        ? members
-            .filter(
-              (m) =>
-                m.name.toLowerCase().includes(q) ||
-                (m.memberNumber || '').toLowerCase().includes(q) ||
-                (m.mobile || '').includes(q),
-            )
-            .slice(0, 4)
-        : [],
-      notices: notices
-        .filter((n) => n.title.toLowerCase().includes(q))
-        .slice(0, 3),
-      events: events
-        .filter((ev) => ev.name.toLowerCase().includes(q))
-        .slice(0, 3),
-      sports: sportsHits,
+      return hits;
     };
-  }, [searchQuery, isCommittee, members, notices, events, matches, teams, players]);
+  }, [
+    members,
+    memberPhotoMap,
+    flatNavItems,
+    feedSearchPosts,
+    notices,
+    events,
+    matches,
+    teams,
+    players,
+    inventoryItems,
+    inventoryPhotoMap,
+    clubNameBn,
+    clubNameEn,
+    clubProfile,
+    clubLogoUrl,
+    isManager,
+  ]);
 
-  const hasSearchHits =
-    searchResults.members.length > 0 ||
-    searchResults.notices.length > 0 ||
-    searchResults.events.length > 0 ||
-    searchResults.sports.length > 0;
+  const inlineSearchHits = useMemo(() => buildGlobalSearchHits(searchQuery), [buildGlobalSearchHits, searchQuery]);
+
+  useEffect(() => {
+    setSearchActiveIndex(0);
+  }, [searchQuery]);
+
+  const handleSelectGlobalHit = (hit: GlobalSearchHit) => {
+    if (searchQuery.trim()) {
+      setRecentSearches(saveRecentSearch(searchQuery));
+    }
+    navigate(hit.to);
+    setSearchOpen(false);
+    setMobileSearchOpen(false);
+    setSearchQuery('');
+  };
 
   return (
     <div className="relative z-10 min-h-dvh">
@@ -1192,96 +1428,69 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </div>
         {mobileSearchOpen && (
-          <div className="border-t border-[#10231C]/8 bg-white px-4 py-2.5">
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#47635A]" />
+          <div className="fixed inset-0 z-[85] flex flex-col bg-white dark:bg-[#0D221B]">
+            <div className="flex shrink-0 items-center gap-2.5 border-b border-[#10231C]/10 px-4 py-3">
+              <Search className="h-4.5 w-4.5 shrink-0 text-[#059669]" />
               <input
                 type="search"
                 autoFocus
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={t('সদস্য, নোটিশ, অনুষ্ঠান বা খেলা খুঁজুন...', 'Search members, notices, events or sports...')}
-                className="h-10 w-full rounded-xl border border-[#10231C]/12 bg-[#F4F7F6] pl-9 pr-9 text-sm text-[#10231C] placeholder:text-[#47635A]/70 focus:border-[#059669] focus:bg-white focus:outline-none"
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    setMobileSearchOpen(false);
+                    setSearchQuery('');
+                  } else if (e.key === 'Enter' && inlineSearchHits[0]) {
+                    e.preventDefault();
+                    handleSelectGlobalHit(inlineSearchHits[0]);
+                  }
+                }}
+                placeholder="সদস্য, পেজ, পোস্ট, নোটিশ, জিনিসপত্র…"
+                className="h-10 min-w-0 flex-1 bg-transparent text-base font-medium text-[#10231C] placeholder:text-[#47635A]/65 focus:outline-none"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
                   aria-label="খোঁজ মুছুন"
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#47635A]"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[#47635A] hover:bg-[#F3F6F5]"
                 >
                   <X className="h-4 w-4" />
                 </button>
               )}
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileSearchOpen(false);
+                  setSearchQuery('');
+                }}
+                className="shrink-0 rounded-xl border border-[#10231C]/12 bg-[#F4F7F6] px-3 py-1.5 text-xs font-bold text-[#10231C]"
+              >
+                বন্ধ
+              </button>
             </div>
-            {searchQuery.trim().length > 0 && (
-              <div className="mt-2 max-h-64 space-y-2 overflow-y-auto rounded-xl border border-[#10231C]/8 bg-white p-2 shadow-sm">
-                {!hasSearchHits ? (
-                  <p className="py-3 text-center text-xs text-[#47635A]">কিছু পাওয়া যায়নি</p>
-                ) : (
-                  <>
-                    {searchResults.members.map((m) => (
-                      <button
-                        key={m.id}
-                        type="button"
-                        onClick={() => {
-                          navigate(`/members/${m.id}`);
-                          setMobileSearchOpen(false);
-                          setSearchQuery('');
-                        }}
-                        className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left hover:bg-[#ECFDF5]"
-                      >
-                        <span className="truncate text-sm font-semibold text-[#10231C]">{m.name}</span>
-                        <span className="ml-2 shrink-0 text-xs text-[#47635A] tabular-nums">{toBanglaDigits(m.memberNumber)}</span>
-                      </button>
-                    ))}
-                    {searchResults.notices.map((n) => (
-                      <button
-                        key={n.id}
-                        type="button"
-                        onClick={() => {
-                          navigate(`/notices/${n.id}`);
-                          setMobileSearchOpen(false);
-                          setSearchQuery('');
-                        }}
-                        className="flex w-full items-center rounded-lg px-2.5 py-2 text-left hover:bg-[#ECFDF5]"
-                      >
-                        <span className="truncate text-sm font-medium text-[#10231C]">{n.title}</span>
-                      </button>
-                    ))}
-                    {searchResults.events.map((ev) => (
-                      <button
-                        key={ev.id}
-                        type="button"
-                        onClick={() => {
-                          navigate(`/events/${ev.id}`);
-                          setMobileSearchOpen(false);
-                          setSearchQuery('');
-                        }}
-                        className="flex w-full items-center rounded-lg px-2.5 py-2 text-left hover:bg-[#ECFDF5]"
-                      >
-                        <span className="truncate text-sm font-medium text-[#10231C]">{ev.name}</span>
-                      </button>
-                    ))}
-                    {searchResults.sports.map((sp) => (
-                      <button
-                        key={sp.id}
-                        type="button"
-                        onClick={() => {
-                          navigate(sp.to);
-                          setMobileSearchOpen(false);
-                          setSearchQuery('');
-                        }}
-                        className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left hover:bg-[#ECFDF5]"
-                      >
-                        <span className="truncate text-sm font-medium text-[#10231C]">{sp.title}</span>
-                        <span className="shrink-0 text-[11px] text-[#47635A]">{sp.subtitle}</span>
-                      </button>
-                    ))}
-                  </>
-                )}
-              </div>
-            )}
+            <div className="flex-1 overflow-y-auto overscroll-contain pb-8">
+              <GlobalSearchResults
+                query={searchQuery}
+                hits={inlineSearchHits}
+                activeIndex={searchActiveIndex}
+                onSelectHit={handleSelectGlobalHit}
+                onClearQuery={() => setSearchQuery('')}
+                recentSearches={recentSearches}
+                onPickRecent={(term) => setSearchQuery(term)}
+                onClearRecent={() => {
+                  clearRecentSearches();
+                  setRecentSearches([]);
+                }}
+                popularPages={popularPages}
+                onPickPopular={(page) => {
+                  navigate(page.to);
+                  setMobileSearchOpen(false);
+                  setSearchQuery('');
+                }}
+                mobile
+              />
+            </div>
           </div>
         )}
       </header>
@@ -1302,25 +1511,44 @@ export function AppShell({ children }: { children: ReactNode }) {
 
             <div className="flex items-center gap-3">
               {/* Global Search / Ctrl+K Command Palette trigger */}
-              <div ref={searchRef} className="relative w-64 xl:w-80">
+              <div ref={searchRef} className="relative w-72 xl:w-96">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#47635A]" />
                 <input
                   type="search"
                   value={searchQuery}
-                  onFocus={() => setSearchOpen(true)}
+                  onFocus={() => {
+                    setRecentSearches(loadRecentSearches());
+                    setSearchOpen(true);
+                  }}
                   onChange={(e) => {
                     setSearchQuery(e.target.value);
                     setSearchOpen(true);
                   }}
-                  placeholder={t('খুঁজুন (Ctrl+K)...', 'Search (Ctrl+K)...')}
-                  className="h-10 w-full rounded-xl border border-[#10231C]/10 bg-white/80 pl-9 pr-14 text-sm text-[#10231C] placeholder:text-[#47635A]/70 focus:border-[#059669] focus:bg-white focus:outline-none"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') {
+                      e.preventDefault();
+                      setSearchOpen(false);
+                      setSearchQuery('');
+                    } else if (e.key === 'ArrowDown' && inlineSearchHits.length > 0) {
+                      e.preventDefault();
+                      setSearchActiveIndex((prev) => (prev + 1) % inlineSearchHits.length);
+                    } else if (e.key === 'ArrowUp' && inlineSearchHits.length > 0) {
+                      e.preventDefault();
+                      setSearchActiveIndex((prev) => (prev - 1 + inlineSearchHits.length) % inlineSearchHits.length);
+                    } else if (e.key === 'Enter' && inlineSearchHits[searchActiveIndex]) {
+                      e.preventDefault();
+                      handleSelectGlobalHit(inlineSearchHits[searchActiveIndex]);
+                    }
+                  }}
+                  placeholder="খুঁজুন (Ctrl+K)..."
+                  className="h-10 w-full rounded-xl border border-[#10231C]/10 bg-white/85 pl-9 pr-14 text-sm text-[#10231C] placeholder:text-[#47635A]/70 focus:border-[#059669] focus:bg-white focus:outline-none"
                 />
                 {!searchQuery && (
                   <button
                     type="button"
                     onClick={() => setPaletteOpen(true)}
                     className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md border border-[#10231C]/12 bg-[#F4F7F6] px-1.5 py-0.5 text-[10px] font-bold text-[#47635A] hover:border-[#059669]/40 hover:text-[#065F46]"
-                    title="কমান্ড প্যালেট খুলুন (Ctrl+K)"
+                    title="Ctrl+K"
                   >
                     Ctrl K
                   </button>
@@ -1335,114 +1563,28 @@ export function AppShell({ children }: { children: ReactNode }) {
                     <X className="h-3.5 w-3.5" />
                   </button>
                 )}
-                {searchOpen && searchQuery.trim().length > 0 && (
-                  <div className="absolute right-0 top-12 z-40 w-80 overflow-hidden rounded-2xl border border-[#10231C]/10 bg-white/98 p-2 shadow-xl backdrop-blur-md">
-                    {!hasSearchHits ? (
-                      <p className="px-3 py-4 text-center text-sm text-[#47635A]">
-                        কিছু পাওয়া যায়নি
-                      </p>
-                    ) : (
-                      <div className="max-h-80 space-y-2 overflow-y-auto">
-                        {searchResults.members.length > 0 && (
-                          <div>
-                            <p className="px-2.5 pb-1 text-[11px] font-bold text-[#47635A]">
-                              সদস্য
-                            </p>
-                            {searchResults.members.map((m) => (
-                              <button
-                                key={m.id}
-                                type="button"
-                                onClick={() => {
-                                  navigate(`/members/${m.id}`);
-                                  setSearchOpen(false);
-                                  setSearchQuery('');
-                                }}
-                                className="flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left hover:bg-[#ECFDF5]"
-                              >
-                                <span className="truncate text-sm font-semibold text-[#10231C]">
-                                  {m.name}
-                                </span>
-                                <span className="ml-2 shrink-0 text-xs text-[#47635A] tabular-nums">
-                                  {toBanglaDigits(m.memberNumber)}
-                                </span>
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                        {searchResults.notices.length > 0 && (
-                          <div>
-                            <p className="px-2.5 pb-1 text-[11px] font-bold text-[#47635A]">
-                              নোটিশ
-                            </p>
-                            {searchResults.notices.map((n) => (
-                              <button
-                                key={n.id}
-                                type="button"
-                                onClick={() => {
-                                  navigate(`/notices/${n.id}`);
-                                  setSearchOpen(false);
-                                  setSearchQuery('');
-                                }}
-                                className="flex w-full items-center rounded-xl px-2.5 py-2 text-left hover:bg-[#ECFDF5]"
-                              >
-                                <span className="truncate text-sm font-medium text-[#10231C]">
-                                  {n.title}
-                                </span>
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                        {searchResults.events.length > 0 && (
-                          <div>
-                            <p className="px-2.5 pb-1 text-[11px] font-bold text-[#47635A]">
-                              অনুষ্ঠান
-                            </p>
-                            {searchResults.events.map((ev) => (
-                              <button
-                                key={ev.id}
-                                type="button"
-                                onClick={() => {
-                                  navigate(`/events/${ev.id}`);
-                                  setSearchOpen(false);
-                                  setSearchQuery('');
-                                }}
-                                className="flex w-full items-center rounded-xl px-2.5 py-2 text-left hover:bg-[#ECFDF5]"
-                              >
-                                <span className="truncate text-sm font-medium text-[#10231C]">
-                                  {ev.name}
-                                </span>
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                        {searchResults.sports.length > 0 && (
-                          <div>
-                            <p className="px-2.5 pb-1 text-[11px] font-bold text-[#47635A]">
-                              খেলাধুলা
-                            </p>
-                            {searchResults.sports.map((sp) => (
-                              <button
-                                key={sp.id}
-                                type="button"
-                                onClick={() => {
-                                  navigate(sp.to);
-                                  setSearchOpen(false);
-                                  setSearchQuery('');
-                                }}
-                                className="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left hover:bg-[#ECFDF5]"
-                              >
-                                <span className="truncate text-sm font-medium text-[#10231C]">
-                                  {sp.title}
-                                </span>
-                                <span className="shrink-0 text-[11px] text-[#47635A]">
-                                  {sp.subtitle}
-                                </span>
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    )}
+                {searchOpen && (
+                  <div className="absolute right-0 top-12 z-40 max-h-[70vh] w-[400px] overflow-y-auto overscroll-contain rounded-2xl border border-[#10231C]/12 bg-white shadow-2xl">
+                    <GlobalSearchResults
+                      query={searchQuery}
+                      hits={inlineSearchHits}
+                      activeIndex={searchActiveIndex}
+                      onHoverIndex={setSearchActiveIndex}
+                      onSelectHit={handleSelectGlobalHit}
+                      onClearQuery={() => setSearchQuery('')}
+                      recentSearches={recentSearches}
+                      onPickRecent={(term) => setSearchQuery(term)}
+                      onClearRecent={() => {
+                        clearRecentSearches();
+                        setRecentSearches([]);
+                      }}
+                      popularPages={popularPages}
+                      onPickPopular={(page) => {
+                        navigate(page.to);
+                        setSearchOpen(false);
+                        setSearchQuery('');
+                      }}
+                    />
                   </div>
                 )}
               </div>
@@ -1796,11 +1938,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       <CommandPalette
         open={paletteOpen}
         onClose={() => setPaletteOpen(false)}
-        routes={paletteRoutes}
-        members={isCommittee ? members : []}
-        notices={notices}
-        events={events}
-        sports={paletteSports}
+        buildHits={buildGlobalSearchHits}
+        popularPages={popularPages}
       />
     </div>
   );

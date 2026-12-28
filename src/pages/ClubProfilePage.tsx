@@ -13,10 +13,12 @@ import {
 } from 'lucide-react';
 import { BottomSheet } from '../components/BottomSheet';
 import { BrandMark } from '../components/BrandMark';
+import { ClubQuickLinksCard } from '../components/ClubQuickLinks';
 import { DEFAULT_CLUB_PROFILE, useAuth } from '../context/AuthContext';
 import { useRoleView } from '../context/RoleViewContext';
 import { useCardApplication } from '../context/CardApplicationContext';
 import { useMembers } from '../context/MembersContext';
+import { useClubAccess } from '../lib/accessControl';
 import { db, handleFirestoreError } from '../lib/firebase';
 import { getSaveErrorMessage } from '../lib/errors';
 import { compressImageToDataUrl } from '../lib/image';
@@ -30,6 +32,7 @@ import {
   OFFICIAL_CLUB_NAME_EN,
   OperationType,
 } from '../types/club';
+import { OWNER_CLUB_ID, OWNER_CLUB_SLUG } from '../types/platform';
 
 interface ClubProfilePageProps {
   onToast: (type: 'success' | 'error', text: string) => void;
@@ -40,8 +43,10 @@ export function ClubProfilePage({ onToast }: ClubProfilePageProps) {
   const { effectiveRole } = useRoleView();
   const { syncPublicClubInfo } = useCardApplication();
   const { members } = useMembers();
+  const clubAccess = useClubAccess(OWNER_CLUB_ID, effectiveRole, firebaseUser?.uid);
   const activeMemberCount = members.filter((m) => m.status === MemberStatus.ACTIVE).length;
   const isPresident = effectiveRole === ClubRole.PRESIDENT;
+  const canEditQuickLinks = isPresident || clubAccess.can('settings', 'edit');
 
   const saved = clubProfile || DEFAULT_CLUB_PROFILE;
 
@@ -373,6 +378,14 @@ export function ClubProfilePage({ onToast }: ClubProfilePageProps) {
           </div>
         </div>
       </article>
+
+      <ClubQuickLinksCard
+        clubId={OWNER_CLUB_ID}
+        slug={OWNER_CLUB_SLUG}
+        updatedBy={firebaseUser?.uid}
+        canEdit={canEditQuickLinks}
+        onNotice={onToast}
+      />
 
       <Link
         to="/club/summary"

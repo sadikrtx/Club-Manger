@@ -37,12 +37,15 @@ import { useFinance } from '../context/FinanceContext';
 import { usePlatform } from '../context/PlatformContext';
 import { usePresence } from '../context/PresenceContext';
 import { PresenceDot } from '../components/PresenceDot';
+import { SearchHighlightText } from '../components/SearchHighlightText';
+import { formatCanonicalMemberId } from '../lib/search';
 import { matchesMemberSearch } from '../lib/socialLinks';
 import {
   type MemberFilter,
   useMembers,
 } from '../context/MembersContext';
-import { OWNER_CLUB_SLUG } from '../types/platform';
+import { ClubQuickLinksRow } from '../components/ClubQuickLinks';
+import { OWNER_CLUB_ID, OWNER_CLUB_SLUG } from '../types/platform';
 import {
   formatDateBnEn,
   formatMoney,
@@ -272,17 +275,7 @@ export function MembersPage({ onToast }: MembersPageProps) {
         : '/join';
 
   const assignCandidates = useMemo(() => {
-    const q = assignSearch.trim().toLowerCase();
-    const qDigits = normalizeMobile(q);
-    return activeMembers.filter((m) => {
-      if (!q) return true;
-      return (
-        m.name.toLowerCase().includes(q) ||
-        m.memberNumber.toLowerCase().includes(q) ||
-        m.mobile.toLowerCase().includes(q) ||
-        (qDigits.length > 0 && m.mobileNormalized.includes(qDigits))
-      );
-    });
+    return activeMembers.filter((m) => matchesMemberSearch(m, assignSearch));
   }, [activeMembers, assignSearch]);
 
   const handleAssignExistingMember = async (member: MemberRecord) => {
@@ -367,6 +360,7 @@ export function MembersPage({ onToast }: MembersPageProps) {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <ClubQuickLinksRow clubId={OWNER_CLUB_ID} compact />
             <span className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50/90 px-3 text-xs font-bold text-[#065F46] tabular-nums">
               <PresenceDot online size="xs" />
               <span>এখন অনলাইন: {toBanglaDigits(onlineMembersCount)} জন</span>
@@ -605,7 +599,7 @@ export function MembersPage({ onToast }: MembersPageProps) {
                   className="h-[40px] shrink-0 rounded-full border border-white bg-white/90 px-3 text-xs font-semibold text-[#10231C] shadow-xs focus:border-[#059669] focus:outline-none sm:text-sm"
                 >
                   <option value="all">সব রক্তের গ্রুপ</option>
-                  {MEMBER_BLOOD_GROUPS.filter((bg) => bg.value !== 'unknown').map((bg) => (
+                  {MEMBER_BLOOD_GROUPS.map((bg) => (
                     <option key={bg.value} value={bg.value}>
                       {bg.label}
                     </option>
@@ -658,31 +652,22 @@ export function MembersPage({ onToast }: MembersPageProps) {
                   <Users className="h-6 w-6" />
                 </div>
                 <p className="mt-3 text-base font-bold text-[#10231C]">
-                  {members.length === 0
-                    ? 'এখনো কোনো সদস্য যুক্ত করা হয়নি'
-                    : searchQuery.trim()
-                      ? 'খোঁজার সাথে মিলে এমন কিছু পাওয়া যায়নি'
+                  {searchQuery.trim()
+                    ? 'কোনো ফলাফল পাওয়া যায়নি'
+                    : members.length === 0
+                      ? 'এখনো কোনো সদস্য যুক্ত করা হয়নি'
                       : filter === 'inactive'
                         ? 'কোনো নিষ্ক্রিয় সদস্য নেই'
                         : 'এই ফিল্টারে কোনো সদস্য নেই'}
-                </p>
-                <p className="mt-1 text-sm text-[#47635A]">
-                  {members.length === 0
-                    ? canManage
-                      ? 'নতুন সদস্য যুক্ত করে শুরু করুন।'
-                      : 'সভাপতি বা সাধারণ সম্পাদক সদস্য যুক্ত করলে এখানে দেখা যাবে।'
-                    : searchQuery.trim()
-                      ? 'অন্য নাম, মোবাইল নম্বর বা সদস্য নম্বর দিয়ে আবার খুঁজুন।'
-                      : 'সবাই দেখতে উপরের ফিল্টার পরিবর্তন করুন।'}
                 </p>
                 {searchQuery.trim() && (
                   <button
                     type="button"
                     onClick={() => setSearchQuery('')}
-                    className="tap-scale mt-4 inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[#10231C]/12 bg-white px-4 text-sm font-semibold text-[#10231C] hover:bg-[#F3F6F5]"
+                    className="tap-scale mt-4 inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl border border-[#10231C]/12 bg-white px-4 text-sm font-semibold text-[#10231C] hover:bg-[#F3F6F5]"
                   >
                     <X className="h-4 w-4" />
-                    <span>সার্চ মুছুন</span>
+                    <span>খোঁজ মুছুন</span>
                   </button>
                 )}
               </div>
@@ -730,7 +715,7 @@ export function MembersPage({ onToast }: MembersPageProps) {
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex min-w-0 items-center gap-1.5">
                           <h2 className="truncate text-base font-bold text-[#10231C]">
-                            {member.name}
+                            <SearchHighlightText text={member.name} query={searchQuery} />
                           </h2>
                           {birthdayToday && (
                             <span
@@ -752,7 +737,7 @@ export function MembersPage({ onToast }: MembersPageProps) {
                           {roleMeta.label}
                         </span>
                         <span className="text-xs font-semibold tabular-nums text-[#47635A]">
-                          {member.memberNumber}
+                          {formatCanonicalMemberId(member.memberNumber)}
                         </span>
                         {!presence.online && presence.lastActiveLabel && (
                           <span className="text-[11px] font-medium text-[#47635A]">
@@ -928,7 +913,7 @@ export function MembersPage({ onToast }: MembersPageProps) {
         onClose={() => setDrawerMember(null)}
         size="drawer"
         title={drawerMember?.name || 'সদস্যের তথ্য'}
-        subtitle={drawerMember ? `সদস্য নম্বর: ${drawerMember.memberNumber}` : undefined}
+        subtitle={drawerMember ? `সদস্য নম্বর: ${formatCanonicalMemberId(drawerMember.memberNumber)}` : undefined}
         footer={
           drawerMember ? (
             <div className="grid grid-cols-2 gap-2.5">
@@ -1126,7 +1111,7 @@ export function MembersPage({ onToast }: MembersPageProps) {
                           {candidate.name}
                         </p>
                         <p className="truncate text-xs text-[#47635A]">
-                          {curMeta.label} · {candidate.memberNumber}
+                          {curMeta.label} · {formatCanonicalMemberId(candidate.memberNumber)}
                         </p>
                       </div>
                     </div>

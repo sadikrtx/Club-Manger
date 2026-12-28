@@ -18,10 +18,12 @@ import {
 } from 'lucide-react';
 import { collection, doc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import { BottomSheet } from '../BottomSheet';
+import { SearchHighlightText } from '../SearchHighlightText';
 import { compressImageToDataUrl } from '../../lib/clubTheme';
 import { db } from '../../lib/firebase';
 import { formatDateUnified, toBanglaDigits } from '../../lib/format';
 import { getTodayIso } from '../../lib/members';
+import { matchesAllWords } from '../../lib/search';
 import { ClubRole } from '../../types/club';
 import type {
   TenantInventoryIssueRecord,
@@ -359,7 +361,6 @@ export function TenantInventorySocialSection({
       return avail <= x.minStock;
     }).length;
 
-    const q = invSearch.trim().toLowerCase();
     const filteredInv = visibleInv
       .filter((item) => {
         const avail = Math.max(0, item.qtyTotal - item.qtyRepair - item.qtyDamaged - item.qtyIssued);
@@ -370,18 +371,12 @@ export function TenantInventorySocialSection({
         return item.category === invFilter;
       })
       .filter((item) => {
-        if (!q) return true;
+        if (!invSearch.trim()) return true;
         const borrowers = (item.issueRecords || [])
           .filter((r) => !r.returned)
           .map((r) => r.memberName)
-          .join(' ')
-          .toLowerCase();
-        return (
-          item.name.toLowerCase().includes(q) ||
-          item.category.toLowerCase().includes(q) ||
-          (item.location || '').toLowerCase().includes(q) ||
-          borrowers.includes(q)
-        );
+          .join(' ');
+        return matchesAllWords([item.name, item.category, item.location || '', borrowers], invSearch);
       });
 
     return (
@@ -536,6 +531,16 @@ export function TenantInventorySocialSection({
               placeholder="নাম, ক্যাটাগরি, স্থান বা ধার নেওয়া সদস্যের নাম খুঁজুন…"
               className="w-full min-w-0 bg-transparent text-sm text-[#10231C] placeholder:text-[#47635A]/60 focus:outline-none"
             />
+            {invSearch && (
+              <button
+                type="button"
+                onClick={() => setInvSearch('')}
+                aria-label="খোঁজ মুছুন"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[#47635A] hover:bg-slate-200"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
           <div className="flex flex-wrap gap-1.5">
             {TENANT_INV_FILTERS.map((f) => {
@@ -561,16 +566,25 @@ export function TenantInventorySocialSection({
         {/* Photo Card Grid */}
         <section className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
           {filteredInv.length === 0 ? (
-            <div className="glass-surface col-span-full rounded-[24px] p-10 text-center">
-              <Package className="mx-auto h-10 w-10 text-[#059669]/45" />
+            <div className="glass-surface col-span-full rounded-[24px] p-8 text-center">
+              <Package className="mx-auto h-9 w-9 text-[#059669]/45" />
               <p className="mt-2.5 text-sm font-bold text-[#10231C]">
-                {visibleInv.length === 0
-                  ? 'কোনো সরঞ্জাম নিবন্ধিত নেই'
-                  : 'এই ফিল্টারে কোনো সরঞ্জাম পাওয়া যায়নি'}
+                {invSearch.trim()
+                  ? 'কোনো ফলাফল পাওয়া যায়নি'
+                  : visibleInv.length === 0
+                    ? 'কোনো সরঞ্জাম নিবন্ধিত নেই'
+                    : 'এই ফিল্টারে কোনো সরঞ্জাম পাওয়া যায়নি'}
               </p>
-              <p className="mt-1 text-xs text-[#47635A]">
-                বল, ব্যাট, চেয়ার, ইলেকট্রনিক্স বা ক্লাব সম্পদের ছবি ও স্টক এখানে ট্র্যাক করুন।
-              </p>
+              {invSearch.trim() && (
+                <button
+                  type="button"
+                  onClick={() => setInvSearch('')}
+                  className="tap-scale mt-3 inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-[#10231C]/12 bg-white px-4 text-xs font-semibold text-[#10231C] hover:bg-[#F3F6F5]"
+                >
+                  <X className="h-3.5 w-3.5" />
+                  <span>খোঁজ মুছুন</span>
+                </button>
+              )}
             </div>
           ) : (
             filteredInv.map((item) => {
@@ -643,7 +657,7 @@ export function TenantInventorySocialSection({
                   <div className="flex flex-1 flex-col gap-2.5 p-3.5">
                     <div>
                       <h3 className="line-clamp-1 text-[15px] font-extrabold text-[#10231C]">
-                        {item.name}
+                        <SearchHighlightText text={item.name} query={invSearch} />
                       </h3>
                       {item.location && (
                         <p className="mt-0.5 flex items-center gap-1 truncate text-[11px] text-[#47635A]">

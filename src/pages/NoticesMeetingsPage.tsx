@@ -32,6 +32,7 @@ import {
 } from '../lib/datetime';
 import { toBanglaDigits } from '../lib/format';
 import { ROLE_META } from '../lib/roles';
+import { matchesAllWords } from '../lib/search';
 import {
   AUDIENCE_LABEL,
   AudienceScope,
@@ -113,21 +114,17 @@ export function NoticesMeetingsPage({ onToast }: NoticesMeetingsPageProps) {
 
   const visibleNotices = useMemo(() => {
     const base = canManage && showArchive ? archivedNotices : activeNotices;
-    const q = searchQuery.trim().toLowerCase();
     return base.filter((n) => {
       if (noticeFilter !== 'all' && n.category !== noticeFilter) return false;
-      if (!q) return true;
-      return (
-        n.title.toLowerCase().includes(q) ||
-        n.body.toLowerCase().includes(q) ||
-        n.authorName.toLowerCase().includes(q) ||
-        (n.deceasedName && n.deceasedName.toLowerCase().includes(q))
+      if (!searchQuery.trim()) return true;
+      return matchesAllWords(
+        [n.title, n.body, n.authorName, n.deceasedName || ''],
+        searchQuery,
       );
     });
   }, [canManage, showArchive, archivedNotices, activeNotices, noticeFilter, searchQuery]);
 
   const visibleMeetings = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
     return meetings.filter((m) => {
       const mDecisions = decisionsByMeeting[m.id] || [];
       if (meetingFilter === 'minutes') {
@@ -136,17 +133,13 @@ export function NoticesMeetingsPage({ onToast }: NoticesMeetingsPageProps) {
         const p = getMeetingPhase(m);
         if (p !== 'upcoming' && p !== 'today') return false;
       }
-      if (!q) return true;
-      return (
-        m.title.toLowerCase().includes(q) ||
-        m.place.toLowerCase().includes(q) ||
-        m.agenda.toLowerCase().includes(q) ||
-        (m.minutesText || '').toLowerCase().includes(q) ||
-        mDecisions.some(
-          (d) =>
-            d.text.toLowerCase().includes(q) ||
-            (d.responsibleMemberName || '').toLowerCase().includes(q),
-        )
+      if (!searchQuery.trim()) return true;
+      const decisionText = mDecisions
+        .map((d) => `${d.text} ${d.responsibleMemberName || ''}`)
+        .join(' ');
+      return matchesAllWords(
+        [m.title, m.place, m.agenda, m.minutesText || '', decisionText],
+        searchQuery,
       );
     });
   }, [meetings, decisionsByMeeting, meetingFilter, searchQuery]);
@@ -311,10 +304,23 @@ export function NoticesMeetingsPage({ onToast }: NoticesMeetingsPageProps) {
                   {showArchive ? <Archive className="h-4 w-4" /> : <Megaphone className="h-4 w-4" />}
                 </div>
                 <p className="text-sm font-bold text-[#10231C]">
-                  {showArchive ? 'আর্কাইভে কোনো নোটিশ নেই' : 'কোনো নোটিশ নেই'}
+                  {searchQuery.trim()
+                    ? 'কোনো ফলাফল পাওয়া যায়নি'
+                    : showArchive
+                      ? 'আর্কাইভে কোনো নোটিশ নেই'
+                      : 'কোনো নোটিশ নেই'}
                 </p>
               </div>
-              {canManage && !showArchive && !searchQuery && noticeFilter === 'all' && (
+              {searchQuery.trim() ? (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#10231C]/12 bg-white px-3.5 text-xs font-bold text-[#10231C] hover:bg-[#F3F6F5]"
+                >
+                  <X className="h-3.5 w-3.5" />
+                  <span>খোঁজ মুছুন</span>
+                </button>
+              ) : canManage && !showArchive && noticeFilter === 'all' && (
                 <button
                   type="button"
                   onClick={() => {
@@ -498,9 +504,20 @@ export function NoticesMeetingsPage({ onToast }: NoticesMeetingsPageProps) {
                 <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#ECFDF5] text-[#065F46]">
                   <CalendarClock className="h-4 w-4" />
                 </div>
-                <p className="text-sm font-bold text-[#10231C]">কোনো সভা নির্ধারিত নেই</p>
+                <p className="text-sm font-bold text-[#10231C]">
+                  {searchQuery.trim() ? 'কোনো ফলাফল পাওয়া যায়নি' : 'কোনো সভা নির্ধারিত নেই'}
+                </p>
               </div>
-              {canManage && !searchQuery && meetingFilter === 'all' && (
+              {searchQuery.trim() ? (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#10231C]/12 bg-white px-3.5 text-xs font-bold text-[#10231C] hover:bg-[#F3F6F5]"
+                >
+                  <X className="h-3.5 w-3.5" />
+                  <span>খোঁজ মুছুন</span>
+                </button>
+              ) : canManage && meetingFilter === 'all' && (
                 <button
                   type="button"
                   onClick={() => {

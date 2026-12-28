@@ -9,6 +9,7 @@ import {
   Plus,
   Search,
   Trash2,
+  X,
 } from 'lucide-react';
 import {
   collection,
@@ -23,6 +24,7 @@ import {
   where,
   type Timestamp,
 } from 'firebase/firestore';
+import { matchesAllWords } from '../lib/search';
 import { BanglaDateInput } from '../components/BanglaDateInput';
 import { BottomSheet } from '../components/BottomSheet';
 import { EmptyState } from '../components/DesignSystem';
@@ -155,7 +157,6 @@ export function TasksPage({
   }, [tasks, todayIso]);
 
   const visibleTasks = useMemo(() => {
-    const q = search.trim().toLowerCase();
     return tasks.filter((t) => {
       if (tab === 'my') {
         const isMine =
@@ -164,12 +165,8 @@ export function TasksPage({
         if (!isMine) return false;
       }
       if (statusFilter !== 'all' && t.status !== statusFilter) return false;
-      if (q) {
-        return (
-          t.title.toLowerCase().includes(q) ||
-          t.assigneeName.toLowerCase().includes(q) ||
-          t.description.toLowerCase().includes(q)
-        );
+      if (search.trim()) {
+        return matchesAllWords([t.title, t.assigneeName, t.description], search);
       }
       return true;
     });
@@ -370,8 +367,18 @@ export function TasksPage({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="কাজ বা দায়িত্বপ্রাপ্তের নাম খুঁজুন…"
-              className="min-h-[42px] w-full rounded-xl border border-[#10231C]/12 bg-white pl-10 pr-4 text-sm text-[#10231C]"
+              className="min-h-[42px] w-full rounded-xl border border-[#10231C]/12 bg-white pl-10 pr-9 text-sm text-[#10231C]"
             />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch('')}
+                aria-label="খোঁজ মুছুন"
+                className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-[#47635A] hover:bg-slate-100"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
           <div className="flex gap-1 rounded-xl border border-[#10231C]/10 bg-[#F3F6F5] p-1 overflow-x-auto no-scrollbar">
             {(
@@ -404,12 +411,14 @@ export function TasksPage({
         <EmptyState
           icon={CheckSquare}
           title={
-            tab === 'my'
-              ? 'আপনার নামে কোনো কাজ নেই'
-              : 'কোনো কাজ নেই'
+            search.trim()
+              ? 'কোনো ফলাফল পাওয়া যায়নি'
+              : tab === 'my'
+                ? 'আপনার নামে কোনো কাজ নেই'
+                : 'কোনো কাজ নেই'
           }
-          ctaLabel={isCommittee ? 'নতুন কাজ' : undefined}
-          onCtaClick={isCommittee ? () => setFormOpen(true) : undefined}
+          ctaLabel={search.trim() ? 'খোঁজ মুছুন' : isCommittee ? 'নতুন কাজ' : undefined}
+          onCtaClick={search.trim() ? () => setSearch('') : isCommittee ? () => setFormOpen(true) : undefined}
         />
       ) : (
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">

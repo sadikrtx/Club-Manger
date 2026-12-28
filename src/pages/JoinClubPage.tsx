@@ -23,8 +23,10 @@ import {
 } from '../components/AuthDesktopShell';
 import { useAuth } from '../context/AuthContext';
 import { usePlatform } from '../context/PlatformContext';
+import { SearchHighlightText } from '../components/SearchHighlightText';
 import { db } from '../lib/firebase';
 import { toBanglaDigits } from '../lib/format';
+import { buildClubSearchTerms, buildDistrictSearchTerms, matchesAllWords } from '../lib/search';
 import { AccountStatus } from '../types/club';
 import { ALL_BD_DISTRICTS } from '../types/features2';
 import {
@@ -285,17 +287,19 @@ export function JoinClubPage({ embedded = false }: { embedded?: boolean }) {
   );
 
   const filteredClubs = useMemo(() => {
-    const q = searchText.trim().toLowerCase();
     return joinableClubs.filter((c) => {
-      if (districtFilter && (c.district || '').trim() !== districtFilter) return false;
-      if (!q) return true;
-      return (
-        (c.clubNameBn || '').toLowerCase().includes(q) ||
-        (c.clubNameEn || '').toLowerCase().includes(q) ||
-        (c.district || '').toLowerCase().includes(q) ||
-        (c.slug || '').toLowerCase().includes(q) ||
-        (c.clubCode || '').toLowerCase().includes(q)
-      );
+      if (districtFilter) {
+        const filterTerms = buildDistrictSearchTerms(districtFilter);
+        if (
+          (c.district || '').trim() !== districtFilter &&
+          !matchesAllWords(buildDistrictSearchTerms(c.district), districtFilter) &&
+          !matchesAllWords(filterTerms, c.district)
+        ) {
+          return false;
+        }
+      }
+      if (!searchText.trim()) return true;
+      return matchesAllWords(buildClubSearchTerms(c), searchText);
     });
   }, [joinableClubs, searchText, districtFilter]);
 
@@ -438,9 +442,19 @@ export function JoinClubPage({ embedded = false }: { embedded?: boolean }) {
                 type="search"
                 value={searchText}
                 onChange={(e) => setSearchText(e.target.value)}
-                placeholder="ক্লাবের নাম বা জেলা লিখুন…"
-                className="min-h-[46px] w-full rounded-2xl border border-[#10231C]/12 bg-white/95 pl-10 pr-3 text-sm text-[#10231C] transition-shadow placeholder:text-[#47635A]/55 focus:border-[#059669] focus:outline-none focus:ring-4 focus:ring-[#059669]/15 dark:border-emerald-200/18 dark:bg-[#081712]/90 dark:text-emerald-50 dark:placeholder:text-emerald-100/40 dark:focus:border-emerald-400"
+                placeholder="ক্লাবের নাম বা জেলা লিখুন (Dhaka / ঢাকা)…"
+                className="min-h-[46px] w-full rounded-2xl border border-[#10231C]/12 bg-white/95 pl-10 pr-10 text-sm text-[#10231C] transition-shadow placeholder:text-[#47635A]/55 focus:border-[#059669] focus:outline-none focus:ring-4 focus:ring-[#059669]/15 dark:border-emerald-200/18 dark:bg-[#081712]/90 dark:text-emerald-50 dark:placeholder:text-emerald-100/40 dark:focus:border-emerald-400"
               />
+              {searchText && (
+                <button
+                  type="button"
+                  onClick={() => setSearchText('')}
+                  aria-label="খোঁজ মুছুন"
+                  className="absolute right-2.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full bg-slate-100 text-[#47635A] hover:bg-slate-200 dark:bg-white/10 dark:text-emerald-100"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
             </div>
             <select
               value={districtFilter}
@@ -473,13 +487,28 @@ export function JoinClubPage({ embedded = false }: { embedded?: boolean }) {
               ))}
             </div>
           ) : filteredClubs.length === 0 ? (
-            <div className="space-y-3 rounded-2xl border border-dashed border-[#10231C]/15 px-4 py-6 text-center text-xs text-[#47635A] dark:border-emerald-200/18 dark:text-emerald-100/65">
+            <div className="space-y-3 rounded-2xl border border-[#10231C]/12 bg-white/90 px-4 py-6 text-center text-sm font-semibold text-[#10231C] dark:border-emerald-200/18 dark:bg-[#081712]/80 dark:text-emerald-50">
               <p>
-                {clubs.length > 0 && joinableClubs.length === 0 && !searchText && !districtFilter
-                  ? 'আপনি ইতিমধ্যেই তালিকাভুক্ত সব ক্লাবের সদস্য।'
-                  : 'যোগ দেওয়ার মতো কোনো ক্লাব পাওয়া যায়নি।'}
+                {searchText.trim() || districtFilter
+                  ? 'কোনো ফলাফল পাওয়া যায়নি'
+                  : clubs.length > 0 && joinableClubs.length === 0
+                    ? 'আপনি ইতিমধ্যেই তালিকাভুক্ত সব ক্লাবের সদস্য।'
+                    : 'যোগ দেওয়ার মতো কোনো ক্লাব পাওয়া যায়নি।'}
               </p>
-              {clubs.length > 0 && joinableClubs.length === 0 && memberClubIds.size > 0 && (
+              {(searchText.trim() || districtFilter) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchText('');
+                    setDistrictFilter('');
+                  }}
+                  className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-[#10231C]/12 bg-white px-4 text-xs font-semibold text-[#10231C] hover:bg-[#F3F6F5] dark:border-emerald-200/18 dark:bg-white/10 dark:text-emerald-50"
+                >
+                  <X className="h-3.5 w-3.5" />
+                  <span>খোঁজ মুছুন</span>
+                </button>
+              )}
+              {clubs.length > 0 && joinableClubs.length === 0 && !searchText.trim() && !districtFilter && memberClubIds.size > 0 && (
                 <button
                   type="button"
                   onClick={() => enterClub(Array.from(memberClubIds)[0])}
@@ -514,7 +543,9 @@ export function JoinClubPage({ embedded = false }: { embedded?: boolean }) {
                         </div>
                       )}
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold text-[#10231C] dark:text-white">{c.clubNameBn}</p>
+                        <p className="truncate text-sm font-semibold text-[#10231C] dark:text-white">
+                          <SearchHighlightText text={c.clubNameBn} query={searchText} />
+                        </p>
                         <p className="truncate text-xs text-[#47635A] dark:text-emerald-100/65">
                           {c.district || 'বাংলাদেশ'}
                           {c.clubType ? ` · ${CLUB_TYPE_LABELS[c.clubType] || 'ক্লাব'}` : ''}

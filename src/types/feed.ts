@@ -114,7 +114,6 @@ export const REPORT_CATALOG: ReportTypeCatalogMeta[] = [
     iconName: 'wallet',
     defaultChartKind: 'bar',
     moduleKey: 'funds',
-    altModuleKeys: ['finance'],
     allowedRoles: ['president', 'cashier'],
     isFinancialPrivate: true,
     supportsPeriod: true,
@@ -125,9 +124,8 @@ export const REPORT_CATALOG: ReportTypeCatalogMeta[] = [
     title: 'সাপ্তাহিক রিপোর্ট',
     iconName: 'calendar-range',
     defaultChartKind: 'line',
-    moduleKey: 'finance',
-    altModuleKeys: ['funds', 'notices'],
-    allowedRoles: ['president', 'cashier', 'general_secretary'],
+    moduleKey: 'notices',
+    allowedRoles: ['president', 'general_secretary'],
     isFinancialPrivate: true,
     supportsPeriod: true,
     defaultPeriodMode: 'this_week',
@@ -149,7 +147,6 @@ export const REPORT_CATALOG: ReportTypeCatalogMeta[] = [
     iconName: 'arrow-up-down',
     defaultChartKind: 'bar',
     moduleKey: 'finance',
-    altModuleKeys: ['funds'],
     allowedRoles: ['president', 'cashier'],
     isFinancialPrivate: true,
     supportsPeriod: true,
@@ -161,8 +158,7 @@ export const REPORT_CATALOG: ReportTypeCatalogMeta[] = [
     iconName: 'heart-handshake',
     defaultChartKind: 'bar',
     moduleKey: 'funds',
-    altModuleKeys: ['finance', 'social'],
-    allowedRoles: ['president', 'cashier', 'general_secretary', 'social_welfare_secretary'],
+    allowedRoles: ['president', 'cashier'],
     isFinancialPrivate: false,
     supportsPeriod: true,
     defaultPeriodMode: 'this_month',
@@ -206,7 +202,7 @@ export const REPORT_CATALOG: ReportTypeCatalogMeta[] = [
     iconName: 'package',
     defaultChartKind: 'donut',
     moduleKey: 'inventory',
-    allowedRoles: ['president', 'sports_secretary', 'general_secretary'],
+    allowedRoles: ['president', 'sports_secretary'],
     isFinancialPrivate: false,
     supportsPeriod: false,
     defaultPeriodMode: 'this_month',
@@ -239,7 +235,6 @@ export const REPORT_CATALOG: ReportTypeCatalogMeta[] = [
     iconName: 'award',
     defaultChartKind: 'bar',
     moduleKey: 'members',
-    altModuleKeys: ['notices', 'settings'],
     allowedRoles: ['president', 'general_secretary'],
     isFinancialPrivate: false,
     supportsPeriod: true,
@@ -251,13 +246,7 @@ export const REPORT_CATALOG: ReportTypeCatalogMeta[] = [
     iconName: 'medal',
     defaultChartKind: 'bar',
     moduleKey: 'gallery',
-    altModuleKeys: ['sports', 'members'],
-    allowedRoles: [
-      'president',
-      'general_secretary',
-      'sports_secretary',
-      'social_welfare_secretary',
-    ],
+    allowedRoles: ['president'],
     isFinancialPrivate: false,
     supportsPeriod: true,
     defaultPeriodMode: 'this_year',
@@ -268,7 +257,6 @@ export const REPORT_CATALOG: ReportTypeCatalogMeta[] = [
     iconName: 'landmark',
     defaultChartKind: 'bar',
     moduleKey: 'finance',
-    altModuleKeys: ['funds'],
     allowedRoles: ['president', 'cashier'],
     isFinancialPrivate: true,
     supportsPeriod: true,
@@ -405,16 +393,13 @@ export function canPublishMonthlyReport(role?: string | null): boolean {
 export function canPublishReportType(
   role: string | undefined | null,
   reportType: ReportTypeKey,
-  accessCan?: (moduleKey: string, action: AccessAction) => boolean,
+  hasExplicitGrant?: (moduleKey: string, action: AccessAction) => boolean,
   isSuperAdmin = false,
 ): boolean {
   if (isSuperAdmin || role === 'president') return true;
   const meta = REPORT_CATALOG_MAP[reportType];
   if (!meta) return false;
   if (role && meta.allowedRoles.includes(role)) return true;
-  if (accessCan) {
-    if (accessCan(meta.moduleKey, 'create')) return true;
-    if (meta.altModuleKeys?.some((alt) => accessCan(alt, 'create'))) return true;
-  }
+  if (hasExplicitGrant && hasExplicitGrant(meta.moduleKey, 'create')) return true;
   return false;
 }

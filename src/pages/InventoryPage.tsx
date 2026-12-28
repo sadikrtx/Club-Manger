@@ -12,11 +12,14 @@ import {
   Search,
   ShoppingBag,
   User,
+  X,
 } from 'lucide-react';
 import { ItemFormSheet } from '../components/InventoryFormSheets';
+import { SearchHighlightText } from '../components/SearchHighlightText';
 import { SkeletonCards } from '../components/SkeletonCards';
 import { useInventory } from '../context/InventoryContext';
 import { formatDateUnified, toBanglaDigits } from '../lib/format';
+import { matchesAllWords } from '../lib/search';
 import {
   calculateOutQty,
   getItemConditionBadge,
@@ -93,7 +96,6 @@ export function InventoryPage({ onToast }: InventoryPageProps) {
   }, [issues]);
 
   const filteredItems = useMemo(() => {
-    const q = search.trim().toLowerCase();
     const list = items
       .filter((it) => (showArchived ? true : !it.archived))
       .filter((it) => {
@@ -104,17 +106,11 @@ export function InventoryPage({ onToast }: InventoryPageProps) {
         return it.category === filter;
       })
       .filter((it) => {
-        if (!q) return true;
+        if (!search.trim()) return true;
         const borrowers = (openIssuesByItem.get(it.id) || [])
           .map((i) => i.memberName)
-          .join(' ')
-          .toLowerCase();
-        return (
-          it.name.toLowerCase().includes(q) ||
-          it.category.toLowerCase().includes(q) ||
-          it.location.toLowerCase().includes(q) ||
-          borrowers.includes(q)
-        );
+          .join(' ');
+        return matchesAllWords([it.name, it.category, it.location, borrowers], search);
       });
 
     if (sort === 'recent') {
@@ -211,6 +207,16 @@ export function InventoryPage({ onToast }: InventoryPageProps) {
               placeholder="জিনিসের নাম বা জায়গা খুঁজুন…"
               className="w-full min-w-0 bg-transparent text-sm text-[#10231C] placeholder:text-[#47635A]/65 focus:outline-none"
             />
+            {search && (
+              <button
+                type="button"
+                onClick={() => updateParam('q', '')}
+                aria-label="খোঁজ মুছুন"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[#47635A] hover:bg-slate-200"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
           <button
             type="button"
@@ -262,20 +268,33 @@ export function InventoryPage({ onToast }: InventoryPageProps) {
               <Package className="h-4.5 w-4.5" />
             </span>
             <p className="truncate text-sm font-semibold text-[#10231C]">
-              {items.length === 0
-                ? 'এখনো কোনো জিনিসপত্র যুক্ত হয়নি'
-                : 'এই ফিল্টারে কোনো জিনিস নেই'}
+              {search.trim()
+                ? 'কোনো ফলাফল পাওয়া যায়নি'
+                : items.length === 0
+                  ? 'এখনো কোনো জিনিসপত্র যুক্ত হয়নি'
+                  : 'এই ফিল্টারে কোনো জিনিস নেই'}
             </p>
           </div>
-          {canEditInventory && items.length === 0 && (
+          {search.trim() ? (
             <button
               type="button"
-              onClick={() => setAddOpen(true)}
-              className="tap-scale inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-xl bg-[#065F46] px-4 text-xs font-semibold text-white whitespace-nowrap hover:bg-[#054d39]"
+              onClick={() => updateParam('q', '')}
+              className="tap-scale inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-xl border border-[#10231C]/12 bg-white px-4 text-xs font-semibold text-[#10231C] whitespace-nowrap hover:bg-[#F3F6F5]"
             >
-              <Plus className="h-4 w-4" />
-              <span>নতুন জিনিস</span>
+              <X className="h-3.5 w-3.5" />
+              <span>খোঁজ মুছুন</span>
             </button>
+          ) : (
+            canEditInventory && items.length === 0 && (
+              <button
+                type="button"
+                onClick={() => setAddOpen(true)}
+                className="tap-scale inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-xl bg-[#065F46] px-4 text-xs font-semibold text-white whitespace-nowrap hover:bg-[#054d39]"
+              >
+                <Plus className="h-4 w-4" />
+                <span>নতুন জিনিস</span>
+              </button>
+            )
           )}
         </div>
       ) : (
@@ -357,7 +376,7 @@ export function InventoryPage({ onToast }: InventoryPageProps) {
                 <div className="flex flex-1 flex-col gap-2.5 p-3.5">
                   <div>
                     <h2 className="line-clamp-1 text-[15px] font-bold text-[#10231C]">
-                      {it.name}
+                      <SearchHighlightText text={it.name} query={search} />
                     </h2>
                     {it.location && (
                       <p className="mt-0.5 flex items-center gap-1 truncate text-[11px] text-[#47635A]">

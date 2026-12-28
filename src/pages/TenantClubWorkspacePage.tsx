@@ -73,6 +73,18 @@ import { TabSkeleton } from '../components/AppLoading';
 import { BottomSheet } from '../components/BottomSheet';
 import { BrandMark } from '../components/BrandMark';
 import { ClubInviteTools } from '../components/ClubInviteTools';
+import { SearchHighlightText } from '../components/SearchHighlightText';
+import {
+  formatCanonicalMemberId,
+  getBloodSearchTerms,
+  getRoleSearchTerms,
+  matchesAllWords,
+} from '../lib/search';
+import {
+  ClubChatExternalButtons,
+  ClubQuickLinksCard,
+  ClubQuickLinksRow,
+} from '../components/ClubQuickLinks';
 import { ChatSeenBySheet } from '../components/ChatSeenBySheet';
 import { ClubSwitcher } from '../components/ClubSwitcher';
 import { MemberSocialIcons, MemberSocialLinksList } from '../components/MemberSocialIcons';
@@ -2062,6 +2074,8 @@ export function TenantClubWorkspacePage() {
                 </button>
               </div>
 
+              <ClubQuickLinksRow clubId={activeClub.id} className="mt-3" />
+
               {/* Club-scoped instant search */}
               <div className="relative mt-4">
                 <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#47635A]" />
@@ -2084,32 +2098,46 @@ export function TenantClubWorkspacePage() {
                 )}
               </div>
               {clubSearchQuery.trim() && (() => {
-                const q = clubSearchQuery.trim().toLowerCase();
+                const q = clubSearchQuery.trim();
                 const hitMembers = isCommitteeView
-                  ? members.filter(
-                      (m) =>
-                        m.name.toLowerCase().includes(q) ||
-                        (m.mobile || '').includes(q) ||
-                        (m.memberNumber || '').toLowerCase().includes(q),
+                  ? members.filter((m) =>
+                      matchesAllWords(
+                        [
+                          m.name,
+                          m.mobile || '',
+                          m.memberNumber || '',
+                          formatCanonicalMemberId(m.memberNumber),
+                          m.email || '',
+                          getBloodSearchTerms(m.bloodGroup),
+                          (ROLE_META[m.role] || ROLE_META[ClubRole.MEMBER]).label,
+                          getRoleSearchTerms(m.role),
+                        ],
+                        q,
+                      ),
                     )
                   : [];
-                const hitNotices = notices.filter(
-                  (n) =>
-                    (n.title || '').toLowerCase().includes(q) ||
-                    (n.body || '').toLowerCase().includes(q),
+                const hitNotices = notices.filter((n) =>
+                  matchesAllWords([n.title || '', n.body || ''], q),
                 );
                 const hitEntries = canViewClubFinance
-                  ? entries.filter(
-                      (en) =>
-                        (en.category || '').toLowerCase().includes(q) ||
-                        (en.note || '').toLowerCase().includes(q),
+                  ? entries.filter((en) =>
+                      matchesAllWords([en.category || '', en.note || ''], q),
                     )
                   : [];
                 const totalHits = hitMembers.length + hitNotices.length + hitEntries.length;
                 return (
                   <div className="mt-2.5 rounded-2xl border border-emerald-200 bg-white/95 p-3.5 text-xs space-y-2.5 shadow-sm">
                     {totalHits === 0 ? (
-                      <p className="text-[#47635A]">"{clubSearchQuery.trim()}"-এর সাথে {activeClub.nameBn}-এ কোনো তথ্য মেলেনি।</p>
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="font-semibold text-[#10231C]">কোনো ফলাফল পাওয়া যায়নি</p>
+                        <button
+                          type="button"
+                          onClick={() => setClubSearchQuery('')}
+                          className="rounded-lg border border-[#10231C]/12 px-2.5 py-1 text-[11px] font-semibold text-[#10231C] hover:bg-[#F3F6F5]"
+                        >
+                          খোঁজ মুছুন
+                        </button>
+                      </div>
                     ) : (
                       <>
                         {hitMembers.length > 0 && (
@@ -2122,8 +2150,12 @@ export function TenantClubWorkspacePage() {
                                 onClick={() => selectTab('members')}
                                 className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left hover:bg-emerald-50"
                               >
-                                <span className="font-semibold text-[#10231C]">{m.name}</span>
-                                <span className="text-[11px] text-[#47635A]">{m.memberNumber}</span>
+                                <span className="font-semibold text-[#10231C]">
+                                  <SearchHighlightText text={m.name} query={q} />
+                                </span>
+                                <span className="text-[11px] tabular-nums text-[#47635A]">
+                                  {formatCanonicalMemberId(m.memberNumber)}
+                                </span>
                               </button>
                             ))}
                           </div>
@@ -2138,7 +2170,7 @@ export function TenantClubWorkspacePage() {
                                 onClick={() => selectTab('notices')}
                                 className="block w-full truncate rounded-lg px-2 py-1.5 text-left font-medium text-[#10231C] hover:bg-emerald-50"
                               >
-                                {n.title}
+                                <SearchHighlightText text={n.title} query={q} />
                               </button>
                             ))}
                           </div>
@@ -2370,7 +2402,7 @@ export function TenantClubWorkspacePage() {
                   <article className="list-card rounded-[22px] p-4">
                     <p className="text-xs font-semibold text-[#47635A]">আমার সদস্য নম্বর</p>
                     <p className="mt-1 text-xl font-extrabold tabular-nums text-[#065F46]">
-                      {myTenantMember?.memberNumber || activeMembership?.memberNumber || 'সক্রিয়'}
+                      {formatCanonicalMemberId(myTenantMember?.memberNumber || activeMembership?.memberNumber) || 'সক্রিয়'}
                     </p>
                   </article>
                   <article className="list-card rounded-[22px] p-4">
@@ -2565,6 +2597,7 @@ export function TenantClubWorkspacePage() {
         {/* MEMBERS TAB */}
         {visibleTab === 'members' && canSeeTenantTab('members', effectiveRole, isCommitteeView) && (
           <div className="space-y-4">
+            <ClubQuickLinksRow clubId={activeClub.id} compact />
             {limitReached && canManageMembers && (
               <div className="flex flex-col gap-2 rounded-2xl border border-amber-300 bg-amber-50 p-4 sm:flex-row sm:items-center sm:justify-between">
                 <p className="text-sm font-semibold text-amber-950">
@@ -2782,7 +2815,7 @@ export function TenantClubWorkspacePage() {
                                 {rm.label}
                               </span>
                               <span className="text-[11px] font-bold tabular-nums text-[#065F46]">
-                                {m.memberNumber}
+                                {formatCanonicalMemberId(m.memberNumber)}
                               </span>
                             </div>
                             {!presence.online && presence.lastActiveLabel && (
@@ -2868,6 +2901,7 @@ export function TenantClubWorkspacePage() {
             canCreatePost={clubAccess.can('feed', 'create')}
             canManagePosts={clubAccess.can('feed', 'edit') || clubAccess.can('feed', 'approve')}
             accessCan={(mod, act) => clubAccess.can(mod, act)}
+            hasExplicitGrant={(mod, act) => clubAccess.hasExplicitGrant(mod, act)}
             buildMonthlyReport={(month) =>
               buildTenantMonthlyReport(
                 month,
@@ -3231,18 +3265,29 @@ export function TenantClubWorkspacePage() {
           visibleTab === 'publicPage' ||
           visibleTab === 'help') &&
           canSeeTenantTab(visibleTab, effectiveRole, isCommitteeView) && (
-            <TenantClubProfileAndToolsSection
-              mode={visibleTab}
-              club={activeClub}
-              uid={firebaseUser.uid}
-              userName={currentUserName}
-              userRole={effectiveRole}
-              isReadOnly={isReadOnly}
-              members={members}
-              qrDataUrl={myQrDataUrl}
-              onSelectTab={selectTab}
-              showNotice={showNotice}
-            />
+            <div className="space-y-4">
+              {visibleTab === 'clubProfile' && (
+                <ClubQuickLinksCard
+                  clubId={activeClub.id}
+                  slug={activeClub.slug}
+                  updatedBy={firebaseUser.uid}
+                  canEdit={!isReadOnly && (isPresident || clubAccess.can('settings', 'edit'))}
+                  onNotice={showNotice}
+                />
+              )}
+              <TenantClubProfileAndToolsSection
+                mode={visibleTab}
+                club={activeClub}
+                uid={firebaseUser.uid}
+                userName={currentUserName}
+                userRole={effectiveRole}
+                isReadOnly={isReadOnly}
+                members={members}
+                qrDataUrl={myQrDataUrl}
+                onSelectTab={selectTab}
+                showNotice={showNotice}
+              />
+            </div>
           )}
 
         {/* NOTICES & MEETINGS TAB */}
@@ -3409,6 +3454,7 @@ export function TenantClubWorkspacePage() {
                 </div>
               )}
             </div>
+            <ClubChatExternalButtons clubId={activeClub.id} className="mt-2" />
             <div
               ref={setTenantChatScrollEl}
               className="flex-1 space-y-2.5 overflow-y-auto py-3"
@@ -3855,6 +3901,15 @@ export function TenantClubWorkspacePage() {
               </div>
             )}
 
+            {/* Club Quick Links Editor/Viewer */}
+            <ClubQuickLinksCard
+              clubId={activeClub.id}
+              slug={activeClub.slug}
+              updatedBy={firebaseUser.uid}
+              canEdit={!isReadOnly && (isPresident || clubAccess.can('settings', 'edit'))}
+              onNotice={showNotice}
+            />
+
             {/* Online Status Privacy Toggle */}
             <div className="glass-surface flex items-center justify-between gap-3 rounded-2xl p-4">
               <span className="text-sm font-bold text-[#10231C]">অনলাইন অবস্থা দেখান</span>
@@ -3967,7 +4022,7 @@ export function TenantClubWorkspacePage() {
         title={selectedTenantMember?.name || 'সদস্যের তথ্য'}
         subtitle={
           selectedTenantMember
-            ? `${(ROLE_META[selectedTenantMember.role] || ROLE_META[ClubRole.MEMBER]).label} · ${selectedTenantMember.memberNumber}`
+            ? `${(ROLE_META[selectedTenantMember.role] || ROLE_META[ClubRole.MEMBER]).label} · ${formatCanonicalMemberId(selectedTenantMember.memberNumber)}`
             : undefined
         }
         footer={

@@ -75,7 +75,9 @@ import {
   type PendingChatMessage,
   type ReplyDraft,
 } from '../types/chat';
+import { ClubChatExternalButtons } from '../components/ClubQuickLinks';
 import { ClubRole, MemberStatus } from '../types/club';
+import { OWNER_CLUB_ID } from '../types/platform';
 
 interface ChatRoomPageProps {
   onToast: (type: 'success' | 'error', text: string) => void;
@@ -894,6 +896,8 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
             )}
           </div>
         </div>
+
+        <ClubChatExternalButtons clubId={OWNER_CLUB_ID} className="mt-2" />
 
         {/* Mobile Room Switcher for Committee Members (remembered on /chat) */}
         {isCommittee && (

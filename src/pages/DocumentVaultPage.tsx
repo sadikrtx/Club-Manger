@@ -10,6 +10,7 @@ import {
   Plus,
   Search,
   Upload,
+  X,
 } from 'lucide-react';
 import {
   addDoc,
@@ -23,6 +24,7 @@ import {
   where,
   type Timestamp,
 } from 'firebase/firestore';
+import { matchesAllWords } from '../lib/search';
 import { BottomSheet } from '../components/BottomSheet';
 import { EmptyState } from '../components/DesignSystem';
 import { db } from '../lib/firebase';
@@ -133,18 +135,20 @@ export function DocumentVaultPage({ onToast }: DocumentVaultPageProps) {
   }, [effectiveClubId]);
 
   const visibleDocs = useMemo(() => {
-    const q = search.trim().toLowerCase();
     return docs.filter((item) => {
       if (!isCommittee && item.visibility === 'committee') return false;
       if (!showArchived && item.archived) return false;
       if (showArchived && !item.archived) return false;
       if (catFilter !== 'all' && item.category !== catFilter) return false;
-      if (q) {
-        return (
-          item.title.toLowerCase().includes(q) ||
-          item.description.toLowerCase().includes(q) ||
-          (item.versionLabel || '').toLowerCase().includes(q) ||
-          (CATEGORY_LABELS[item.category] || '').toLowerCase().includes(q)
+      if (search.trim()) {
+        return matchesAllWords(
+          [
+            item.title,
+            item.description,
+            item.versionLabel || '',
+            CATEGORY_LABELS[item.category] || '',
+          ],
+          search,
         );
       }
       return true;
@@ -324,8 +328,18 @@ export function DocumentVaultPage({ onToast }: DocumentVaultPageProps) {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="নথি খুঁজুন…"
-                className="min-h-[40px] w-full rounded-xl border border-[#10231C]/12 bg-white pl-10 pr-4 text-sm text-[#10231C]"
+                className="min-h-[40px] w-full rounded-xl border border-[#10231C]/12 bg-white pl-10 pr-9 text-sm text-[#10231C]"
               />
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => setSearch('')}
+                  aria-label="খোঁজ মুছুন"
+                  className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-[#47635A] hover:bg-slate-100"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
             </div>
             <select
               value={catFilter}
@@ -375,9 +389,27 @@ export function DocumentVaultPage({ onToast }: DocumentVaultPageProps) {
       {visibleDocs.length === 0 ? (
         <EmptyState
           icon={FileText}
-          title={showArchived ? 'আর্কাইভে কোনো নথি নেই' : 'কোনো নথি নেই'}
-          ctaLabel={isCommittee && !showArchived ? 'নতুন নথি' : undefined}
-          onCtaClick={isCommittee && !showArchived ? () => openCreateModal('constitution') : undefined}
+          title={
+            search.trim()
+              ? 'কোনো ফলাফল পাওয়া যায়নি'
+              : showArchived
+                ? 'আর্কাইভে কোনো নথি নেই'
+                : 'কোনো নথি নেই'
+          }
+          ctaLabel={
+            search.trim()
+              ? 'খোঁজ মুছুন'
+              : isCommittee && !showArchived
+                ? 'নতুন নথি'
+                : undefined
+          }
+          onCtaClick={
+            search.trim()
+              ? () => setSearch('')
+              : isCommittee && !showArchived
+                ? () => openCreateModal('constitution')
+                : undefined
+          }
         />
       ) : (
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">

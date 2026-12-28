@@ -8,6 +8,7 @@ import {
   Plus,
   Search,
   Trash2,
+  X,
 } from 'lucide-react';
 import {
   collection,
@@ -23,6 +24,7 @@ import {
 import { BottomSheet } from '../components/BottomSheet';
 import { EmptyState } from '../components/DesignSystem';
 import { db } from '../lib/firebase';
+import { matchesAllWords } from '../lib/search';
 import { useAuth } from '../context/AuthContext';
 import { useRoleView } from '../context/RoleViewContext';
 import { usePlatform } from '../context/PlatformContext';
@@ -104,15 +106,12 @@ export function AlumniDirectoryPage({ onToast }: AlumniDirectoryPageProps) {
   );
 
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
     return alumni.filter((a) => {
       if (batchFilter !== 'all' && a.batchYear !== batchFilter) return false;
-      if (!q) return true;
-      return (
-        a.name.toLowerCase().includes(q) ||
-        a.profession.toLowerCase().includes(q) ||
-        a.city.toLowerCase().includes(q) ||
-        a.batchYear.includes(q)
+      if (!search.trim()) return true;
+      return matchesAllWords(
+        [a.name, a.profession, a.city, a.batchYear],
+        search,
       );
     });
   }, [alumni, search, batchFilter]);
@@ -183,8 +182,18 @@ export function AlumniDirectoryPage({ onToast }: AlumniDirectoryPageProps) {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="নাম, পেশা বা শহর খুঁজুন…"
-                className="min-h-[40px] w-full rounded-xl border border-[#10231C]/12 bg-white pl-10 pr-4 text-sm"
+                className="min-h-[40px] w-full rounded-xl border border-[#10231C]/12 bg-white pl-10 pr-9 text-sm"
               />
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => setSearch('')}
+                  aria-label="খোঁজ মুছুন"
+                  className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-[#47635A] hover:bg-slate-100"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
             </div>
             <select
               value={batchFilter}
@@ -226,9 +235,9 @@ export function AlumniDirectoryPage({ onToast }: AlumniDirectoryPageProps) {
       {filtered.length === 0 ? (
         <EmptyState
           icon={GraduationCap}
-          title="কোনো প্রাক্তন সদস্য নেই"
-          ctaLabel={isCommittee ? 'প্রাক্তন সদস্য যোগ করুন' : undefined}
-          onCtaClick={isCommittee ? () => setFormOpen(true) : undefined}
+          title={search.trim() ? 'কোনো ফলাফল পাওয়া যায়নি' : 'কোনো প্রাক্তন সদস্য নেই'}
+          ctaLabel={search.trim() ? 'খোঁজ মুছুন' : isCommittee ? 'প্রাক্তন সদস্য যোগ করুন' : undefined}
+          onCtaClick={search.trim() ? () => setSearch('') : isCommittee ? () => setFormOpen(true) : undefined}
         />
       ) : (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">

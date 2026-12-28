@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { History, Search, ShieldAlert } from 'lucide-react';
+import { History, Search, ShieldAlert, X } from 'lucide-react';
 import {
   collection,
   limit,
@@ -14,6 +14,7 @@ import { useRoleView } from '../context/RoleViewContext';
 import { useFinance } from '../context/FinanceContext';
 import { formatTimestampBnEn } from '../lib/finance';
 import { ROLE_META } from '../lib/roles';
+import { matchesAllWords } from '../lib/search';
 import { COMMITTEE_ROLES, ClubRole } from '../types/club';
 
 interface AuditRow {
@@ -104,14 +105,10 @@ export function AuditLogPage() {
   }, [clubLogs, financeAudits]);
 
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
     return combinedLogs.filter((row) => {
       if (catFilter !== 'all' && row.category !== catFilter) return false;
-      if (q) {
-        return (
-          row.summary.toLowerCase().includes(q) ||
-          row.actorName.toLowerCase().includes(q)
-        );
+      if (search.trim()) {
+        return matchesAllWords([row.summary, row.actorName], search);
       }
       return true;
     });
@@ -152,8 +149,18 @@ export function AuditLogPage() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="বিবরণ বা নাম খুঁজুন…"
-              className="min-h-[48px] w-full rounded-xl border border-[#10231C]/12 bg-white pl-10 pr-4 text-sm"
+              className="min-h-[48px] w-full rounded-xl border border-[#10231C]/12 bg-white pl-10 pr-10 text-sm"
             />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch('')}
+                aria-label="খোঁজ মুছুন"
+                className="absolute right-2.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-[#47635A] hover:bg-slate-100"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
           <select
             value={catFilter}
@@ -171,9 +178,21 @@ export function AuditLogPage() {
 
       <section className="list-card rounded-[24px] divide-y divide-[#10231C]/8 px-5">
         {filtered.length === 0 ? (
-          <p className="py-10 text-center text-sm text-[#47635A]">
-            কোনো অডিট রেকর্ড পাওয়া যায়নি।
-          </p>
+          <div className="space-y-2.5 py-10 text-center">
+            <p className="text-sm font-semibold text-[#10231C]">
+              {search.trim() ? 'কোনো ফলাফল পাওয়া যায়নি' : 'কোনো অডিট রেকর্ড পাওয়া যায়নি।'}
+            </p>
+            {search.trim() && (
+              <button
+                type="button"
+                onClick={() => setSearch('')}
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#10231C]/12 bg-white px-4 text-xs font-semibold text-[#10231C] hover:bg-[#F3F6F5]"
+              >
+                <X className="h-3.5 w-3.5" />
+                <span>খোঁজ মুছুন</span>
+              </button>
+            )}
+          </div>
         ) : (
           filtered.map((row) => {
             const roleLabel =

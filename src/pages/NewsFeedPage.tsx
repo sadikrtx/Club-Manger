@@ -120,6 +120,7 @@ function OwnerFeedReportBridge({
       canCreatePost={clubAccess.can('feed', 'create')}
       canManagePosts={clubAccess.can('feed', 'edit') || clubAccess.can('feed', 'approve')}
       accessCan={clubAccess.can}
+      hasExplicitGrant={clubAccess.hasExplicitGrant}
       buildMonthlyReport={buildMonthlyReport}
       loadReportDataset={loadReportDataset}
     />
@@ -198,6 +199,7 @@ export function NewsFeedPage({ standalone = false }: { standalone?: boolean }) {
           userRole={feedRole}
           isSuperAdmin={isSuperAdmin}
           accessCan={fallbackAccess.can}
+          hasExplicitGrant={fallbackAccess.hasExplicitGrant}
           loadReportDataset={
             feedClubId ? () => loadClubReportDataset({ clubId: feedClubId }) : undefined
           }

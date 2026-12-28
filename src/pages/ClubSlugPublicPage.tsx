@@ -22,6 +22,7 @@ import { doc, getDoc } from 'firebase/firestore';
 import { AuthDesktopShell } from '../components/AuthDesktopShell';
 import { BrandMark } from '../components/BrandMark';
 import { BottomSheet } from '../components/BottomSheet';
+import { PublicClubFacebookLinks } from '../components/ClubQuickLinks';
 import { SkeletonCards } from '../components/SkeletonCards';
 import { useAuth } from '../context/AuthContext';
 import { usePlatform } from '../context/PlatformContext';
@@ -48,6 +49,7 @@ interface PublicClubSnapshot {
   gallery?: Array<{ title: string; imageUrl: string }>;
   achievements?: Array<{ title: string; recipientName: string; awardedDate: string }>;
   sponsors?: Array<{ name: string; logoDataUrl?: string }>;
+  publicSocialLinks?: { facebookPage?: string; facebookGroup?: string };
 }
 
 /**
@@ -414,6 +416,8 @@ export function ClubSlugPublicPage() {
                 <span>WhatsApp</span>
               </a>
             </div>
+
+            <PublicClubFacebookLinks links={snapshot?.publicSocialLinks} />
           </div>
         </section>
 

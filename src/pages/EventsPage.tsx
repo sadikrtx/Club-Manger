@@ -6,6 +6,7 @@ import { SkeletonCards } from '../components/SkeletonCards';
 import { useEvents } from '../context/EventsContext';
 import { formatMeetingDateTimeBnEn } from '../lib/datetime';
 import { formatMoney } from '../lib/finance';
+import { matchesAllWords } from '../lib/search';
 import {
   EVENT_STATUS_META,
   EVENT_TYPE_META,
@@ -55,7 +56,6 @@ export function EventsPage({ onToast }: EventsPageProps) {
   }, [searchParams, setSearchParams, canManageEvents]);
 
   const filtered = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
     return events.filter((ev) => {
       const eff = getEffectiveEventStatus(ev);
       if (segment === 'upcoming') {
@@ -63,11 +63,10 @@ export function EventsPage({ onToast }: EventsPageProps) {
       } else if (segment === 'completed') {
         if (eff !== EventStatus.COMPLETED && eff !== EventStatus.CANCELLED) return false;
       }
-      if (!q) return true;
-      return (
-        ev.name.toLowerCase().includes(q) ||
-        ev.place.toLowerCase().includes(q) ||
-        EVENT_TYPE_META[ev.type].label.toLowerCase().includes(q)
+      if (!searchQuery.trim()) return true;
+      return matchesAllWords(
+        [ev.name, ev.place, EVENT_TYPE_META[ev.type].label],
+        searchQuery,
       );
     });
   }, [events, segment, searchQuery]);
@@ -161,9 +160,20 @@ export function EventsPage({ onToast }: EventsPageProps) {
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F3F6F5] text-[#065F46]">
               <CalendarHeart className="h-4 w-4" />
             </span>
-            <p className="text-sm font-bold text-[#10231C]">কোনো অনুষ্ঠান নেই</p>
+            <p className="text-sm font-bold text-[#10231C]">
+              {searchQuery.trim() ? 'কোনো ফলাফল পাওয়া যায়নি' : 'কোনো অনুষ্ঠান নেই'}
+            </p>
           </div>
-          {canManageEvents && !searchQuery && (
+          {searchQuery.trim() ? (
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              className="inline-flex min-h-[36px] items-center justify-center gap-1 rounded-lg border border-[#10231C]/12 bg-white px-3.5 text-xs font-bold text-[#10231C] hover:bg-[#F3F6F5]"
+            >
+              <X className="h-3.5 w-3.5" />
+              <span>খোঁজ মুছুন</span>
+            </button>
+          ) : canManageEvents && (
             <button
               type="button"
               onClick={() => setFormOpen(true)}
