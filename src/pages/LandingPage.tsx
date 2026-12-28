@@ -6,6 +6,7 @@ import {
   CalendarCheck,
   Check,
   ChevronDown,
+  Eye,
   HeartHandshake,
   Images,
   Lock,
@@ -424,8 +425,8 @@ export function LandingPage({ initialSection }: LandingPageProps) {
             {platformSettings.heroSubtitle}
           </p>
 
-          {/* Single Dominant Primary Action + Quiet Secondary Link */}
-          <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:items-center">
+          {/* Single Dominant Primary Action + Quiet Secondary Links */}
+          <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
             <Link
               to="/login"
               className="tap-scale inline-flex min-h-[50px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[#059669] px-6 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#065F46] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#059669] focus-visible:ring-offset-2"
@@ -441,6 +442,15 @@ export function LandingPage({ initialSection }: LandingPageProps) {
               <Users className="h-4 w-4 shrink-0 text-[#059669] dark:text-emerald-400" aria-hidden="true" />
               <span>ক্লাবে যোগ দিন</span>
             </Link>
+            {platformSettings.demoEnabled !== false && (
+              <Link
+                to="/demo"
+                className="tap-scale inline-flex min-h-[50px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-[#059669]/35 bg-[#ECFDF5] px-5 text-sm font-semibold text-[#065F46] transition-colors hover:bg-[#D1FAE5] dark:border-emerald-400/30 dark:bg-emerald-500/15 dark:text-emerald-200 dark:hover:bg-emerald-500/25"
+              >
+                <Eye className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>ডেমো দেখুন</span>
+              </Link>
+            )}
           </div>
 
           {/* Permanent Member-Free Assurance (unboxed quiet metadata line) */}

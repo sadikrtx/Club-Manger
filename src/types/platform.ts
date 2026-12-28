@@ -366,6 +366,9 @@ export interface PlatformSettings {
   crossPromoTitle: string;
   crossPromoText: string;
   crossPromoLink: string;
+  demoEnabled: boolean;
+  demoClubName: string;
+  demoResetAt: string;
   updatedBy: string;
   updatedAt?: Timestamp;
 }
@@ -422,6 +425,9 @@ export const DEFAULT_PLATFORM_SETTINGS: PlatformSettings = {
   crossPromoTitle: '',
   crossPromoText: '',
   crossPromoLink: '',
+  demoEnabled: true,
+  demoClubName: 'ডেমো ক্লাব',
+  demoResetAt: '',
   updatedBy: '',
 };
 

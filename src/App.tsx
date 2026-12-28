@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { AlertCircle, LogOut, ShieldOff, X } from 'lucide-react';
 import { AccessDeniedPage } from './components/AccessDeniedPage';
@@ -95,6 +95,7 @@ const PublicApplicationPage = lazy(() => import('./pages/PublicApplicationPage')
 const PublicVerifyIndexPage = lazy(() => import('./pages/PublicVerifyIndexPage').then((m) => ({ default: m.PublicVerifyIndexPage })));
 const PublicVerifyPage = lazy(() => import('./pages/PublicVerifyPage').then((m) => ({ default: m.PublicVerifyPage })));
 const CreateClubPage = lazy(() => import('./pages/CreateClubPage').then((m) => ({ default: m.CreateClubPage })));
+const DemoWorkspacePage = lazy(() => import('./pages/DemoWorkspacePage').then((m) => ({ default: m.DemoWorkspacePage })));
 const ClubSlugPublicPage = lazy(() => import('./pages/ClubSlugPublicPage').then((m) => ({ default: m.ClubSlugPublicPage })));
 const JoinClubPage = lazy(() => import('./pages/JoinClubPage').then((m) => ({ default: m.JoinClubPage })));
 const TenantClubWorkspacePage = lazy(() => import('./pages/TenantClubWorkspacePage').then((m) => ({ default: m.TenantClubWorkspacePage })));
@@ -362,6 +363,16 @@ function AppRoutes() {
   }
   if (path === '/create-club/register') {
     return <Navigate to={`/create-club${location.search}`} replace />;
+  }
+  if (path === '/demo' || path.startsWith('/demo/')) {
+    return (
+      <>
+        <Suspense fallback={<TabSkeleton />}>
+          <DemoWorkspacePage />
+        </Suspense>
+        <Toast toast={toast} onDismiss={() => setToast(null)} />
+      </>
+    );
   }
   if (path === '/create-club') {
     return (
@@ -902,6 +913,51 @@ function AppRoutes() {
   );
 }
 
+function resetScrollToTopInstant() {
+  try {
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
+  } catch {
+    window.scrollTo(0, 0);
+  }
+  document.documentElement.scrollTop = 0;
+  document.body.scrollTop = 0;
+  const mainEl = document.querySelector('main');
+  if (mainEl) {
+    mainEl.scrollTop = 0;
+  }
+}
+
+function ScrollToTop() {
+  const { pathname, hash } = useLocation();
+
+  useEffect(() => {
+    try {
+      if ('scrollRestoration' in window.history) {
+        window.history.scrollRestoration = 'manual';
+      }
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  useLayoutEffect(() => {
+    if (hash) return;
+    resetScrollToTopInstant();
+    const rafId = window.requestAnimationFrame(() => {
+      resetScrollToTopInstant();
+    });
+    const timerId = window.setTimeout(() => {
+      resetScrollToTopInstant();
+    }, 60);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.clearTimeout(timerId);
+    };
+  }, [pathname, hash]);
+
+  return null;
+}
+
 export default function App() {
   return (
     <ErrorBoundary>
@@ -910,6 +966,7 @@ export default function App() {
       <OfflineIndicator />
       <GlobalReportPrintPortal />
       <BrowserRouter>
+        <ScrollToTop />
         <AuthProvider>
           <SettingsProvider>
             <PlatformProvider>

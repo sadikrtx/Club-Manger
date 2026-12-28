@@ -346,6 +346,13 @@ export function AppShell({ children }: { children: ReactNode }) {
     setQuickAddOpen(false);
     setMobileFabOpen(false);
     setNotifOpen(false);
+    if (location.pathname !== '/more') {
+      try {
+        window.sessionStorage.setItem('cm_last_tool_route', location.pathname);
+      } catch {
+        /* ignore */
+      }
+    }
   }, [location.pathname]);
 
   const role = effectiveRole;
@@ -526,6 +533,9 @@ export function AppShell({ children }: { children: ReactNode }) {
       icon: MoreHorizontal,
       matchPrefixes: [
         '/more',
+        '/feed',
+        '/members',
+        '/finance',
         '/club',
         '/gallery',
         '/profile',
@@ -552,7 +562,6 @@ export function AppShell({ children }: { children: ReactNode }) {
         '/backup',
         '/assets',
         '/public-page',
-        '/calendar',
         '/tasks',
         '/fundraising',
         '/achievements',
@@ -1213,6 +1222,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                       <div key={`pin-${item.to}`} className="group flex items-center gap-0.5">
                         <NavLink
                           to={item.to}
+                          aria-current={active ? 'page' : undefined}
                           className={`tap-scale flex min-h-[33px] flex-1 min-w-0 items-center justify-between gap-2 rounded-xl px-2.5 text-[13px] font-semibold transition-colors ${
                             active
                               ? 'bg-[#059669] text-white'
@@ -1292,6 +1302,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                           <div key={item.to} className="group flex items-center gap-0.5">
                             <NavLink
                               to={item.to}
+                              aria-current={active ? 'page' : undefined}
                               className={`tap-scale flex min-h-[33px] flex-1 min-w-0 items-center justify-between gap-2 rounded-xl px-2.5 text-[13px] font-semibold transition-colors ${
                                 active
                                   ? 'bg-[#059669] text-white'
@@ -1819,6 +1830,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <NavLink
                 key={item.to}
                 to={item.to}
+                aria-current={active ? 'page' : undefined}
                 className={`tap-scale relative flex min-h-[48px] min-w-0 flex-col items-center justify-center rounded-full px-0.5 py-1 text-center transition-colors ${
                   active
                     ? 'bg-[#059669] text-white shadow-sm'
@@ -1857,6 +1869,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <NavLink
                 key={item.to}
                 to={item.to}
+                aria-current={active ? 'page' : undefined}
                 className={`tap-scale relative flex min-h-[48px] min-w-0 flex-col items-center justify-center rounded-full px-0.5 py-1 text-center transition-colors ${
                   active
                     ? 'bg-[#059669] text-white shadow-sm'

@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { LogIn, Mail } from 'lucide-react';
+import { Eye, LogIn, Mail } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
 import {
   AuthDesktopShell,
@@ -329,6 +329,18 @@ export function LoginPage() {
             />
           )}
         </div>
+
+        {platformSettings.demoEnabled !== false && (
+          <div className="mt-5 border-t border-[#10231C]/8 pt-4 dark:border-white/10">
+            <Link
+              to="/demo"
+              className="tap-scale flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-[#059669]/30 bg-[#ECFDF5] px-4 text-sm font-semibold text-[#065F46] transition-colors hover:bg-[#D1FAE5] dark:border-emerald-400/30 dark:bg-emerald-500/15 dark:text-emerald-200 dark:hover:bg-emerald-500/25"
+            >
+              <Eye className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>ডেমো দেখুন</span>
+            </Link>
+          </div>
+        )}
       </div>
     </AuthDesktopShell>
   );

@@ -8,6 +8,7 @@ import {
   Cake,
   CalendarDays,
   CalendarHeart,
+  Check,
   CheckSquare,
   ChevronRight,
   ClipboardCheck,
@@ -52,6 +53,7 @@ interface ToolTile {
   title: string;
   subtitle: string;
   icon: LucideIcon;
+  matchPrefixes?: string[];
   badge?: number;
   badgeTone?: 'emerald' | 'amber';
 }
@@ -120,6 +122,7 @@ export function MorePage() {
           title: 'নোটিশ ও সভা',
           subtitle: 'নোটিশ বোর্ড, সভার সময়সূচি ও কার্যবিবরণী',
           icon: Megaphone,
+          matchPrefixes: ['/notices', '/meetings'],
           badge: unreadNoticeCount,
           badgeTone: 'amber',
         },
@@ -351,6 +354,40 @@ export function MorePage() {
     }))
     .filter((g) => g.items.length > 0);
 
+  let lastToolRoute = '';
+  try {
+    lastToolRoute = window.sessionStorage.getItem('cm_last_tool_route') || '';
+  } catch {
+    lastToolRoute = '';
+  }
+
+  let activeToolTo: string | null = null;
+  let bestMatchLen = 0;
+  if (lastToolRoute && lastToolRoute !== '/more') {
+    for (const grp of visibleGroups) {
+      for (const it of grp.items) {
+        const prefixes = it.matchPrefixes || [it.to];
+        for (const prefix of prefixes) {
+          if (
+            (lastToolRoute === prefix || lastToolRoute.startsWith(`${prefix}/`)) &&
+            prefix.length > bestMatchLen
+          ) {
+            bestMatchLen = prefix.length;
+            activeToolTo = it.to;
+          }
+        }
+      }
+    }
+  }
+
+  const rememberToolRoute = (to: string) => {
+    try {
+      window.sessionStorage.setItem('cm_last_tool_route', to);
+    } catch {
+      /* ignore */
+    }
+  };
+
   return (
     <div className="space-y-6 pb-8">
       <p className="text-sm text-[#47635A]">
@@ -368,18 +405,37 @@ export function MorePage() {
               {group.items.map((item) => {
                 const Icon = item.icon;
                 const badge = item.badge ?? 0;
+                const active = activeToolTo === item.to;
                 return (
                   <Link
                     key={item.to}
                     to={item.to}
-                    className="tap-scale flex min-h-[64px] items-center justify-between gap-3 px-4 py-3 hover:bg-[#ECFDF5]/50"
+                    onClick={() => rememberToolRoute(item.to)}
+                    aria-current={active ? 'page' : undefined}
+                    className={`tap-scale flex min-h-[64px] items-center justify-between gap-3 px-4 py-3 transition-colors ${
+                      active
+                        ? 'border-l-4 border-[#059669] bg-[#ECFDF5] dark:bg-emerald-950/60'
+                        : 'hover:bg-[#ECFDF5]/50'
+                    }`}
                   >
                     <div className="flex min-w-0 items-center gap-3.5">
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#ECFDF5] text-[#065F46]">
+                      <div
+                        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+                          active
+                            ? 'bg-[#059669] text-white shadow-sm'
+                            : 'bg-[#ECFDF5] text-[#065F46]'
+                        }`}
+                      >
                         <Icon className="h-5 w-5" />
                       </div>
                       <div className="min-w-0">
-                        <p className="text-sm font-bold text-[#10231C]">{item.title}</p>
+                        <p
+                          className={`text-sm font-bold ${
+                            active ? 'text-[#065F46]' : 'text-[#10231C]'
+                          }`}
+                        >
+                          {item.title}
+                        </p>
                         <p className="text-xs text-[#47635A]">{item.subtitle}</p>
                       </div>
                     </div>
@@ -393,7 +449,13 @@ export function MorePage() {
                           {badge > 99 ? '99+' : badge}
                         </span>
                       )}
-                      <ChevronRight className="h-4 w-4 shrink-0 text-[#47635A]/60" />
+                      {active ? (
+                        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#059669] text-white">
+                          <Check className="h-3.5 w-3.5" />
+                        </span>
+                      ) : (
+                        <ChevronRight className="h-4 w-4 shrink-0 text-[#47635A]/60" />
+                      )}
                     </div>
                   </Link>
                 );
@@ -414,29 +476,55 @@ export function MorePage() {
               {group.items.map((item) => {
                 const Icon = item.icon;
                 const badge = item.badge ?? 0;
+                const active = activeToolTo === item.to;
                 return (
                   <Link
                     key={item.to}
                     to={item.to}
-                    className="list-card card-hover block rounded-[20px] p-4 hover:bg-[#ECFDF5]/40"
+                    onClick={() => rememberToolRoute(item.to)}
+                    aria-current={active ? 'page' : undefined}
+                    className={`list-card card-hover block rounded-[20px] p-4 transition-colors ${
+                      active
+                        ? '!border-[#059669]/45 !bg-[#ECFDF5]/85 ring-1 ring-[#059669]/25'
+                        : 'hover:bg-[#ECFDF5]/40'
+                    }`}
                   >
                     <div className="flex h-full flex-col justify-between gap-3">
                       <div className="flex items-start justify-between gap-2">
-                        <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#ECFDF5] text-[#065F46]">
+                        <div
+                          className={`flex h-11 w-11 items-center justify-center rounded-xl ${
+                            active
+                              ? 'bg-[#059669] text-white shadow-sm'
+                              : 'bg-[#ECFDF5] text-[#065F46]'
+                          }`}
+                        >
                           <Icon className="h-5 w-5" />
                         </div>
-                        {badge > 0 && (
-                          <span
-                            className={`min-w-[24px] rounded-full px-2 py-0.5 text-center text-xs font-bold tabular-nums text-white ${
-                              item.badgeTone === 'amber' ? 'bg-amber-600' : 'bg-[#059669]'
-                            }`}
-                          >
-                            {badge > 99 ? '99+' : badge}
-                          </span>
-                        )}
+                        <div className="flex items-center gap-1.5">
+                          {badge > 0 && (
+                            <span
+                              className={`min-w-[24px] rounded-full px-2 py-0.5 text-center text-xs font-bold tabular-nums text-white ${
+                                item.badgeTone === 'amber' ? 'bg-amber-600' : 'bg-[#059669]'
+                              }`}
+                            >
+                              {badge > 99 ? '99+' : badge}
+                            </span>
+                          )}
+                          {active && (
+                            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#059669] text-white">
+                              <Check className="h-3.5 w-3.5" />
+                            </span>
+                          )}
+                        </div>
                       </div>
                       <div>
-                        <p className="text-sm font-bold text-[#10231C]">{item.title}</p>
+                        <p
+                          className={`text-sm font-bold ${
+                            active ? 'text-[#065F46]' : 'text-[#10231C]'
+                          }`}
+                        >
+                          {item.title}
+                        </p>
                         <p className="mt-1 text-xs leading-relaxed text-[#47635A]">
                           {item.subtitle}
                         </p>

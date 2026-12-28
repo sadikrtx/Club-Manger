@@ -1900,6 +1900,8 @@ export function SuperAdminDashboardPage() {
           landingAboutTitle: settingsDraft.landingAboutTitle.trim(),
           landingAboutBody: settingsDraft.landingAboutBody.trim(),
           landingUpdateNote: settingsDraft.landingUpdateNote.trim(),
+          demoEnabled: settingsDraft.demoEnabled !== false,
+          demoClubName: (settingsDraft.demoClubName || '').trim() || 'ডেমো ক্লাব',
           updatedBy: firebaseUser?.uid || '',
           updatedAt: serverTimestamp(),
         },
@@ -1910,13 +1912,49 @@ export function SuperAdminDashboardPage() {
         'settings',
         'landing',
         settingsDraft.landingEnabled ? 'ল্যান্ডিং চালু' : 'ল্যান্ডিং বন্ধ',
-        `বিক্রয় মোড: ${nextSellMode ? 'চালু' : 'বন্ধ'}, প্রাইসিং: ${nextPricingVisible ? 'দৃশ্যমান' : 'লুকানো'}`,
+        `বিক্রয় মোড: ${nextSellMode ? 'চালু' : 'বন্ধ'}, প্রাইসিং: ${nextPricingVisible ? 'দৃশ্যমান' : 'লুকানো'}, ডেমো: ${settingsDraft.demoEnabled !== false ? 'চালু' : 'বন্ধ'}`,
       );
       await invalidateServerSeo();
       setLandingUnlock(false);
       notify('success', 'ল্যান্ডিং পেজ, বিক্রয় মোড ও কনটেন্ট সংরক্ষিত হয়েছে।');
     } catch {
       notify('error', 'ল্যান্ডিং সেটিংস সংরক্ষণ করা যায়নি।');
+    } finally {
+      setSavingSection(null);
+    }
+  };
+
+  const handleResetDemo = async () => {
+    setSavingSection('landing');
+    const nextResetAt = new Date().toISOString();
+    const nextClubName = (settingsDraft.demoClubName || '').trim() || 'ডেমো ক্লাব';
+    try {
+      await setDoc(
+        doc(db, 'platformSettings', 'public'),
+        {
+          demoResetAt: nextResetAt,
+          demoClubName: nextClubName,
+          demoEnabled: settingsDraft.demoEnabled !== false,
+          updatedBy: firebaseUser?.uid || '',
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true },
+      );
+      setSettingsDraft((p) => ({
+        ...p,
+        demoResetAt: nextResetAt,
+        demoClubName: nextClubName,
+      }));
+      await writeAudit(
+        'ডেমো ডেটা রিসেট',
+        'settings',
+        'demo',
+        nextClubName,
+        'ডেমো ক্লাবের নমুনা তথ্য রিসেট করা হয়েছে',
+      );
+      notify('success', 'ডেমো সফলভাবে রিসেট হয়েছে।');
+    } catch {
+      notify('error', 'ডেমো রিসেট করা যায়নি।');
     } finally {
       setSavingSection(null);
     }
@@ -4264,6 +4302,67 @@ export function SuperAdminDashboardPage() {
                       className="min-h-[40px] w-20 rounded-xl border border-[#10231C]/15 bg-white px-3 text-center text-sm font-bold tabular-nums text-[#10231C] dark:border-white/15 dark:bg-[#0D241B] dark:text-white"
                     />
                     <span className="text-[11px] font-semibold text-[#47635A] dark:text-slate-300">টি ক্লাব</span>
+                  </div>
+                </div>
+
+                {/* Public Demo Mode Controls */}
+                <div className="space-y-3 rounded-2xl border border-[#059669]/25 bg-[#F6FAF8] p-3.5 text-xs dark:border-emerald-400/20 dark:bg-white/[0.04]">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-bold text-[#10231C] dark:text-white">পাবলিক ডেমো মোড</span>
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${
+                          settingsDraft.demoEnabled !== false
+                            ? 'bg-emerald-100 text-[#065F46] dark:bg-emerald-500/20 dark:text-emerald-300'
+                            : 'bg-slate-200/80 text-[#47635A] dark:bg-white/10 dark:text-slate-300'
+                        }`}
+                      >
+                        {settingsDraft.demoEnabled !== false ? 'চালু' : 'বন্ধ'}
+                      </span>
+                      <label className="inline-flex cursor-pointer items-center gap-1.5 font-semibold text-[#10231C] dark:text-white">
+                        <input
+                          type="checkbox"
+                          checked={settingsDraft.demoEnabled !== false}
+                          onChange={(e) =>
+                            setSettingsDraft((p) => ({ ...p, demoEnabled: e.target.checked }))
+                          }
+                          className="h-4 w-4 accent-[#059669]"
+                        />
+                        <span>চালু</span>
+                      </label>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                    <input
+                      type="text"
+                      maxLength={80}
+                      value={settingsDraft.demoClubName ?? 'ডেমো ক্লাব'}
+                      onChange={(e) =>
+                        setSettingsDraft((p) => ({ ...p, demoClubName: e.target.value }))
+                      }
+                      placeholder="ডেমো ক্লাব"
+                      aria-label="ডেমো ক্লাবের নাম"
+                      className="min-h-[40px] flex-1 rounded-xl border border-[#10231C]/15 bg-white px-3 text-sm font-semibold text-[#10231C] dark:border-white/15 dark:bg-[#0D241B] dark:text-white"
+                    />
+                    <div className="flex shrink-0 items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={savingSection === 'landing'}
+                        onClick={() => void handleResetDemo()}
+                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#10231C]/15 bg-white px-3 text-xs font-bold text-[#10231C] hover:bg-slate-50 disabled:opacity-60 dark:border-white/15 dark:bg-[#0D241B] dark:text-white"
+                      >
+                        <RefreshCw className="h-3.5 w-3.5" />
+                        <span>ডেমো রিসেট</span>
+                      </button>
+                      <a
+                        href="/demo"
+                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#059669] px-3 text-xs font-bold text-white hover:bg-[#065F46]"
+                      >
+                        <Eye className="h-3.5 w-3.5" />
+                        <span>দেখুন</span>
+                      </a>
+                    </div>
                   </div>
                 </div>
               </div>
