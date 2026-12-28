@@ -4,7 +4,6 @@ import {
   ArrowLeft,
   CheckCircle2,
   HandCoins,
-  HeartHandshake,
   Plus,
   Shield,
   Target,
@@ -89,27 +88,6 @@ interface FundraisingDonation {
   createdByName: string;
   createdAt?: Timestamp | null;
 }
-
-const CAMPAIGN_TEMPLATES = [
-  {
-    label: 'ঈদ উপহার',
-    title: 'ঈদ উপহার বিতরণ ২০২৬',
-    target: '30000',
-    description: 'সুবিধাবঞ্চিত পরিবারের জন্য ঈদ খাদ্য ও উপহার সামগ্রী সংগ্রহ।',
-  },
-  {
-    label: 'বন্যা ত্রাণ',
-    title: 'জরুরি বন্যা ত্রাণ তহবিল',
-    target: '50000',
-    description: 'বন্যার্ত মানুষের জন্য শুকনো খাবার, বিশুদ্ধ পানি ও জরুরি ওষুধ সংগ্রহ।',
-  },
-  {
-    label: 'শীতবস্ত্র বিতরণ',
-    title: 'শীতবস্ত্র বিতরণ ২০২৬',
-    target: '40000',
-    description: 'অসহায় ও শীতার্ত মানুষের মাঝে কম্বল ও গরম কাপড় বিতরণ কর্মসূচি।',
-  },
-] as const;
 
 interface FundraisingPageProps {
   onToast: (type: 'success' | 'error', text: string) => void;
@@ -506,84 +484,51 @@ export function FundraisingPage({ onToast }: FundraisingPageProps) {
 
   return (
     <div className="space-y-5 pb-8">
-      {/* Header & Summary */}
-      <section className="glass-surface rounded-[24px] p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <Link
-            to="/social/aid"
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#065F46] hover:underline"
+      {/* Action bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Link
+          to="/social/aid"
+          className="inline-flex items-center gap-1.5 text-xs font-bold text-[#065F46] hover:underline"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          <span>সাহায্য কেস</span>
+        </Link>
+        {canManage && (
+          <button
+            type="button"
+            onClick={() => setCampaignSheetOpen(true)}
+            className="tap-scale inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#059669] px-4 text-xs font-bold text-white hover:bg-[#065F46] sm:text-sm"
           >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            <span>সামাজিক কাজ → সাহায্য কেস</span>
-          </Link>
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#ECFDF5] text-[#065F46]">
-              <HeartHandshake className="h-6 w-6" />
-            </div>
-            <div>
-              <h1 className="text-xl font-bold text-[#10231C]">তহবিল সংগ্রহ ও দাতা</h1>
-              <p className="text-xs text-[#47635A]">
-                লক্ষ্যভিত্তিক অনুদান সংগ্রহ, স্পন্সর স্বীকৃতি ও তহবিলের সাথে সরাসরি সমন্বয়।
-              </p>
-            </div>
-          </div>
-          {canManage && (
-            <button
-              type="button"
-              onClick={() => setCampaignSheetOpen(true)}
-              className="tap-scale inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#059669] px-4 text-sm font-bold text-white hover:bg-[#065F46]"
-            >
-              <Plus className="h-4 w-4" />
-              <span>নতুন ক্যাম্পেইন</span>
-            </button>
-          )}
-        </div>
+            <Plus className="h-4 w-4" />
+            <span>নতুন ক্যাম্পেইন</span>
+          </button>
+        )}
+      </div>
 
-        <div className="grid grid-cols-3 gap-2.5">
-          <div className="rounded-2xl border border-[#10231C]/8 bg-white/85 p-3 text-center">
-            <p className="text-[11px] font-semibold text-[#47635A]">মোট ক্যাম্পেইন</p>
-            <p className="text-lg font-bold tabular-nums text-[#10231C]">{toBanglaDigits(campaigns.length)}</p>
-          </div>
-          <div className="rounded-2xl border border-emerald-100 bg-[#ECFDF5] p-3 text-center">
-            <p className="text-[11px] font-semibold text-[#065F46]">মোট সংগৃহীত</p>
-            <p className="text-lg font-bold tabular-nums text-[#065F46]">
-              {formatCompactMoneyBn(totalCollectedAll)}
-            </p>
-          </div>
-          <div className="rounded-2xl border border-[#10231C]/8 bg-white/85 p-3 text-center">
-            <p className="text-[11px] font-semibold text-[#47635A]">মোট দাতা</p>
-            <p className="text-lg font-bold tabular-nums text-[#10231C]">{toBanglaDigits(donations.length)}</p>
-          </div>
+      {/* Divided white stat strip */}
+      <section className="grid grid-cols-3 divide-x divide-[#10231C]/8 overflow-hidden rounded-2xl border border-[#10231C]/10 bg-white">
+        <div className="p-3.5">
+          <p className="text-[11px] font-semibold text-[#47635A]">মোট ক্যাম্পেইন</p>
+          <p className="mt-0.5 text-lg font-bold tabular-nums text-[#10231C]">{toBanglaDigits(campaigns.length)}</p>
+        </div>
+        <div className="p-3.5">
+          <p className="text-[11px] font-semibold text-[#47635A]">মোট সংগৃহীত</p>
+          <p className="mt-0.5 text-lg font-bold tabular-nums text-[#065F46]">
+            {formatCompactMoneyBn(totalCollectedAll)}
+          </p>
+        </div>
+        <div className="p-3.5">
+          <p className="text-[11px] font-semibold text-[#47635A]">মোট দাতা</p>
+          <p className="mt-0.5 text-lg font-bold tabular-nums text-[#10231C]">{toBanglaDigits(donations.length)}</p>
         </div>
       </section>
 
       {campaigns.length === 0 ? (
         <EmptyState
           icon={Target}
-          title="এখনো কোনো তহবিল সংগ্রহ ক্যাম্পেইন নেই"
-          description={
-            canManage
-              ? 'ক্লাবের ইভেন্ট, মসজিদ/বিদ্যালয় বা সমাজকল্যাণ উদ্যোগের জন্য নিচের টেমপ্লেট বেছে নিয়ে দ্রুত শুরু করুন।'
-              : 'কমিটি নতুন ক্যাম্পেইন চালু করলে এখানে লক্ষ্যমাত্রা ও দাতাদের তালিকা দেখা যাবে।'
-          }
-          ctaLabel={canManage ? 'প্রথম ক্যাম্পেইন তৈরি করুন' : undefined}
+          title="কোনো ক্যাম্পেইন নেই"
+          ctaLabel={canManage ? 'নতুন ক্যাম্পেইন' : undefined}
           onCtaClick={canManage ? () => setCampaignSheetOpen(true) : undefined}
-          templates={
-            canManage
-              ? CAMPAIGN_TEMPLATES.map((tpl, idx) => ({
-                  id: `campaign-tpl-${idx}`,
-                  label: tpl.label,
-                  onClick: () => {
-                    setTitle(tpl.title);
-                    setTargetAmount(tpl.target);
-                    setDescription(tpl.description);
-                    setCampaignSheetOpen(true);
-                  },
-                }))
-              : undefined
-          }
         />
       ) : (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
@@ -611,20 +556,20 @@ export function FundraisingPage({ onToast }: FundraisingPageProps) {
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
                         <span
-                          className={`rounded-full px-2.5 py-0.5 ${
+                          className={`rounded-md px-2 py-0.5 ${
                             camp.status === 'active'
                               ? 'bg-[#ECFDF5] text-[#065F46]'
-                              : 'bg-slate-100 text-slate-700'
+                              : 'bg-[#F3F6F5] text-[#47635A]'
                           }`}
                         >
                           {camp.status === 'active' ? 'চলমান' : 'সম্পন্ন'}
                         </span>
-                        <span className="rounded-full bg-[#F3F6F5] px-2.5 py-0.5 text-[#47635A]">
+                        <span className="rounded-md bg-[#F3F6F5] px-2 py-0.5 text-[#47635A]">
                           {fundName}
                         </span>
                         {camp.showOnPublicPage && (
-                          <span className="rounded-full bg-[#ECFDF5] px-2 py-0.5 text-[#059669]">
-                            পাবলিক পেজে দৃশ্যমান
+                          <span className="rounded-md bg-[#ECFDF5] px-2 py-0.5 text-[#065F46]">
+                            পাবলিক
                           </span>
                         )}
                       </div>
@@ -781,26 +726,8 @@ export function FundraisingPage({ onToast }: FundraisingPageProps) {
         open={campaignSheetOpen}
         onClose={() => !campaignBusy && setCampaignSheetOpen(false)}
         title="নতুন তহবিল সংগ্রহ ক্যাম্পেইন"
-        subtitle="প্রতিটি অনুদান নির্বাচিত তহবিলের আসল হিসাবের সাথে যুক্ত হবে"
       >
         <form onSubmit={handleCreateCampaign} className="space-y-4">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] font-semibold text-[#47635A]">দ্রুত টেমপ্লেট:</span>
-            {CAMPAIGN_TEMPLATES.map((tpl) => (
-              <button
-                key={tpl.label}
-                type="button"
-                onClick={() => {
-                  setTitle(tpl.title);
-                  setTargetAmount(tpl.target);
-                  setDescription(tpl.description);
-                }}
-                className="rounded-full border border-[#059669]/25 bg-[#ECFDF5] px-2.5 py-1 text-[11px] font-semibold text-[#065F46] hover:bg-emerald-100"
-              >
-                {tpl.label}
-              </button>
-            ))}
-          </div>
           <div>
             <label className="mb-1 block text-xs font-bold text-[#10231C]">শিরোনাম *</label>
             <input

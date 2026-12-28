@@ -316,26 +316,11 @@ export function GalleryHistoryPage({
 
   return (
     <div className="space-y-4">
-      {/* Emerald Header Card */}
-      <section className="overflow-hidden rounded-[24px] bg-gradient-to-br from-[#065F46] via-[#059669] to-[#047857] p-5 text-white shadow-lg shadow-[#065F46]/20">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h1 className="text-2xl font-bold leading-snug">গ্যালারি ও ইতিহাস</h1>
-            <p className="mt-1 text-xs font-medium text-emerald-100">
-              ছবির অ্যালবাম, ক্লাবের ইতিহাস, পুরস্কার, হারানো-পাওয়া ও অভিযোগ বক্স
-            </p>
-          </div>
-          <Link
-            to="/club/summary"
-            className="tap-scale inline-flex min-h-[48px] shrink-0 items-center gap-1.5 rounded-2xl bg-white/20 px-3 text-xs font-bold text-white hover:bg-white/30"
-          >
-            <Sparkles className="h-3.5 w-3.5" />
-            <span>আমাদের ক্লাব</span>
-          </Link>
-        </div>
-
-        {/* 5-Segment Tabs */}
-        <div className="mt-4 flex gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <nav
+          aria-label="গ্যালারি ও ইতিহাস"
+          className="flex min-w-0 flex-1 gap-1 overflow-x-auto no-scrollbar rounded-xl border border-[#10231C]/10 bg-[#F3F6F5] p-1"
+        >
           {TABS.map((t) => {
             const active = activeTab === t.key;
             const badge =
@@ -349,34 +334,38 @@ export function GalleryHistoryPage({
                 key={t.key}
                 type="button"
                 onClick={() => switchTab(t.key)}
-                className={`tap-scale inline-flex min-h-[48px] shrink-0 items-center gap-1.5 rounded-full px-4 text-xs font-bold whitespace-nowrap transition-colors ${
+                className={`inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-lg px-3 text-[13px] font-bold whitespace-nowrap transition-colors ${
                   active
-                    ? 'bg-white text-[#065F46] shadow-sm'
-                    : 'bg-white/18 text-white hover:bg-white/28'
+                    ? 'bg-white text-[#065F46] shadow-xs'
+                    : 'text-[#47635A] hover:text-[#10231C]'
                 }`}
               >
                 <span>{t.label}</span>
                 {badge > 0 && (
-                  <span
-                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums leading-none ${
-                      active ? 'bg-[#059669] text-white' : 'bg-black/25 text-white'
-                    }`}
-                  >
+                  <span className="rounded-full bg-[#065F46] px-1.5 py-0.5 text-[10px] font-bold tabular-nums leading-none text-white">
                     {badge}
                   </span>
                 )}
               </button>
             );
           })}
-        </div>
-      </section>
+        </nav>
+
+        <Link
+          to="/club/summary"
+          className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl border border-[#10231C]/10 bg-white px-3 text-xs font-bold text-[#065F46] hover:bg-[#F3F6F5]"
+        >
+          <Sparkles className="h-3.5 w-3.5" />
+          <span>আমাদের ক্লাব</span>
+        </Link>
+      </div>
 
       {/* TAB: GALLERY */}
       {activeTab === 'gallery' && (
         <div className="space-y-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             {isCommittee ? (
-              <div className="flex flex-wrap items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1 rounded-lg border border-[#10231C]/10 bg-[#F3F6F5] p-0.5">
                 {[
                   { key: 'albums' as const, label: `অ্যালবাম (${albums.length})` },
                   { key: 'pending' as const, label: `সদস্যদের ছবি (${pendingPhotos.length})` },
@@ -385,10 +374,10 @@ export function GalleryHistoryPage({
                     key={s.key}
                     type="button"
                     onClick={() => setGallerySub(s.key)}
-                    className={`tap-scale min-h-[48px] shrink-0 rounded-full border px-3.5 text-xs font-bold whitespace-nowrap ${
+                    className={`min-h-[34px] shrink-0 rounded-md px-3 text-xs font-bold whitespace-nowrap ${
                       gallerySub === s.key
-                        ? 'border-[#059669] bg-[#059669] text-white'
-                        : 'border-[#10231C]/12 bg-white text-[#47635A]'
+                        ? 'bg-white text-[#065F46] shadow-xs'
+                        : 'text-[#47635A]'
                     }`}
                   >
                     {s.label}
@@ -397,7 +386,7 @@ export function GalleryHistoryPage({
               </div>
             ) : (
               <p className="text-sm font-bold text-[#10231C]">
-                অ্যালবামসমূহ ({albums.length})
+                অ্যালবাম ({albums.length})
               </p>
             )}
 
@@ -408,10 +397,10 @@ export function GalleryHistoryPage({
                   onClick={() => setGallerySub(gallerySub === 'trash' ? 'albums' : 'trash')}
                   title="মুছে ফেলা ছবি"
                   aria-label={`মুছে ফেলা ছবি (${trashPhotos.length})`}
-                  className={`tap-scale inline-flex min-h-[48px] items-center gap-1.5 rounded-full border px-3.5 text-xs font-bold whitespace-nowrap ${
+                  className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border px-3 text-xs font-bold whitespace-nowrap ${
                     gallerySub === 'trash'
-                      ? 'border-slate-700 bg-slate-700 text-white'
-                      : 'border-[#10231C]/12 bg-white text-[#47635A] hover:bg-slate-50'
+                      ? 'border-[#10231C] bg-[#10231C] text-white'
+                      : 'border-[#10231C]/12 bg-white text-[#47635A] hover:bg-[#F3F6F5]'
                   }`}
                 >
                   <Trash2 className="h-3.5 w-3.5" />
@@ -423,7 +412,7 @@ export function GalleryHistoryPage({
                 <button
                   type="button"
                   onClick={() => setAlbumSheetOpen(true)}
-                  className="tap-scale inline-flex min-h-[48px] items-center gap-1.5 rounded-full bg-[#059669] px-4 text-xs font-bold text-white shadow-sm hover:bg-[#065F46]"
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#065F46] px-3.5 text-xs font-bold text-white hover:bg-[#047857]"
                 >
                   <Plus className="h-4 w-4" />
                   <span>নতুন অ্যালবাম</span>
@@ -437,18 +426,23 @@ export function GalleryHistoryPage({
               {loading && albums.length === 0 ? (
                 <SkeletonCards count={3} />
               ) : albums.length === 0 ? (
-                <div className="list-card rounded-[22px] p-8 text-center">
-                  <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-amber-100 text-amber-700">
-                    <ImageIcon className="h-6 w-6" />
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-[16px] border border-[#10231C]/10 bg-white px-4 py-3.5">
+                  <div className="flex items-center gap-3">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F3F6F5] text-[#065F46]">
+                      <ImageIcon className="h-4 w-4" />
+                    </span>
+                    <p className="text-sm font-bold text-[#10231C]">কোনো অ্যালবাম নেই</p>
                   </div>
-                  <p className="mt-3 text-base font-bold text-[#10231C]">
-                    এখনো কোনো অ্যালবাম তৈরি হয়নি
-                  </p>
-                  <p className="mt-1 text-xs text-[#47635A]">
-                    {isManager
-                      ? 'উপরের "নতুন অ্যালবাম" বাটনে ট্যাপ করে প্রথম অ্যালবাম তৈরি করুন।'
-                      : 'কমিটি অ্যালবাম তৈরি করলে এখানে দেখা যাবে।'}
-                  </p>
+                  {isManager && (
+                    <button
+                      type="button"
+                      onClick={() => setAlbumSheetOpen(true)}
+                      className="inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-[#065F46] px-3.5 text-xs font-bold text-white"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      <span>নতুন অ্যালবাম</span>
+                    </button>
+                  )}
                 </div>
               ) : (
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 lg:gap-4 xl:grid-cols-4">
@@ -459,36 +453,36 @@ export function GalleryHistoryPage({
                       <Link
                         key={alb.id}
                         to={`/gallery/albums/${alb.id}`}
-                        className="group list-card card-hover tap-scale overflow-hidden rounded-[22px] hover:bg-white"
+                        className="group overflow-hidden rounded-[16px] border border-[#10231C]/10 bg-white transition-colors hover:border-[#059669]/40"
                       >
-                        <div className="relative aspect-[16/10] w-full overflow-hidden bg-amber-50">
+                        <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#F3F6F5]">
                           {cover ? (
                             <img
                               src={cover}
                               alt={alb.name}
                               loading="lazy"
                               decoding="async"
-                              className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                              className="h-full w-full object-cover"
                             />
                           ) : (
-                            <div className="flex h-full w-full items-center justify-center text-amber-400">
-                              <ImageIcon className="h-10 w-10" />
+                            <div className="flex h-full w-full items-center justify-center text-[#065F46]/45">
+                              <ImageIcon className="h-9 w-9" />
                             </div>
                           )}
                           <div className="absolute left-2.5 top-2.5 flex flex-wrap gap-1">
                             {alb.visibility === AlbumVisibility.COMMITTEE && (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-black/65 px-2.5 py-0.5 text-[10px] font-bold text-white">
+                              <span className="inline-flex items-center gap-1 rounded-md bg-black/65 px-2 py-0.5 text-[10px] font-bold text-white">
                                 <Lock className="h-3 w-3" />
                                 <span>শুধু কমিটি</span>
                               </span>
                             )}
                             {alb.linkedType !== AlbumLinkedType.NONE && (
-                              <span className="rounded-full bg-amber-600/90 px-2.5 py-0.5 text-[10px] font-bold text-white">
+                              <span className="rounded-md bg-[#065F46] px-2 py-0.5 text-[10px] font-bold text-white">
                                 {LINKED_ALBUM_TYPE_LABEL[alb.linkedType]}
                               </span>
                             )}
                           </div>
-                          <span className="absolute bottom-2.5 right-2.5 rounded-full bg-black/65 px-2.5 py-0.5 text-[11px] font-bold tabular-nums text-white">
+                          <span className="absolute bottom-2.5 right-2.5 rounded-md bg-black/65 px-2 py-0.5 text-[11px] font-bold tabular-nums text-white">
                             {count}টি ছবি
                           </span>
                         </div>
@@ -527,7 +521,7 @@ export function GalleryHistoryPage({
                         src={p.thumbDataUrl}
                         alt={p.caption || 'ছবি'}
                         loading="lazy"
-                        className="h-20 w-20 shrink-0 rounded-xl object-cover bg-amber-50"
+                        className="h-20 w-20 shrink-0 rounded-xl object-cover bg-[#F3F6F5]"
                       />
                       <div className="min-w-0 flex-1 space-y-1.5">
                         <p className="truncate text-sm font-bold text-[#10231C]">
@@ -566,8 +560,8 @@ export function GalleryHistoryPage({
 
           {isCommittee && gallerySub === 'trash' && (
             <div className="space-y-2.5">
-              <div className="rounded-2xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-semibold text-amber-900">
-                মোছা ছবিগুলো ৩০ দিন এখানে থাকে। এখান থেকে ফেরত আনতে বা স্থায়ীভাবে মুছতে পারবেন।
+              <div className="rounded-xl border border-[#10231C]/10 bg-[#F3F6F5] px-3.5 py-2 text-xs font-semibold text-[#47635A]">
+                মোছা ছবিগুলো ৩০ দিন এখানে থাকে।
               </div>
               {trashPhotos.length === 0 ? (
                 <div className="list-card rounded-[22px] p-6 text-center text-sm text-[#47635A]">
@@ -651,10 +645,10 @@ export function GalleryHistoryPage({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <Link
               to="/club/summary"
-              className="tap-scale inline-flex min-h-[44px] items-center gap-2 rounded-2xl border border-amber-300 bg-amber-50 px-4 text-xs font-bold text-amber-900"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#10231C]/12 bg-white px-3 text-xs font-bold text-[#065F46]"
             >
-              <Sparkles className="h-4 w-4" />
-              <span>আমাদের ক্লাব সারাংশ দেখুন</span>
+              <Sparkles className="h-3.5 w-3.5" />
+              <span>আমাদের ক্লাব</span>
             </Link>
             {isManager && (
               <button
@@ -663,7 +657,7 @@ export function GalleryHistoryPage({
                   setEditingHistory(null);
                   setHistorySheetOpen(true);
                 }}
-                className="tap-scale inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-amber-600 px-4 text-xs font-bold text-white"
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#065F46] px-3.5 text-xs font-bold text-white"
               >
                 <Plus className="h-4 w-4" />
                 <span>ঘটনা যোগ</span>
@@ -672,36 +666,23 @@ export function GalleryHistoryPage({
           </div>
 
           {timelineItems.length === 0 ? (
-            <div className="list-card rounded-[22px] p-8 text-center">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-amber-100 text-amber-700">
-                <History className="h-6 w-6" />
-              </div>
-              <p className="mt-3 text-base font-bold text-[#10231C]">
-                ইতিহাস এখনো যুক্ত করা হয়নি
-              </p>
-              <p className="mt-1 text-xs text-[#47635A]">
-                ক্লাব প্রোফাইলে প্রতিষ্ঠার তারিখ দিলে অথবা নতুন ঘটনা যোগ করলে সময়রেখা এখানে তৈরি হবে।
-              </p>
+            <div className="flex items-center gap-3 rounded-[16px] border border-[#10231C]/10 bg-white px-4 py-3.5">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F3F6F5] text-[#065F46]">
+                <History className="h-4 w-4" />
+              </span>
+              <p className="text-sm font-bold text-[#10231C]">ইতিহাস নেই</p>
             </div>
           ) : (
-            <div className="relative space-y-4 pl-6 before:absolute before:bottom-2 before:left-[9px] before:top-2 before:w-0.5 before:bg-amber-300">
+            <div className="relative space-y-3 pl-6 before:absolute before:bottom-2 before:left-[9px] before:top-2 before:w-0.5 before:bg-[#D5E1DC]">
               {timelineItems.map((item) => (
                 <article
                   key={item.id}
-                  className="list-card relative rounded-[22px] p-4"
+                  className="relative rounded-[16px] border border-[#10231C]/10 bg-white p-4"
                 >
-                  <span
-                    className={`absolute -left-[22px] top-5 flex h-4 w-4 rounded-full border-2 border-white shadow-sm ${
-                      item.kind === 'founded'
-                        ? 'bg-emerald-600'
-                        : item.kind === 'committee'
-                          ? 'bg-emerald-600'
-                          : 'bg-amber-500'
-                    }`}
-                  />
+                  <span className="absolute -left-[22px] top-5 flex h-4 w-4 rounded-full border-2 border-white bg-[#065F46]" />
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <span className="inline-block rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold tabular-nums text-amber-900">
+                      <span className="inline-block rounded-md bg-[#F3F6F5] px-2 py-0.5 text-[11px] font-bold tabular-nums text-[#065F46]">
                         {item.year}
                         {item.kind === 'committee'
                           ? ' · কমিটি'
@@ -720,7 +701,7 @@ export function GalleryHistoryPage({
                           setEditingHistory(item.rawHistory || null);
                           setHistorySheetOpen(true);
                         }}
-                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-800"
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F3F6F5] text-[#065F46]"
                         aria-label="সম্পাদনা"
                       >
                         <Pencil className="h-4 w-4" />
@@ -774,7 +755,7 @@ export function GalleryHistoryPage({
                   setEditingAward(null);
                   setAwardSheetOpen(true);
                 }}
-                className="tap-scale inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-amber-600 px-4 text-xs font-bold text-white"
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#065F46] px-3.5 text-xs font-bold text-white"
               >
                 <Plus className="h-4 w-4" />
                 <span>পুরস্কার যোগ</span>
@@ -783,38 +764,33 @@ export function GalleryHistoryPage({
           </div>
 
           {awards.length === 0 ? (
-            <div className="list-card rounded-[22px] p-8 text-center">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-amber-100 text-amber-700">
-                <Trophy className="h-6 w-6" />
-              </div>
-              <p className="mt-3 text-base font-bold text-[#10231C]">
-                এখনো কোনো পুরস্কার যুক্ত করা হয়নি
-              </p>
-              <p className="mt-1 text-xs text-[#47635A]">
-                টুর্নামেন্টের পুরস্কার পাতা থেকেও এক ট্যাপে এখানে যোগ করতে পারবেন।
-              </p>
+            <div className="flex items-center gap-3 rounded-[16px] border border-[#10231C]/10 bg-white px-4 py-3.5">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F3F6F5] text-[#065F46]">
+                <Trophy className="h-4 w-4" />
+              </span>
+              <p className="text-sm font-bold text-[#10231C]">কোনো পুরস্কার নেই</p>
             </div>
           ) : (
             <div className="space-y-3 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0 xl:grid-cols-3">
               {awards.map((aw) => (
                 <article
                   key={aw.id}
-                  className="card-hover overflow-hidden rounded-[22px] border border-amber-300/70 bg-gradient-to-br from-amber-50/90 via-white to-yellow-50/70 p-4 shadow-xs"
+                  className="overflow-hidden rounded-[16px] border border-[#10231C]/10 bg-white p-4"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex min-w-0 items-start gap-3">
-                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-amber-400 text-white shadow-sm">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#ECFDF5] text-[#065F46]">
                         <Award className="h-5 w-5" />
                       </div>
                       <div className="min-w-0">
-                        <h3 className="break-words text-base font-bold text-amber-950">
+                        <h3 className="break-words text-base font-bold text-[#10231C]">
                           {aw.title}
                         </h3>
                         <p className="mt-0.5 text-sm font-semibold text-[#10231C]">
                           {aw.recipientType === AwardRecipientType.MEMBER && aw.recipientMemberId ? (
                             <Link
                               to={`/members/${aw.recipientMemberId}`}
-                              className="text-amber-800 underline decoration-amber-400 underline-offset-2"
+                              className="text-[#065F46] underline decoration-[#059669]/40 underline-offset-2"
                             >
                               {aw.recipientName}
                             </Link>
@@ -835,7 +811,7 @@ export function GalleryHistoryPage({
                           setEditingAward(aw);
                           setAwardSheetOpen(true);
                         }}
-                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-800"
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F3F6F5] text-[#065F46]"
                         aria-label="সম্পাদনা"
                       >
                         <Pencil className="h-4 w-4" />
@@ -852,7 +828,7 @@ export function GalleryHistoryPage({
                       src={aw.photoDataUrl}
                       alt={aw.title}
                       loading="lazy"
-                      className="mt-3 max-h-52 w-full rounded-2xl object-cover border border-amber-200"
+                      className="mt-3 max-h-52 w-full rounded-2xl object-cover border border-[#10231C]/10"
                     />
                   )}
                 </article>
@@ -865,42 +841,35 @@ export function GalleryHistoryPage({
       {/* TAB: LOST & FOUND */}
       {activeTab === 'lostfound' && (
         <div className="space-y-3.5">
-          <div className="flex items-start gap-2 rounded-2xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs font-semibold text-amber-950">
-            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
-            <p>
-              মূল্যবান জিনিসের পুরো বিবরণ/নম্বর প্রকাশ্যে লিখবেন না, মালিককে যাচাই করে ফেরত দিন।
-            </p>
-          </div>
-
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative min-w-[180px] flex-1">
-              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#47635A]" />
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#47635A]" />
               <input
                 type="search"
                 value={lfQuery}
                 onChange={(e) => setLfQuery(e.target.value)}
-                placeholder="যেমন: চশমা, চাবি, মানিব্যাগ…"
-                className="min-h-[46px] w-full rounded-2xl border border-[#10231C]/12 bg-white pl-10 pr-3 text-sm text-[#10231C] focus:border-amber-500 focus:outline-none"
+                placeholder="জিনিস খুঁজুন..."
+                className="min-h-[42px] w-full rounded-xl border border-[#10231C]/12 bg-white pl-9 pr-3 text-sm text-[#10231C] focus:border-[#065F46] focus:outline-none"
               />
             </div>
             <button
               type="button"
               onClick={() => setLfSheetOpen(true)}
-              className="tap-scale inline-flex min-h-[46px] shrink-0 items-center gap-1.5 rounded-2xl bg-amber-600 px-4 text-xs font-bold text-white"
+              className="inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-xl bg-[#065F46] px-4 text-xs font-bold text-white"
             >
               <Plus className="h-4 w-4" />
               <span>পোস্ট করুন</span>
             </button>
           </div>
 
-          <div className="flex gap-2">
+          <div className="inline-flex gap-1 rounded-lg border border-[#10231C]/10 bg-[#F3F6F5] p-0.5">
             <button
               type="button"
               onClick={() => setLfShowArchive(false)}
-              className={`tap-scale min-h-[38px] rounded-full border px-3.5 text-xs font-bold ${
+              className={`min-h-[34px] rounded-md px-3 text-xs font-bold ${
                 !lfShowArchive
-                  ? 'border-amber-600 bg-amber-600 text-white'
-                  : 'border-[#10231C]/12 bg-white text-[#47635A]'
+                  ? 'bg-white text-[#065F46] shadow-xs'
+                  : 'text-[#47635A]'
               }`}
             >
               চলমান
@@ -908,22 +877,20 @@ export function GalleryHistoryPage({
             <button
               type="button"
               onClick={() => setLfShowArchive(true)}
-              className={`tap-scale inline-flex min-h-[38px] items-center gap-1.5 rounded-full border px-3.5 text-xs font-bold ${
+              className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-md px-3 text-xs font-bold ${
                 lfShowArchive
-                  ? 'border-amber-600 bg-amber-600 text-white'
-                  : 'border-[#10231C]/12 bg-white text-[#47635A]'
+                  ? 'bg-white text-[#065F46] shadow-xs'
+                  : 'text-[#47635A]'
               }`}
             >
               <Archive className="h-3.5 w-3.5" />
-              <span>আর্কাইভ (৩০+ দিন)</span>
+              <span>আর্কাইভ</span>
             </button>
           </div>
 
           {filteredLostFound.length === 0 ? (
-            <div className="list-card rounded-[22px] p-8 text-center text-sm text-[#47635A]">
-              {lfShowArchive
-                ? '৩০ দিনের পুরনো কোনো আর্কাইভ পোস্ট নেই।'
-                : 'এই মুহূর্তে কোনো হারানো-পাওয়া পোস্ট নেই।'}
+            <div className="rounded-[16px] border border-[#10231C]/10 bg-white px-4 py-3.5 text-sm font-bold text-[#10231C]">
+              {lfShowArchive ? 'কোনো আর্কাইভ পোস্ট নেই' : 'কোনো হারানো-পাওয়া পোস্ট নেই'}
             </div>
           ) : (
             <div className="space-y-3 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0 xl:grid-cols-3">
@@ -961,7 +928,7 @@ export function GalleryHistoryPage({
                             );
                             setLfNote(post.resolveNote || '');
                           }}
-                          className="rounded-xl bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-900"
+                          className="rounded-md bg-[#F3F6F5] px-2.5 py-1 text-[11px] font-bold text-[#065F46]"
                         >
                           অবস্থা বদলান
                         </button>
@@ -1022,34 +989,28 @@ export function GalleryHistoryPage({
         <div className="space-y-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs font-semibold text-[#47635A]">
-              {isManager
-                ? 'কমিটি ইনবক্স (শুধু সভাপতি ও সাধারণ সম্পাদক)'
-                : 'আপনার জমা দেওয়া অভিযোগ ও উত্তর'}
+              {isManager ? 'কমিটি ইনবক্স' : 'আপনার অভিযোগ'}
             </p>
             <button
               type="button"
               onClick={() => setComplaintSheetOpen(true)}
-              className="tap-scale inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-amber-600 px-4 text-xs font-bold text-white"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#065F46] px-3.5 text-xs font-bold text-white"
             >
               <Plus className="h-4 w-4" />
-              <span>অভিযোগ জমা দিন</span>
+              <span>অভিযোগ জমা</span>
             </button>
           </div>
 
           {isManager && (
             <>
-              {/* Category counts — NO names! */}
-              <div className="list-card rounded-[20px] p-3.5">
-                <p className="mb-2 text-[11px] font-bold text-[#47635A]">
-                  ধরন অনুযায়ী সংখ্যা (কোনো নাম দেখানো হয় না)
-                </p>
+              <div className="rounded-[16px] border border-[#10231C]/10 bg-white p-3.5">
                 <div className="flex flex-wrap gap-1.5">
                   {Object.values(ComplaintCategory).map((cat) => {
                     const meta = COMPLAINT_CATEGORY_META[cat];
                     return (
                       <span
                         key={cat}
-                        className={`rounded-full px-2.5 py-1 text-xs font-bold tabular-nums ${meta.badgeBg} ${meta.badgeText}`}
+                        className={`rounded-md px-2.5 py-1 text-xs font-bold tabular-nums ${meta.badgeBg} ${meta.badgeText}`}
                       >
                         {meta.label}: {complaintCountsByCategory[cat]}
                       </span>
@@ -1058,7 +1019,7 @@ export function GalleryHistoryPage({
                 </div>
               </div>
 
-              <div className="flex gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+              <div className="flex gap-1 overflow-x-auto no-scrollbar rounded-lg border border-[#10231C]/10 bg-[#F3F6F5] p-0.5">
                 {[
                   { key: 'all' as const, label: 'সব' },
                   ...Object.values(ComplaintStatus).map((st) => ({
@@ -1070,10 +1031,10 @@ export function GalleryHistoryPage({
                     key={f.key}
                     type="button"
                     onClick={() => setCmpFilter(f.key)}
-                    className={`tap-scale min-h-[36px] shrink-0 rounded-full border px-3 text-xs font-bold ${
+                    className={`min-h-[34px] shrink-0 rounded-md px-3 text-xs font-bold ${
                       cmpFilter === f.key
-                        ? 'border-amber-600 bg-amber-600 text-white'
-                        : 'border-[#10231C]/12 bg-white text-[#47635A]'
+                        ? 'bg-white text-[#065F46] shadow-xs'
+                        : 'text-[#47635A]'
                     }`}
                   >
                     {f.label}
@@ -1084,16 +1045,11 @@ export function GalleryHistoryPage({
           )}
 
           {filteredComplaints.length === 0 ? (
-            <div className="list-card rounded-[22px] p-8 text-center">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-amber-100 text-amber-700">
-                <MessageSquareWarning className="h-6 w-6" />
-              </div>
-              <p className="mt-3 text-base font-bold text-[#10231C]">
-                কোনো অভিযোগ নেই
-              </p>
-              <p className="mt-1 text-xs text-[#47635A]">
-                ক্লাবের উন্নয়নে যেকোনো সমস্যা বা পরামর্শ গোপনে বা নামে জমা দিতে পারেন।
-              </p>
+            <div className="flex items-center gap-3 rounded-[16px] border border-[#10231C]/10 bg-white px-4 py-3.5">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F3F6F5] text-[#065F46]">
+                <MessageSquareWarning className="h-4 w-4" />
+              </span>
+              <p className="text-sm font-bold text-[#10231C]">কোনো অভিযোগ নেই</p>
             </div>
           ) : (
             <div className="space-y-2.5 lg:grid lg:grid-cols-2 lg:gap-3.5 lg:space-y-0 xl:grid-cols-3">
@@ -1212,7 +1168,7 @@ export function GalleryHistoryPage({
               type="submit"
               form="lf-status-form"
               disabled={lfBusy}
-              className="tap-scale min-h-[48px] rounded-2xl bg-amber-600 text-sm font-bold text-white"
+              className="tap-scale min-h-[48px] rounded-2xl bg-[#059669] text-sm font-bold text-white hover:bg-[#065F46]"
             >
               {lfBusy ? 'হচ্ছে…' : 'সংরক্ষণ করুন'}
             </button>
@@ -1228,7 +1184,7 @@ export function GalleryHistoryPage({
                 onClick={() => setLfNextStatus(st)}
                 className={`tap-scale min-h-[44px] rounded-xl border px-2 text-xs font-bold ${
                   lfNextStatus === st
-                    ? 'border-amber-600 bg-amber-50 text-amber-900'
+                    ? 'border-[#065F46] bg-[#ECFDF5] text-[#065F46]'
                     : 'border-[#10231C]/12 bg-white text-[#47635A]'
                 }`}
               >
@@ -1273,7 +1229,7 @@ export function GalleryHistoryPage({
               type="submit"
               form="cmp-reply-form"
               disabled={cmpBusy}
-              className="tap-scale inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl bg-amber-600 text-sm font-bold text-white"
+              className="tap-scale inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl bg-[#059669] text-sm font-bold text-white hover:bg-[#065F46]"
             >
               <Send className="h-4 w-4" />
               <span>{cmpBusy ? 'পাঠানো হচ্ছে…' : isManager ? 'সংরক্ষণ করুন' : 'উত্তর পাঠান'}</span>
@@ -1293,7 +1249,7 @@ export function GalleryHistoryPage({
             </div>
 
             {selectedCmp.committeeNote && (
-              <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950">
+              <div className="rounded-xl border border-[#10231C]/10 bg-[#F3F6F5] p-3 text-xs text-[#10231C]">
                 <p className="font-bold">কমিটির নোট:</p>
                 <p className="mt-0.5 whitespace-pre-wrap">{selectedCmp.committeeNote}</p>
               </div>
@@ -1342,7 +1298,7 @@ export function GalleryHistoryPage({
                         onClick={() => setCmpStatusDraft(st)}
                         className={`tap-scale min-h-[40px] rounded-xl border text-xs font-bold ${
                           cmpStatusDraft === st
-                            ? 'border-amber-600 bg-amber-50 text-amber-900'
+                            ? 'border-[#065F46] bg-[#ECFDF5] text-[#065F46]'
                             : 'border-[#10231C]/12 bg-white text-[#47635A]'
                         }`}
                       >

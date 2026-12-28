@@ -382,6 +382,11 @@ export function JoinClubPage({ embedded = false }: { embedded?: boolean }) {
                     {matchedClub.memberCount ? ` · ${toBanglaDigits(matchedClub.memberCount)} সদস্য` : ''}
                     {matchedIsMember ? ' · আপনার ক্লাব' : ' · সদস্য আবেদন'}
                   </p>
+                  {matchedClub.clubCode && (
+                    <span className="mt-1.5 inline-flex items-center rounded-lg border border-[#059669]/25 bg-white/90 px-2 py-0.5 font-mono text-[11px] font-bold tracking-widest text-[#065F46] dark:bg-emerald-950 dark:text-emerald-200">
+                      কোড: {matchedClub.clubCode}
+                    </span>
+                  )}
                 </div>
               </div>
               <button

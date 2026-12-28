@@ -173,58 +173,25 @@ export function AlumniDirectoryPage({ onToast }: AlumniDirectoryPageProps) {
 
   return (
     <div className="space-y-5 pb-8">
-      <section className="glass-surface rounded-[24px] p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#ECFDF5] text-[#065F46]">
-              <GraduationCap className="h-6 w-6" />
-            </div>
-            <div>
-              <h1 className="text-xl font-bold text-[#10231C]">প্রাক্তন সদস্য (অ্যালামনাই)</h1>
-              <p className="text-xs text-[#47635A]">
-                প্রাক্তন সদস্যদের ব্যাচভিত্তিক ডিরেক্টরি ও ক্লাব উন্নয়নে সহযোগিতার সেতুবন্ধন।
-              </p>
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Link
-              to="/fundraising"
-              className="tap-scale inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#059669]/25 bg-[#ECFDF5] px-3.5 text-xs font-bold text-[#065F46]"
-            >
-              <HeartHandshake className="h-4 w-4" />
-              <span>ক্লাব তহবিলে অনুদান</span>
-            </Link>
-            {isCommittee && (
-              <button
-                type="button"
-                onClick={() => setFormOpen(true)}
-                className="tap-scale inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#059669] px-4 text-sm font-bold text-white"
-              >
-                <Plus className="h-4 w-4" />
-                <span>যুক্ত করুন</span>
-              </button>
-            )}
-          </div>
-        </div>
-
-        {alumni.length > 0 && (
-          <div className="flex flex-col gap-2.5 sm:flex-row">
-            <div className="relative flex-1">
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+        {alumni.length > 0 ? (
+          <div className="flex flex-1 flex-col gap-2 sm:flex-row">
+            <div className="relative flex-1 sm:max-w-xs">
               <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#47635A]" />
               <input
                 type="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="নাম, পেশা বা শহর খুঁজুন…"
-                className="min-h-[46px] w-full rounded-xl border border-[#10231C]/12 bg-white pl-10 pr-4 text-sm"
+                className="min-h-[40px] w-full rounded-xl border border-[#10231C]/12 bg-white pl-10 pr-4 text-sm"
               />
             </div>
             <select
               value={batchFilter}
               onChange={(e) => setBatchFilter(e.target.value)}
-              className="min-h-[46px] rounded-xl border border-[#10231C]/12 bg-white px-3 text-sm font-semibold"
+              className="min-h-[40px] rounded-xl border border-[#10231C]/12 bg-white px-3 text-xs font-semibold sm:text-sm"
             >
-              <option value="all">সব ব্যাচ/সাল</option>
+              <option value="all">সব ব্যাচ</option>
               {batches.map((b) => (
                 <option key={b} value={b}>
                   ব্যাচ {b}
@@ -232,28 +199,44 @@ export function AlumniDirectoryPage({ onToast }: AlumniDirectoryPageProps) {
               ))}
             </select>
           </div>
+        ) : (
+          <div />
         )}
-      </section>
+        <div className="flex flex-wrap gap-2">
+          <Link
+            to="/fundraising"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#10231C]/12 bg-white px-3.5 text-xs font-bold text-[#065F46] hover:bg-[#ECFDF5]"
+          >
+            <HeartHandshake className="h-4 w-4" />
+            <span>তহবিলে অনুদান</span>
+          </Link>
+          {isCommittee && (
+            <button
+              type="button"
+              onClick={() => setFormOpen(true)}
+              className="tap-scale inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#059669] px-4 text-xs font-bold text-white hover:bg-[#065F46] sm:text-sm"
+            >
+              <Plus className="h-4 w-4" />
+              <span>যুক্ত করুন</span>
+            </button>
+          )}
+        </div>
+      </div>
 
       {filtered.length === 0 ? (
         <EmptyState
           icon={GraduationCap}
-          title="কোনো প্রাক্তন সদস্য যুক্ত করা হয়নি"
-          description={
-            isCommittee
-              ? 'ক্লাবের প্রাক্তন ও প্রতিষ্ঠাকালীন সদস্যদের তথ্য এখানে সংরক্ষণ করুন।'
-              : 'কমিটি প্রাক্তন সদস্যদের তালিকা যুক্ত করলে এখানে দেখতে পাবেন।'
-          }
-          ctaLabel={isCommittee ? 'প্রথম প্রাক্তন সদস্য যোগ করুন' : undefined}
+          title="কোনো প্রাক্তন সদস্য নেই"
+          ctaLabel={isCommittee ? 'প্রাক্তন সদস্য যোগ করুন' : undefined}
           onCtaClick={isCommittee ? () => setFormOpen(true) : undefined}
         />
       ) : (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {filtered.map((item) => (
-            <article key={item.id} className="list-card rounded-[22px] p-5 space-y-2.5">
+            <article key={item.id} className="list-card rounded-2xl p-4 space-y-2.5">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <span className="rounded-full bg-[#ECFDF5] px-2.5 py-0.5 text-[11px] font-bold tabular-nums text-[#065F46]">
+                  <span className="rounded-md bg-[#ECFDF5] px-2 py-0.5 text-[11px] font-bold tabular-nums text-[#065F46]">
                     ব্যাচ {item.batchYear}
                   </span>
                   <h2 className="mt-1.5 truncate text-base font-bold text-[#10231C]">{item.name}</h2>

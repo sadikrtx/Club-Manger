@@ -18,7 +18,7 @@ import {
   Users,
 } from 'lucide-react';
 import QRCode from 'qrcode';
-import { collection, doc, getDoc, getDocs, query, serverTimestamp, setDoc, where } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, onSnapshot, query, serverTimestamp, setDoc, where } from 'firebase/firestore';
 import { BrandMark } from '../components/BrandMark';
 import { ClubInviteTools } from '../components/ClubInviteTools';
 import { db } from '../lib/firebase';
@@ -72,6 +72,8 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
   const [busy, setBusy] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState('');
   const [copiedLink, setCopiedLink] = useState(false);
+  const [slugClubCode, setSlugClubCode] = useState('');
+  const [publicClubCode, setPublicClubCode] = useState('');
   const [publishedMeta, setPublishedMeta] = useState<{
     loaded: boolean;
     committeeCount: number;
@@ -79,6 +81,8 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
     memberCount: number;
   }>({ loaded: false, committeeCount: 0, committeeSig: '', memberCount: 0 });
   const autoSyncSigRef = useRef<string>('');
+  const resolvedClubCode =
+    publicClubCode || slugClubCode || (activeClub?.clubCode || '').trim().toUpperCase();
 
   const publicUrl =
     typeof window !== 'undefined'
@@ -116,7 +120,7 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
     if (!qrDataUrl) return;
     const canvas = document.createElement('canvas');
     canvas.width = 720;
-    canvas.height = 900;
+    canvas.height = resolvedClubCode ? 980 : 900;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     ctx.fillStyle = '#FFFFFF';
@@ -137,12 +141,21 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
       ctx.lineWidth = 4;
       ctx.strokeRect(140, 250, 440, 440);
       ctx.drawImage(img, 160, 270, 400, 400);
+      let textY = 760;
+      if (resolvedClubCode) {
+        ctx.fillStyle = '#ECFDF5';
+        ctx.fillRect(190, 725, 340, 68);
+        ctx.fillStyle = '#065F46';
+        ctx.font = 'bold 30px monospace';
+        ctx.fillText(`CODE: ${resolvedClubCode}`, 360, 769);
+        textY = 845;
+      }
       ctx.fillStyle = '#10231C';
       ctx.font = 'bold 22px sans-serif';
-      ctx.fillText(publicUrl.replace(/^https?:\/\//, ''), 360, 760);
+      ctx.fillText(publicUrl.replace(/^https?:\/\//, ''), 360, textY);
       ctx.fillStyle = '#47635A';
       ctx.font = '18px sans-serif';
-      ctx.fillText('নিরাপদ পাবলিক ক্লাব পেজ', 360, 810);
+      ctx.fillText('নিরাপদ পাবলিক ক্লাব পেজ', 360, textY + 48);
       const a = document.createElement('a');
       a.download = `${slug}-qr-poster.png`;
       a.href = canvas.toDataURL('image/png');
@@ -201,6 +214,42 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
 
     return () => {
       active = false;
+    };
+  }, [slug, effectiveClubId]);
+
+  useEffect(() => {
+    setSlugClubCode('');
+    setPublicClubCode('');
+    if (!slug) return;
+    const unsubSlug = onSnapshot(
+      doc(db, 'clubSlugs', slug),
+      (snap) => {
+        if (!snap.exists()) {
+          setSlugClubCode('');
+          return;
+        }
+        const data = snap.data() as { clubId?: string; clubCode?: string };
+        const matchesClub = !data.clubId || !effectiveClubId || data.clubId === effectiveClubId;
+        setSlugClubCode(matchesClub ? String(data.clubCode || '').trim().toUpperCase() : '');
+      },
+      () => {},
+    );
+    const unsubPub = onSnapshot(
+      doc(db, 'publicClubPages', slug),
+      (snap) => {
+        if (!snap.exists()) {
+          setPublicClubCode('');
+          return;
+        }
+        const data = snap.data() as { clubId?: string; clubCode?: string };
+        const matchesClub = !data.clubId || !effectiveClubId || data.clubId === effectiveClubId;
+        setPublicClubCode(matchesClub ? String(data.clubCode || '').trim().toUpperCase() : '');
+      },
+      () => {},
+    );
+    return () => {
+      unsubSlug();
+      unsubPub();
     };
   }, [slug, effectiveClubId]);
 
@@ -522,6 +571,11 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
             <div className="min-w-0 flex-1 space-y-2">
               <p className="text-sm font-bold text-[#10231C]">QR কোড পোস্টার</p>
               <p className="truncate text-xs text-[#47635A]">{publicUrl}</p>
+              {resolvedClubCode && (
+                <p className="inline-flex items-center rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 font-mono text-xs font-extrabold tracking-widest text-[#065F46]">
+                  কোড: {resolvedClubCode}
+                </p>
+              )}
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
@@ -654,9 +708,13 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
         clubId={effectiveClubId}
         clubSlug={slug}
         clubNameBn={clubNameBn}
+        clubNameEn={clubProfile?.nameEn || OFFICIAL_CLUB_NAME_EN}
+        clubType={activeClub?.clubType || ''}
+        memberCount={activeMemberCount}
         district={activeClub?.district || ''}
-        initialClubCode={activeClub?.clubCode || ''}
+        initialClubCode={resolvedClubCode}
         canManage={isManager}
+        canManageCode={effectiveRole === ClubRole.PRESIDENT}
         onToast={onToast}
       />
     </div>

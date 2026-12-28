@@ -29,6 +29,7 @@ import { formatMemberNumber, getTodayIso, normalizeMobile } from '../lib/members
 import { buildPublicCommitteeList, syncPublicClubSnapshot } from '../lib/publicClubSync';
 import { useAuth } from './AuthContext';
 import { usePlatform } from './PlatformContext';
+import { usePresence } from './PresenceContext';
 import { OWNER_CLUB_SLUG } from '../types/platform';
 import {
   AccountStatus,
@@ -43,7 +44,7 @@ import {
 } from '../types/club';
 import { normalizeSocialLinksForSave } from '../lib/socialLinks';
 
-export type MemberFilter = 'all' | 'committee' | 'member' | 'inactive';
+export type MemberFilter = 'all' | 'committee' | 'member' | 'online' | 'inactive';
 export type MemberViewMode = 'list' | 'committee';
 
 const UI_STATE_KEY = 'bgsc_members_ui_state_v1';
@@ -63,6 +64,7 @@ function loadUiState(): SavedMembersUiState {
       parsed.filter === 'all' ||
       parsed.filter === 'committee' ||
       parsed.filter === 'member' ||
+      parsed.filter === 'online' ||
       parsed.filter === 'inactive'
         ? parsed.filter
         : 'all';
@@ -104,6 +106,7 @@ const MembersContext = createContext<MembersContextValue | null>(null);
 export function MembersProvider({ children }: { children: ReactNode }) {
   const { firebaseUser, profile } = useAuth();
   const { activeClub } = usePlatform();
+  const { setMyMemberId } = usePresence();
 
   const isApproved =
     Boolean(firebaseUser) &&
@@ -150,6 +153,18 @@ export function MembersProvider({ children }: { children: ReactNode }) {
       setLoading(false);
     }
   }, [firebaseUser]);
+
+  // Register logged-in user's owner-club memberId for O(1) presence matching
+  useEffect(() => {
+    if (!isApproved || members.length === 0) return;
+    const emailLower = normalizeEmail(profile?.email || firebaseUser?.email || '');
+    const match = emailLower
+      ? members.find((m) => normalizeEmail(m.email || '') === emailLower)
+      : null;
+    if (match?.id) {
+      setMyMemberId(match.id);
+    }
+  }, [isApproved, members, profile?.email, firebaseUser?.email, setMyMemberId]);
 
   // Subscribe to members list (approved users only — unapproved never query!)
   useEffect(() => {
@@ -661,7 +676,7 @@ export function MembersProvider({ children }: { children: ReactNode }) {
       if (!firebaseUser) {
         throw new Error('permission-denied');
       }
-      const myEmail = normalizeEmail(profile?.email || '');
+      const myEmail = normalizeEmail(profile?.email || firebaseUser.email || '');
       const memberEmail = normalizeEmail(member.email || '');
       const isOwn = Boolean(myEmail && memberEmail && myEmail === memberEmail);
       if (!canManage && !isOwn) {

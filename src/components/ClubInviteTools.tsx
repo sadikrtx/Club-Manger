@@ -3,6 +3,7 @@ import {
   Check,
   Copy,
   Download,
+  ExternalLink,
   Hash,
   KeyRound,
   Lock,
@@ -19,6 +20,7 @@ import QRCode from 'qrcode';
 import {
   collection,
   doc,
+  getDoc,
   limit,
   onSnapshot,
   query,
@@ -27,6 +29,7 @@ import {
   updateDoc,
   where,
 } from 'firebase/firestore';
+import { BottomSheet } from './BottomSheet';
 import { useAuth } from '../context/AuthContext';
 import { createSecondaryInvitedAuthUser, db } from '../lib/firebase';
 import { generateTemporaryPassword } from '../lib/clubBranding';
@@ -75,9 +78,14 @@ interface ClubInviteToolsProps {
   clubId: string;
   clubSlug: string;
   clubNameBn: string;
+  clubNameEn?: string;
+  clubType?: string;
+  memberCount?: number;
   district?: string;
   initialClubCode?: string;
   canManage?: boolean;
+  canManageCode?: boolean;
+  onCodeChanged?: (nextCode: string) => void;
   onToast?: (type: 'success' | 'error', text: string) => void;
 }
 
@@ -85,16 +93,33 @@ export function ClubInviteTools({
   clubId,
   clubSlug,
   clubNameBn,
+  clubNameEn = '',
+  clubType = '',
+  memberCount,
   district = '',
   initialClubCode = '',
   canManage = false,
+  canManageCode,
+  onCodeChanged,
   onToast,
 }: ClubInviteToolsProps) {
   const { firebaseUser, profile } = useAuth();
-  const [clubCode, setClubCode] = useState(initialClubCode);
+  const cleanSlug = (clubSlug || '').trim().toLowerCase();
+  const allowCodeManage = canManageCode ?? canManage;
+  const [savedSlugCode, setSavedSlugCode] = useState('');
+  const [savedPublicCode, setSavedPublicCode] = useState('');
+  const [pubExists, setPubExists] = useState(false);
+  const [slugLoaded, setSlugLoaded] = useState(false);
+  const [pubLoaded, setPubLoaded] = useState(false);
+  const [createdCode, setCreatedCode] = useState('');
+  const [confirmRegenOpen, setConfirmRegenOpen] = useState(false);
   const [codeBusy, setCodeBusy] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState('');
   const [copied, setCopied] = useState<'page' | 'apply' | 'code' | null>(null);
+
+  const normalizedInitialCode = (initialClubCode || '').trim().toUpperCase();
+  const clubCode = createdCode || savedPublicCode || savedSlugCode || normalizedInitialCode;
+  const codeLoading = Boolean(cleanSlug) && !clubCode && (!slugLoaded || !pubLoaded);
 
   // Committee invite by mobile/email with preselected role OR temporary-password account
   const [invites, setInvites] = useState<InviteWithToken[]>([]);
@@ -128,13 +153,72 @@ export function ClubInviteTools({
   const [copiedTempField, setCopiedTempField] = useState<'pw' | 'all' | 'email' | null>(null);
 
   useEffect(() => {
-    setClubCode(initialClubCode);
-  }, [initialClubCode]);
+    setSavedSlugCode('');
+    setSavedPublicCode('');
+    setPubExists(false);
+    setCreatedCode('');
+    setSlugLoaded(false);
+    setPubLoaded(false);
+    setConfirmRegenOpen(false);
+  }, [clubId, cleanSlug]);
+
+  useEffect(() => {
+    if (!cleanSlug) {
+      setSlugLoaded(true);
+      setPubLoaded(true);
+      return;
+    }
+    const unsubSlug = onSnapshot(
+      doc(db, 'clubSlugs', cleanSlug),
+      (snap) => {
+        if (snap.exists()) {
+          const data = snap.data() as { clubId?: string; clubCode?: string };
+          const matchesClub = !data.clubId || !clubId || data.clubId === clubId;
+          setSavedSlugCode(matchesClub ? String(data.clubCode || '').trim().toUpperCase() : '');
+        } else {
+          setSavedSlugCode('');
+        }
+        setSlugLoaded(true);
+      },
+      () => {
+        setSlugLoaded(true);
+      },
+    );
+    const unsubPub = onSnapshot(
+      doc(db, 'publicClubPages', cleanSlug),
+      (snap) => {
+        if (snap.exists()) {
+          const data = snap.data() as { clubId?: string; clubCode?: string };
+          const matchesClub = !data.clubId || !clubId || data.clubId === clubId;
+          setPubExists(matchesClub);
+          setSavedPublicCode(matchesClub ? String(data.clubCode || '').trim().toUpperCase() : '');
+        } else {
+          setPubExists(false);
+          setSavedPublicCode('');
+        }
+        setPubLoaded(true);
+      },
+      () => {
+        setPubLoaded(true);
+      },
+    );
+    return () => {
+      unsubSlug();
+      unsubPub();
+    };
+  }, [clubId, cleanSlug]);
+
+  useEffect(() => {
+    if (!createdCode) return;
+    if (savedSlugCode === createdCode && (!pubExists || savedPublicCode === createdCode)) {
+      setCreatedCode('');
+    }
+  }, [createdCode, savedSlugCode, savedPublicCode, pubExists]);
 
   const origin =
     typeof window !== 'undefined' ? window.location.origin : 'https://clubmanager-bd.web.app';
-  const clubPageUrl = `${origin}/c/${clubSlug}`;
-  const clubApplyUrl = `${origin}/c/${clubSlug}/apply`;
+  const clubPageUrl = `${origin}/c/${cleanSlug}`;
+  const clubApplyUrl = `${origin}/c/${cleanSlug}/apply`;
 
   useEffect(() => {
     let alive = true;
@@ -187,30 +271,137 @@ export function ClubInviteTools({
     }
   };
 
+  const handleCodeButtonClick = () => {
+    if (!allowCodeManage || codeBusy || !cleanSlug || !clubId) return;
+    if (clubCode) {
+      setConfirmRegenOpen(true);
+    } else {
+      void handleGenerateCode();
+    }
+  };
+
   const handleGenerateCode = async () => {
-    if (!canManage) return;
+    if (!allowCodeManage || !cleanSlug || !clubId) return;
     setCodeBusy(true);
+    const previousCode = clubCode;
+    const cleanNameBn = (clubNameBn || '').trim().slice(0, 140);
+    const cleanNameEn = (clubNameEn || '').trim().slice(0, 140);
+    const cleanDistrict = (district || '').trim().slice(0, 120);
+    const cleanSlugSafe = cleanSlug.slice(0, 80);
+
     try {
-      const nextCode = generateClubCode();
-      await setDoc(doc(db, 'clubCodes', nextCode), {
+      // Pick a fresh code that does not collide with another club's existing code.
+      let nextCode = '';
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        const candidate = generateClubCode(cleanSlugSafe || cleanNameEn);
+        if (candidate === previousCode) continue;
+        const existingSnap = await getDoc(doc(db, 'clubCodes', candidate)).catch(() => null);
+        if (!existingSnap || !existingSnap.exists() || existingSnap.data()?.clubId === clubId) {
+          nextCode = candidate;
+          break;
+        }
+      }
+      if (!nextCode) {
+        nextCode = generateClubCode('');
+      }
+
+      const codePayload: Record<string, unknown> = {
         code: nextCode,
-        slug: clubSlug,
+        slug: cleanSlugSafe,
         clubId,
-        clubNameBn,
-        district,
+        clubNameBn: cleanNameBn,
+        district: cleanDistrict,
         active: true,
         updatedAt: serverTimestamp(),
-      });
-      await setDoc(
-        doc(db, 'clubSlugs', clubSlug),
-        { clubCode: nextCode, updatedAt: serverTimestamp() },
-        { merge: true },
-      ).catch(() => {});
-      await updateDoc(doc(db, 'clubs', clubId), {
-        clubCode: nextCode,
-        updatedAt: serverTimestamp(),
-      }).catch(() => {});
-      setClubCode(nextCode);
+      };
+      if (cleanNameEn) codePayload.clubNameEn = cleanNameEn;
+      if (clubType) codePayload.clubType = clubType;
+      if (typeof memberCount === 'number' && Number.isFinite(memberCount)) {
+        codePayload.memberCount = memberCount;
+      }
+
+      // 1) Primary join-by-code lookup record
+      await setDoc(doc(db, 'clubCodes', nextCode), codePayload);
+
+      // 2) Public slug lookup record (same source /c/<slug> reads)
+      const slugRef = doc(db, 'clubSlugs', cleanSlugSafe);
+      const slugSnap = await getDoc(slugRef);
+      if (slugSnap.exists()) {
+        const existingSlugData = slugSnap.data() as { clubId?: string };
+        if (existingSlugData.clubId && existingSlugData.clubId !== clubId) {
+          throw new Error('club_slug_mismatch');
+        }
+        await setDoc(
+          slugRef,
+          { clubCode: nextCode, updatedAt: serverTimestamp() },
+          { merge: true },
+        );
+      } else {
+        const newSlugPayload: Record<string, unknown> = {
+          slug: cleanSlugSafe,
+          clubId,
+          clubNameBn: cleanNameBn,
+          district: cleanDistrict,
+          clubCode: nextCode,
+          active: true,
+          updatedAt: serverTimestamp(),
+        };
+        if (cleanNameEn) newSlugPayload.clubNameEn = cleanNameEn;
+        if (clubType) newSlugPayload.clubType = clubType;
+        if (typeof memberCount === 'number' && Number.isFinite(memberCount)) {
+          newSlugPayload.memberCount = memberCount;
+        }
+        await setDoc(slugRef, newSlugPayload);
+      }
+
+      // 3) Sync publicClubPages/{slug} only if it already exists for this club
+      const pubRef = doc(db, 'publicClubPages', cleanSlugSafe);
+      const pubSnap = await getDoc(pubRef).catch(() => null);
+      if (pubSnap?.exists()) {
+        const pubData = pubSnap.data() as { clubId?: string };
+        if (!pubData.clubId || pubData.clubId === clubId) {
+          await setDoc(
+            pubRef,
+            { clubId, clubCode: nextCode, updatedAt: serverTimestamp() },
+            { merge: true },
+          );
+        }
+      }
+
+      // 4) Sync clubs/{clubId} if the document exists
+      const clubRef = doc(db, 'clubs', clubId);
+      const clubSnap = await getDoc(clubRef).catch(() => null);
+      if (clubSnap?.exists()) {
+        await updateDoc(clubRef, {
+          clubCode: nextCode,
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      // 5) Deactivate previous code only if it belongs to this same club
+      if (previousCode && previousCode !== nextCode) {
+        const oldRef = doc(db, 'clubCodes', previousCode);
+        const oldSnap = await getDoc(oldRef).catch(() => null);
+        if (oldSnap?.exists() && oldSnap.data()?.clubId === clubId) {
+          await setDoc(
+            oldRef,
+            {
+              code: previousCode,
+              slug: cleanSlugSafe,
+              clubId,
+              clubNameBn: cleanNameBn,
+              district: cleanDistrict,
+              active: false,
+              updatedAt: serverTimestamp(),
+            },
+            { merge: true },
+          );
+        }
+      }
+
+      setCreatedCode(nextCode);
+      setConfirmRegenOpen(false);
+      onCodeChanged?.(nextCode);
       notify('success', `নতুন ক্লাব কোড তৈরি হয়েছে: ${nextCode}`);
     } catch {
       notify('error', 'ক্লাব কোড তৈরি করা যায়নি।');
@@ -509,43 +700,61 @@ export function ClubInviteTools({
               <h2 className="text-base font-bold text-[#10231C]">
                 সদস্য আমন্ত্রণ ও QR পোস্টার
               </h2>
-              <p className="mt-0.5 text-xs text-[#47635A]">
-                এই QR স্ক্যান করলে সরাসরি {clubNameBn}-এর পাবলিক পেজ ও আবেদন ফর্ম খুলবে।
-              </p>
             </div>
 
             {/* Club Code Box */}
-            <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50/80 px-3.5 py-2.5">
-              <Hash className="h-4 w-4 text-[#059669]" />
-              <span className="text-xs font-semibold text-[#47635A]">ক্লাব কোড:</span>
-              {clubCode ? (
-                <>
-                  <span className="font-mono text-base font-extrabold tracking-widest text-[#065F46]">
-                    {clubCode}
-                  </span>
+            <div className="rounded-2xl border border-emerald-200 bg-emerald-50/85 p-3.5 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#065F46]">
+                  <Hash className="h-4 w-4 text-[#059669]" />
+                  <span>ক্লাব কোড</span>
+                </span>
+                {clubCode && (
+                  <a
+                    href={`/join?code=${encodeURIComponent(clubCode)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#059669]/20 bg-white px-2 py-1 text-[11px] font-bold text-[#065F46] hover:bg-emerald-100"
+                  >
+                    <span>/join</span>
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {clubCode ? (
+                  <>
+                    <span className="select-all rounded-xl border border-[#065F46]/15 bg-white px-3.5 py-2 font-mono text-2xl font-black tracking-[0.16em] text-[#065F46] sm:text-3xl">
+                      {clubCode}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void copyText(clubCode, 'code', 'ক্লাব কোড কপি হয়েছে।')}
+                      className="tap-scale inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#059669] px-3.5 text-xs font-bold text-white shadow-xs hover:bg-[#065F46]"
+                    >
+                      {copied === 'code' ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                      <span>{copied === 'code' ? 'কপি হয়েছে' : 'কপি'}</span>
+                    </button>
+                  </>
+                ) : codeLoading ? (
+                  <span className="text-xs font-semibold text-[#47635A]">লোড হচ্ছে…</span>
+                ) : (
+                  <span className="text-sm font-semibold text-[#47635A]">তৈরি করা হয়নি</span>
+                )}
+
+                {allowCodeManage && (
                   <button
                     type="button"
-                    onClick={() => void copyText(clubCode, 'code', 'ক্লাব কোড কপি হয়েছে।')}
-                    className="ml-auto inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-white px-2.5 text-xs font-bold text-[#065F46] shadow-xs"
+                    disabled={codeBusy || !cleanSlug}
+                    onClick={handleCodeButtonClick}
+                    className="tap-scale inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#059669]/30 bg-white px-3.5 text-xs font-bold text-[#065F46] hover:bg-emerald-100 disabled:opacity-50"
                   >
-                    {copied === 'code' ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                    <span>{copied === 'code' ? 'কপি' : 'কপি'}</span>
+                    <RefreshCw className={`h-3.5 w-3.5 ${codeBusy ? 'animate-spin' : ''}`} />
+                    <span>{clubCode ? 'নতুন কোড তৈরি করুন' : 'কোড তৈরি করুন'}</span>
                   </button>
-                </>
-              ) : (
-                <span className="text-xs text-[#47635A]">তৈরি করা হয়নি</span>
-              )}
-              {canManage && (
-                <button
-                  type="button"
-                  disabled={codeBusy}
-                  onClick={() => void handleGenerateCode()}
-                  className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-[#059669]/25 bg-white px-2.5 text-xs font-bold text-[#065F46] hover:bg-emerald-100 disabled:opacity-50"
-                >
-                  <RefreshCw className={`h-3.5 w-3.5 ${codeBusy ? 'animate-spin' : ''}`} />
-                  <span>{clubCode ? 'নতুন কোড' : 'কোড তৈরি করুন'}</span>
-                </button>
-              )}
+                )}
+              </div>
             </div>
 
             <div className="flex flex-wrap gap-2">
@@ -938,6 +1147,50 @@ export function ClubInviteTools({
           )}
         </section>
       )}
+
+      <BottomSheet
+        open={confirmRegenOpen}
+        onClose={() => {
+          if (!codeBusy) setConfirmRegenOpen(false);
+        }}
+        title="নতুন কোড তৈরি করবেন?"
+        footer={
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              disabled={codeBusy}
+              onClick={() => setConfirmRegenOpen(false)}
+              className="tap-scale inline-flex min-h-[44px] items-center justify-center rounded-xl border border-[#10231C]/15 bg-white px-5 text-sm font-bold text-[#10231C] disabled:opacity-50"
+            >
+              বাতিল
+            </button>
+            <button
+              type="button"
+              disabled={codeBusy}
+              onClick={() => void handleGenerateCode()}
+              className="tap-scale inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-rose-600 px-5 text-sm font-bold text-white hover:bg-rose-700 disabled:opacity-50"
+            >
+              <RefreshCw className={`h-4 w-4 ${codeBusy ? 'animate-spin' : ''}`} />
+              <span>{codeBusy ? 'তৈরি হচ্ছে…' : 'নতুন কোড তৈরি করুন'}</span>
+            </button>
+          </div>
+        }
+      >
+        <div className="space-y-3">
+          {clubCode && (
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-[#10231C]/10 bg-white px-3.5 py-2.5">
+              <span className="text-xs font-semibold text-[#47635A]">বর্তমান কোড</span>
+              <span className="font-mono text-lg font-black tracking-widest text-[#065F46]">
+                {clubCode}
+              </span>
+            </div>
+          )}
+          <div className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-3 text-sm font-semibold text-rose-900">
+            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+            <span>নতুন কোড তৈরি করলে পুরনো কোডটি আর কাজ করবে না।</span>
+          </div>
+        </div>
+      </BottomSheet>
     </div>
   );
 }

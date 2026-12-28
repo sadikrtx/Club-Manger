@@ -560,44 +560,40 @@ export function AttendanceCheckInPage({ onToast }: AttendanceCheckInPageProps) {
 
   return (
     <div className="space-y-4 pb-8">
-      <section className="glass-surface rounded-[24px] p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-xs font-medium text-[#47635A]">
-            সদস্য কার্ডের QR স্ক্যান বা ম্যানুয়াল তালিকা থেকে উপস্থিতি নিন ও শতকরা হার দেখুন।
-          </p>
+      <section className="rounded-2xl border border-[#10231C]/10 bg-white p-4 space-y-3">
+        {/* Session selector + link */}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="grid flex-1 min-w-[220px] grid-cols-3 gap-1 rounded-xl bg-[#F3F6F5] p-1">
+            {(
+              [
+                { key: 'meeting', label: 'সভা' },
+                { key: 'event', label: 'অনুষ্ঠান' },
+                { key: 'practice', label: 'অনুশীলন' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.key}
+                type="button"
+                onClick={() => {
+                  void stopCamera();
+                  setSessionType(opt.key);
+                }}
+                className={`tap-scale min-h-[38px] rounded-lg text-xs font-bold transition-colors ${
+                  sessionType === opt.key
+                    ? 'bg-white text-[#065F46] shadow-xs'
+                    : 'text-[#47635A] hover:text-[#10231C]'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
           <Link
             to="/notices"
-            className="inline-flex min-h-[38px] items-center rounded-xl border border-[#10231C]/12 bg-white px-3.5 text-xs font-bold text-[#10231C] hover:bg-[#F3F6F5]"
+            className="inline-flex min-h-[40px] items-center rounded-xl border border-[#10231C]/12 bg-white px-3.5 text-xs font-bold text-[#10231C] hover:bg-[#F3F6F5]"
           >
             নোটিশ ও সভা
           </Link>
-        </div>
-
-        {/* Session selector */}
-        <div className="grid grid-cols-3 gap-2">
-          {(
-            [
-              { key: 'meeting', label: 'সভা' },
-              { key: 'event', label: 'অনুষ্ঠান' },
-              { key: 'practice', label: 'অনুশীলন' },
-            ] as const
-          ).map((opt) => (
-            <button
-              key={opt.key}
-              type="button"
-              onClick={() => {
-                void stopCamera();
-                setSessionType(opt.key);
-              }}
-              className={`tap-scale min-h-[48px] rounded-2xl border text-sm font-bold transition-colors ${
-                sessionType === opt.key
-                  ? 'border-[#059669]/40 bg-[#ECFDF5] text-[#065F46]'
-                  : 'border-[#10231C]/12 bg-white text-[#47635A]'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
         </div>
 
         {sessionType === 'meeting' && (
@@ -653,43 +649,37 @@ export function AttendanceCheckInPage({ onToast }: AttendanceCheckInPageProps) {
           </div>
         )}
 
-        {/* Quick stats — hidden when there is no recorded session today or any counter is zero */}
-        {hasRecordedToday ? (
-          <div className="grid grid-cols-3 gap-2">
+        {/* Quick stats — shown only when attendance is recorded today */}
+        {hasRecordedToday && (
+          <div className="grid grid-cols-3 divide-x divide-[#10231C]/10 rounded-xl border border-[#10231C]/10 bg-[#F4F7F6]">
             {activeMembers.length > 0 && (
-              <div className="rounded-2xl border border-white bg-white/80 p-3 text-center">
-                <p className="text-[11px] font-semibold text-[#47635A]">সক্রিয় সদস্য</p>
-                <p className="text-xl font-bold tabular-nums text-[#10231C]">{toBanglaDigits(activeMembers.length)}</p>
+              <div className="p-2.5 text-center">
+                <p className="text-[11px] font-semibold text-[#47635A]">সক্রিয়</p>
+                <p className="text-lg font-bold tabular-nums text-[#10231C]">{toBanglaDigits(activeMembers.length)}</p>
               </div>
             )}
             {presentCount > 0 && (
-              <div className="rounded-2xl border border-emerald-100 bg-emerald-50 p-3 text-center">
-                <p className="text-[11px] font-semibold text-emerald-800">উপস্থিত</p>
-                <p className="text-xl font-bold tabular-nums text-emerald-800">{toBanglaDigits(presentCount)}</p>
+              <div className="p-2.5 text-center">
+                <p className="text-[11px] font-semibold text-[#065F46]">উপস্থিত</p>
+                <p className="text-lg font-bold tabular-nums text-[#065F46]">{toBanglaDigits(presentCount)}</p>
               </div>
             )}
             {absentCount > 0 && (
-              <div className="rounded-2xl border border-rose-100 bg-rose-50 p-3 text-center">
-                <p className="text-[11px] font-semibold text-rose-800">অনুপস্থিত</p>
-                <p className="text-xl font-bold tabular-nums text-rose-800">{toBanglaDigits(absentCount)}</p>
+              <div className="p-2.5 text-center">
+                <p className="text-[11px] font-semibold text-rose-700">অনুপস্থিত</p>
+                <p className="text-lg font-bold tabular-nums text-rose-700">{toBanglaDigits(absentCount)}</p>
               </div>
             )}
           </div>
-        ) : (
-          <p className="rounded-xl bg-[#F4F7F6] px-3.5 py-2.5 text-xs font-medium text-[#47635A]">
-            {selectedSessionDate === todayIso
-              ? 'আজকের সেশনের হাজিরা এখনো শুরু হয়নি — নিচে QR স্ক্যান বা টিক তালিকা ব্যবহার করুন।'
-              : 'আজকের তারিখে কোনো সেশন নির্বাচিত নেই — সেশন বেছে নিলে বা হাজিরা নিলে পরিসংখ্যান দেখা যাবে।'}
-          </p>
         )}
       </section>
 
       {/* Tabs */}
-      <div className="grid grid-cols-3 gap-2 rounded-2xl bg-[#065F46]/8 p-1">
+      <div className="grid grid-cols-3 gap-1 rounded-xl bg-[#F3F6F5] p-1">
         <button
           type="button"
           onClick={() => setTab('scan')}
-          className={`min-h-[48px] rounded-xl text-sm font-bold ${
+          className={`min-h-[42px] rounded-lg text-xs font-bold sm:text-sm ${
             tab === 'scan' ? 'bg-white text-[#065F46] shadow-xs' : 'text-[#47635A]'
           }`}
         >
@@ -722,10 +712,10 @@ export function AttendanceCheckInPage({ onToast }: AttendanceCheckInPageProps) {
       </div>
 
       {tab === 'scan' && (
-        <section className="list-card rounded-[24px] p-5 space-y-4">
+        <section className="rounded-2xl border border-[#10231C]/10 bg-white p-4 sm:p-5 space-y-4">
           {!isCommittee ? (
-            <p className="text-sm text-[#47635A]">
-              QR দিয়ে হাজিরা নেওয়ার অনুমতি শুধু কমিটির সদস্যদের আছে। আপনি &ldquo;শতকরা হার (%)&rdquo; ট্যাবে উপস্থিতি দেখতে পারবেন।
+            <p className="text-sm font-medium text-[#47635A]">
+              QR হাজিরার অনুমতি নেই
             </p>
           ) : (
             <>
@@ -757,7 +747,7 @@ export function AttendanceCheckInPage({ onToast }: AttendanceCheckInPageProps) {
               )}
 
               {cameraError && (
-                <p className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-900">
+                <p className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800">
                   {cameraError}
                 </p>
               )}
@@ -855,11 +845,8 @@ export function AttendanceCheckInPage({ onToast }: AttendanceCheckInPageProps) {
         <section className="space-y-4">
           {/* Monthly % Area Chart & 28-Day Heatmap */}
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <div className="list-card rounded-[24px] p-5 space-y-3">
-              <div>
-                <h2 className="text-base font-bold text-[#10231C]">মাসিক উপস্থিতির ধারা (%)</h2>
-                <p className="text-xs text-[#47635A]">সর্বশেষ রেকর্ডকৃত মাসগুলোর গড় উপস্থিতি</p>
-              </div>
+            <div className="rounded-2xl border border-[#10231C]/10 bg-white p-4 sm:p-5 space-y-3">
+              <h2 className="text-sm font-bold text-[#10231C]">মাসিক উপস্থিতির ধারা (%)</h2>
               <AreaSparklineChart
                 data={monthlyAttendanceTrend}
                 color={CHART_COLORS.income}
@@ -867,16 +854,13 @@ export function AttendanceCheckInPage({ onToast }: AttendanceCheckInPageProps) {
                 valueFormat="percent"
                 seriesLabel="উপস্থিতি"
                 showPeakCallout
-                emptyMessage="হাজিরা নেওয়া শুরু হলে মাসিক ধারা এখানে দেখাবে"
+                emptyMessage="এখনো কোনো তথ্য নেই"
               />
             </div>
 
-            <div className="list-card rounded-[24px] p-5 space-y-3">
+            <div className="rounded-2xl border border-[#10231C]/10 bg-white p-4 sm:p-5 space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <div>
-                  <h2 className="text-base font-bold text-[#10231C]">গত ২৮ দিনের হিটম্যাপ</h2>
-                  <p className="text-xs text-[#47635A]">সেশনের দিনগুলোতে উপস্থিতির ঘনত্ব</p>
-                </div>
+                <h2 className="text-sm font-bold text-[#10231C]">গত ২৮ দিনের হিটম্যাপ</h2>
                 <div className="flex items-center gap-1 text-[11px] text-[#47635A]">
                   <span>কম</span>
                   <span className="h-3 w-3 rounded bg-emerald-100" />
@@ -894,7 +878,7 @@ export function AttendanceCheckInPage({ onToast }: AttendanceCheckInPageProps) {
                         ? 'bg-[#065F46] text-white'
                         : cell.pct >= 50
                           ? 'bg-[#10B981] text-white'
-                          : 'bg-amber-200 text-amber-900';
+                          : 'bg-emerald-100 text-[#065F46]';
                   return (
                     <div
                       key={cell.iso}
@@ -913,16 +897,14 @@ export function AttendanceCheckInPage({ onToast }: AttendanceCheckInPageProps) {
             </div>
           </div>
 
-          <div className="list-card rounded-[24px] p-5 space-y-4">
+          <div className="rounded-2xl border border-[#10231C]/10 bg-white p-4 sm:p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2">
-                <Users className="h-5 w-5 text-[#059669]" />
-                <div>
-                  <h2 className="text-base font-bold text-[#10231C]">মাসিক ও সার্বিক উপস্থিতির হার</h2>
-                  <p className="text-xs text-[#47635A]">
-                    মোট সেশন: {toBanglaDigits(memberStats.totalSessions)} · নির্বাচন ও টুর্নামেন্টে ৭৫%+ উপস্থিতি সুপারিশকৃত
-                  </p>
-                </div>
+                <Users className="h-4.5 w-4.5 text-[#065F46]" />
+                <h2 className="text-sm font-bold text-[#10231C]">উপস্থিতির হার</h2>
+                <span className="rounded-md bg-[#F3F6F5] px-2 py-0.5 text-[11px] font-bold tabular-nums text-[#47635A]">
+                  সেশন: {toBanglaDigits(memberStats.totalSessions)}
+                </span>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <select
@@ -959,7 +941,6 @@ export function AttendanceCheckInPage({ onToast }: AttendanceCheckInPageProps) {
                     ? 'এখনো কোনো হাজিরা নথিভুক্ত হয়নি'
                     : 'কোনো সক্রিয় সদস্য পাওয়া যায়নি'
                 }
-                description="QR স্ক্যান বা টিক তালিকা থেকে প্রথম হাজিরা নিলেই প্রতিটি সদস্যের উপস্থিতির হার এখানে দেখা যাবে।"
               />
             ) : (
               <>
@@ -993,16 +974,16 @@ export function AttendanceCheckInPage({ onToast }: AttendanceCheckInPageProps) {
                       <div className="flex items-center gap-2">
                         {total > 0 && (
                           <span
-                            className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                            className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${
                               eligible
                                 ? 'bg-[#ECFDF5] text-[#065F46]'
-                                : 'bg-amber-50 text-amber-800'
+                                : 'bg-[#F3F6F5] text-[#47635A]'
                             }`}
                           >
-                            {eligible ? 'নির্বাচন/টুর্নামেন্ট যোগ্য' : 'উপস্থিতি কম (<৭৫%)'}
+                            {eligible ? 'যোগ্য' : 'কম (<৭৫%)'}
                           </span>
                         )}
-                        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold tabular-nums text-[#065F46]">
+                        <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-[#ECFDF5] px-2.5 py-0.5 text-xs font-bold tabular-nums text-[#065F46]">
                           <UserCheck className="h-3.5 w-3.5" />
                           {toBanglaDigits(pct)}%
                         </span>

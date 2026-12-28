@@ -127,51 +127,60 @@ export function ConstitutionPage({ onToast }: Props) {
 
   return (
     <div className="space-y-4 pb-10">
-      <section className="glass-surface flex flex-col gap-3 rounded-[22px] p-5 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-xl font-bold text-[#10231C]">গঠনতন্ত্র ও সম্মতি</h1>
-          <p className="text-xs text-[#47635A]">
-            {docData
-              ? `সংস্করণ ${toBanglaDigits(docData.version)} · কার্যকর: ${formatDateUnified(docData.effectiveDate)} · সম্মতি: ${toBanglaDigits(currentVersionAcks.length)} জন (${toBanglaDigits(pct)}%)`
-              : 'ক্লাবের গঠনতন্ত্র প্রকাশ করুন এবং সদস্যদের ডিজিটাল সম্মতি সংগ্রহ করুন'}
-          </p>
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-[#47635A]">
+          {docData ? (
+            <>
+              <span className="rounded-md bg-[#ECFDF5] px-2 py-0.5 text-[#065F46] tabular-nums">
+                সংস্করণ {toBanglaDigits(docData.version)}
+              </span>
+              <span className="tabular-nums">{formatDateUnified(docData.effectiveDate)}</span>
+              <span className="tabular-nums">
+                সম্মতি: {toBanglaDigits(currentVersionAcks.length)} ({toBanglaDigits(pct)}%)
+              </span>
+            </>
+          ) : (
+            <span className="inline-flex items-center gap-1.5">
+              <FileCheck2 className="h-4 w-4 text-[#059669]" />
+              <span>অপ্রকাশিত</span>
+            </span>
+          )}
         </div>
         {isCommittee && (
           <button
             type="button"
             onClick={() => setEditing((v) => !v)}
-            className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-[#059669] px-4 text-sm font-bold text-white"
+            className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-[#059669] px-4 text-xs font-bold text-white hover:bg-[#065F46] sm:text-sm"
           >
             <Pencil className="h-4 w-4" />
             <span>{editing ? 'বাতিল' : docData ? 'আপডেট করুন' : 'গঠনতন্ত্র লিখুন'}</span>
           </button>
         )}
-      </section>
+      </div>
 
       {editing ? (
-        <section className="list-card rounded-[22px] p-5 space-y-3">
+        <section className="list-card rounded-2xl p-4 space-y-3 sm:p-5">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="শিরোনাম" className="min-h-[44px] rounded-xl border border-[#10231C]/12 bg-white px-3 text-sm sm:col-span-2" />
             <input value={version} onChange={(e) => setVersion(e.target.value)} placeholder="সংস্করণ (যেমন: 1.0)" className="min-h-[44px] rounded-xl border border-[#10231C]/12 bg-white px-3 text-sm" />
           </div>
           <input type="date" value={effectiveDate} onChange={(e) => setEffectiveDate(e.target.value)} className="min-h-[44px] w-full rounded-xl border border-[#10231C]/12 bg-white px-3 text-sm sm:w-56" />
-          <textarea rows={12} value={body} onChange={(e) => setBody(e.target.value)} placeholder="ক্লাবের গঠনতন্ত্র, উদ্দেশ্য, সদস্যপদের নিয়মাবলি ও কমিটির দায়িত্ব এখানে লিখুন..." className="w-full rounded-xl border border-[#10231C]/12 bg-white px-3.5 py-3 text-sm leading-relaxed" />
-          <button type="button" disabled={saving} onClick={() => void handleSave()} className="inline-flex min-h-[46px] items-center gap-2 rounded-xl bg-[#059669] px-6 text-sm font-bold text-white disabled:opacity-60">
+          <textarea rows={12} value={body} onChange={(e) => setBody(e.target.value)} placeholder="গঠনতন্ত্র লিখুন..." className="w-full rounded-xl border border-[#10231C]/12 bg-white px-3.5 py-3 text-sm leading-relaxed" />
+          <button type="button" disabled={saving} onClick={() => void handleSave()} className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#059669] px-5 text-sm font-bold text-white disabled:opacity-60">
             <Save className="h-4 w-4" />
-            <span>{saving ? 'সংরক্ষণ হচ্ছে…' : 'প্রকাশ ও সংরক্ষণ করুন'}</span>
+            <span>{saving ? 'সংরক্ষণ হচ্ছে…' : 'সংরক্ষণ করুন'}</span>
           </button>
         </section>
       ) : !docData ? (
         <EmptyState
           icon={FileCheck2}
-          title="গঠনতন্ত্র এখনো প্রকাশ করা হয়নি"
-          description="কমিটি গঠনতন্ত্র প্রকাশ করলে সকল সদস্য তা পড়ে ডিজিটাল সম্মতি প্রদান করতে পারবেন।"
+          title="গঠনতন্ত্র প্রকাশ করা হয়নি"
           ctaLabel={isCommittee ? 'গঠনতন্ত্র লিখুন' : undefined}
           onCtaClick={isCommittee ? () => setEditing(true) : undefined}
         />
       ) : (
         <div className="space-y-4">
-          <article className="list-card rounded-[22px] p-6 space-y-4">
+          <article className="list-card rounded-2xl p-5 space-y-4">
             <div className="border-b border-[#10231C]/8 pb-3">
               <h2 className="text-lg font-bold text-[#065F46]">{docData.title}</h2>
               <p className="text-xs text-[#47635A]">সর্বশেষ হালনাগাদ: {docData.updatedByName}</p>
@@ -190,23 +199,23 @@ export function ConstitutionPage({ onToast }: Props) {
                   type="button"
                   disabled={ackBusy}
                   onClick={() => void handleAcknowledge()}
-                  className="tap-scale inline-flex min-h-[46px] items-center gap-2 rounded-xl bg-[#059669] px-5 text-sm font-bold text-white disabled:opacity-60"
+                  className="tap-scale inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#059669] px-5 text-sm font-bold text-white disabled:opacity-60"
                 >
                   <FileCheck2 className="h-4 w-4" />
-                  <span>{ackBusy ? 'সংরক্ষণ হচ্ছে…' : 'আমি গঠনতন্ত্র পড়েছি ও সম্মত আছি'}</span>
+                  <span>{ackBusy ? 'সংরক্ষণ হচ্ছে…' : 'সম্মতি দিন'}</span>
                 </button>
               )}
             </div>
           </article>
 
           {currentVersionAcks.length > 0 && (
-            <section className="list-card rounded-[22px] p-4 space-y-2.5">
+            <section className="list-card rounded-2xl p-4 space-y-2.5">
               <h3 className="text-sm font-bold text-[#10231C]">
-                সম্মতি প্রদানকারী সদস্য ({toBanglaDigits(currentVersionAcks.length)} জন)
+                সম্মতি দিয়েছেন ({toBanglaDigits(currentVersionAcks.length)} জন)
               </h3>
               <div className="flex flex-wrap gap-1.5">
                 {currentVersionAcks.map((a) => (
-                  <span key={a.id} className="inline-flex items-center gap-1 rounded-full bg-[#ECFDF5] px-3 py-1 text-xs font-semibold text-[#065F46]">
+                  <span key={a.id} className="inline-flex items-center gap-1 rounded-md bg-[#ECFDF5] px-2.5 py-1 text-xs font-semibold text-[#065F46]">
                     <CheckCircle2 className="h-3 w-3" />
                     <span>{a.memberName}</span>
                   </span>

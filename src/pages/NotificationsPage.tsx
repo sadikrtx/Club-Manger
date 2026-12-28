@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  Bell,
   CalendarClock,
   CheckCheck,
   CheckCircle2,
@@ -335,32 +334,24 @@ export function NotificationsPage({ onToast }: NotificationsPageProps) {
     (notifPrefs.approvals && isManager ? pendingApplicationsCount : 0);
 
   return (
-    <div className="space-y-5 pb-8">
-      <section className="glass-surface rounded-[24px] p-5 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#ECFDF5] text-[#065F46]">
-            <Bell className="h-6 w-6" />
-          </div>
-          <div>
-            <h1 className="text-xl font-bold text-[#10231C]">নোটিফিকেশন সেন্টার</h1>
-            <p className="text-xs text-[#47635A]">
-              অপঠিত বিজ্ঞপ্তি: {toBanglaDigits(totalUnread)}টি
-              {pendingApprovalCount > 0
-                ? ` · অপেক্ষমাণ অনুমোদন: ${toBanglaDigits(pendingApprovalCount)}টি`
-                : ''}
-              {' · '}
-              {isCommittee
-                ? 'কাজ, স্বেচ্ছাসেবী, অনুমোদন ও নোটিশ এক ইনবক্সে।'
-                : 'কাজ, স্বেচ্ছাসেবী ও নোটিশ এক ইনবক্সে।'}
-            </p>
-          </div>
+    <div className="space-y-4 pb-8">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[#10231C]/10 bg-white px-4 py-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center rounded-md bg-[#ECFDF5] px-2.5 py-1 text-xs font-bold tabular-nums text-[#065F46]">
+            অপঠিত: {toBanglaDigits(totalUnread)}
+          </span>
+          {pendingApprovalCount > 0 && (
+            <span className="inline-flex items-center rounded-md bg-[#F3F6F5] px-2.5 py-1 text-xs font-bold tabular-nums text-[#10231C]">
+              অপেক্ষমাণ: {toBanglaDigits(pendingApprovalCount)}
+            </span>
+          )}
         </div>
         <div className="flex flex-wrap gap-2">
           {totalUnread > 0 && (
             <button
               type="button"
               onClick={() => void handleMarkAllRead()}
-              className="tap-scale inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#059669] px-3.5 text-xs font-bold text-white"
+              className="tap-scale inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#059669] px-3 text-xs font-bold text-white hover:bg-[#065F46]"
             >
               <CheckCheck className="h-4 w-4" />
               <span>সব পঠিত করুন</span>
@@ -368,94 +359,98 @@ export function NotificationsPage({ onToast }: NotificationsPageProps) {
           )}
           <Link
             to="/settings"
-            className="tap-scale inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#10231C]/12 bg-white px-3.5 text-xs font-bold text-[#10231C]"
+            className="tap-scale inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#10231C]/12 bg-white px-3 text-xs font-bold text-[#10231C] hover:bg-[#F3F6F5]"
           >
             <Settings className="h-4 w-4" />
             <span>পছন্দ সেটিংস</span>
           </Link>
         </div>
-      </section>
+      </div>
 
       {/* Urgent Blood Need Broadcast */}
-      <section className="list-card rounded-[24px] p-5 space-y-4">
+      <section className="rounded-2xl border border-[#10231C]/10 bg-white p-4 sm:p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-rose-100 text-rose-700">
-              <Droplet className="h-6 w-6" />
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-rose-50 text-rose-700">
+              <Droplet className="h-4.5 w-4.5" />
             </div>
-            <div>
-              <h2 className="text-base font-bold text-[#10231C]">জরুরি রক্তের প্রয়োজন (ব্রডকাস্ট)</h2>
-              <p className="text-xs text-[#47635A]">
-                নির্বাচিত গ্রুপের সক্রিয় দাতা: {toBanglaDigits(matchingDonors.length)} জন
-              </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-sm font-bold text-[#10231C]">জরুরি রক্তের ডাক</h2>
+              <span className="rounded-md bg-[#F3F6F5] px-2 py-0.5 text-[11px] font-bold tabular-nums text-[#47635A]">
+                {bloodGroup} দাতা: {toBanglaDigits(matchingDonors.length)}
+              </span>
             </div>
           </div>
           <button
             type="button"
             onClick={toggleDonorAvailability}
-            className={`tap-scale min-h-[42px] rounded-xl border px-3.5 text-xs font-bold ${
+            className={`tap-scale min-h-[36px] rounded-xl border px-3 text-xs font-bold ${
               donorAvailable
-                ? 'border-emerald-200 bg-[#ECFDF5] text-[#065F46]'
-                : 'border-slate-200 bg-slate-100 text-slate-700'
+                ? 'border-[#059669]/30 bg-[#ECFDF5] text-[#065F46]'
+                : 'border-[#10231C]/12 bg-[#F3F6F5] text-[#47635A]'
             }`}
           >
             রক্তদানে: {donorAvailable ? 'প্রস্তুত ✓' : 'বিরতি'}
           </button>
         </div>
 
-        <form onSubmit={handleBloodBroadcast} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <select
-            value={bloodGroup}
-            onChange={(e) => setBloodGroup(e.target.value as MemberBloodGroup)}
-            className="min-h-[48px] rounded-xl border border-[#10231C]/15 bg-white px-3 text-sm font-bold text-rose-700"
-          >
-            {MEMBER_BLOOD_GROUPS.filter((b) => b.value !== 'unknown').map((b) => (
-              <option key={b.value} value={b.value}>
-                {b.label}
-              </option>
-            ))}
-          </select>
-          <input
-            type="text"
-            value={hospital}
-            onChange={(e) => setHospital(e.target.value)}
-            placeholder="হাসপাতাল / ঠিকানা *"
-            className="min-h-[48px] rounded-xl border border-[#10231C]/15 bg-white px-3.5 text-sm"
-          />
-          <input
-            type="text"
-            value={patientInfo}
-            onChange={(e) => setPatientInfo(e.target.value)}
-            placeholder="রোগীর সংক্ষিপ্ত বিবরণ"
-            className="min-h-[48px] rounded-xl border border-[#10231C]/15 bg-white px-3.5 text-sm"
-          />
-          <input
-            type="tel"
-            value={contactMobile}
-            onChange={(e) => setContactMobile(e.target.value)}
-            placeholder="যোগাযোগের মোবাইল *"
-            className="min-h-[48px] rounded-xl border border-[#10231C]/15 bg-white px-3.5 text-sm"
-          />
-          <input
-            type="text"
-            value={neededTime}
-            onChange={(e) => setNeededTime(e.target.value)}
-            placeholder="কখন লাগবে (যেমন: আজ রাত ৮টার মধ্যে)"
-            className="min-h-[48px] rounded-xl border border-[#10231C]/15 bg-white px-3.5 text-sm"
-          />
-          <button
-            type="submit"
-            className="tap-scale inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-rose-600 px-4 text-sm font-bold text-white hover:bg-rose-700"
-          >
-            <MessageCircle className="h-4 w-4" />
-            <span>WhatsApp-এ জরুরি ডাক পাঠান</span>
-          </button>
+        <form onSubmit={handleBloodBroadcast} className="space-y-3">
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            <select
+              value={bloodGroup}
+              onChange={(e) => setBloodGroup(e.target.value as MemberBloodGroup)}
+              className="min-h-[42px] rounded-xl border border-[#10231C]/12 bg-white px-3 text-sm font-bold text-[#10231C]"
+            >
+              {MEMBER_BLOOD_GROUPS.filter((b) => b.value !== 'unknown').map((b) => (
+                <option key={b.value} value={b.value}>
+                  {b.label}
+                </option>
+              ))}
+            </select>
+            <input
+              type="text"
+              value={hospital}
+              onChange={(e) => setHospital(e.target.value)}
+              placeholder="হাসপাতাল / ঠিকানা *"
+              className="min-h-[42px] rounded-xl border border-[#10231C]/12 bg-white px-3.5 text-sm"
+            />
+            <input
+              type="text"
+              value={patientInfo}
+              onChange={(e) => setPatientInfo(e.target.value)}
+              placeholder="রোগীর বিবরণ"
+              className="min-h-[42px] rounded-xl border border-[#10231C]/12 bg-white px-3.5 text-sm"
+            />
+            <input
+              type="tel"
+              value={contactMobile}
+              onChange={(e) => setContactMobile(e.target.value)}
+              placeholder="যোগাযোগের মোবাইল *"
+              className="min-h-[42px] rounded-xl border border-[#10231C]/12 bg-white px-3.5 text-sm"
+            />
+            <input
+              type="text"
+              value={neededTime}
+              onChange={(e) => setNeededTime(e.target.value)}
+              placeholder="কখন লাগবে"
+              className="min-h-[42px] rounded-xl border border-[#10231C]/12 bg-white px-3.5 text-sm sm:col-span-2"
+            />
+          </div>
+          <div className="flex justify-start">
+            <button
+              type="submit"
+              className="tap-scale inline-flex min-h-[40px] items-center justify-center gap-2 rounded-xl bg-rose-600 px-4 text-xs font-bold text-white hover:bg-rose-700"
+            >
+              <MessageCircle className="h-4 w-4" />
+              <span>WhatsApp-এ জরুরি ডাক পাঠান</span>
+            </button>
+          </div>
         </form>
       </section>
 
       {/* Unified Inbox Feed */}
-      <section className="list-card rounded-[24px] p-5 space-y-3">
-        <h2 className="text-base font-bold text-[#10231C]">সব বিজ্ঞপ্তি ও রিমাইন্ডার</h2>
+      <section className="rounded-2xl border border-[#10231C]/10 bg-white p-4 sm:p-5 space-y-3">
+        <h2 className="text-sm font-bold text-[#10231C]">সব বিজ্ঞপ্তি ও রিমাইন্ডার</h2>
         {feedItems.length === 0 ? (
           <p className="text-sm text-[#47635A]">কোনো নতুন বিজ্ঞপ্তি নেই।</p>
         ) : (
@@ -472,13 +467,7 @@ export function NotificationsPage({ onToast }: NotificationsPageProps) {
                   }}
                   className="flex min-w-0 flex-1 items-start gap-3"
                 >
-                  <div
-                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
-                      item.kind === 'approval'
-                        ? 'bg-amber-100 text-amber-800'
-                        : 'bg-[#ECFDF5] text-[#065F46]'
-                    }`}
-                  >
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#ECFDF5] text-[#065F46]">
                     {item.kind === 'approval' ? (
                       <ShieldAlert className="h-5 w-5" />
                     ) : item.kind === 'meeting' ? (

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { BarChart3, Printer, TrendingDown, TrendingUp } from 'lucide-react';
+import { BarChart3, FileText, Image as ImageIcon, Printer, TrendingDown, TrendingUp } from 'lucide-react';
 import {
   collection,
   getDocs,
@@ -8,10 +8,12 @@ import {
   where,
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
-import { getCurrentMonth } from '../lib/finance';
-import { toBanglaDigits } from '../lib/format';
+import { formatDateBnEn, formatMoney, formatMonthLabel, getCurrentMonth } from '../lib/finance';
+import { getLocalTodayIso, toBanglaDigits } from '../lib/format';
+import { downloadReportPdf, downloadReportPng } from '../lib/reportChartCanvas';
 import { ROLE_META, isClubRole } from '../lib/roles';
 import type { RoleChangeHistoryEntry } from '../lib/roleGovernance';
+import type { UniversalReportPayload } from '../types/feed';
 import { OWNER_CLUB_ID } from '../types/platform';
 
 interface MonthlyRolePerformanceReportProps {
@@ -260,28 +262,85 @@ export function MonthlyRolePerformanceReport({
     );
   };
 
+  const [dlBusy, setDlBusy] = useState<'pdf' | 'png' | null>(null);
+
+  const reportPayload = useMemo<UniversalReportPayload>(() => {
+    const isEmpty = currentStats.totalActions === 0;
+    return {
+      reportType: 'committee_performance',
+      title: 'কমিটি / পদবী মাসিক রিপোর্ট',
+      periodKey: selectedMonth,
+      periodLabel: formatMonthLabel(selectedMonth),
+      generatedDate: formatDateBnEn(getLocalTodayIso()),
+      isEmpty,
+      emptyMessage: isEmpty ? `${formatMonthLabel(selectedMonth)} মাসে কোনো কার্যক্রম রেকর্ড হয়নি।` : undefined,
+      chartKind: 'bar',
+      chartTitle: 'মাসিক আয়, ব্যয় ও কার্যক্রম',
+      metrics: [
+        { label: 'মোট আয়', value: formatMoney(currentStats.incomeTotal), tone: 'emerald' },
+        { label: 'মোট ব্যয়', value: formatMoney(currentStats.expenseTotal), tone: 'rose' },
+        { label: 'নোটিশ', value: `${toBanglaDigits(currentStats.noticeCount)}টি`, tone: 'blue' },
+        { label: 'পোস্ট ও মন্তব্য', value: `${toBanglaDigits(currentStats.postCount + currentStats.commentCount)}টি`, tone: 'amber' },
+      ],
+      series: currentStats.people.slice(0, 6).map((p, i) => ({
+        label: p.name,
+        value: p.score,
+        displayValue: `${toBanglaDigits(p.score)} পয়েন্ট`,
+        color: ['#059669', '#0D9488', '#2563EB', '#D97706', '#7C3AED', '#475569'][i % 6],
+      })),
+      tableHeaders: ['ব্যক্তি', 'হিসাব', 'নোটিশ', 'পোস্ট/মন্তব্য'],
+      tableRows: currentStats.people.slice(0, 12).map((p) => [
+        p.name,
+        toBanglaDigits(p.entryCount),
+        toBanglaDigits(p.noticeCount),
+        toBanglaDigits(p.postCount + p.commentCount),
+      ]),
+    };
+  }, [currentStats, selectedMonth]);
+
   return (
     <section className="glass-surface space-y-4 rounded-[24px] p-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-blue-100 text-blue-700">
             <BarChart3 className="h-5 w-5" />
           </div>
-          <div>
-            <h3 className="text-base font-bold text-[#10231C]">মাসিক পারফরম্যান্স রিপোর্ট</h3>
-            <p className="text-xs text-[#47635A]">
-              {clubNameBn} — বাস্তব হিসাব, নোটিশ, পোস্ট ও মন্তব্যের ভিত্তিতে তুলনামূলক রিপোর্ট
-            </p>
-          </div>
+          <h3 className="text-base font-bold text-[#10231C]">মাসিক পারফরম্যান্স রিপোর্ট</h3>
         </div>
-        <button
-          type="button"
-          onClick={() => window.print()}
-          className="print:hidden inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#10231C]/12 bg-white px-3 text-xs font-bold text-[#10231C] hover:bg-slate-50"
-        >
-          <Printer className="h-3.5 w-3.5" />
-          <span>প্রিন্ট</span>
-        </button>
+        <div className="print:hidden flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={loading || dlBusy !== null}
+            onClick={() => {
+              setDlBusy('pdf');
+              void downloadReportPdf(reportPayload, { clubNameBn }).finally(() => setDlBusy(null));
+            }}
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#065F46] px-3 text-xs font-bold text-white disabled:opacity-60"
+          >
+            <FileText className="h-3.5 w-3.5" />
+            <span>{dlBusy === 'pdf' ? 'তৈরি…' : 'PDF'}</span>
+          </button>
+          <button
+            type="button"
+            disabled={loading || dlBusy !== null}
+            onClick={() => {
+              setDlBusy('png');
+              void downloadReportPng(reportPayload, { clubNameBn }).finally(() => setDlBusy(null));
+            }}
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#065F46]/25 bg-[#ECFDF5] px-3 text-xs font-bold text-[#065F46] disabled:opacity-60"
+          >
+            <ImageIcon className="h-3.5 w-3.5" />
+            <span>{dlBusy === 'png' ? 'তৈরি…' : 'PNG'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#10231C]/12 bg-white px-3 text-xs font-bold text-[#10231C] hover:bg-slate-50"
+          >
+            <Printer className="h-3.5 w-3.5" />
+            <span>প্রিন্ট</span>
+          </button>
+        </div>
       </div>
 
       {/* Month & Compare Selectors */}

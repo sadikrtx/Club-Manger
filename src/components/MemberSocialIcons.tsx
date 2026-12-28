@@ -1,7 +1,18 @@
-import { EyeOff, Globe } from 'lucide-react';
+import { EyeOff, Globe, Phone } from 'lucide-react';
 import type { MouseEvent } from 'react';
 import type { MemberSocialLinks } from '../types/club';
-import { resolveMemberSocialLinks, type ResolvedSocialLink } from '../lib/socialLinks';
+import {
+  resolveMemberSocialLinks,
+  toAsciiDigits,
+  type ResolvedSocialLink,
+} from '../lib/socialLinks';
+
+function normalizeTelHref(raw?: string | null): string | null {
+  if (!raw) return null;
+  const cleaned = toAsciiDigits(raw).trim().replace(/[^\d+]/g, '');
+  if (cleaned.replace(/\D/g, '').length < 6) return null;
+  return `tel:${cleaned}`;
+}
 
 function WhatsAppIcon({ className = 'h-4 w-4' }: { className?: string }) {
   return (
@@ -56,6 +67,8 @@ function renderIcon(key: ResolvedSocialLink['key'], sizeClass: string) {
 }
 
 interface MemberSocialIconsProps {
+  /** Member phone number; renders a round direct-call (tel:) button when valid. */
+  mobile?: string | null;
   socialLinks?: MemberSocialLinks | null;
   memberName?: string;
   size?: 'xs' | 'sm' | 'md';
@@ -64,18 +77,20 @@ interface MemberSocialIconsProps {
 }
 
 /**
- * Compact clickable icon buttons beside member phone number on mobile & desktop.
- * Renders null when there are no added (and visible) links — zero empty icons.
+ * Compact clickable round icon buttons beside member phone number on mobile & desktop.
+ * Renders only valid call number + added (and visible) links — zero empty icons.
  */
 export function MemberSocialIcons({
+  mobile,
   socialLinks,
   memberName,
   size = 'sm',
   includeHidden = false,
   className = '',
 }: MemberSocialIconsProps) {
+  const telHref = normalizeTelHref(mobile);
   const items = resolveMemberSocialLinks(socialLinks, includeHidden);
-  if (items.length === 0) return null;
+  if (!telHref && items.length === 0) return null;
 
   const boxClass =
     size === 'xs'
@@ -91,6 +106,17 @@ export function MemberSocialIcons({
 
   return (
     <div className={`inline-flex flex-wrap items-center gap-1.5 ${className}`} onClick={handleStop}>
+      {telHref && (
+        <a
+          href={telHref}
+          onClick={handleStop}
+          title={`${memberName ? `${memberName} — ` : ''}কল করুন`}
+          aria-label={`${memberName ? `${memberName}-কে ` : ''}কল করুন`}
+          className={`tap-scale relative inline-flex shrink-0 items-center justify-center border border-[#059669]/30 bg-[#ECFDF5] text-[#059669] transition-colors hover:bg-[#059669] hover:text-white ${boxClass}`}
+        >
+          <Phone className={iconClass} />
+        </a>
+      )}
       {items.map((item) => (
         <a
           key={item.key}

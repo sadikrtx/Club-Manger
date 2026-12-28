@@ -90,36 +90,9 @@ export function EventsPage({ onToast }: EventsPageProps) {
 
   return (
     <div className="space-y-4">
-      {/* Header */}
-      <section className="glass-surface rounded-[24px] p-5">
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#ECFDF5] text-[#065F46]">
-              <CalendarHeart className="h-5 w-5" />
-            </div>
-            <div className="min-w-0">
-              <h1 className="text-2xl font-bold text-[#10231C]">অনুষ্ঠান</h1>
-              <p className="mt-0.5 text-sm text-[#47635A]">
-                ক্লাবের সকল অনুষ্ঠান, বাজেট ও হিসাব
-              </p>
-            </div>
-          </div>
-
-          {canManageEvents && (
-            <button
-              type="button"
-              onClick={() => setFormOpen(true)}
-              aria-label="নতুন অনুষ্ঠান যোগ করুন"
-              className="tap-scale inline-flex min-h-[48px] shrink-0 items-center gap-1.5 rounded-2xl bg-[#059669] px-4 text-sm font-bold text-white shadow-sm hover:bg-[#065F46]"
-            >
-              <Plus className="h-5 w-5" />
-              <span>নতুন</span>
-            </button>
-          )}
-        </div>
-
-        {/* Segments */}
-        <div className="mt-4 grid grid-cols-3 gap-2">
+      {/* Toolbar: Segments + Search + New Action */}
+      <div className="flex flex-wrap items-center gap-2.5">
+        <div className="grid grid-cols-3 gap-1 rounded-xl border border-[#10231C]/10 bg-[#F3F6F5] p-1">
           {SEGMENTS.map((s) => {
             const active = segment === s.key;
             return (
@@ -127,10 +100,10 @@ export function EventsPage({ onToast }: EventsPageProps) {
                 key={s.key}
                 type="button"
                 onClick={() => setSegment(s.key)}
-                className={`tap-scale min-h-[48px] rounded-xl text-sm font-bold transition-colors ${
+                className={`min-h-[36px] rounded-lg px-3.5 text-[13px] font-bold transition-colors ${
                   active
-                    ? 'bg-[#059669] text-white shadow-sm'
-                    : 'border border-white bg-white/80 text-[#47635A]'
+                    ? 'bg-white text-[#065F46] shadow-xs'
+                    : 'text-[#47635A] hover:text-[#10231C]'
                 }`}
               >
                 {s.label}
@@ -138,32 +111,43 @@ export function EventsPage({ onToast }: EventsPageProps) {
             );
           })}
         </div>
-      </section>
 
-      {/* Search */}
-      <div className="relative">
-        <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-[#47635A]" />
-        <input
-          type="search"
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="যেমন: ক্রীড়া, ইফতার বা স্কুল মাঠ"
-          className="min-h-[50px] w-full rounded-2xl border border-white bg-white/90 pl-12 pr-12 text-base text-[#10231C] shadow-sm placeholder:text-[#47635A]/60"
-        />
-        {searchQuery && (
+        <div className="relative min-w-[180px] flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#47635A]" />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="অনুষ্ঠান খুঁজুন..."
+            className="min-h-[42px] w-full rounded-xl border border-[#10231C]/10 bg-white pl-9 pr-9 text-sm text-[#10231C] placeholder:text-[#47635A]/60 focus:border-[#065F46] focus:outline-none"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              aria-label="খোঁজ মুছুন"
+              className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-[#47635A]"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+
+        {canManageEvents && (
           <button
             type="button"
-            onClick={() => setSearchQuery('')}
-            aria-label="খোঁজ মুছুন"
-            className="absolute right-1.5 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-xl text-[#47635A]"
+            onClick={() => setFormOpen(true)}
+            aria-label="নতুন অনুষ্ঠান"
+            className="inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-xl bg-[#065F46] px-4 text-[13px] font-bold text-white hover:bg-[#047857]"
           >
-            <X className="h-5 w-5" />
+            <Plus className="h-4 w-4" />
+            <span>নতুন অনুষ্ঠান</span>
           </button>
         )}
       </div>
 
       {error && (
-        <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
+        <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
           {error}
         </div>
       )}
@@ -172,26 +156,21 @@ export function EventsPage({ onToast }: EventsPageProps) {
       {loading ? (
         <SkeletonCards count={4} />
       ) : sorted.length === 0 ? (
-        <div className="list-card rounded-[22px] p-8 text-center">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-rose-50 text-rose-500">
-            <CalendarHeart className="h-6 w-6" />
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[16px] border border-[#10231C]/10 bg-white px-4 py-3.5">
+          <div className="flex items-center gap-3">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F3F6F5] text-[#065F46]">
+              <CalendarHeart className="h-4 w-4" />
+            </span>
+            <p className="text-sm font-bold text-[#10231C]">কোনো অনুষ্ঠান নেই</p>
           </div>
-          <p className="mt-3 text-base font-bold text-[#10231C]">কোনো অনুষ্ঠান পাওয়া যায়নি</p>
-          <p className="mt-1 text-sm text-[#47635A]">
-            {searchQuery
-              ? 'অন্য নাম বা স্থান দিয়ে খুঁজে দেখুন।'
-              : segment === 'upcoming'
-                ? 'এই মুহূর্তে কোনো আসন্ন অনুষ্ঠান নির্ধারিত নেই।'
-                : 'এখনো কোনো অনুষ্ঠানের তথ্য যুক্ত করা হয়নি।'}
-          </p>
           {canManageEvents && !searchQuery && (
             <button
               type="button"
               onClick={() => setFormOpen(true)}
-              className="tap-scale mt-4 inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl bg-[#059669] px-5 text-sm font-bold text-white shadow-sm hover:bg-[#065F46]"
+              className="inline-flex min-h-[36px] items-center justify-center gap-1 rounded-lg bg-[#065F46] px-3.5 text-xs font-bold text-white hover:bg-[#047857]"
             >
-              <Plus className="h-4 w-4" />
-              <span>নতুন অনুষ্ঠান তৈরি করুন</span>
+              <Plus className="h-3.5 w-3.5" />
+              <span>নতুন অনুষ্ঠান</span>
             </button>
           )}
         </div>
@@ -205,25 +184,38 @@ export function EventsPage({ onToast }: EventsPageProps) {
             const cover = coversMap[ev.id];
             const barTone = getBudgetBarTone(fin.usedPct);
             const barWidth = Math.min(100, Math.max(0, fin.usedPct));
+            const evDate = ev.dateTime ? new Date(ev.dateTime) : null;
+            const validDate = evDate && !Number.isNaN(evDate.getTime());
 
             return (
               <Link
                 key={ev.id}
                 to={`/events/${ev.id}`}
-                className="list-card card-hover tap-scale flex h-full gap-3.5 overflow-hidden rounded-[22px] p-3.5 hover:bg-white"
+                className="flex h-full gap-3.5 overflow-hidden rounded-[16px] border border-[#10231C]/10 bg-white p-3.5 transition-colors hover:border-[#059669]/40"
               >
-                {/* Thumb */}
+                {/* Date Tile or Cover Photo */}
                 {cover ? (
                   <img
                     src={cover}
                     alt={ev.name}
                     referrerPolicy="no-referrer"
-                    className="h-24 w-24 shrink-0 rounded-2xl object-cover border border-[#10231C]/8"
+                    className="h-24 w-24 shrink-0 rounded-xl border border-[#10231C]/10 object-cover"
                   />
                 ) : (
-                  <div className="flex h-24 w-24 shrink-0 flex-col items-center justify-center rounded-2xl bg-gradient-to-br from-rose-500 to-amber-500 p-2 text-center text-white">
-                    <CalendarHeart className="h-7 w-7 opacity-95" />
-                    <span className="mt-1 text-[11px] font-bold leading-tight">
+                  <div className="flex h-24 w-20 shrink-0 flex-col items-center justify-center rounded-xl border border-[#10231C]/10 bg-[#F3F6F5] px-1 text-center">
+                    {validDate ? (
+                      <>
+                        <span className="text-xl font-extrabold leading-none text-[#065F46] tabular-nums">
+                          {evDate.toLocaleDateString('bn-BD', { day: 'numeric' })}
+                        </span>
+                        <span className="mt-1 text-[11px] font-bold text-[#10231C]">
+                          {evDate.toLocaleDateString('bn-BD', { month: 'short' })}
+                        </span>
+                      </>
+                    ) : (
+                      <CalendarHeart className="h-6 w-6 text-[#065F46]" />
+                    )}
+                    <span className="mt-1.5 line-clamp-1 text-[10px] font-semibold text-[#47635A]">
                       {typeMeta.label}
                     </span>
                   </div>
@@ -231,19 +223,17 @@ export function EventsPage({ onToast }: EventsPageProps) {
 
                 <div className="min-w-0 flex-1 space-y-1.5">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span
-                      className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${typeMeta.badgeClass}`}
-                    >
+                    <span className="rounded-md bg-[#F3F6F5] px-2 py-0.5 text-[10px] font-bold text-[#47635A]">
                       {typeMeta.label}
                     </span>
                     <span
-                      className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${statusMeta.badgeClass}`}
+                      className={`rounded-md border px-2 py-0.5 text-[10px] font-bold ${statusMeta.badgeClass}`}
                     >
                       {statusMeta.label}
                     </span>
                   </div>
 
-                  <h2 className="line-clamp-2 break-words text-base font-bold leading-snug text-[#10231C]">
+                  <h2 className="line-clamp-2 break-words text-[15px] font-bold leading-snug text-[#10231C]">
                     {ev.name}
                   </h2>
 
@@ -251,19 +241,19 @@ export function EventsPage({ onToast }: EventsPageProps) {
                     {formatMeetingDateTimeBnEn(ev.dateTime)}
                   </p>
                   <p className="flex items-center gap-1 text-xs text-[#47635A]">
-                    <MapPin className="h-3.5 w-3.5 shrink-0 text-rose-500" />
+                    <MapPin className="h-3.5 w-3.5 shrink-0 text-[#065F46]" />
                     <span className="truncate">{ev.place}</span>
                   </p>
 
                   {ev.budget > 0 ? (
-                    <div className="pt-1 space-y-1">
+                    <div className="space-y-1 pt-1">
                       <div className="flex items-center justify-between gap-2 text-[11px] font-semibold tabular-nums">
                         <span className="text-[#47635A]">
-                          খরচ: <strong className="text-rose-700">{formatMoney(fin.expense)}</strong>
+                          খরচ: <strong className="text-[#10231C]">{formatMoney(fin.expense)}</strong>
                         </span>
                         <span className="text-[#47635A]">বাজেট: {formatMoney(ev.budget)}</span>
                       </div>
-                      <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#EAF1EE]">
                         <div
                           className={`h-full rounded-full ${barTone.barClass}`}
                           style={{ width: `${barWidth}%` }}
@@ -272,7 +262,7 @@ export function EventsPage({ onToast }: EventsPageProps) {
                     </div>
                   ) : (fin.income > 0 || fin.expense > 0) ? (
                     <div className="flex flex-wrap gap-3 pt-1 text-[11px] font-bold tabular-nums">
-                      <span className="text-emerald-700">আয়: {formatMoney(fin.income)}</span>
+                      <span className="text-[#065F46]">আয়: {formatMoney(fin.income)}</span>
                       <span className="text-rose-700">ব্যয়: {formatMoney(fin.expense)}</span>
                     </div>
                   ) : null}

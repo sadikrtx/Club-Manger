@@ -36,7 +36,6 @@ export type TenantTab =
   | 'approvals'
   | 'applications'
   | 'publicPage'
-  | 'network'
   | 'clubProfile'
   | 'help'
   | 'settings'

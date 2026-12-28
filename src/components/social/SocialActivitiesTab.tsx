@@ -207,92 +207,36 @@ export function SocialActivitiesTab({
 
   return (
     <div className="space-y-4">
-      {/* Per-tab Header */}
-      <header className="flex flex-wrap items-center justify-between gap-3 rounded-[22px] border border-[#10231C]/8 bg-white px-4 py-3.5 shadow-sm">
-        <div className="flex min-w-0 items-center gap-3">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-teal-700 text-white">
-            <Trees className="h-5 w-5" />
-          </span>
-          <div className="min-w-0">
-            <h1 className="text-lg font-extrabold text-[#10231C] sm:text-xl">
-              সামাজিক কার্যক্রম ও স্বেচ্ছাসেবা
-            </h1>
-            <p className="truncate text-[12px] text-[#5B7068]">
-              বৃক্ষরোপণ, শীতবস্ত্র বিতরণ, পরিচ্ছন্নতা অভিযান ও স্বেচ্ছাসেবক দল সমন্বয়
-            </p>
-          </div>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Link
+          to="/volunteers"
+          className="text-xs font-bold text-[#065F46] hover:underline"
+        >
+          স্বেচ্ছাসেবী রোস্টার →
+        </Link>
         {canEditSocial && (
           <button
             type="button"
             onClick={() => onOpenNewActivity()}
-            className="flex min-h-[42px] items-center gap-1.5 rounded-xl bg-teal-700 px-3.5 text-[13px] font-bold text-white shadow-sm hover:bg-teal-800"
+            className="flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#065F46] px-3.5 text-[13px] font-bold text-white hover:bg-[#047857]"
           >
             <Plus className="h-4 w-4" />
             <span>নতুন কার্যক্রম</span>
           </button>
         )}
-      </header>
+      </div>
 
-      {/* Colorful Activity Templates on TOP */}
-      {canEditSocial && (
-        <section className="rounded-[22px] border border-[#10231C]/8 bg-white p-3.5 shadow-sm">
-          <div className="mb-2.5 flex items-center justify-between gap-2">
-            <div>
-              <h2 className="text-[13px] font-bold text-[#10231C]">
-                এক-ক্লিকে কার্যক্রম টেমপ্লেট
-              </h2>
-              <p className="text-[11px] text-[#5B7068]">
-                দ্রুত কর্মসূচি চালু করুন — স্বেচ্ছাসেবক যোগদান ও ছবি গ্যালারি স্বয়ংক্রিয়ভাবে যুক্ত হবে
-              </p>
-            </div>
-            <Link
-              to="/volunteers"
-              className="shrink-0 text-[11px] font-bold text-teal-800 hover:underline"
-            >
-              স্বেচ্ছাসেবী রোস্টার →
-            </Link>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-            {ACTIVITY_TEMPLATES.map((tpl) => {
-              const Icon = ACTIVITY_TYPE_ICON[tpl.type] || Trees;
-              return (
-                <button
-                  key={tpl.id}
-                  type="button"
-                  onClick={() => onOpenNewActivity(tpl)}
-                  className={`flex flex-col items-start justify-between rounded-2xl border p-3 text-left transition hover:-translate-y-0.5 hover:shadow-sm ${tpl.accentBg} ${tpl.accentBorder} ${tpl.accentText}`}
-                >
-                  <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-white/85 shadow-xs">
-                    <Icon className="h-4 w-4" />
-                  </span>
-                  <div className="mt-2">
-                    <p className="text-[13px] font-bold leading-snug">{tpl.label}</p>
-                    <p className="mt-0.5 line-clamp-1 text-[11px] opacity-80">
-                      {SOCIAL_ACTIVITY_TYPE_META[tpl.type].label}
-                    </p>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </section>
-      )}
-
-      {/* Per-tab Clickable Stats (Teal Accent) */}
-      <div className="grid grid-cols-3 gap-2.5">
+      {/* Stats Strip */}
+      <div className="grid grid-cols-3 divide-x divide-[#10231C]/8 overflow-hidden rounded-[16px] border border-[#10231C]/10 bg-white">
         <button
           type="button"
           onClick={() => setStageFilter('upcoming')}
-          className={`rounded-2xl border p-3 text-left transition ${
-            stageFilter === 'upcoming'
-              ? 'border-teal-700 bg-teal-50 shadow-sm'
-              : 'border-[#10231C]/10 bg-white hover:border-teal-300'
+          className={`px-3.5 py-3 text-left transition-colors ${
+            stageFilter === 'upcoming' ? 'bg-[#F3F6F5]' : 'hover:bg-[#F8FAF9]'
           }`}
         >
-          <p className="text-[11px] font-semibold text-[#5B7068]">আসন্ন কার্যক্রম</p>
-          <p className="mt-1 text-xl font-extrabold text-teal-800 tabular-nums">
+          <p className="text-[11px] font-semibold text-[#47635A]">আসন্ন কার্যক্রম</p>
+          <p className="mt-0.5 text-xl font-bold text-[#10231C] tabular-nums">
             {toBanglaDigits(stats.upcoming)}
           </p>
         </button>
@@ -300,14 +244,12 @@ export function SocialActivitiesTab({
         <button
           type="button"
           onClick={() => setStageFilter('completed')}
-          className={`rounded-2xl border p-3 text-left transition ${
-            stageFilter === 'completed'
-              ? 'border-teal-700 bg-teal-50 shadow-sm'
-              : 'border-[#10231C]/10 bg-white hover:border-teal-300'
+          className={`px-3.5 py-3 text-left transition-colors ${
+            stageFilter === 'completed' ? 'bg-[#F3F6F5]' : 'hover:bg-[#F8FAF9]'
           }`}
         >
-          <p className="text-[11px] font-semibold text-[#5B7068]">সম্পন্ন কার্যক্রম</p>
-          <p className="mt-1 text-xl font-extrabold text-emerald-700 tabular-nums">
+          <p className="text-[11px] font-semibold text-[#47635A]">সম্পন্ন কার্যক্রম</p>
+          <p className="mt-0.5 text-xl font-bold text-[#065F46] tabular-nums">
             {toBanglaDigits(stats.completed)}
           </p>
         </button>
@@ -315,21 +257,19 @@ export function SocialActivitiesTab({
         <button
           type="button"
           onClick={() => setStageFilter('all')}
-          className={`rounded-2xl border p-3 text-left transition ${
-            stageFilter === 'all'
-              ? 'border-teal-700 bg-teal-50 shadow-sm'
-              : 'border-[#10231C]/10 bg-white hover:border-teal-300'
+          className={`px-3.5 py-3 text-left transition-colors ${
+            stageFilter === 'all' ? 'bg-[#F3F6F5]' : 'hover:bg-[#F8FAF9]'
           }`}
         >
-          <p className="text-[11px] font-semibold text-[#5B7068]">মোট উপকারভোগী</p>
-          <p className="mt-1 text-xl font-extrabold text-[#10231C] tabular-nums">
+          <p className="text-[11px] font-semibold text-[#47635A]">মোট উপকারভোগী</p>
+          <p className="mt-0.5 text-xl font-bold text-[#10231C] tabular-nums">
             {toBanglaDigits(stats.totalBeneficiaries)}
           </p>
         </button>
       </div>
 
-      {/* Upcoming vs Completed Split + Type Filter */}
-      <div className="flex flex-col gap-2.5 rounded-[22px] border border-[#10231C]/8 bg-white p-3.5 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+      {/* Filters */}
+      <div className="flex flex-col gap-2.5 rounded-[16px] border border-[#10231C]/10 bg-white p-3.5 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 sm:pb-0">
           {(
             [
@@ -344,10 +284,10 @@ export function SocialActivitiesTab({
                 key={item.key}
                 type="button"
                 onClick={() => setStageFilter(item.key)}
-                className={`shrink-0 rounded-xl border px-3.5 py-2 text-[12px] font-bold transition tabular-nums ${
+                className={`shrink-0 rounded-lg border px-3 py-1.5 text-[12px] font-bold transition tabular-nums ${
                   active
-                    ? 'border-teal-700 bg-teal-700 text-white shadow-sm'
-                    : 'border-[#10231C]/12 bg-[#F8FAF9] text-[#10231C] hover:border-teal-300'
+                    ? 'border-[#065F46] bg-[#065F46] text-white'
+                    : 'border-[#10231C]/12 bg-[#F4F7F6] text-[#10231C] hover:border-[#059669]/40'
                 }`}
               >
                 {item.label} ({toBanglaDigits(item.count)})
@@ -360,9 +300,9 @@ export function SocialActivitiesTab({
           value={typeFilter}
           onChange={(e) => onUpdateParam('type', e.target.value)}
           aria-label="কার্যক্রমের ধরন"
-          className="min-h-[40px] rounded-xl border border-[#10231C]/12 bg-[#F8FAF9] px-3 text-[13px] font-medium text-[#10231C] focus:border-teal-700 focus:bg-white focus:outline-none sm:w-56"
+          className="min-h-[40px] rounded-lg border border-[#10231C]/12 bg-[#F4F7F6] px-3 text-[13px] font-medium text-[#10231C] focus:border-[#065F46] focus:bg-white focus:outline-none sm:w-56"
         >
-          <option value="">সব ধরনের কার্যক্রম</option>
+          <option value="">সব ধরন</option>
           {SOCIAL_ACTIVITY_TYPE_LIST.map((t) => (
             <option key={t} value={t}>
               {SOCIAL_ACTIVITY_TYPE_META[t].label}
@@ -373,14 +313,13 @@ export function SocialActivitiesTab({
 
       {/* Activity Cover Photo Cards */}
       {filtered.length === 0 ? (
-        <div className="rounded-[22px] border border-[#10231C]/10 bg-white px-5 py-9 text-center shadow-sm">
-          <Trees className="mx-auto h-9 w-9 text-teal-700" />
-          <p className="mt-2.5 text-[15px] font-bold text-[#10231C]">
-            এই তালিকায় এখনও কোনো কার্যক্রম নেই
-          </p>
-          <p className="mt-1 text-[13px] text-[#5B7068]">
-            বৃক্ষরোপণ, শীতবস্ত্র বিতরণ বা এলাকার সামাজিক কর্মসূচি যুক্ত করুন।
-          </p>
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[16px] border border-[#10231C]/10 bg-white px-4 py-3.5">
+          <div className="flex items-center gap-3">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F3F6F5] text-[#065F46]">
+              <Trees className="h-4 w-4" />
+            </span>
+            <p className="text-sm font-bold text-[#10231C]">কোনো কার্যক্রম নেই</p>
+          </div>
           {stageFilter !== 'all' || typeFilter ? (
             <button
               type="button"
@@ -388,18 +327,18 @@ export function SocialActivitiesTab({
                 setStageFilter('all');
                 onUpdateParam('type', '');
               }}
-              className="mt-4 inline-flex min-h-[42px] items-center rounded-xl border border-[#10231C]/15 bg-[#F8FAF9] px-4 text-[13px] font-bold text-[#10231C]"
+              className="inline-flex min-h-[36px] items-center rounded-lg border border-[#10231C]/15 bg-[#F3F6F5] px-3 text-xs font-bold text-[#10231C]"
             >
-              সব কার্যক্রম দেখুন
+              সব দেখুন
             </button>
           ) : canEditSocial ? (
             <button
               type="button"
               onClick={() => onOpenNewActivity()}
-              className="mt-4 inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-teal-700 px-4 text-[13px] font-bold text-white shadow-sm hover:bg-teal-800"
+              className="inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-[#065F46] px-3.5 text-xs font-bold text-white"
             >
-              <Plus className="h-4 w-4" />
-              <span>প্রথম কার্যক্রম যোগ করুন</span>
+              <Plus className="h-3.5 w-3.5" />
+              <span>নতুন কার্যক্রম</span>
             </button>
           ) : null}
         </div>
@@ -420,7 +359,7 @@ export function SocialActivitiesTab({
             return (
               <div
                 key={act.id}
-                className="flex flex-col justify-between overflow-hidden rounded-[22px] border border-[#10231C]/10 bg-white shadow-sm transition hover:border-teal-300"
+                className="flex flex-col justify-between overflow-hidden rounded-[16px] border border-[#10231C]/10 bg-white transition-colors hover:border-[#059669]/40"
               >
                 <Link to={`/social/activities/${act.id}`} className="relative block">
                   {cover ? (
@@ -430,18 +369,18 @@ export function SocialActivitiesTab({
                       className="h-40 w-full object-cover"
                     />
                   ) : (
-                    <div className="flex h-32 w-full items-center justify-center bg-gradient-to-br from-teal-50 via-emerald-50 to-sky-50 text-teal-700">
-                      <Icon className="h-11 w-11 opacity-85" />
+                    <div className="flex h-28 w-full items-center justify-center bg-[#F3F6F5] text-[#065F46]/65">
+                      <Icon className="h-10 w-10" />
                     </div>
                   )}
                   <div className="absolute inset-x-3 top-3 flex items-center justify-between gap-2">
                     <span
-                      className={`rounded-lg px-2.5 py-0.5 text-[11px] font-bold shadow-xs ${typeMeta.badgeBg} ${typeMeta.badgeText}`}
+                      className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${typeMeta.badgeBg} ${typeMeta.badgeText}`}
                     >
                       {typeMeta.label}
                     </span>
                     <span
-                      className={`rounded-lg px-2.5 py-0.5 text-[11px] font-bold shadow-xs ${statusMeta.badgeBg} ${statusMeta.badgeText}`}
+                      className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${statusMeta.badgeBg} ${statusMeta.badgeText}`}
                     >
                       {statusMeta.label}
                     </span>
@@ -489,7 +428,7 @@ export function SocialActivitiesTab({
 
                     <div className="mt-3 flex flex-wrap items-center gap-3 text-[12px] font-semibold text-[#10231C] tabular-nums">
                       <span className="inline-flex items-center gap-1">
-                        <Users className="h-3.5 w-3.5 text-teal-700" />
+                        <Users className="h-3.5 w-3.5 text-[#065F46]" />
                         {toBanglaDigits(vols.length)} স্বেচ্ছাসেবক
                       </span>
                       {act.beneficiaryCount > 0 && (
@@ -505,19 +444,19 @@ export function SocialActivitiesTab({
                       type="button"
                       disabled={busyVolId === act.id}
                       onClick={() => handleToggleVolunteer(act.id, joined)}
-                      className={`flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl border px-3 text-[12px] font-bold transition disabled:opacity-60 ${
+                      className={`flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-lg border px-3 text-[12px] font-bold transition disabled:opacity-60 ${
                         joined
-                          ? 'border-teal-700 bg-teal-700 text-white'
-                          : 'border-teal-200 bg-teal-50 text-teal-900 hover:bg-teal-100'
+                          ? 'border-[#065F46] bg-[#065F46] text-white'
+                          : 'border-[#065F46]/25 bg-[#ECFDF5] text-[#065F46] hover:bg-emerald-100'
                       }`}
                     >
                       <CheckCircle2 className="h-3.5 w-3.5" />
-                      <span>{joined ? 'স্বেচ্ছাসেবক হিসেবে যুক্ত' : 'আমি থাকছি'}</span>
+                      <span>{joined ? 'যুক্ত আছেন' : 'আমি থাকছি'}</span>
                     </button>
 
                     <Link
                       to={`/social/activities/${act.id}`}
-                      className="flex min-h-[40px] items-center justify-center gap-1 rounded-xl border border-[#10231C]/12 px-3 text-[12px] font-semibold text-[#47635A] hover:bg-[#F8FAF9]"
+                      className="flex min-h-[38px] items-center justify-center gap-1 rounded-lg border border-[#10231C]/12 px-3 text-[12px] font-semibold text-[#47635A] hover:bg-[#F8FAF9]"
                     >
                       <span>বিস্তারিত</span>
                       <ArrowRight className="h-3.5 w-3.5" />
@@ -531,18 +470,18 @@ export function SocialActivitiesTab({
       )}
 
       {/* Shareable Impact Strip */}
-      <section className="rounded-[22px] border border-teal-200 bg-gradient-to-br from-teal-50/80 via-white to-emerald-50/70 p-4 shadow-sm">
+      <section className="rounded-[16px] border border-[#10231C]/10 bg-white p-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <p className="inline-flex items-center gap-1.5 text-[12px] font-bold text-teal-900">
-              <Share2 className="h-4 w-4 text-teal-700" />
-              <span>বার্ষিক সামাজিক প্রভাব রিপোর্ট ({toBanglaDigits(yearlySummary.year)})</span>
+            <p className="inline-flex items-center gap-1.5 text-[13px] font-bold text-[#10231C]">
+              <Share2 className="h-4 w-4 text-[#065F46]" />
+              <span>বার্ষিক প্রভাব ({toBanglaDigits(yearlySummary.year)})</span>
             </p>
-            <p className="mt-1 text-[13px] text-[#47635A] tabular-nums">
+            <p className="mt-1 text-[12px] text-[#47635A] tabular-nums">
               {toBanglaDigits(yearlySummary.totalActivities)}টি কার্যক্রম ·{' '}
               {toBanglaDigits(yearlySummary.totalDonations)} বার রক্তদান ·{' '}
-              {toBanglaDigits(yearlySummary.completedAidCases)}টি সম্পন্ন সাহায্য ·{' '}
-              সংগ্রহ {formatMoney(yearlySummary.totalDonationCollected)}
+              {toBanglaDigits(yearlySummary.completedAidCases)}টি সাহায্য ·{' '}
+              {formatMoney(yearlySummary.totalDonationCollected)}
             </p>
           </div>
 
@@ -550,18 +489,18 @@ export function SocialActivitiesTab({
             <button
               type="button"
               onClick={() => copyShareSummary('wa')}
-              className="flex min-h-[40px] items-center gap-1.5 rounded-xl bg-teal-700 px-3.5 text-[12px] font-bold text-white hover:bg-teal-800"
+              className="flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#065F46] px-3 text-[12px] font-bold text-white hover:bg-[#047857]"
             >
               {copiedPlatform === 'wa' ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-              <span>WhatsApp-এর জন্য কপি</span>
+              <span>WhatsApp কপি</span>
             </button>
             <button
               type="button"
               onClick={() => copyShareSummary('fb')}
-              className="flex min-h-[40px] items-center gap-1.5 rounded-xl border border-teal-300 bg-white px-3.5 text-[12px] font-bold text-teal-900 hover:bg-teal-50"
+              className="flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#10231C]/15 bg-[#F3F6F5] px-3 text-[12px] font-bold text-[#10231C] hover:bg-emerald-50"
             >
               {copiedPlatform === 'fb' ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-              <span>Facebook-এর জন্য কপি</span>
+              <span>Facebook কপি</span>
             </button>
           </div>
         </div>

@@ -105,30 +105,11 @@ export function ElectionsPollsPage({
 
   return (
     <div className="space-y-4">
-      {/* Header */}
-      <section className="glass-surface overflow-hidden rounded-[24px]">
-        <div className="bg-[#065F46] p-5 text-white">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <div className="inline-flex items-center gap-1.5 rounded-full bg-white/18 px-3 py-1 text-xs font-bold text-emerald-50">
-                <Vote className="h-3.5 w-3.5" />
-                <span>গোপন ব্যালট ও মতামত</span>
-              </div>
-              <h1 className="mt-2 text-2xl font-bold leading-snug">নির্বাচন ও ভোট</h1>
-              <p className="mt-1 text-sm text-emerald-100">
-                কমিটি নির্বাচন, মতামত ভোট এবং পূর্ববর্তী কমিটির ইতিহাস
-              </p>
-            </div>
-            {(openElections.length > 0 || openPollsList.length > 0) && (
-              <span className="shrink-0 rounded-full bg-white px-3 py-1 text-xs font-bold text-[#065F46]">
-                ভোট চলছে
-              </span>
-            )}
-          </div>
-        </div>
-
-        {/* Clean 4-tab bar */}
-        <div className="grid grid-cols-4 gap-1 p-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <nav
+          aria-label="নির্বাচন ও ভোট"
+          className="grid flex-1 grid-cols-4 gap-1 rounded-xl border border-[#10231C]/10 bg-[#F3F6F5] p-1"
+        >
           {(
             [
               { key: 'elections', label: 'নির্বাচন', icon: Vote },
@@ -154,69 +135,69 @@ export function ElectionsPollsPage({
                 key={t.key}
                 type="button"
                 onClick={() => setTab(t.key)}
-                className={`tap-scale relative flex min-h-[48px] min-w-0 flex-col items-center justify-center rounded-2xl px-1 py-1.5 text-center transition-colors ${
+                className={`relative flex min-h-[38px] min-w-0 items-center justify-center gap-1.5 rounded-lg px-1.5 text-center transition-colors ${
                   active
-                    ? 'bg-[#059669] text-white shadow-sm'
-                    : 'text-[#47635A] hover:bg-emerald-50'
+                    ? 'bg-white text-[#065F46] shadow-xs'
+                    : 'text-[#47635A] hover:text-[#10231C]'
                 }`}
               >
-                <Icon className="h-4 w-4 shrink-0" />
-                <span className="mt-0.5 truncate text-[11px] font-bold leading-tight">
+                <Icon className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate text-[12px] font-bold leading-tight">
                   {t.label}
                 </span>
                 {t.badge && t.badge > 0 ? (
-                  <span
-                    className={`absolute right-1.5 top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 text-[9px] font-bold tabular-nums ${
-                      active ? 'bg-white text-[#065F46]' : 'bg-amber-500 text-white'
-                    }`}
-                  >
+                  <span className="flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#065F46] px-1 text-[9px] font-bold tabular-nums text-white">
                     {t.badge}
                   </span>
                 ) : null}
               </button>
             );
           })}
-        </div>
-      </section>
+        </nav>
 
-      {/* Voting & Anonymity Explanation */}
-      <div className="flex items-start gap-2.5 rounded-2xl border border-[#059669]/20 bg-emerald-50/75 px-4 py-3 text-xs leading-relaxed text-[#065F46]">
-        <Lock className="mt-0.5 h-4 w-4 shrink-0" />
-        <p>
-          <strong>গোপন ব্যালট:</strong> কমিটি নির্বাচন ও গোপন ভোটে কে কাকে ভোট দিয়েছেন তা সভাপতি বা কেউই দেখতে পারেন না।{' '}
-          <strong>প্রকাশ্য ভোট:</strong> মতামতে সবার নাম ও পছন্দ দৃশ্যমান থাকে।
-        </p>
+        {(openElections.length > 0 || openPollsList.length > 0) && (
+          <span className="shrink-0 rounded-lg border border-[#065F46]/20 bg-[#ECFDF5] px-2.5 py-1.5 text-xs font-bold text-[#065F46]">
+            ভোট চলছে
+          </span>
+        )}
       </div>
 
       {loading ? <SkeletonCards count={4} /> : null}
 
-      {/* TAB: ELECTIONS */}
+      {/* TAB: ELECTIONS (Ballot / Post / Timeline layout) */}
       {!loading && activeTab === 'elections' && (
         <div className="space-y-3">
           {isManager && (
-            <button
-              type="button"
-              onClick={() => setElectionSheetOpen(true)}
-              className="tap-scale flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl bg-[#059669] px-5 text-base font-bold text-white shadow-md shadow-[#059669]/20 hover:bg-[#065F46]"
-            >
-              <Plus className="h-5 w-5" />
-              <span>নতুন কমিটি নির্বাচন</span>
-            </button>
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => setElectionSheetOpen(true)}
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#065F46] px-3.5 text-[13px] font-bold text-white hover:bg-[#047857]"
+              >
+                <Plus className="h-4 w-4" />
+                <span>নতুন নির্বাচন</span>
+              </button>
+            </div>
           )}
 
           {elections.length === 0 ? (
-            <div className="list-card rounded-[22px] p-8 text-center">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#ECFDF5] text-[#065F46]">
-                <Vote className="h-6 w-6" />
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-[16px] border border-[#10231C]/10 bg-white px-4 py-3.5">
+              <div className="flex items-center gap-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F3F6F5] text-[#065F46]">
+                  <Vote className="h-4 w-4" />
+                </span>
+                <p className="text-sm font-bold text-[#10231C]">কোনো নির্বাচন নেই</p>
               </div>
-              <h2 className="mt-3 text-base font-bold text-[#10231C]">
-                এখনো কোনো নির্বাচন তৈরি হয়নি
-              </h2>
-              <p className="mt-1 text-sm text-[#47635A]">
-                {isManager
-                  ? 'উপরের বাটন চেপে গোপন ব্যালটে নতুন কমিটি নির্বাচন শুরু করুন।'
-                  : 'কমিটি নির্বাচন শুরু হলে এখানে দেখতে ও ভোট দিতে পারবেন।'}
-              </p>
+              {isManager && (
+                <button
+                  type="button"
+                  onClick={() => setElectionSheetOpen(true)}
+                  className="inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-[#065F46] px-3.5 text-xs font-bold text-white"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>নতুন নির্বাচন</span>
+                </button>
+              )}
             </div>
           ) : (
             <div className="space-y-3 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0 xl:grid-cols-3">
@@ -306,10 +287,18 @@ export function ElectionsPollsPage({
         </div>
       )}
 
-      {/* TAB: OPINION POLLS */}
+      {/* TAB: OPINION POLLS (Question / Option / Results layout) */}
       {!loading && activeTab === 'polls' && (
         <div className="space-y-3">
-          <div className="flex gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setSuggestionSheetOpen(true)}
+              className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-[#10231C]/12 bg-white px-3.5 text-[13px] font-bold text-[#10231C] hover:border-[#059669]/40"
+            >
+              <MessageSquarePlus className="h-4 w-4 text-[#065F46]" />
+              <span>বিষয় প্রস্তাব</span>
+            </button>
             {isManager && (
               <button
                 type="button"
@@ -317,33 +306,35 @@ export function ElectionsPollsPage({
                   setConvertingSuggestion(null);
                   setPollSheetOpen(true);
                 }}
-                className="tap-scale flex min-h-[50px] flex-1 items-center justify-center gap-2 rounded-2xl bg-[#059669] px-4 text-sm font-bold text-white shadow-md shadow-[#059669]/20 hover:bg-[#065F46]"
+                className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl bg-[#065F46] px-3.5 text-[13px] font-bold text-white hover:bg-[#047857]"
               >
-                <Plus className="h-5 w-5" />
+                <Plus className="h-4 w-4" />
                 <span>নতুন মতামত ভোট</span>
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => setSuggestionSheetOpen(true)}
-              className="tap-scale flex min-h-[50px] items-center justify-center gap-2 rounded-2xl border border-[#059669]/25 bg-white px-4 text-sm font-bold text-[#065F46]"
-            >
-              <MessageSquarePlus className="h-4 w-4" />
-              <span>বিষয় প্রস্তাব</span>
-            </button>
           </div>
 
           {polls.length === 0 ? (
-            <div className="list-card rounded-[22px] p-8 text-center">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
-                <BarChart3 className="h-6 w-6" />
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-[16px] border border-[#10231C]/10 bg-white px-4 py-3.5">
+              <div className="flex items-center gap-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F3F6F5] text-[#065F46]">
+                  <BarChart3 className="h-4 w-4" />
+                </span>
+                <p className="text-sm font-bold text-[#10231C]">কোনো মতামত ভোট নেই</p>
               </div>
-              <h2 className="mt-3 text-base font-bold text-[#10231C]">
-                এখনো কোনো মতামত ভোট নেই
-              </h2>
-              <p className="mt-1 text-sm text-[#47635A]">
-                ক্লাবের কোনো সিদ্ধান্তে মতামত নিতে প্রশ্ন প্রস্তাব করুন বা নতুন ভোট চালু করুন।
-              </p>
+              {isManager && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConvertingSuggestion(null);
+                    setPollSheetOpen(true);
+                  }}
+                  className="inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-[#065F46] px-3.5 text-xs font-bold text-white"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>নতুন ভোট</span>
+                </button>
+              )}
             </div>
           ) : (
             <div className="space-y-4">
@@ -445,16 +436,11 @@ export function ElectionsPollsPage({
       {!loading && activeTab === 'history' && (
         <div className="space-y-3">
           {committeeHistory.length === 0 ? (
-            <div className="list-card rounded-[22px] p-8 text-center">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
-                <History className="h-6 w-6" />
-              </div>
-              <h2 className="mt-3 text-base font-bold text-[#10231C]">
-                এখনো কোনো পূর্ববর্তী কমিটির ইতিহাস নেই
-              </h2>
-              <p className="mt-1 text-sm text-[#47635A]">
-                নির্বাচনের পর নতুন কমিটি কার্যকর করলে পুরোনো কমিটির তালিকা এখানে সংরক্ষিত থাকবে।
-              </p>
+            <div className="flex items-center gap-3 rounded-[16px] border border-[#10231C]/10 bg-white px-4 py-3.5">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F3F6F5] text-[#065F46]">
+                <History className="h-4 w-4" />
+              </span>
+              <p className="text-sm font-bold text-[#10231C]">পূর্ববর্তী কমিটির ইতিহাস নেই</p>
             </div>
           ) : (
             <div className="space-y-3 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0">
@@ -511,26 +497,33 @@ export function ElectionsPollsPage({
       {/* TAB: SUGGESTIONS */}
       {!loading && activeTab === 'suggestions' && (
         <div className="space-y-3">
-          <button
-            type="button"
-            onClick={() => setSuggestionSheetOpen(true)}
-            className="tap-scale flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl bg-[#059669] px-5 text-base font-bold text-white shadow-md shadow-[#059669]/20 hover:bg-[#065F46]"
-          >
-            <MessageSquarePlus className="h-5 w-5" />
-            <span>নতুন বিষয় প্রস্তাব করুন</span>
-          </button>
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={() => setSuggestionSheetOpen(true)}
+              className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl bg-[#065F46] px-3.5 text-[13px] font-bold text-white hover:bg-[#047857]"
+            >
+              <MessageSquarePlus className="h-4 w-4" />
+              <span>নতুন প্রস্তাব</span>
+            </button>
+          </div>
 
           {pollSuggestions.length === 0 ? (
-            <div className="list-card rounded-[22px] p-8 text-center">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
-                <Lightbulb className="h-6 w-6" />
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-[16px] border border-[#10231C]/10 bg-white px-4 py-3.5">
+              <div className="flex items-center gap-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F3F6F5] text-[#065F46]">
+                  <Lightbulb className="h-4 w-4" />
+                </span>
+                <p className="text-sm font-bold text-[#10231C]">কোনো প্রস্তাবনা নেই</p>
               </div>
-              <h2 className="mt-3 text-base font-bold text-[#10231C]">
-                কোনো প্রস্তাবনা নেই
-              </h2>
-              <p className="mt-1 text-sm text-[#47635A]">
-                মতামত ভোটের জন্য নতুন কোনো বিষয় প্রস্তাব করতে উপরের বাটনে ট্যাপ করুন।
-              </p>
+              <button
+                type="button"
+                onClick={() => setSuggestionSheetOpen(true)}
+                className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-[#10231C]/15 bg-[#F3F6F5] px-3 text-xs font-bold text-[#10231C]"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>প্রস্তাব দিন</span>
+              </button>
             </div>
           ) : (
             <div className="space-y-2.5 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0 xl:grid-cols-3">

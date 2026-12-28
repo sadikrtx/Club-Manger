@@ -238,37 +238,13 @@ export function AchievementsLeaderboardPage({ onToast }: AchievementsLeaderboard
 
   return (
     <div className="space-y-5 pb-8">
-      <section className="glass-surface rounded-[24px] p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#ECFDF5] text-[#065F46]">
-              <Trophy className="h-6 w-6" />
-            </div>
-            <div>
-              <h1 className="text-xl font-bold text-[#10231C]">অর্জন ও লিডারবোর্ড</h1>
-              <p className="text-xs text-[#47635A]">
-                মাসিক সম্মাননা, সক্রিয় সদস্য র‍্যাংকিং ও ক্লাবের সব পুরস্কার।
-              </p>
-            </div>
-          </div>
-          {isCommittee && (
-            <button
-              type="button"
-              onClick={() => setSheetOpen(true)}
-              className="tap-scale inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#059669] px-4 text-sm font-bold text-white hover:bg-[#065F46]"
-            >
-              <Plus className="h-4 w-4" />
-              <span>মাসিক সম্মাননা দিন</span>
-            </button>
-          )}
-        </div>
-
-        <div className="grid grid-cols-3 gap-2 rounded-2xl bg-[#065F46]/8 p-1">
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="grid grid-cols-3 rounded-xl border border-[#10231C]/10 bg-[#F3F6F5] p-1 sm:inline-flex">
           <button
             type="button"
             onClick={() => setTab('honors')}
-            className={`min-h-[44px] rounded-xl text-xs font-bold sm:text-sm ${
-              tab === 'honors' ? 'bg-[#059669] text-white shadow-sm' : 'text-[#47635A]'
+            className={`min-h-[38px] rounded-lg px-3.5 text-xs font-bold transition-colors sm:text-sm ${
+              tab === 'honors' ? 'bg-white text-[#065F46] shadow-xs' : 'text-[#47635A] hover:text-[#10231C]'
             }`}
           >
             মাসিক সম্মাননা
@@ -276,36 +252,42 @@ export function AchievementsLeaderboardPage({ onToast }: AchievementsLeaderboard
           <button
             type="button"
             onClick={() => setTab('leaderboard')}
-            className={`min-h-[44px] rounded-xl text-xs font-bold sm:text-sm ${
-              tab === 'leaderboard' ? 'bg-[#059669] text-white shadow-sm' : 'text-[#47635A]'
+            className={`min-h-[38px] rounded-lg px-3.5 text-xs font-bold transition-colors sm:text-sm ${
+              tab === 'leaderboard' ? 'bg-white text-[#065F46] shadow-xs' : 'text-[#47635A] hover:text-[#10231C]'
             }`}
           >
-            সক্রিয়তা র‍্যাংকিং
+            র‍্যাংকিং
           </button>
           <button
             type="button"
             onClick={() => setTab('awards')}
-            className={`min-h-[44px] rounded-xl text-xs font-bold sm:text-sm ${
-              tab === 'awards' ? 'bg-[#059669] text-white shadow-sm' : 'text-[#47635A]'
+            className={`min-h-[38px] rounded-lg px-3.5 text-xs font-bold transition-colors sm:text-sm ${
+              tab === 'awards' ? 'bg-white text-[#065F46] shadow-xs' : 'text-[#47635A] hover:text-[#10231C]'
             }`}
           >
-            ক্লাব পুরস্কার ({toBanglaDigits(awards.length)})
+            পুরস্কার ({toBanglaDigits(awards.length)})
           </button>
         </div>
-      </section>
+
+        {isCommittee && (
+          <button
+            type="button"
+            onClick={() => setSheetOpen(true)}
+            className="tap-scale inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-[#059669] px-4 text-xs font-bold text-white hover:bg-[#065F46] sm:text-sm"
+          >
+            <Plus className="h-4 w-4" />
+            <span>সম্মাননা দিন</span>
+          </button>
+        )}
+      </div>
 
       {tab === 'honors' && (
         <>
           {honors.length === 0 ? (
             <EmptyState
               icon={Crown}
-              title="এখনো কোনো মাসিক সম্মাননা দেওয়া হয়নি"
-              description={
-                isCommittee
-                  ? 'প্রতি মাসে সেরা সদস্য, সেরা খেলোয়াড় ও সেরা অবদানকারীকে সম্মাননা দিয়ে উৎসাহিত করুন।'
-                  : 'কমিটি মাসিক সম্মাননা ঘোষণা করলে এখানে উদযাপন কার্ড দেখা যাবে।'
-              }
-              ctaLabel={isCommittee ? 'প্রথম সম্মাননা ঘোষণা করুন' : undefined}
+              title="কোনো মাসিক সম্মাননা নেই"
+              ctaLabel={isCommittee ? 'সম্মাননা দিন' : undefined}
               onCtaClick={isCommittee ? () => setSheetOpen(true) : undefined}
             />
           ) : (
@@ -316,14 +298,14 @@ export function AchievementsLeaderboardPage({ onToast }: AchievementsLeaderboard
                 return (
                   <article
                     key={item.id}
-                    className="list-card relative overflow-hidden rounded-[22px] border border-emerald-200 bg-gradient-to-br from-[#ECFDF5] via-white to-white p-5 space-y-3"
+                    className="list-card rounded-2xl border-l-4 border-l-[#059669] bg-white p-4 space-y-3"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1 rounded-full bg-[#059669] px-3 py-1 text-[11px] font-bold text-white">
+                      <span className="inline-flex items-center gap-1 rounded-md bg-[#ECFDF5] px-2.5 py-0.5 text-[11px] font-bold text-[#065F46]">
                         <Sparkles className="h-3 w-3" />
                         {HONOR_CATEGORY_LABELS[item.category]}
                       </span>
-                      <span className="text-xs font-bold tabular-nums text-[#065F46]">
+                      <span className="text-xs font-bold tabular-nums text-[#47635A]">
                         {formatMonthLabel(item.month)}
                       </span>
                     </div>
@@ -371,18 +353,11 @@ export function AchievementsLeaderboardPage({ onToast }: AchievementsLeaderboard
       )}
 
       {tab === 'leaderboard' && (
-        <section className="list-card rounded-[24px] p-5 space-y-4">
-          <div>
-            <h2 className="text-base font-bold text-[#10231C]">বাস্তব তথ্যে সক্রিয়তা লিডারবোর্ড</h2>
-            <p className="text-xs text-[#47635A]">
-              সভায় উপস্থিতি (×১০), নিয়মিত চাঁদা (×৮), অনুদান ও অর্জিত পুরস্কারের ভিত্তিতে হিসাবকৃত।
-            </p>
-          </div>
+        <section className="list-card rounded-2xl p-4 space-y-3">
           {leaderboard.length === 0 ? (
             <EmptyState
               icon={UserCheck}
-              title="র‍্যাংকিংয়ের জন্য পর্যাপ্ত কার্যক্রম এখনো নেই"
-              description="হাজিরা, চাঁদা বা সম্মাননা যুক্ত হলে স্বয়ংক্রিয়ভাবে লিডারবোর্ড তৈরি হবে।"
+              title="র‍্যাংকিংয়ের তথ্য এখনো নেই"
             />
           ) : (
             <div className="divide-y divide-[#10231C]/8">
@@ -427,17 +402,16 @@ export function AchievementsLeaderboardPage({ onToast }: AchievementsLeaderboard
           {awards.length === 0 ? (
             <EmptyState
               icon={Award}
-              title="এখনো কোনো পুরস্কার নথিভুক্ত নেই"
-              description="গ্যালারি ও ইতিহাস অংশ থেকে ক্লাব ও সদস্যদের পুরস্কার যুক্ত করতে পারবেন।"
-              ctaLabel="গ্যালারি ও পুরস্কার দেখুন"
+              title="কোনো পুরস্কার নেই"
+              ctaLabel="গ্যালারি ও পুরস্কার"
               ctaTo="/gallery"
             />
           ) : (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {awards.map((aw) => (
-                <article key={aw.id} className="list-card rounded-[22px] p-5 space-y-2">
+                <article key={aw.id} className="list-card rounded-2xl p-4 space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="rounded-full bg-[#ECFDF5] px-2.5 py-0.5 text-[11px] font-bold text-[#065F46]">
+                    <span className="rounded-md bg-[#ECFDF5] px-2 py-0.5 text-[11px] font-bold text-[#065F46]">
                       {aw.recipientType === 'member' ? 'সদস্য' : aw.recipientType === 'team' ? 'দল' : 'ক্লাব'}
                     </span>
                     <span className="text-xs tabular-nums text-[#47635A]">{aw.awardedDate}</span>
@@ -456,7 +430,6 @@ export function AchievementsLeaderboardPage({ onToast }: AchievementsLeaderboard
         open={sheetOpen}
         onClose={() => !busy && setSheetOpen(false)}
         title="মাসিক সম্মাননা ঘোষণা"
-        subtitle="সদস্য প্রোফাইলে ব্যাজ যুক্ত হবে এবং সবাইকে জানানো হবে"
       >
         <form onSubmit={handleAwardHonor} className="space-y-4">
           <div className="grid grid-cols-2 gap-3">

@@ -1,10 +1,12 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   CalendarHeart,
   CheckCircle2,
   ClipboardCopy,
   Download,
+  FileText,
+  Image as ImageIcon,
   Landmark,
   Printer,
   ShieldCheck,
@@ -23,7 +25,9 @@ import {
   getCurrentMonth,
   shiftMonth,
 } from '../lib/finance';
+import { downloadReportPdf, downloadReportPng } from '../lib/reportChartCanvas';
 import { MoneyEntryType, getPaymentMethodLabel } from '../types/finance';
+import type { UniversalReportPayload } from '../types/feed';
 import {
   buildEntriesCsv,
   buildFinancialReport,
@@ -41,7 +45,7 @@ import {
   HorizontalBarChart,
   ProgressRing,
 } from '../components/Charts';
-import { toBanglaDigits } from '../lib/format';
+import { getLocalTodayIso, toBanglaDigits } from '../lib/format';
 
 interface ReportsPageProps {
   onToast: (type: 'success' | 'error', text: string) => void;
@@ -55,7 +59,8 @@ const PERIOD_OPTIONS: Array<{ key: ReportPeriodPreset; label: string }> = [
 ];
 
 export function ReportsPage({ onToast }: ReportsPageProps) {
-  const { profile, clubProfile } = useAuth();
+  const { profile, clubProfile, clubLogoUrl } = useAuth();
+  const [dlBusy, setDlBusy] = useState<'pdf' | 'png' | null>(null);
   const { members } = useMembers();
   const {
     funds,
@@ -205,6 +210,75 @@ export function ReportsPage({ onToast }: ReportsPageProps) {
     onToast('success', 'CSV ফাইল ডাউনলোড শুরু হয়েছে।');
   };
 
+  const universalPayload = useMemo<UniversalReportPayload>(() => {
+    const isEmpty =
+      report.income === 0 &&
+      report.expense === 0 &&
+      report.fundRows.length === 0;
+    return {
+      reportType: 'income_expense',
+      title: 'আয়-ব্যয় ও আর্থিক রিপোর্ট',
+      periodKey: `${period.from}_${period.to}`,
+      periodLabel: report.period.label,
+      generatedDate: formatDateBnEn(getLocalTodayIso()),
+      isEmpty,
+      emptyMessage: isEmpty ? 'এই সময়কালে কোনো লেনদেন পাওয়া যায়নি।' : undefined,
+      chartKind: 'bar',
+      chartTitle: 'আয় বনাম ব্যয় ও নিট হিসাব',
+      metrics: [
+        { label: 'মোট আয়', value: formatMoney(report.income), tone: 'emerald' },
+        { label: 'মোট ব্যয়', value: formatMoney(report.expense), tone: 'rose' },
+        { label: 'বর্তমান ব্যালেন্স', value: formatMoney(report.currentTotalBalance), tone: 'blue' },
+        { label: 'বকেয়া চাঁদা', value: formatMoney(report.totalDue), tone: 'amber' },
+      ],
+      series: [
+        { label: 'মোট আয়', value: report.income, displayValue: formatMoney(report.income), color: '#059669' },
+        { label: 'মোট ব্যয়', value: report.expense, displayValue: formatMoney(report.expense), color: '#E11D48' },
+        { label: 'চাঁদা আদায়', value: report.chandaCollected, displayValue: formatMoney(report.chandaCollected), color: '#0D9488' },
+        { label: 'অনুদান', value: report.donationTotal, displayValue: formatMoney(report.donationTotal), color: '#2563EB' },
+      ],
+      tableHeaders: ['তহবিল', 'আয়', 'ব্যয়', 'সমাপনী ব্যালেন্স'],
+      tableRows: report.fundRows.slice(0, 10).map((row) => [
+        row.fund.name,
+        formatMoney(row.income + row.periodOpeningEntries),
+        formatMoney(row.expense),
+        formatMoney(row.closingBalance),
+      ]),
+    };
+  }, [report, period.from, period.to]);
+
+  const handleDownloadPdf = async () => {
+    setDlBusy('pdf');
+    try {
+      await downloadReportPdf(universalPayload, {
+        clubNameBn,
+        clubNameEn,
+        clubLogoUrl,
+      });
+      onToast('success', 'PDF রিপোর্ট ডাউনলোড হয়েছে।');
+    } catch {
+      onToast('error', 'PDF তৈরি করা যায়নি।');
+    } finally {
+      setDlBusy(null);
+    }
+  };
+
+  const handleDownloadPng = async () => {
+    setDlBusy('png');
+    try {
+      await downloadReportPng(universalPayload, {
+        clubNameBn,
+        clubNameEn,
+        clubLogoUrl,
+      });
+      onToast('success', 'PNG ছবি ডাউনলোড হয়েছে।');
+    } catch {
+      onToast('error', 'ছবি তৈরি করা যায়নি।');
+    } finally {
+      setDlBusy(null);
+    }
+  };
+
   const hasAnyEntries = report.periodEntries.length > 0;
   const showApprovalSummary = canManageFinance || canRequestExpense;
 
@@ -271,12 +345,41 @@ export function ReportsPage({ onToast }: ReportsPageProps) {
         )}
       </section>
 
-      {/* Action Buttons: Copy / CSV (manager only) / Print */}
-      <div className={`no-print grid gap-2 ${canManageFinance ? 'grid-cols-3' : 'grid-cols-2'}`}>
+      {/* Action Buttons: PDF / PNG / Print / Copy / CSV (manager only) */}
+      <div className={`no-print grid gap-2 ${canManageFinance ? 'grid-cols-2 sm:grid-cols-5' : 'grid-cols-2 sm:grid-cols-4'}`}>
+        <button
+          type="button"
+          disabled={dlBusy !== null}
+          onClick={() => void handleDownloadPdf()}
+          className="tap-scale flex min-h-[46px] items-center justify-center gap-1.5 rounded-2xl bg-[#065F46] px-2 text-xs font-bold text-white shadow-sm disabled:opacity-60 sm:text-sm"
+        >
+          <FileText className="h-4 w-4 shrink-0" />
+          <span className="truncate">{dlBusy === 'pdf' ? 'তৈরি…' : 'PDF ডাউনলোড'}</span>
+        </button>
+
+        <button
+          type="button"
+          disabled={dlBusy !== null}
+          onClick={() => void handleDownloadPng()}
+          className="tap-scale flex min-h-[46px] items-center justify-center gap-1.5 rounded-2xl border border-[#065F46]/20 bg-[#ECFDF5] px-2 text-xs font-bold text-[#065F46] shadow-sm disabled:opacity-60 sm:text-sm"
+        >
+          <ImageIcon className="h-4 w-4 shrink-0" />
+          <span className="truncate">{dlBusy === 'png' ? 'তৈরি…' : 'PNG ছবি'}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => window.print()}
+          className="tap-scale flex min-h-[46px] items-center justify-center gap-1.5 rounded-2xl border border-white bg-white/90 px-2 text-xs font-bold text-[#065F46] shadow-sm sm:text-sm"
+        >
+          <Printer className="h-4 w-4 shrink-0" />
+          <span className="truncate">প্রিন্ট</span>
+        </button>
+
         <button
           type="button"
           onClick={() => void handleCopySummary()}
-          className="tap-scale flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl border border-white bg-white/90 px-2 text-xs font-bold text-[#065F46] shadow-sm sm:text-sm"
+          className="tap-scale flex min-h-[46px] items-center justify-center gap-1.5 rounded-2xl border border-white bg-white/90 px-2 text-xs font-bold text-[#065F46] shadow-sm sm:text-sm"
         >
           <ClipboardCopy className="h-4 w-4 shrink-0" />
           <span className="truncate">সারসংক্ষেপ কপি</span>
@@ -286,21 +389,12 @@ export function ReportsPage({ onToast }: ReportsPageProps) {
           <button
             type="button"
             onClick={handleDownloadCsv}
-            className="tap-scale flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl border border-white bg-white/90 px-2 text-xs font-bold text-[#065F46] shadow-sm sm:text-sm"
+            className="tap-scale col-span-2 flex min-h-[46px] items-center justify-center gap-1.5 rounded-2xl border border-white bg-white/90 px-2 text-xs font-bold text-[#065F46] shadow-sm sm:col-span-1 sm:text-sm"
           >
             <Download className="h-4 w-4 shrink-0" />
             <span className="truncate">CSV ডাউনলোড</span>
           </button>
         )}
-
-        <button
-          type="button"
-          onClick={() => window.print()}
-          className="tap-scale flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl bg-[#065F46] px-2 text-xs font-bold text-white shadow-sm sm:text-sm"
-        >
-          <Printer className="h-4 w-4 shrink-0" />
-          <span className="truncate">প্রিন্ট রিপোর্ট</span>
-        </button>
       </div>
 
       <div className="no-print flex justify-end">

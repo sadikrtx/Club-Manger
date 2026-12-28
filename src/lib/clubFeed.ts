@@ -30,11 +30,14 @@ import {
 } from '../types/platform';
 import type { FundRecord, MoneyEntryRecord } from '../types/finance';
 import type { MemberRecord } from '../types/club';
+import { normalizeMonthlyReportToUniversal } from './allReports';
+import { renderReportCardDataUrl } from './reportChartCanvas';
 import type {
   ClubPost,
   ClubPostSourceType,
   ClubPostVisibility,
   MonthlyReportData,
+  UniversalReportPayload,
 } from '../types/feed';
 
 export interface CreateClubPostInput {
@@ -53,6 +56,8 @@ export interface CreateClubPostInput {
   text: string;
   photoDataUrl?: string;
   reportData?: MonthlyReportData;
+  reportPayload?: UniversalReportPayload;
+  reportModule?: string;
 }
 
 export async function publishClubPost(input: CreateClubPostInput): Promise<string> {
@@ -60,8 +65,7 @@ export async function publishClubPost(input: CreateClubPostInput): Promise<strin
     ? doc(db, 'clubPosts', input.id)
     : doc(collection(db, 'clubPosts'));
 
-  const visibility: ClubPostVisibility =
-    input.sourceType === 'monthly_report' ? 'club' : input.visibility;
+  const visibility: ClubPostVisibility = input.visibility || 'club';
 
   const payload: Record<string, unknown> = {
     id: postRef.id,
@@ -98,6 +102,39 @@ export async function publishClubPost(input: CreateClubPostInput): Promise<strin
       unpaidAmount: Number(input.reportData.unpaidAmount) || 0,
       fundCount: Number(input.reportData.fundCount) || 0,
     };
+  }
+
+  if (input.reportPayload) {
+    const rp = input.reportPayload;
+    payload.reportPayload = {
+      reportType: rp.reportType,
+      title: (rp.title || '').slice(0, 160),
+      periodKey: (rp.periodKey || '').slice(0, 40),
+      periodLabel: (rp.periodLabel || '').slice(0, 80),
+      generatedDate: (rp.generatedDate || '').slice(0, 60),
+      isEmpty: Boolean(rp.isEmpty),
+      emptyMessage: (rp.emptyMessage || '').slice(0, 200),
+      chartKind: rp.chartKind,
+      chartTitle: (rp.chartTitle || '').slice(0, 120),
+      metrics: rp.metrics.slice(0, 4).map((m) => ({
+        label: (m.label || '').slice(0, 60),
+        value: (m.value || '').slice(0, 60),
+        tone: m.tone || 'emerald',
+      })),
+      series: rp.series.slice(0, 10).map((s) => ({
+        label: (s.label || '').slice(0, 60),
+        value: Number(s.value) || 0,
+        displayValue: (s.displayValue || '').slice(0, 80),
+        color: (s.color || '#059669').slice(0, 20),
+        ...(s.secondaryValue !== undefined ? { secondaryValue: Number(s.secondaryValue) || 0 } : {}),
+        ...(s.secondaryDisplay ? { secondaryDisplay: s.secondaryDisplay.slice(0, 80) } : {}),
+      })),
+      ...(rp.tableHeaders ? { tableHeaders: rp.tableHeaders.slice(0, 6) } : {}),
+      ...(rp.tableRows ? { tableRows: rp.tableRows.slice(0, 15).map((row) => row.slice(0, 6)) } : {}),
+    };
+    if (input.reportModule) {
+      payload.reportModule = input.reportModule.slice(0, 40);
+    }
   }
 
   await setDoc(postRef, payload);
@@ -242,34 +279,49 @@ export function buildOwnerMonthlyReport(
 
 export async function shareReportToClubChat(params: {
   clubId: string;
+  clubNameBn?: string;
+  clubLogoUrl?: string;
   senderUid: string;
   senderName: string;
   senderRole: string;
-  reportData: MonthlyReportData;
+  reportData?: MonthlyReportData;
+  reportPayload?: UniversalReportPayload;
   note?: string;
+  roomId?: 'general' | 'committee';
 }): Promise<void> {
-  const r = params.reportData;
-  const lines = [
-    `মাসিক আর্থিক রিপোর্ট — ${r.monthLabel}`,
-    `আয়: ${formatMoney(r.income)} | ব্যয়: ${formatMoney(r.expense)}`,
-    `মোট ব্যালেন্স: ${formatMoney(r.balance)}`,
-    `চাঁদা পরিশোধ: ${toBanglaDigits(r.paidCount)} জন (${formatMoney(r.paidAmount)}) · বকেয়া: ${toBanglaDigits(r.unpaidCount)} জন (${formatMoney(r.unpaidAmount)})`,
-    params.note?.trim() ? params.note.trim().slice(0, 280) : '',
-  ].filter(Boolean);
-  const summaryText = lines.join('\n').slice(0, 1800);
+  const payload =
+    params.reportPayload ||
+    (params.reportData ? normalizeMonthlyReportToUniversal(params.reportData) : null);
+  if (!payload) throw new Error('রিপোর্ট ডাটা পাওয়া যায়নি।');
+
+  const chartImageUrl = await renderReportCardDataUrl(
+    payload,
+    {
+      clubNameBn: params.clubNameBn || 'ক্লাব ম্যানেজার',
+      clubLogoUrl: params.clubLogoUrl || '',
+    },
+    { format: 'jpeg', maxChars: 190000 },
+  );
+
+  const shortTitle = `${payload.title} — ${payload.periodLabel}`;
+  const cleanNote = params.note?.trim() ? params.note.trim().slice(0, 240) : '';
+  const targetRoom = params.roomId || 'general';
 
   if (params.clubId === OWNER_CLUB_ID) {
     const safeRole = isClubRole(params.senderRole) ? params.senderRole : 'member';
-    const msgRef = doc(collection(db, 'chatRooms', 'general', 'messages'));
-    const roomRef = doc(db, 'chatRooms', 'general');
+    const msgRef = doc(collection(db, 'chatRooms', targetRoom, 'messages'));
+    const photoRef = doc(db, 'chatRooms', targetRoom, 'photos', msgRef.id);
+    const roomRef = doc(db, 'chatRooms', targetRoom);
     const existingRoom = await getDoc(roomRef).catch(() => null);
+    const compactJson = JSON.stringify(payload).slice(0, 11800);
+
     const batch = writeBatch(db);
     batch.set(msgRef, {
       id: msgRef.id,
-      roomId: 'general',
-      type: 'text',
-      text: `${summaryText}\n\n(সম্পূর্ণ চার্ট কার্ড দেখতে নিউজ ফিডের 'আমার ক্লাব' ট্যাব দেখুন।)`,
-      hasPhoto: false,
+      roomId: targetRoom,
+      type: 'photo',
+      text: cleanNote || shortTitle,
+      hasPhoto: true,
       senderUid: params.senderUid,
       senderName: (params.senderName || 'কমিটি').trim().slice(0, 100),
       senderRole: safeRole,
@@ -281,25 +333,35 @@ export async function shareReportToClubChat(params: {
       deletedBy: '',
       deletedByType: '',
       pinned: false,
+      seenCount: 0,
+      reportJson: compactJson,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
+    batch.set(photoRef, {
+      messageId: msgRef.id,
+      roomId: targetRoom,
+      dataUrl: chartImageUrl,
+      senderUid: params.senderUid,
+      createdAt: serverTimestamp(),
+    });
+    const lastText = `চার্ট রিপোর্ট: ${shortTitle}`.slice(0, 200);
     if (existingRoom?.exists()) {
       batch.update(roomRef, {
         lastMessageId: msgRef.id,
-        lastMessageText: `মাসিক রিপোর্ট: ${r.monthLabel}`.slice(0, 200),
+        lastMessageText: lastText,
         lastMessageSenderName: (params.senderName || 'কমিটি').trim().slice(0, 100),
-        lastMessageType: 'text',
+        lastMessageType: 'photo',
         lastMessageAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
     } else {
       batch.set(roomRef, {
-        id: 'general',
+        id: targetRoom,
         lastMessageId: msgRef.id,
-        lastMessageText: `মাসিক রিপোর্ট: ${r.monthLabel}`.slice(0, 200),
+        lastMessageText: lastText,
         lastMessageSenderName: (params.senderName || 'কমিটি').trim().slice(0, 100),
-        lastMessageType: 'text',
+        lastMessageType: 'photo',
         lastMessageAt: serverTimestamp(),
         pinnedMessageId: '',
         pinnedText: '',
@@ -312,30 +374,25 @@ export async function shareReportToClubChat(params: {
     return;
   }
 
-  // Tenant club chat supports structured reportData cards directly
-  const msgRef = doc(collection(db, 'clubs', params.clubId, 'chatMessages'));
+  // Tenant club chat stores rendered chart image + full structured payload
+  const targetCol = targetRoom === 'committee' ? 'committeeChatMessages' : 'chatMessages';
+  const msgRef = doc(collection(db, 'clubs', params.clubId, targetCol));
   await setDoc(msgRef, {
     id: msgRef.id,
     clubId: params.clubId,
-    room: 'general',
-    text: params.note?.trim()
-      ? params.note.trim().slice(0, 500)
-      : `মাসিক আর্থিক রিপোর্ট — ${r.monthLabel}`,
+    room: targetRoom,
+    text: cleanNote || shortTitle,
     senderUid: params.senderUid,
-    senderName: (params.senderName || (isClubRole(params.senderRole) ? ROLE_META[params.senderRole].label : 'সদস্য')).trim().slice(0, 120),
+    senderName: (
+      params.senderName ||
+      (isClubRole(params.senderRole) ? ROLE_META[params.senderRole].label : 'সদস্য')
+    )
+      .trim()
+      .slice(0, 120),
     senderRole: params.senderRole || 'member',
-    reportData: {
-      month: r.month.slice(0, 20),
-      monthLabel: r.monthLabel.slice(0, 60),
-      income: Number(r.income) || 0,
-      expense: Number(r.expense) || 0,
-      balance: Number(r.balance) || 0,
-      paidCount: Number(r.paidCount) || 0,
-      unpaidCount: Number(r.unpaidCount) || 0,
-      paidAmount: Number(r.paidAmount) || 0,
-      unpaidAmount: Number(r.unpaidAmount) || 0,
-      fundCount: Number(r.fundCount) || 0,
-    },
+    seenCount: 0,
+    chartImageUrl,
+    reportPayload: payload,
     createdAt: serverTimestamp(),
   });
 }

@@ -13,7 +13,6 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { SetupChecklistCard, type SetupStepItem } from '../../components/DesignSystem';
 import {
   DashboardCard,
   DashboardKpiTile,
@@ -197,48 +196,6 @@ export function MemberDashboard({
         ]}
       />
 
-      {(() => {
-        const memberSteps: SetupStepItem[] = [
-          {
-            id: 'profile-complete',
-            title: 'প্রোফাইল ও ফোন নম্বর সম্পূর্ণ করুন',
-            hint: 'আপনার নাম, রক্তের গ্রুপ ও যোগাযোগের তথ্য আপডেট রাখুন',
-            done: Boolean(profile?.name && (myMemberRecord?.mobile || profile?.phone)),
-            to: '/profile',
-          },
-          {
-            id: 'digital-card',
-            title: 'ডিজিটাল সদস্য কার্ড দেখে নিন',
-            hint: 'QR যাচাইযোগ্য সদস্য কার্ড সংরক্ষণ করুন',
-            done: Boolean(myMemberRecord?.memberNumber),
-            to: '/card',
-          },
-          {
-            id: 'notices-read',
-            title: 'ক্লাবের সাম্প্রতিক নোটিশ পড়ুন',
-            hint: 'গুরুত্বপূর্ণ ঘোষণা ও সভার তথ্য জেনে নিন',
-            done: unreadNoticeCount === 0,
-            to: '/notices',
-          },
-          {
-            id: 'dues-check',
-            title: 'মাসিক চাঁদার অবস্থা যাচাই করুন',
-            hint: 'আপনার পরিশোধিত ও বকেয়া চাঁদা দেখুন',
-            done: Boolean(myMemberRecord && myDueAmount === 0),
-            to: '/finance',
-          },
-        ];
-        if (!memberSteps.some((s) => !s.done)) return null;
-        return (
-          <SetupChecklistCard
-            steps={memberSteps}
-            heading="সদস্য প্রস্তুতি চেকলিস্ট"
-            subtitleExpanded="সহজ কয়েকটি ধাপ সম্পন্ন করে ক্লাবের সব সুবিধা ব্যবহার করুন"
-            subtitleCollapsed="আপনার বাকি ধাপগুলো দেখতে ট্যাপ করুন"
-          />
-        );
-      })()}
-
       {/* Personal KPI row */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <DashboardKpiTile
@@ -252,7 +209,7 @@ export function MemberDashboard({
                 : 'সদস্য কার্ড যুক্ত নয়'
           }
           to="/finance"
-          tone={myDueAmount > 0 ? 'amber' : 'emerald'}
+          tone={myDueAmount > 0 ? 'default' : 'emerald'}
           icon={Wallet}
         />
         <DashboardKpiTile
@@ -285,23 +242,23 @@ export function MemberDashboard({
       <div className="grid gap-5 lg:grid-cols-12">
         <div className="space-y-5 lg:col-span-7">
           {/* My QR Digital Card preview */}
-          <section className="overflow-hidden rounded-[24px] bg-gradient-to-br from-[#064E3B] via-[#065F46] to-[#0B3D2E] p-5 text-white shadow-sm">
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <section className="rounded-2xl border border-[#10231C]/10 border-l-4 border-l-[#065F46] bg-white p-4 sm:p-5">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0">
-                <p className="text-xs font-medium text-emerald-200">
+                <p className="text-xs font-semibold text-[#065F46]">
                   {clubProfile?.nameBn || 'ক্লাব ডিজিটাল আইডি'}
                 </p>
-                <p className="mt-1 truncate text-lg font-bold">{profile.name}</p>
-                <p className="mt-0.5 text-xs text-emerald-100/80 tabular-nums">
+                <p className="mt-0.5 truncate text-base font-bold text-[#10231C]">{profile.name}</p>
+                <p className="mt-0.5 text-xs text-[#47635A] tabular-nums">
                   {myMemberRecord?.memberNumber
                     ? `সদস্য নং: ${toBanglaDigits(myMemberRecord.memberNumber)}`
-                    : 'কার্ড সক্রিয় হলে এখানে সদস্য নম্বর দেখাবে'}
+                    : 'কার্ড নিষ্ক্রিয়'}
                   {myMemberRecord?.bloodGroup && myMemberRecord.bloodGroup !== 'unknown'
-                    ? ` · রক্তের গ্রুপ: ${myMemberRecord.bloodGroup}`
+                    ? ` · রক্ত: ${myMemberRecord.bloodGroup}`
                     : ''}
                 </p>
                 {chandaSettings && chandaSettings.amount > 0 && myDueAmount > 0 && (
-                  <p className="mt-2 text-xs text-emerald-100/90 tabular-nums">
+                  <p className="mt-1.5 text-xs text-[#47635A] tabular-nums">
                     মাসিক চাঁদা: {formatCompactMoneyBn(chandaSettings.amount)}
                     {clubProfile?.bkashNumber ? ` · bKash: ${toBanglaDigits(clubProfile.bkashNumber)}` : ''}
                   </p>
@@ -309,7 +266,7 @@ export function MemberDashboard({
               </div>
               <Link
                 to="/card"
-                className="tap-scale inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl bg-white px-4 text-xs font-bold text-[#065F46] shadow-sm hover:bg-emerald-50"
+                className="tap-scale inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#059669] px-4 text-xs font-bold text-white hover:bg-[#065F46]"
               >
                 <CreditCard className="h-4 w-4" aria-hidden="true" />
                 QR কার্ড খুলুন
@@ -408,9 +365,9 @@ export function MemberDashboard({
 
           {/* Read-only committee summary for Executive Member only */}
           {isExecutiveMember && (
-            <DashboardCard title="কমিটি তথ্য (শুধুমাত্র দেখার জন্য)" actionLabel="বাকি সিদ্ধান্ত" actionTo="/notices/decisions">
-              <p className="text-xs text-[#47635A] dark:text-emerald-100/75">
-                কার্যনির্বাহী সদস্য হিসেবে আপনি কমিটির চলমান সিদ্ধান্ত ({toBanglaDigits(pendingDecisions.length)}টি) এবং ক্লাবের ক্যালেন্ডার দেখতে পারবেন।
+            <DashboardCard title="কমিটি তথ্য" actionLabel="বাকি সিদ্ধান্ত" actionTo="/notices/decisions">
+              <p className="text-xs font-medium text-[#47635A] dark:text-emerald-100/75 tabular-nums">
+                চলমান সিদ্ধান্ত: {toBanglaDigits(pendingDecisions.length)}টি
               </p>
             </DashboardCard>
           )}
@@ -420,14 +377,14 @@ export function MemberDashboard({
           <TodayWorkCard
             title="আজ আমার কাজ"
             items={workItems}
-            emptyText="আপনার জন্য আজ কোনো বাকি কাজ বা বকেয়া নেই।"
+            emptyText="কোনো বাকি কাজ বা বকেয়া নেই।"
             viewAllTo="/tasks"
           />
 
           <DashboardCard title="আমার অর্জন ও পারফরম্যান্স" actionLabel="লিডারবোর্ড" actionTo="/achievements">
             {live.myHonors.length === 0 ? (
-              <p className="rounded-xl bg-[#F4F7F6] px-4 py-4 text-xs text-[#47635A] dark:bg-emerald-950/40 dark:text-emerald-100/70">
-                সক্রিয় উপস্থিতি, নিয়মিত চাঁদা ও স্বেচ্ছাসেবী অংশগ্রহণে মাসের সেরা সম্মাননা অর্জন করুন।
+              <p className="rounded-xl bg-[#F4F7F6] px-4 py-3 text-xs text-[#47635A] dark:bg-emerald-950/40 dark:text-emerald-100/70">
+                এখনো কোনো সম্মাননা নেই।
               </p>
             ) : (
               <div className="divide-y divide-[#10231C]/6 dark:divide-emerald-200/10">

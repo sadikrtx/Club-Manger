@@ -189,18 +189,18 @@ export function SportsSecretaryDashboard({
         ]}
       />
 
-      {/* Dark emerald scoreboard band */}
-      <section className="overflow-hidden rounded-[24px] bg-gradient-to-br from-[#064E3B] via-[#065F46] to-[#0B3D2E] p-5 text-white shadow-sm sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-100/85">
-          <span className="inline-flex items-center gap-1.5 font-semibold">
-            <Trophy className="h-3.5 w-3.5 text-emerald-300" aria-hidden="true" />
+      {/* Scoreboard strip */}
+      <section className="rounded-2xl border border-[#10231C]/10 bg-white p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#47635A]">
+          <span className="inline-flex items-center gap-1.5 font-bold text-[#10231C]">
+            <Trophy className="h-3.5 w-3.5 text-[#065F46]" aria-hidden="true" />
             {featuredMatch
               ? featuredMatch.status === MatchStatus.COMPLETED
                 ? 'সর্বশেষ ফলাফল স্কোরবোর্ড'
                 : 'পরবর্তী ম্যাচ স্কোরবোর্ড'
               : 'স্কোরবোর্ড'}
           </span>
-          <Link to="/sports" className="font-semibold text-emerald-200 hover:underline">
+          <Link to="/sports" className="font-semibold text-[#065F46] hover:underline">
             সব ম্যাচ দেখুন →
           </Link>
         </div>
@@ -208,35 +208,34 @@ export function SportsSecretaryDashboard({
         {featuredMatch ? (
           <Link
             to={`/sports/matches/${featuredMatch.id}`}
-            className="mt-4 grid grid-cols-3 items-center gap-3 rounded-2xl bg-white/10 p-4 backdrop-blur-sm transition-colors hover:bg-white/15"
+            className="mt-3 grid grid-cols-3 items-center gap-3 rounded-xl border border-[#10231C]/8 bg-[#F4F7F6] p-4 transition-colors hover:bg-[#ECFDF5]"
           >
             <div className="text-left">
-              <p className="truncate text-sm font-bold sm:text-base">{featuredMatch.teamName}</p>
-              <p className="mt-0.5 text-[11px] text-emerald-100/75">আমাদের দল</p>
+              <p className="truncate text-sm font-bold text-[#10231C] sm:text-base">{featuredMatch.teamName}</p>
+              <p className="mt-0.5 text-[11px] text-[#47635A]">আমাদের দল</p>
             </div>
             <div className="text-center">
               {featuredMatch.resultSaved && featuredMatch.result ? (
-                <p className="text-lg font-extrabold tracking-tight tabular-nums text-emerald-200 sm:text-2xl">
+                <p className="text-lg font-extrabold tracking-tight tabular-nums text-[#065F46] sm:text-2xl">
                   {toBanglaDigits(featuredMatch.result.ourScore || '০')} — {toBanglaDigits(featuredMatch.result.opponentScore || '০')}
                 </p>
               ) : (
-                <p className="text-lg font-extrabold tracking-widest text-emerald-300">VS</p>
+                <p className="text-lg font-extrabold tracking-widest text-[#065F46]">VS</p>
               )}
-              <p className="mt-1 text-[11px] text-emerald-100/80 tabular-nums">
+              <p className="mt-1 text-[11px] text-[#47635A] tabular-nums">
                 {formatDateBnEn(featuredMatch.date)}
               </p>
             </div>
             <div className="text-right">
-              <p className="truncate text-sm font-bold sm:text-base">{featuredMatch.opponent}</p>
-              <p className="mt-0.5 truncate text-[11px] text-emerald-100/75">
+              <p className="truncate text-sm font-bold text-[#10231C] sm:text-base">{featuredMatch.opponent}</p>
+              <p className="mt-0.5 truncate text-[11px] text-[#47635A]">
                 {featuredMatch.venue || featuredMatch.sport}
               </p>
             </div>
           </Link>
         ) : (
-          <div className="mt-4 flex flex-col items-center justify-center rounded-2xl border border-dashed border-white/25 bg-white/5 px-4 py-6 text-center">
-            <p className="text-sm font-semibold text-white">এখনো কোনো ম্যাচ নির্ধারিত নেই</p>
-            <p className="mt-1 text-xs text-emerald-100/75">নতুন ম্যাচ যোগ করলেই এখানে স্কোরবোর্ড দেখাবে।</p>
+          <div className="mt-3 rounded-xl bg-[#F4F7F6] px-4 py-3 text-xs font-medium text-[#47635A]">
+            এখনো কোনো ম্যাচ নির্ধারিত নেই
           </div>
         )}
       </section>

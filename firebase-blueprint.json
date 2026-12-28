@@ -910,6 +910,7 @@
         "deletedByType": { "type": "string", "enum": ["", "self", "moderation"] },
         "deletedAt": { "type": "string", "format": "date-time" },
         "pinned": { "type": "boolean" },
+        "seenCount": { "type": "integer", "minimum": 0 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -918,6 +919,19 @@
         "senderRole", "replyToId", "replyToSenderName", "replyToText",
         "edited", "deleted", "deletedBy", "deletedByType", "pinned", "createdAt", "updatedAt"
       ]
+    },
+    "ChatSeen": {
+      "title": "ChatSeen",
+      "description": "Per-message seen record written once per viewer (excluding sender).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "memberId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 100 },
+        "role": { "type": "string" },
+        "seenAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "memberId", "name", "role", "seenAt"]
     },
     "ChatPhoto": {
       "title": "ChatPhoto",
@@ -1473,6 +1487,10 @@
       "schema": { "$ref": "#/entities/ChatMessage" },
       "description": "Chat messages isolated per room (committee strictly committee-only)."
     },
+    "/chatRooms/{roomId}/messages/{messageId}/seenBy/{viewerUid}": {
+      "schema": { "$ref": "#/entities/ChatSeen" },
+      "description": "Per-message seen-by receipts for owner club general and committee chats."
+    },
     "/chatRooms/{roomId}/photos/{messageId}": {
       "schema": { "$ref": "#/entities/ChatPhoto" },
       "description": "Compressed photo attachments isolated per room."
@@ -1485,9 +1503,17 @@
       "schema": { "$ref": "#/entities/ChatModerationLog" },
       "description": "President/GS-only audit trail for moderation message deletions."
     },
+    "/clubs/{clubId}/chatMessages/{messageId}/seenBy/{viewerUid}": {
+      "schema": { "$ref": "#/entities/ChatSeen" },
+      "description": "Per-message seen-by receipts for tenant club general chat."
+    },
     "/clubs/{clubId}/committeeChatMessages/{messageId}": {
       "schema": { "type": "object" },
       "description": "Committee-only realtime chat messages strictly isolated per club."
+    },
+    "/clubs/{clubId}/committeeChatMessages/{messageId}/seenBy/{viewerUid}": {
+      "schema": { "$ref": "#/entities/ChatSeen" },
+      "description": "Per-message seen-by receipts for tenant club committee chat."
     },
     "/sportsPlayers/{playerId}": {
       "schema": { "$ref": "#/entities/SportsPlayer" },

@@ -38,72 +38,31 @@ export function ChartEmptyGhost({
   ctaLabel,
   ctaTo,
   onCtaClick,
-  heightClass = 'h-44',
-  variant = 'bars',
+  heightClass = 'py-8',
 }: ChartTemplateGhostProps) {
   return (
     <div
-      className={`relative flex ${heightClass} w-full flex-col items-center justify-center overflow-hidden rounded-2xl border border-dashed border-[#065F46]/20 bg-[#F4F7F6]/65 px-4 text-center dark:border-emerald-200/20 dark:bg-emerald-950/30`}
+      className={`flex ${heightClass} w-full flex-col items-center justify-center gap-2 rounded-xl bg-[#F4F7F6] px-4 text-center`}
     >
-      {variant === 'bars' && (
-        <div
-          className="pointer-events-none absolute inset-x-8 bottom-4 flex items-end justify-between gap-2.5 opacity-25"
-          aria-hidden="true"
+      <BarChart3 className="h-5 w-5 text-[#47635A]/60" aria-hidden="true" />
+      <p className="text-xs font-semibold text-[#47635A]">{message}</p>
+      {ctaLabel && ctaTo && (
+        <Link
+          to={ctaTo}
+          className="tap-scale mt-1 inline-flex min-h-[36px] items-center rounded-lg bg-[#065F46] px-3.5 text-xs font-semibold text-white hover:bg-[#054d39]"
         >
-          {[32, 54, 40, 72, 48, 60].map((h, idx) => (
-            <div
-              key={idx}
-              className="flex-1 rounded-t-md border border-dashed border-[#065F46]/45 bg-[#059669]/10"
-              style={{ height: `${h}px` }}
-            />
-          ))}
-        </div>
+          {ctaLabel}
+        </Link>
       )}
-      {variant === 'line' && (
-        <svg
-          className="pointer-events-none absolute inset-0 h-full w-full opacity-25"
-          viewBox="0 0 320 120"
-          preserveAspectRatio="none"
-          aria-hidden="true"
+      {ctaLabel && !ctaTo && onCtaClick && (
+        <button
+          type="button"
+          onClick={onCtaClick}
+          className="tap-scale mt-1 inline-flex min-h-[36px] items-center rounded-lg bg-[#065F46] px-3.5 text-xs font-semibold text-white hover:bg-[#054d39]"
         >
-          <path
-            d="M0 95 C 50 85, 85 45, 135 60 C 185 75, 225 25, 275 40 C 295 45, 310 38, 320 35"
-            fill="none"
-            stroke="#059669"
-            strokeWidth="2"
-            strokeDasharray="6 6"
-          />
-        </svg>
+          {ctaLabel}
+        </button>
       )}
-      {variant === 'donut' && (
-        <div
-          className="pointer-events-none absolute h-24 w-24 rounded-full border-[12px] border-dashed border-[#065F46]/18"
-          aria-hidden="true"
-        />
-      )}
-      <div className="relative z-10 flex flex-col items-center gap-2">
-        <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/90 text-[#059669] shadow-sm dark:bg-[#0D221B]">
-          <BarChart3 className="h-4 w-4" aria-hidden="true" />
-        </span>
-        <p className="text-xs font-semibold text-[#47635A]">{message}</p>
-        {ctaLabel && ctaTo && (
-          <Link
-            to={ctaTo}
-            className="tap-scale mt-0.5 inline-flex min-h-[34px] items-center rounded-lg bg-[#059669] px-3.5 text-xs font-semibold text-white hover:bg-[#065F46]"
-          >
-            {ctaLabel}
-          </Link>
-        )}
-        {ctaLabel && !ctaTo && onCtaClick && (
-          <button
-            type="button"
-            onClick={onCtaClick}
-            className="tap-scale mt-0.5 inline-flex min-h-[34px] items-center rounded-lg bg-[#059669] px-3.5 text-xs font-semibold text-white hover:bg-[#065F46]"
-          >
-            {ctaLabel}
-          </button>
-        )}
-      </div>
     </div>
   );
 }

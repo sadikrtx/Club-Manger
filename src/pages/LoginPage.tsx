@@ -203,10 +203,7 @@ export function LoginPage() {
         {savedAccounts.length > 0 && (
           <div className="mb-4 rounded-2xl border border-[#065F46]/12 bg-emerald-50/50 p-3 text-left dark:border-emerald-900/40 dark:bg-emerald-950/30">
             <p className="text-[11px] font-bold text-[#065F46] dark:text-emerald-300">
-              সাম্প্রতিক অ্যাকাউন্ট (ট্যাপ করে নির্বাচন করুন)
-            </p>
-            <p className="mt-0.5 text-[10px] text-[#47635A] dark:text-emerald-100/70">
-              প্রতিটি ট্যাবের সেশন আলাদা থাকবে — অন্য ট্যাব লগআউট হবে না।
+              সাম্প্রতিক অ্যাকাউন্ট
             </p>
             <div className="mt-2 flex flex-wrap gap-1.5">
               {savedAccounts.map((acc) => (

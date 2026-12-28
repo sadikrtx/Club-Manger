@@ -179,62 +179,41 @@ export function SocialBloodTab({
 
   return (
     <div className="space-y-4">
-      {/* Per-tab Header */}
-      <header className="flex flex-wrap items-center justify-between gap-3 rounded-[22px] border border-[#10231C]/8 bg-white px-4 py-3.5 shadow-sm">
-        <div className="flex min-w-0 items-center gap-3">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#065F46] text-white">
-            <Droplets className="h-5 w-5" />
-          </span>
-          <div className="min-w-0">
-            <h1 className="text-lg font-extrabold text-[#10231C] sm:text-xl">
-              রক্তদাতা ও জরুরি যোগাযোগ
-            </h1>
-            <p className="truncate text-[12px] text-[#5B7068]">
-              গ্রুপ ও উপজেলা অনুযায়ী রক্তদাতা তালিকা এবং জরুরি রক্তের সমন্বয়
-            </p>
-          </div>
+      {canEditSocial && (
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <button
+            type="button"
+            onClick={onOpenBloodNeed}
+            className="flex min-h-[38px] items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 text-[13px] font-bold text-rose-800 hover:bg-rose-100"
+          >
+            <Siren className="h-4 w-4" />
+            <span>জরুরি রক্ত</span>
+          </button>
+          <button
+            type="button"
+            onClick={onOpenNewDonor}
+            className="flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#065F46] px-3.5 text-[13px] font-bold text-white hover:bg-[#047857]"
+          >
+            <Plus className="h-4 w-4" />
+            <span>নতুন রক্তদাতা</span>
+          </button>
         </div>
-        {canEditSocial && (
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onOpenBloodNeed}
-              className="flex min-h-[42px] items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 text-[13px] font-bold text-rose-800 hover:bg-rose-100"
-            >
-              <Siren className="h-4 w-4" />
-              <span>জরুরি রক্ত</span>
-            </button>
-            <button
-              type="button"
-              onClick={onOpenNewDonor}
-              className="flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#059669] px-3.5 text-[13px] font-bold text-white shadow-sm hover:bg-[#047857]"
-            >
-              <Plus className="h-4 w-4" />
-              <span>নতুন রক্তদাতা</span>
-            </button>
-          </div>
-        )}
-      </header>
+      )}
 
       {/* Emergency Blood Alert Banner — ONLY rendered when activeBloodNeeds > 0 */}
       {activeBloodNeeds.length > 0 && (
         <section
           aria-label="জরুরি রক্তের ডাক"
-          className="space-y-2.5 rounded-[22px] border border-rose-200 bg-rose-50/90 p-3.5 shadow-sm sm:p-4"
+          className="space-y-2.5 rounded-[16px] border border-rose-200 bg-rose-50/90 p-3.5 sm:p-4"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-rose-900">
-              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-rose-600 text-white">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-rose-600 text-white">
                 <AlertCircle className="h-4 w-4" />
               </span>
-              <div>
-                <h2 className="text-[14px] font-bold leading-tight">
-                  জরুরি রক্ত প্রয়োজন ({toBanglaDigits(activeBloodNeeds.length)}টি সক্রিয় ডাক)
-                </h2>
-                <p className="text-[11px] text-rose-800/80">
-                  মিল থাকা রক্তদাতাদের সরাসরি কল বা WhatsApp-এ জানান
-                </p>
-              </div>
+              <h2 className="text-[14px] font-bold leading-tight">
+                জরুরি রক্ত ({toBanglaDigits(activeBloodNeeds.length)})
+              </h2>
             </div>
             {canEditSocial && (
               <button
@@ -353,19 +332,16 @@ export function SocialBloodTab({
         </section>
       )}
 
-      {/* Per-tab Clickable Stats */}
-      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+      <div className="grid grid-cols-2 divide-x divide-y divide-[#10231C]/8 overflow-hidden rounded-[16px] border border-[#10231C]/10 bg-white sm:grid-cols-4 sm:divide-y-0">
         <button
           type="button"
           onClick={onResetFilters}
-          className={`rounded-2xl border p-3 text-left transition ${
-            !hasFilters
-              ? 'border-[#065F46] bg-emerald-50/75 shadow-sm'
-              : 'border-[#10231C]/10 bg-white hover:border-[#059669]/40'
+          className={`px-3.5 py-3 text-left transition-colors ${
+            !hasFilters ? 'bg-[#F3F6F5]' : 'hover:bg-[#F8FAF9]'
           }`}
         >
-          <p className="text-[11px] font-semibold text-[#5B7068]">মোট রক্তদাতা</p>
-          <p className="mt-1 text-xl font-extrabold text-[#10231C] tabular-nums">
+          <p className="text-[11px] font-semibold text-[#47635A]">মোট রক্তদাতা</p>
+          <p className="mt-0.5 text-xl font-bold text-[#10231C] tabular-nums">
             {toBanglaDigits(activeDonors.length)}
           </p>
         </button>
@@ -373,16 +349,14 @@ export function SocialBloodTab({
         <button
           type="button"
           onClick={() => onUpdateParam('ready', readyOnly ? '' : '1')}
-          className={`rounded-2xl border p-3 text-left transition ${
-            readyOnly
-              ? 'border-[#065F46] bg-[#065F46] text-white shadow-sm'
-              : 'border-[#10231C]/10 bg-white hover:border-[#059669]/40'
+          className={`px-3.5 py-3 text-left transition-colors ${
+            readyOnly ? 'bg-[#065F46] text-white' : 'hover:bg-[#F8FAF9]'
           }`}
         >
-          <p className={`text-[11px] font-semibold ${readyOnly ? 'text-emerald-100' : 'text-[#5B7068]'}`}>
-            এখন দিতে পারবেন
+          <p className={`text-[11px] font-semibold ${readyOnly ? 'text-emerald-100' : 'text-[#47635A]'}`}>
+            প্রস্তুত দাতা
           </p>
-          <p className={`mt-1 text-xl font-extrabold tabular-nums ${readyOnly ? 'text-white' : 'text-[#059669]'}`}>
+          <p className={`mt-0.5 text-xl font-bold tabular-nums ${readyOnly ? 'text-white' : 'text-[#065F46]'}`}>
             {toBanglaDigits(eligibleDonorCount)}
           </p>
         </button>
@@ -390,10 +364,10 @@ export function SocialBloodTab({
         <button
           type="button"
           onClick={() => onUpdateParam('ready', '')}
-          className="rounded-2xl border border-[#10231C]/10 bg-white p-3 text-left transition hover:border-[#059669]/40"
+          className="px-3.5 py-3 text-left transition-colors hover:bg-[#F8FAF9]"
         >
-          <p className="text-[11px] font-semibold text-[#5B7068]">মোট রক্তদান</p>
-          <p className="mt-1 text-xl font-extrabold text-[#10231C] tabular-nums">
+          <p className="text-[11px] font-semibold text-[#47635A]">মোট রক্তদান</p>
+          <p className="mt-0.5 text-xl font-bold text-[#10231C] tabular-nums">
             {toBanglaDigits(donations.length)}
           </p>
         </button>
@@ -402,71 +376,39 @@ export function SocialBloodTab({
           <button
             type="button"
             onClick={onOpenBloodNeed}
-            className={`rounded-2xl border p-3 text-left transition ${
-              activeBloodNeeds.length > 0
-                ? 'border-rose-200 bg-rose-50/70 hover:bg-rose-100/70'
-                : 'border-[#10231C]/10 bg-white hover:border-emerald-300'
+            className={`px-3.5 py-3 text-left transition-colors ${
+              activeBloodNeeds.length > 0 ? 'bg-rose-50/70 hover:bg-rose-50' : 'hover:bg-[#F8FAF9]'
             }`}
           >
-            <p
-              className={`text-[11px] font-semibold ${
-                activeBloodNeeds.length > 0 ? 'text-rose-800' : 'text-[#5B7068]'
-              }`}
-            >
+            <p className={`text-[11px] font-semibold ${activeBloodNeeds.length > 0 ? 'text-rose-800' : 'text-[#47635A]'}`}>
               জরুরি প্রয়োজন
             </p>
-            <div className="mt-1 flex items-center justify-between gap-1">
-              <span
-                className={`text-xl font-extrabold tabular-nums ${
-                  activeBloodNeeds.length > 0 ? 'text-rose-700' : 'text-[#10231C]'
-                }`}
-              >
+            <div className="mt-0.5 flex items-center justify-between gap-1">
+              <span className={`text-xl font-bold tabular-nums ${activeBloodNeeds.length > 0 ? 'text-rose-700' : 'text-[#10231C]'}`}>
                 {toBanglaDigits(activeBloodNeeds.length)}
               </span>
-              <span className="text-[11px] font-bold text-[#065F46]">ডাক দিন →</span>
+              <span className="text-[11px] font-bold text-[#065F46]">ডাক →</span>
             </div>
           </button>
         ) : (
-          <div
-            className={`rounded-2xl border p-3 text-left ${
-              activeBloodNeeds.length > 0
-                ? 'border-rose-200 bg-rose-50/70'
-                : 'border-[#10231C]/10 bg-white'
-            }`}
-          >
-            <p
-              className={`text-[11px] font-semibold ${
-                activeBloodNeeds.length > 0 ? 'text-rose-800' : 'text-[#5B7068]'
-              }`}
-            >
+          <div className={`px-3.5 py-3 text-left ${activeBloodNeeds.length > 0 ? 'bg-rose-50/70' : ''}`}>
+            <p className={`text-[11px] font-semibold ${activeBloodNeeds.length > 0 ? 'text-rose-800' : 'text-[#47635A]'}`}>
               জরুরি প্রয়োজন
             </p>
-            <p
-              className={`mt-1 text-xl font-extrabold tabular-nums ${
-                activeBloodNeeds.length > 0 ? 'text-rose-700' : 'text-[#10231C]'
-              }`}
-            >
+            <p className={`mt-0.5 text-xl font-bold tabular-nums ${activeBloodNeeds.length > 0 ? 'text-rose-700' : 'text-[#10231C]'}`}>
               {toBanglaDigits(activeBloodNeeds.length)}
             </p>
           </div>
         )}
       </div>
 
-      {/* Group Chips with Counts & Live Ready Dot (NEVER Red when Selected) */}
-      <div className="space-y-2.5 rounded-[22px] border border-[#10231C]/8 bg-white p-3.5 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-[12px] font-bold text-[#10231C]">গ্রুপ অনুযায়ী রক্তদাতা</span>
-          <span className="inline-flex items-center gap-1.5 text-[11px] text-[#5B7068]">
-            <span className="h-2 w-2 rounded-full bg-emerald-500" aria-hidden="true" />
-            <span>সবুজ বিন্দু = এখন প্রস্তুত দাতা আছেন</span>
-          </span>
-        </div>
-
+      {/* Group Filter Strip */}
+      <div className="space-y-2.5 rounded-[16px] border border-[#10231C]/10 bg-white p-3.5">
         <div className="flex flex-wrap gap-1.5">
           <button
             type="button"
             onClick={() => onUpdateParam('group', '')}
-            className={`min-h-[38px] rounded-xl border px-3 text-[12px] font-bold transition tabular-nums ${
+            className={`min-h-[36px] rounded-lg border px-2.5 text-[12px] font-bold transition tabular-nums ${
               !selectedGroup
                 ? 'border-[#065F46] bg-[#065F46] text-white shadow-sm'
                 : 'border-[#10231C]/12 bg-[#F8FAF9] text-[#10231C] hover:border-[#059669]/40'
@@ -567,33 +509,32 @@ export function SocialBloodTab({
 
       {/* Donor List */}
       {filteredDonors.length === 0 ? (
-        <div className="rounded-[22px] border border-[#10231C]/10 bg-white px-5 py-9 text-center shadow-sm">
-          <Droplets className="mx-auto h-9 w-9 text-[#059669]" />
-          <p className="mt-2.5 text-[15px] font-bold text-[#10231C]">
-            {hasFilters ? 'এই ফিল্টারে কোনো রক্তদাতা পাওয়া যায়নি' : 'এখনও কোনো রক্তদাতা যুক্ত করা হয়নি'}
-          </p>
-          <p className="mt-1 text-[13px] text-[#5B7068]">
-            {hasFilters
-              ? 'অন্য রক্তের গ্রুপ বা ফিল্টার পরিবর্তন করে দেখুন।'
-              : 'সদস্য ও বাইরের স্বেচ্ছাসেবী রক্তদাতাদের তালিকা তৈরি করুন।'}
-          </p>
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[16px] border border-[#10231C]/10 bg-white px-4 py-3.5">
+          <div className="flex items-center gap-3">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F3F6F5] text-[#065F46]">
+              <Droplets className="h-4 w-4" />
+            </span>
+            <p className="text-sm font-bold text-[#10231C]">
+              {hasFilters ? 'রক্তদাতা পাওয়া যায়নি' : 'কোনো রক্তদাতা নেই'}
+            </p>
+          </div>
           {hasFilters ? (
             <button
               type="button"
               onClick={onResetFilters}
-              className="mt-4 inline-flex min-h-[42px] items-center rounded-xl border border-[#10231C]/15 bg-[#F8FAF9] px-4 text-[13px] font-bold text-[#10231C]"
+              className="inline-flex min-h-[36px] items-center rounded-lg border border-[#10231C]/15 bg-[#F3F6F5] px-3 text-xs font-bold text-[#10231C]"
             >
-              সব ফিল্টার মুছুন
+              ফিল্টার মুছুন
             </button>
           ) : (
             canEditSocial && (
               <button
                 type="button"
                 onClick={onOpenNewDonor}
-                className="mt-4 inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#059669] px-4 text-[13px] font-bold text-white"
+                className="inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-[#065F46] px-3.5 text-xs font-bold text-white"
               >
-                <Plus className="h-4 w-4" />
-                <span>রক্তদাতা যুক্ত করুন</span>
+                <Plus className="h-3.5 w-3.5" />
+                <span>রক্তদাতা যোগ</span>
               </button>
             )
           )}

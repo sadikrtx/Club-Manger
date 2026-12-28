@@ -41,14 +41,13 @@ import { syncPublicClubSnapshot } from '../../lib/publicClubSync';
 import { ClubRole } from '../../types/club';
 import { CLUB_TYPE_LABELS, type ClubType } from '../../types/platform';
 import { HelpCircle, ShieldCheck } from 'lucide-react';
-import { ClubNetworkPage } from '../../pages/ClubNetworkPage';
 import { MonthlyRolePerformanceReport } from '../MonthlyRolePerformanceReport';
 import { TenantRoleHistoryAndTransfer } from '../TenantRoleHistoryAndTransfer';
 import { ROLE_META } from '../../lib/roles';
 import type { TenantSectionSharedProps, TenantTab } from './tenantTypes';
 
 interface Props extends TenantSectionSharedProps {
-  mode: 'clubProfile' | 'publicPage' | 'network' | 'help' | 'tools';
+  mode: 'clubProfile' | 'publicPage' | 'help' | 'tools';
   qrDataUrl?: string;
   onSelectTab?: (tab: TenantTab) => void;
 }
@@ -375,14 +374,6 @@ export function TenantClubProfileAndToolsSection({
       setSavingConst(false);
     }
   };
-
-  if (mode === 'network') {
-    return (
-      <ClubNetworkPage
-        onOpenPublicPage={canManage && onSelectTab ? () => onSelectTab('publicPage') : undefined}
-      />
-    );
-  }
 
   if (mode === 'help') {
     const roleLabel = ROLE_META[userRole]?.label || 'সদস্য';

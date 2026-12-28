@@ -143,29 +143,28 @@ export function TrainingCoursesPage({ onToast }: Props) {
 
   return (
     <div className="space-y-4 pb-10">
-      <section className="glass-surface flex flex-col gap-3 rounded-[22px] p-5 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-xl font-bold text-[#10231C]">প্রশিক্ষণ ও কোর্স</h1>
-          <p className="text-xs text-[#47635A]">কর্মশালা, কোচিং ক্যাম্প ও দক্ষতা উন্নয়ন নিবন্ধন</p>
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="inline-flex items-center gap-2 text-xs font-bold text-[#47635A]">
+          <BookOpenCheck className="h-4 w-4 text-[#059669]" />
+          <span>মোট কোর্স: {toBanglaDigits(courses.length)}</span>
         </div>
         {isCommittee && (
           <button
             type="button"
             onClick={() => setSheetOpen(true)}
-            className="tap-scale inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-[#059669] px-4 text-sm font-bold text-white"
+            className="tap-scale inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-[#059669] px-4 text-xs font-bold text-white hover:bg-[#065F46] sm:text-sm"
           >
             <Plus className="h-4 w-4" />
             <span>নতুন কোর্স</span>
           </button>
         )}
-      </section>
+      </div>
 
       {courses.length === 0 ? (
         <EmptyState
           icon={BookOpenCheck}
-          title="এখনো কোনো প্রশিক্ষণ বা কোর্স নেই"
-          description="প্রাথমিক চিকিৎসা, নেতৃত্ব, খেলাধুলার কোচিং বা আইটি কর্মশালা যুক্ত করুন।"
-          ctaLabel={isCommittee ? 'প্রথম কোর্স যোগ করুন' : undefined}
+          title="কোনো প্রশিক্ষণ বা কোর্স নেই"
+          ctaLabel={isCommittee ? 'নতুন কোর্স' : undefined}
           onCtaClick={isCommittee ? () => setSheetOpen(true) : undefined}
         />
       ) : (
@@ -173,7 +172,7 @@ export function TrainingCoursesPage({ onToast }: Props) {
           {courses.map((c) => {
             const joined = Boolean(firebaseUser && c.participants.some((p) => p.uid === firebaseUser.uid));
             return (
-              <article key={c.id} className="list-card rounded-[20px] p-4 space-y-2.5">
+              <article key={c.id} className="list-card rounded-2xl p-4 space-y-2.5">
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <p className="text-base font-bold text-[#10231C]">{c.title}</p>
@@ -181,7 +180,7 @@ export function TrainingCoursesPage({ onToast }: Props) {
                       {c.category} {c.trainer ? `· প্রশিক্ষক: ${c.trainer}` : ''}
                     </p>
                   </div>
-                  <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${c.status === 'completed' ? 'bg-slate-100 text-slate-700' : 'bg-[#ECFDF5] text-[#065F46]'}`}>
+                  <span className={`shrink-0 rounded-md px-2 py-0.5 text-[11px] font-bold ${c.status === 'completed' ? 'bg-[#F3F6F5] text-[#47635A]' : 'bg-[#ECFDF5] text-[#065F46]'}`}>
                     {c.status === 'completed' ? 'সম্পন্ন' : 'আসন্ন'}
                   </span>
                 </div>

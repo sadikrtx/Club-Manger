@@ -314,47 +314,23 @@ export function DocumentVaultPage({ onToast }: DocumentVaultPageProps) {
 
   return (
     <div className="space-y-4 pb-8">
-      <section className="glass-surface rounded-[24px] p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#ECFDF5] text-[#065F46]">
-              <FolderOpen className="h-6 w-6" />
-            </div>
-            <div>
-              <h1 className="text-xl font-bold text-[#10231C]">নথি ও আর্কাইভ</h1>
-              <p className="text-xs text-[#47635A]">
-                গঠনতন্ত্র, নিবন্ধন, কার্যবিবরণী, চিঠিপত্র, রসিদ ও অডিট রিপোর্ট — কোনো নথি স্থায়ীভাবে মুছে ফেলা হয় না।
-              </p>
-            </div>
-          </div>
-          {isCommittee && (
-            <button
-              type="button"
-              onClick={() => openCreateModal('constitution')}
-              className="tap-scale inline-flex min-h-[48px] items-center gap-2 rounded-2xl bg-[#059669] px-4 text-sm font-bold text-white hover:bg-[#065F46]"
-            >
-              <Plus className="h-4 w-4" />
-              <span>নতুন নথি</span>
-            </button>
-          )}
-        </div>
-
-        {(docs.length > 0 || search || catFilter !== 'all' || showArchived) && (
-          <div className="flex flex-col gap-2.5 sm:flex-row">
-            <div className="relative flex-1">
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+        {(docs.length > 0 || search || catFilter !== 'all' || showArchived) ? (
+          <div className="flex flex-1 flex-col gap-2 sm:flex-row">
+            <div className="relative flex-1 sm:max-w-xs">
               <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#47635A]" />
               <input
                 type="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="নথির নাম, সংস্করণ বা বিবরণ খুঁজুন…"
-                className="min-h-[48px] w-full rounded-xl border border-[#10231C]/12 bg-white pl-10 pr-4 text-sm text-[#10231C]"
+                placeholder="নথি খুঁজুন…"
+                className="min-h-[40px] w-full rounded-xl border border-[#10231C]/12 bg-white pl-10 pr-4 text-sm text-[#10231C]"
               />
             </div>
             <select
               value={catFilter}
               onChange={(e) => setCatFilter(e.target.value as 'all' | DocCategory)}
-              className="min-h-[48px] rounded-xl border border-[#10231C]/12 bg-white px-3 text-sm font-semibold text-[#10231C]"
+              className="min-h-[40px] rounded-xl border border-[#10231C]/12 bg-white px-3 text-xs font-semibold text-[#10231C] sm:text-sm"
             >
               <option value="all">সব ফোল্ডার</option>
               {(Object.keys(CATEGORY_LABELS) as DocCategory[]).map((k) => (
@@ -367,104 +343,63 @@ export function DocumentVaultPage({ onToast }: DocumentVaultPageProps) {
               <button
                 type="button"
                 onClick={() => setShowArchived((v) => !v)}
-                className={`min-h-[48px] shrink-0 rounded-xl border px-3.5 text-xs font-bold ${
+                className={`min-h-[40px] shrink-0 rounded-xl border px-3 text-xs font-bold ${
                   showArchived
-                    ? 'border-[#059669] bg-[#059669] text-white'
+                    ? 'border-[#065F46] bg-[#065F46] text-white'
                     : 'border-[#10231C]/12 bg-white text-[#47635A]'
                 }`}
               >
-                {showArchived ? 'আর্কাইভ দেখছেন' : 'আর্কাইভ দেখুন'}
+                {showArchived ? 'আর্কাইভ' : 'আর্কাইভ দেখুন'}
               </button>
             )}
           </div>
+        ) : (
+          <div className="inline-flex items-center gap-2 text-xs font-bold text-[#47635A]">
+            <FolderOpen className="h-4 w-4 text-[#059669]" />
+            <span>মোট নথি: ০</span>
+          </div>
         )}
-      </section>
+
+        {isCommittee && (
+          <button
+            type="button"
+            onClick={() => openCreateModal('constitution')}
+            className="tap-scale inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#059669] px-4 text-xs font-bold text-white hover:bg-[#065F46] sm:text-sm"
+          >
+            <Plus className="h-4 w-4" />
+            <span>নতুন নথি</span>
+          </button>
+        )}
+      </div>
 
       {visibleDocs.length === 0 ? (
-        <div className="space-y-4">
-          <EmptyState
-            icon={FileText}
-            title="কোনো নথি পাওয়া যায়নি"
-            description={
-              isCommittee
-                ? 'ক্লাবের গঠনতন্ত্র, নিবন্ধন, চিঠিপত্র, রসিদ ও অডিট রিপোর্ট নিরাপদে সংরক্ষণ করুন।'
-                : 'কমিটি নথি যুক্ত করলে এখানে দেখা যাবে।'
-            }
-            ctaLabel={isCommittee ? 'প্রথম নথি যুক্ত করুন' : undefined}
-            onCtaClick={isCommittee ? () => openCreateModal('constitution') : undefined}
-          />
-
-          <section className="list-card rounded-[22px] p-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="text-sm font-bold text-[#10231C]">প্রস্তাবিত নথি ফোল্ডার</h2>
-                <p className="text-xs text-[#47635A]">
-                  সঠিক ফোল্ডার বেছে সরাসরি দলিল বা Google Drive লিংক সংযুক্ত করুন
-                </p>
-              </div>
-              <Link
-                to="/notices?segment=meetings"
-                className="tap-scale inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#ECFDF5] px-3 text-xs font-bold text-[#065F46]"
-              >
-                <CalendarClock className="h-3.5 w-3.5" />
-                <span>সভার লাইভ কার্যবিবরণী দেখুন →</span>
-              </Link>
-            </div>
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-              {(
-                [
-                  { cat: 'constitution' as DocCategory, sample: 'ক্লাবের গঠনতন্ত্র ও বিধিমালা', hint: 'সদস্যদের শপথ ও মৌলিক নিয়মাবলি PDF' },
-                  { cat: 'registration' as DocCategory, sample: 'সরকারি নিবন্ধন ও অনুমোদন সনদ', hint: 'সমাজসেবা / ক্রীড়া সংস্থা রেজিস্ট্রেশন' },
-                  { cat: 'minutes' as DocCategory, sample: 'সভার স্বাক্ষরিত কার্যবিবরণী সংকলন', hint: 'গুরুত্বপূর্ণ সভার স্ক্যানকৃত বা PDF রেজুলেশন' },
-                  { cat: 'audit' as DocCategory, sample: 'বার্ষিক আর্থিক অডিট রিপোর্ট', hint: 'আয়-ব্যয় ও তহবিল হস্তান্তর বিবরণী' },
-                  { cat: 'receipts' as DocCategory, sample: 'বড় ক্রয় ও বিল ভাউচার ফাইল', hint: 'সরঞ্জাম বা অনুষ্ঠানের মূল ভাউচার সংরক্ষণ' },
-                  { cat: 'letters' as DocCategory, sample: 'আনুষ্ঠানিক চিঠিপত্র ও স্মারক', hint: 'স্পন্সরশিপ বা প্রশাসনিক চিঠির কপি' },
-                ] as const
-              ).map((folder) => (
-                <div
-                  key={folder.cat}
-                  className="flex flex-col justify-between gap-2 rounded-2xl border border-[#10231C]/8 bg-[#F8FAF9] p-3.5"
-                >
-                  <div>
-                    <p className="text-xs font-bold text-[#065F46]">{CATEGORY_LABELS[folder.cat]}</p>
-                    <p className="mt-0.5 text-[11px] text-[#47635A]">{folder.hint}</p>
-                  </div>
-                  {isCommittee && (
-                    <button
-                      type="button"
-                      onClick={() => openCreateModal(folder.cat, folder.sample)}
-                      className="tap-scale inline-flex min-h-[36px] items-center justify-center gap-1 rounded-xl border border-[#059669]/25 bg-white px-3 text-xs font-bold text-[#065F46] hover:bg-[#ECFDF5]"
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                      <span>যুক্ত করুন</span>
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
-          </section>
-        </div>
+        <EmptyState
+          icon={FileText}
+          title={showArchived ? 'আর্কাইভে কোনো নথি নেই' : 'কোনো নথি নেই'}
+          ctaLabel={isCommittee && !showArchived ? 'নতুন নথি' : undefined}
+          onCtaClick={isCommittee && !showArchived ? () => openCreateModal('constitution') : undefined}
+        />
       ) : (
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
           {visibleDocs.map((item) => {
             const openHref = item.fileUrl || item.dataUrl;
             return (
-              <article key={item.id} className="list-card flex flex-col justify-between gap-3 rounded-[22px] p-5">
+              <article key={item.id} className="list-card flex flex-col justify-between gap-3 rounded-2xl p-4">
                 <div className="space-y-1.5">
-                  <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
-                    <span className="rounded-lg bg-[#ECFDF5] px-2.5 py-0.5 text-[#065F46]">
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
+                    <span className="rounded-md bg-[#ECFDF5] px-2 py-0.5 text-[#065F46]">
                       {CATEGORY_LABELS[item.category] || 'দলিল'}
                     </span>
                     {item.versionLabel && (
-                      <span className="rounded-lg bg-[#F3F6F5] px-2 py-0.5 tabular-nums text-[#065F46]">
+                      <span className="rounded-md bg-[#F3F6F5] px-2 py-0.5 tabular-nums text-[#065F46]">
                         {item.versionLabel}
                       </span>
                     )}
-                    <span className="rounded-lg bg-slate-100 px-2.5 py-0.5 text-slate-700">
+                    <span className="rounded-md bg-[#F3F6F5] px-2 py-0.5 text-[#47635A]">
                       {item.visibility === 'committee' ? 'শুধু কমিটি' : 'সবার জন্য'}
                     </span>
                     {item.archived && (
-                      <span className="rounded-lg bg-amber-100 px-2.5 py-0.5 text-amber-800">
+                      <span className="rounded-md bg-[#F3F6F5] px-2 py-0.5 text-[#47635A]">
                         আর্কাইভড
                       </span>
                     )}
@@ -527,8 +462,7 @@ export function DocumentVaultPage({ onToast }: DocumentVaultPageProps) {
       <BottomSheet
         open={formOpen}
         onClose={() => !busy && setFormOpen(false)}
-        title={editingVersionDoc ? 'নথির নতুন সংস্করণ আপডেট' : 'ডকুমেন্ট ভল্টে নতুন নথি'}
-        subtitle="৬০০KB পর্যন্ত সরাসরি আপলোড অথবা Google Drive / PDF লিংক"
+        title={editingVersionDoc ? 'নথির নতুন সংস্করণ আপডেট' : 'নতুন নথি'}
       >
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>

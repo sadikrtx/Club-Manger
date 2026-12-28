@@ -82,9 +82,9 @@ const ASSET_CATEGORIES = [
 
 const CONDITION_META: Record<AssetCondition, { label: string; badge: string }> = {
   good: { label: 'ভালো', badge: 'bg-[#ECFDF5] text-[#065F46]' },
-  fair: { label: 'মোটামুটি', badge: 'bg-slate-100 text-slate-700' },
-  repair: { label: 'মেরামত দরকার', badge: 'bg-amber-100 text-amber-800' },
-  damaged: { label: 'নষ্ট', badge: 'bg-rose-100 text-rose-800' },
+  fair: { label: 'মোটামুটি', badge: 'bg-[#F3F6F5] text-[#47635A]' },
+  repair: { label: 'মেরামত দরকার', badge: 'bg-[#F3F6F5] text-[#10231C]' },
+  damaged: { label: 'নষ্ট', badge: 'bg-rose-50 text-rose-700' },
 };
 
 interface ClubAssetsPageProps {
@@ -328,94 +328,79 @@ export function ClubAssetsPage({ onToast }: ClubAssetsPageProps) {
 
   return (
     <div className="space-y-5 pb-8">
-      <section className="glass-surface rounded-[24px] p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#ECFDF5] text-[#065F46]">
-              <Package className="h-6 w-6" />
-            </div>
-            <div>
-              <h1 className="text-xl font-bold text-[#10231C]">ক্লাব সম্পদ ও সামগ্রী</h1>
-              <p className="text-xs text-[#47635A]">
-                চেয়ার, সাউন্ড সিস্টেম, বই, প্যান্ডেল ও সব স্থায়ী সম্পদের হিসাব ও ইস্যু/ফেরত।
-              </p>
-            </div>
-          </div>
-          {isCommittee && (
-            <button
-              type="button"
-              onClick={() => setAddOpen(true)}
-              className="tap-scale inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#059669] px-4 text-sm font-bold text-white hover:bg-[#065F46]"
-            >
-              <Plus className="h-4 w-4" />
-              <span>সম্পদ যোগ করুন</span>
-            </button>
-          )}
-        </div>
-
-        <div className="grid grid-cols-3 gap-2.5">
-          <div className="rounded-2xl border border-[#10231C]/8 bg-white/85 p-3 text-center">
+      <section className="overflow-hidden rounded-2xl border border-[#10231C]/10 bg-white">
+        <div className="grid grid-cols-3 divide-x divide-[#10231C]/8">
+          <div className="p-3.5">
             <p className="text-[11px] font-semibold text-[#47635A]">মোট আইটেম</p>
-            <p className="text-lg font-bold tabular-nums text-[#10231C]">{assets.length}</p>
+            <p className="mt-0.5 text-lg font-bold tabular-nums text-[#10231C]">{assets.length}</p>
           </div>
-          <div className="rounded-2xl border border-emerald-100 bg-[#ECFDF5] p-3 text-center">
-            <p className="text-[11px] font-semibold text-[#065F46]">আনুমানিক মূল্য</p>
-            <p className="text-lg font-bold tabular-nums text-[#065F46]">
+          <div className="p-3.5">
+            <p className="text-[11px] font-semibold text-[#47635A]">আনুমানিক মূল্য</p>
+            <p className="mt-0.5 text-lg font-bold tabular-nums text-[#065F46]">
               {formatMoney(totalAssetValue)}
             </p>
           </div>
-          <div className="rounded-2xl border border-amber-100 bg-amber-50 p-3 text-center">
-            <p className="text-[11px] font-semibold text-amber-800">বাইরে ইস্যু</p>
-            <p className="text-lg font-bold tabular-nums text-amber-900">{openIssues.length}</p>
+          <div className="p-3.5">
+            <p className="text-[11px] font-semibold text-[#47635A]">বাইরে ইস্যু</p>
+            <p className="mt-0.5 text-lg font-bold tabular-nums text-[#10231C]">{openIssues.length}</p>
           </div>
         </div>
+      </section>
 
-        <div className="grid grid-cols-2 gap-2 rounded-2xl bg-[#065F46]/8 p-1">
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="grid grid-cols-2 rounded-xl border border-[#10231C]/10 bg-[#F3F6F5] p-1 sm:inline-flex">
           <button
             type="button"
             onClick={() => setTab('catalog')}
-            className={`min-h-[44px] rounded-xl text-sm font-bold ${
-              tab === 'catalog' ? 'bg-[#059669] text-white shadow-sm' : 'text-[#47635A]'
+            className={`min-h-[38px] rounded-lg px-4 text-xs font-bold transition-colors sm:text-sm ${
+              tab === 'catalog' ? 'bg-white text-[#065F46] shadow-xs' : 'text-[#47635A] hover:text-[#10231C]'
             }`}
           >
-            সম্পদের তালিকা ({assets.length})
+            তালিকা ({assets.length})
           </button>
           <button
             type="button"
             onClick={() => setTab('issued')}
-            className={`min-h-[44px] rounded-xl text-sm font-bold ${
-              tab === 'issued' ? 'bg-[#059669] text-white shadow-sm' : 'text-[#47635A]'
+            className={`min-h-[38px] rounded-lg px-4 text-xs font-bold transition-colors sm:text-sm ${
+              tab === 'issued' ? 'bg-white text-[#065F46] shadow-xs' : 'text-[#47635A] hover:text-[#10231C]'
             }`}
           >
             ইস্যু ও ফেরত ({openIssues.length})
           </button>
         </div>
 
-        {tab === 'catalog' && assets.length > 0 && (
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#47635A]" />
-            <input
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="সম্পদের নাম, ধরন বা অবস্থান খুঁজুন…"
-              className="min-h-[46px] w-full rounded-xl border border-[#10231C]/12 bg-white pl-10 pr-4 text-sm"
-            />
-          </div>
-        )}
-      </section>
+        <div className="flex items-center gap-2">
+          {tab === 'catalog' && assets.length > 0 && (
+            <div className="relative flex-1 sm:w-64">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#47635A]" />
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="সম্পদ খুঁজুন…"
+                className="min-h-[40px] w-full rounded-xl border border-[#10231C]/12 bg-white pl-9 pr-3 text-sm"
+              />
+            </div>
+          )}
+          {isCommittee && (
+            <button
+              type="button"
+              onClick={() => setAddOpen(true)}
+              className="tap-scale inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl bg-[#059669] px-4 text-xs font-bold text-white hover:bg-[#065F46] sm:text-sm"
+            >
+              <Plus className="h-4 w-4" />
+              <span>সম্পদ যোগ</span>
+            </button>
+          )}
+        </div>
+      </div>
 
       {tab === 'catalog' ? (
         filteredAssets.length === 0 ? (
           <EmptyState
             icon={Wrench}
-            title="কোনো ক্লাব সম্পদ নথিভুক্ত নেই"
-            description={
-              isCommittee
-                ? 'ক্লাবের চেয়ার, সাউন্ড সিস্টেম, বই বা আসবাবপত্র যুক্ত করে ইস্যু-ফেরত ট্র্যাক করুন।'
-                : 'কমিটি ক্লাবের সম্পদ যুক্ত করলে এখানে তালিকা দেখতে পাবেন।'
-            }
-            ctaLabel={isCommittee ? 'প্রথম সম্পদ যুক্ত করুন' : undefined}
+            title="কোনো ক্লাব সম্পদ নেই"
+            ctaLabel={isCommittee ? 'সম্পদ যোগ' : undefined}
             onCtaClick={isCommittee ? () => setAddOpen(true) : undefined}
           />
         ) : (
@@ -424,15 +409,15 @@ export function ClubAssetsPage({ onToast }: ClubAssetsPageProps) {
               const available = Math.max(0, item.qtyTotal - item.qtyOut);
               const cond = CONDITION_META[item.condition] || CONDITION_META.good;
               return (
-                <article key={item.id} className="list-card rounded-[22px] p-5 space-y-3">
+                <article key={item.id} className="list-card rounded-2xl p-4 space-y-3">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <span className="rounded-lg bg-[#F3F6F5] px-2.5 py-0.5 text-[11px] font-bold text-[#47635A]">
+                      <span className="rounded-md bg-[#F3F6F5] px-2 py-0.5 text-[11px] font-bold text-[#47635A]">
                         {item.category}
                       </span>
                       <h2 className="mt-1.5 text-base font-bold text-[#10231C]">{item.name}</h2>
                     </div>
-                    <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${cond.badge}`}>
+                    <span className={`shrink-0 rounded-md px-2 py-0.5 text-[11px] font-bold ${cond.badge}`}>
                       {cond.label}
                     </span>
                   </div>
@@ -476,8 +461,7 @@ export function ClubAssetsPage({ onToast }: ClubAssetsPageProps) {
       ) : issues.length === 0 ? (
         <EmptyState
           icon={ArrowLeftRight}
-          title="কোনো সম্পদ ইস্যু করা হয়নি"
-          description="সম্পদ তালিকা থেকে কোনো জিনিস সদস্যের দায়িত্বে ইস্যু করলে এখানে দেখা যাবে।"
+          title="কোনো সম্পদ ইস্যু নেই"
         />
       ) : (
         <div className="space-y-2.5">
@@ -487,7 +471,7 @@ export function ClubAssetsPage({ onToast }: ClubAssetsPageProps) {
             return (
               <article
                 key={iss.id}
-                className={`list-card flex flex-wrap items-center justify-between gap-3 rounded-[20px] p-4 ${
+                className={`list-card flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4 ${
                   overdue ? 'border border-rose-200 bg-rose-50/40' : ''
                 }`}
               >
@@ -497,15 +481,15 @@ export function ClubAssetsPage({ onToast }: ClubAssetsPageProps) {
                       {iss.assetName} × {iss.qty}টি
                     </p>
                     <span
-                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                      className={`rounded-md px-2 py-0.5 text-[10px] font-bold ${
                         isOpen
                           ? overdue
                             ? 'bg-rose-600 text-white'
-                            : 'bg-amber-100 text-amber-800'
+                            : 'bg-[#F3F6F5] text-[#47635A]'
                           : 'bg-[#ECFDF5] text-[#065F46]'
                       }`}
                     >
-                      {isOpen ? (overdue ? 'ফেরতের সময় পেরিয়েছে' : 'ইস্যু আছে') : 'ফেরত এসেছে'}
+                      {isOpen ? (overdue ? 'সময় পেরিয়েছে' : 'ইস্যু আছে') : 'ফেরত এসেছে'}
                     </span>
                   </div>
                   <p className="mt-0.5 text-xs text-[#47635A] tabular-nums">
@@ -625,7 +609,6 @@ export function ClubAssetsPage({ onToast }: ClubAssetsPageProps) {
         open={Boolean(issueAsset)}
         onClose={() => !busy && setIssueAsset(null)}
         title="সম্পদ ইস্যু করুন"
-        subtitle={issueAsset?.name}
       >
         <form onSubmit={handleIssue} className="space-y-4">
           <div>

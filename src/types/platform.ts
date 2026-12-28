@@ -538,11 +538,15 @@ export interface TenantNotice {
 export interface TenantChatMessage {
   id: string;
   clubId: string;
+  room?: 'general' | 'committee';
   text: string;
   senderUid: string;
   senderName: string;
   senderRole: string;
   reportData?: import('./feed').MonthlyReportData;
+  reportPayload?: import('./feed').UniversalReportPayload;
+  chartImageUrl?: string;
+  seenCount?: number;
   createdAt?: Timestamp;
 }
 

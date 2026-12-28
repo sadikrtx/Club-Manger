@@ -218,40 +218,28 @@ export function VolunteerRosterPage({ onToast }: VolunteerRosterPageProps) {
 
   return (
     <div className="space-y-5 pb-8">
-      <section className="glass-surface rounded-[24px] p-5 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#ECFDF5] text-[#065F46]">
-            <HandHelping className="h-6 w-6" />
-          </div>
-          <div>
-            <h1 className="text-xl font-bold text-[#10231C]">স্বেচ্ছাসেবী রোস্টার</h1>
-            <p className="text-xs text-[#47635A]">
-              অনুষ্ঠানের দায়িত্ব ও শিফট অনুযায়ী নিজেই স্বেচ্ছাসেবী হিসেবে নাম লিখুন।
-            </p>
-          </div>
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="inline-flex items-center gap-2 text-xs font-bold text-[#47635A]">
+          <HandHelping className="h-4 w-4 text-[#059669]" />
+          <span>মোট স্লট: {slots.length}</span>
         </div>
         {isCommittee && (
           <button
             type="button"
             onClick={() => setFormOpen(true)}
-            className="tap-scale inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#059669] px-4 text-sm font-bold text-white"
+            className="tap-scale inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#059669] px-4 text-xs font-bold text-white hover:bg-[#065F46] sm:text-sm"
           >
             <Plus className="h-4 w-4" />
             <span>দায়িত্ব স্লট যোগ</span>
           </button>
         )}
-      </section>
+      </div>
 
       {slots.length === 0 ? (
         <EmptyState
           icon={Users}
-          title="কোনো স্বেচ্ছাসেবী দায়িত্বের তালিকা নেই"
-          description={
-            isCommittee
-              ? 'আসন্ন অনুষ্ঠানের শৃঙ্খলা, আপ্যায়ন বা মঞ্চের দায়িত্ব স্লট তৈরি করে সদস্যদের আমন্ত্রণ জানান।'
-              : 'কমিটি অনুষ্ঠানের স্বেচ্ছাসেবী দায়িত্ব তৈরি করলে আপনি এখান থেকে যোগ দিতে পারবেন।'
-          }
-          ctaLabel={isCommittee ? 'প্রথম দায়িত্ব স্লট তৈরি করুন' : undefined}
+          title="কোনো স্বেচ্ছাসেবী স্লট নেই"
+          ctaLabel={isCommittee ? 'দায়িত্ব স্লট যোগ' : undefined}
           onCtaClick={isCommittee ? () => setFormOpen(true) : undefined}
         />
       ) : (
@@ -263,10 +251,10 @@ export function VolunteerRosterPage({ onToast }: VolunteerRosterPageProps) {
             const pct = Math.min(100, Math.round((slot.signups.length / slot.capacity) * 100));
 
             return (
-              <article key={slot.id} className="list-card rounded-[22px] p-5 space-y-3">
+              <article key={slot.id} className="list-card rounded-2xl p-4 space-y-3">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <span className="rounded-full bg-[#ECFDF5] px-2.5 py-0.5 text-[11px] font-bold text-[#065F46]">
+                    <span className="rounded-md bg-[#ECFDF5] px-2 py-0.5 text-[11px] font-bold text-[#065F46]">
                       {slot.eventName}
                     </span>
                     <h2 className="mt-1.5 text-base font-bold text-[#10231C]">{slot.roleTitle}</h2>
@@ -276,7 +264,7 @@ export function VolunteerRosterPage({ onToast }: VolunteerRosterPageProps) {
                     </p>
                   </div>
                   <span
-                    className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-bold tabular-nums ${
+                    className={`shrink-0 rounded-md px-2 py-0.5 text-xs font-bold tabular-nums ${
                       full ? 'bg-[#059669] text-white' : 'bg-[#F3F6F5] text-[#065F46]'
                     }`}
                   >

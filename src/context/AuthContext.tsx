@@ -64,6 +64,7 @@ import {
   getTabSessionId,
   rememberAccount,
 } from '../lib/tabSession';
+import { runPresenceOfflineBeforeLogout } from '../lib/presence';
 import {
   AccountStatus,
   type AccountTransferLog,
@@ -1356,6 +1357,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [firebaseUser, profile?.name, profile?.email, profile?.role, clubProfile?.nameBn]);
 
   const logout = useCallback(async () => {
+    await runPresenceOfflineBeforeLogout();
     markCleanLogout();
     setGateNoticeState(null);
     setLoginGateState('member');

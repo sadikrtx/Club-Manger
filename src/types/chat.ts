@@ -79,8 +79,18 @@ export interface ChatMessageRecord {
   deletedByType: ChatDeletedByType;
   deletedAt?: Timestamp | null;
   pinned: boolean;
+  reportJson?: string;
+  seenCount?: number;
   createdAt?: Timestamp | null;
   updatedAt?: Timestamp | null;
+}
+
+export interface ChatSeenRecord {
+  uid: string;
+  memberId?: string;
+  name: string;
+  role: '' | ClubRole | string;
+  seenAt?: Timestamp | null;
 }
 
 export interface ChatPhotoRecord {

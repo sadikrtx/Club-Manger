@@ -139,29 +139,28 @@ export function ReliefCoordinationPage({ onToast }: Props) {
 
   return (
     <div className="space-y-4 pb-10">
-      <section className="glass-surface flex flex-col gap-3 rounded-[22px] p-5 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-xl font-bold text-[#10231C]">ত্রাণ সমন্বয়</h1>
-          <p className="text-xs text-[#47635A]">বন্যা, শীতবস্ত্র ও ঈদ উপহার বিতরণের তালিকা ও যাচাই</p>
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="inline-flex items-center gap-2 text-xs font-bold text-[#47635A]">
+          <HeartHandshake className="h-4 w-4 text-[#059669]" />
+          <span>মোট কার্যক্রম: {toBanglaDigits(drives.length)}</span>
         </div>
         {isCommittee && (
           <button
             type="button"
             onClick={() => setSheetOpen(true)}
-            className="tap-scale inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-[#059669] px-4 text-sm font-bold text-white"
+            className="tap-scale inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-[#059669] px-4 text-xs font-bold text-white hover:bg-[#065F46] sm:text-sm"
           >
             <Plus className="h-4 w-4" />
             <span>নতুন ত্রাণ তালিকা</span>
           </button>
         )}
-      </section>
+      </div>
 
       {drives.length === 0 ? (
         <EmptyState
           icon={HeartHandshake}
           title="কোনো ত্রাণ তালিকা নেই"
-          description="উপকারভোগী পরিবারের তালিকা তৈরি করে স্বচ্ছভাবে ত্রাণ বিতরণ পরিচালনা করুন।"
-          ctaLabel={isCommittee ? 'প্রথম ত্রাণ তালিকা তৈরি করুন' : undefined}
+          ctaLabel={isCommittee ? 'নতুন ত্রাণ তালিকা' : undefined}
           onCtaClick={isCommittee ? () => setSheetOpen(true) : undefined}
         />
       ) : (
@@ -169,7 +168,7 @@ export function ReliefCoordinationPage({ onToast }: Props) {
           {drives.map((d) => {
             const receivedCount = d.beneficiaries.filter((b) => b.received).length;
             return (
-              <article key={d.id} className="list-card rounded-[22px] p-4 space-y-3">
+              <article key={d.id} className="list-card rounded-2xl p-4 space-y-3">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <p className="text-base font-bold text-[#10231C]">{d.driveTitle}</p>
@@ -178,7 +177,7 @@ export function ReliefCoordinationPage({ onToast }: Props) {
                     </p>
                   </div>
                   <div className="text-right">
-                    <span className="inline-flex rounded-full bg-[#ECFDF5] px-2.5 py-0.5 text-[11px] font-bold text-[#065F46]">
+                    <span className="inline-flex rounded-md bg-[#ECFDF5] px-2 py-0.5 text-[11px] font-bold text-[#065F46]">
                       {d.status === 'completed' ? 'সম্পন্ন' : d.status === 'distributing' ? 'বিতরণ চলছে' : 'পরিকল্পনা'}
                     </span>
                     {d.totalBudget > 0 && (
@@ -260,7 +259,6 @@ export function ReliefCoordinationPage({ onToast }: Props) {
         open={Boolean(addTarget)}
         onClose={() => setAddTarget(null)}
         title="উপকারভোগী পরিবার যোগ করুন"
-        subtitle={addTarget?.driveTitle || ''}
         footer={
           <button type="button" onClick={() => void handleAddBeneficiary()} className="min-h-[46px] w-full rounded-xl bg-[#059669] text-sm font-bold text-white">
             যোগ করুন

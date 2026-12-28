@@ -182,7 +182,7 @@ export function SocialWelfareSecretaryDashboard({
           value={toBanglaDigits(openAidCases.length)}
           sublabel={`মোট ${toBanglaDigits(aidCases.length)}টি কেস`}
           to="/social/aid"
-          tone={openAidCases.length > 0 ? 'amber' : 'default'}
+          tone="default"
           icon={HeartHandshake}
         />
         <DashboardKpiTile

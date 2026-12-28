@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, CalendarHeart, FileText, Landmark, Package, Printer, Users } from 'lucide-react';
+import { ArrowLeft, CalendarHeart, FileText, Image as ImageIcon, Landmark, Package, Printer, Users } from 'lucide-react';
 import { collection, limit, onSnapshot, query, where } from 'firebase/firestore';
 import { useAuth } from '../context/AuthContext';
 import { usePlatform } from '../context/PlatformContext';
@@ -9,11 +9,13 @@ import { useFinance } from '../context/FinanceContext';
 import { useMembers } from '../context/MembersContext';
 import { db } from '../lib/firebase';
 import { formatDateUnified, formatMoneyBn, getLocalTodayIso, toBanglaDigits } from '../lib/format';
+import { downloadReportPdf, downloadReportPng } from '../lib/reportChartCanvas';
 import { MemberStatus, OFFICIAL_CLUB_NAME_BN, OFFICIAL_CLUB_NAME_EN } from '../types/club';
+import type { UniversalReportPayload } from '../types/feed';
 import { MoneyEntryStatus, MoneyEntryType } from '../types/finance';
 
 export function AnnualReportPage() {
-  const { clubProfile } = useAuth();
+  const { clubProfile, clubLogoUrl } = useAuth();
   const { activeClubId } = usePlatform();
   const { members } = useMembers();
   const { funds, entries, totals, totalDueAmount } = useFinance();
@@ -21,6 +23,7 @@ export function AnnualReportPage() {
 
   const currentYear = new Date().getFullYear();
   const [selectedYear, setSelectedYear] = useState(String(currentYear));
+  const [dlBusy, setDlBusy] = useState<'pdf' | 'png' | null>(null);
   const [handoverNote, setHandoverNote] = useState('');
   const [assetsCount, setAssetsCount] = useState(0);
   const [assetsValue, setAssetsValue] = useState(0);
@@ -83,6 +86,38 @@ export function AnnualReportPage() {
   const clubNameEn = clubProfile?.nameEn || OFFICIAL_CLUB_NAME_EN;
   const yearOptions = [currentYear, currentYear - 1, currentYear - 2].map(String);
 
+  const annualPayload = useMemo<UniversalReportPayload>(() => {
+    const isEmpty = yearEntries.length === 0 && funds.length === 0;
+    return {
+      reportType: 'annual_audit',
+      title: 'বার্ষিক অডিট রিপোর্ট',
+      periodKey: selectedYear,
+      periodLabel: `${toBanglaDigits(selectedYear)} সাল`,
+      generatedDate: formatDateUnified(getLocalTodayIso()),
+      isEmpty,
+      emptyMessage: isEmpty ? `${toBanglaDigits(selectedYear)} সালে কোনো লেনদেন নেই।` : undefined,
+      chartKind: 'bar',
+      chartTitle: 'বার্ষিক আয়, ব্যয় ও তহবিল',
+      metrics: [
+        { label: 'মোট আয়', value: formatMoneyBn(yearStats.income), tone: 'emerald' },
+        { label: 'মোট ব্যয়', value: formatMoneyBn(yearStats.expense), tone: 'rose' },
+        { label: 'মোট ব্যালেন্স', value: formatMoneyBn(totals.totalBalance), tone: 'blue' },
+        { label: 'সক্রিয় সদস্য', value: `${toBanglaDigits(activeMembersCount)} জন`, tone: 'amber' },
+      ],
+      series: [
+        { label: 'মোট আয়', value: yearStats.income, displayValue: formatMoneyBn(yearStats.income), color: '#059669' },
+        { label: 'মোট ব্যয়', value: yearStats.expense, displayValue: formatMoneyBn(yearStats.expense), color: '#E11D48' },
+        { label: 'চাঁদা আদায়', value: yearStats.chanda, displayValue: formatMoneyBn(yearStats.chanda), color: '#0D9488' },
+        { label: 'অনুদান', value: yearStats.donation, displayValue: formatMoneyBn(yearStats.donation), color: '#2563EB' },
+      ],
+      tableHeaders: ['তহবিলের নাম', 'বর্তমান ব্যালেন্স'],
+      tableRows: funds.map((f) => [
+        f.name,
+        formatMoneyBn(totals.fundSummaries[f.id]?.balance ?? 0),
+      ]),
+    };
+  }, [yearEntries.length, funds, selectedYear, yearStats, totals, activeMembersCount]);
+
   return (
     <div className="space-y-4 pb-10">
       <div className="no-print flex flex-wrap items-center justify-between gap-2">
@@ -93,7 +128,7 @@ export function AnnualReportPage() {
           <ArrowLeft className="h-4 w-4" />
           <span>রিপোর্ট</span>
         </Link>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <select
             value={selectedYear}
             onChange={(e) => setSelectedYear(e.target.value)}
@@ -107,11 +142,39 @@ export function AnnualReportPage() {
           </select>
           <button
             type="button"
+            disabled={dlBusy !== null}
+            onClick={() => {
+              setDlBusy('pdf');
+              void downloadReportPdf(annualPayload, { clubNameBn, clubNameEn, clubLogoUrl }).finally(() =>
+                setDlBusy(null),
+              );
+            }}
+            className="tap-scale inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#065F46] px-3.5 text-xs font-bold text-white disabled:opacity-60"
+          >
+            <FileText className="h-4 w-4" />
+            <span>{dlBusy === 'pdf' ? 'তৈরি…' : 'PDF ডাউনলোড'}</span>
+          </button>
+          <button
+            type="button"
+            disabled={dlBusy !== null}
+            onClick={() => {
+              setDlBusy('png');
+              void downloadReportPng(annualPayload, { clubNameBn, clubNameEn, clubLogoUrl }).finally(() =>
+                setDlBusy(null),
+              );
+            }}
+            className="tap-scale inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#065F46]/20 bg-[#ECFDF5] px-3.5 text-xs font-bold text-[#065F46] disabled:opacity-60"
+          >
+            <ImageIcon className="h-4 w-4" />
+            <span>{dlBusy === 'png' ? 'তৈরি…' : 'PNG ছবি'}</span>
+          </button>
+          <button
+            type="button"
             onClick={() => window.print()}
-            className="tap-scale inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-[#059669] px-4 text-sm font-bold text-white hover:bg-[#065F46]"
+            className="tap-scale inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#10231C]/12 bg-white px-3.5 text-xs font-bold text-[#10231C] hover:bg-slate-50"
           >
             <Printer className="h-4 w-4" />
-            <span>PDF / প্রিন্ট প্যাক</span>
+            <span>প্রিন্ট</span>
           </button>
         </div>
       </div>

@@ -164,11 +164,18 @@ export function InsightsAnalyticsPage() {
       ? Math.round(attendanceTrend.reduce((s, t) => s + t.pct, 0) / attendanceTrend.length)
       : null;
 
+  const memberSparkValues = memberGrowthSeries.map((d) => d.value);
+  const duesSparkValues = duesSeries.map((d) => d.collected);
+  const attendanceSparkValues = attendanceTrend.map((d) => d.pct);
+  const hasRealMemberSpark = memberSparkValues.filter((v) => v > 0).length >= 2;
+  const hasRealDuesSpark = duesSparkValues.filter((v) => v > 0).length >= 2;
+  const hasRealAttendanceSpark = attendanceSparkValues.filter((v) => v > 0).length >= 2;
+
   return (
     <div className="space-y-5 pb-8">
-      {/* KPI Row with Sparklines & vs Last Month Delta */}
-      <section className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
-        <div className="list-card rounded-[20px] p-4 space-y-2">
+      {/* KPI Strip */}
+      <section className="grid grid-cols-1 divide-y divide-[#10231C]/8 overflow-hidden rounded-[16px] border border-[#10231C]/10 bg-white sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+        <div className="p-4 space-y-2">
           <div className="flex items-start justify-between gap-2">
             <div>
               <p className="text-xs font-semibold text-[#47635A]">সক্রিয় সদস্য</p>
@@ -178,69 +185,71 @@ export function InsightsAnalyticsPage() {
             </div>
             {memberDelta !== null && (
               <span
-                className={`rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${
-                  memberDelta >= 0
-                    ? 'bg-[#ECFDF5] text-[#065F46]'
-                    : 'bg-rose-50 text-rose-700'
+                className={`text-[11px] font-bold tabular-nums ${
+                  memberDelta >= 0 ? 'text-[#065F46]' : 'text-rose-700'
                 }`}
               >
-                {memberDelta >= 0 ? `+${toBanglaDigits(memberDelta)}%` : `${toBanglaDigits(memberDelta)}%`} গত মাস
+                {memberDelta >= 0 ? `+${toBanglaDigits(memberDelta)}%` : `${toBanglaDigits(memberDelta)}%`}
               </span>
             )}
           </div>
-          <MiniSparkline
-            values={memberGrowthSeries.map((d) => d.value)}
-            color={CHART_COLORS.users}
-            height={32}
-          />
+          {hasRealMemberSpark && (
+            <MiniSparkline
+              values={memberSparkValues}
+              color={CHART_COLORS.users}
+              height={28}
+            />
+          )}
         </div>
 
-        <div className="list-card rounded-[20px] p-4 space-y-2">
+        <div className="p-4 space-y-2">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <p className="text-xs font-semibold text-[#47635A]">এই মাসের চাঁদা আদায়</p>
+              <p className="text-xs font-semibold text-[#47635A]">এই মাসের চাঁদা</p>
               <p className="mt-1 text-2xl font-bold tabular-nums text-[#10231C]">
                 {formatMoney(duesLatest?.collected ?? 0)}
               </p>
             </div>
             {duesDelta !== null && (
               <span
-                className={`rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${
-                  duesDelta >= 0
-                    ? 'bg-[#ECFDF5] text-[#065F46]'
-                    : 'bg-rose-50 text-rose-700'
+                className={`text-[11px] font-bold tabular-nums ${
+                  duesDelta >= 0 ? 'text-[#065F46]' : 'text-rose-700'
                 }`}
               >
-                {duesDelta >= 0 ? `+${toBanglaDigits(duesDelta)}%` : `${toBanglaDigits(duesDelta)}%`} গত মাস
+                {duesDelta >= 0 ? `+${toBanglaDigits(duesDelta)}%` : `${toBanglaDigits(duesDelta)}%`}
               </span>
             )}
           </div>
-          <MiniSparkline
-            values={duesSeries.map((d) => d.collected)}
-            color={CHART_COLORS.income}
-            height={32}
-          />
+          {hasRealDuesSpark && (
+            <MiniSparkline
+              values={duesSparkValues}
+              color={CHART_COLORS.income}
+              height={28}
+            />
+          )}
         </div>
 
-        <div className="list-card rounded-[20px] p-4 space-y-2">
+        <div className="p-4 space-y-2">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <p className="text-xs font-semibold text-[#47635A]">গড় সভার উপস্থিতি</p>
+              <p className="text-xs font-semibold text-[#47635A]">গড় উপস্থিতি</p>
               <p className="mt-1 text-2xl font-bold tabular-nums text-[#10231C]">
                 {avgAttendance !== null ? formatPercentBn(avgAttendance) : '—'}
               </p>
             </div>
-            <span className="text-[11px] font-semibold text-[#47635A]">
-              {attendanceTrend.length > 0
-                ? `${toBanglaDigits(attendanceTrend.length)}টি সভা`
-                : 'তথ্য নেই'}
-            </span>
+            {attendanceTrend.length > 0 && (
+              <span className="text-[11px] font-semibold text-[#47635A]">
+                {toBanglaDigits(attendanceTrend.length)}টি সভা
+              </span>
+            )}
           </div>
-          <MiniSparkline
-            values={attendanceTrend.map((d) => d.pct)}
-            color={CHART_COLORS.incomeDark}
-            height={32}
-          />
+          {hasRealAttendanceSpark && (
+            <MiniSparkline
+              values={attendanceSparkValues}
+              color={CHART_COLORS.incomeDark}
+              height={28}
+            />
+          )}
         </div>
       </section>
 

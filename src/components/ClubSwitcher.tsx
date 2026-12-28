@@ -39,7 +39,7 @@ export function ClubSwitcher({ compact = false }: ClubSwitcherProps) {
     }
   }
 
-  if (items.length === 0) return null;
+  if (items.length <= 1) return null;
   const current = items.find((i) => i.id === activeClubId) || items[0];
 
   return (

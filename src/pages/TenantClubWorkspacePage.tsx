@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import QRCode from 'qrcode';
 import {
@@ -20,6 +20,7 @@ import {
   CreditCard,
   Download,
   Droplet,
+  Eye,
   FileCheck2,
   FolderOpen,
   Globe,
@@ -39,7 +40,6 @@ import {
   Newspaper,
   Package,
   Pencil,
-  Phone,
   Plus,
   Search,
   Send,
@@ -73,13 +73,15 @@ import { TabSkeleton } from '../components/AppLoading';
 import { BottomSheet } from '../components/BottomSheet';
 import { BrandMark } from '../components/BrandMark';
 import { ClubInviteTools } from '../components/ClubInviteTools';
-import { AccountSwitcher } from '../components/AccountSwitcher';
+import { ChatSeenBySheet } from '../components/ChatSeenBySheet';
 import { ClubSwitcher } from '../components/ClubSwitcher';
 import { MemberSocialIcons, MemberSocialLinksList } from '../components/MemberSocialIcons';
 import { MemberSocialLinksFields } from '../components/MemberSocialLinksEditor';
-import { MonthlyReportChartCard } from '../components/MonthlyReportChartCard';
+import { PresenceDot } from '../components/PresenceDot';
+import { ReportChartCard, ReportFullViewerModal } from '../components/ReportChartCard';
 import { XadikFooter } from '../components/XadikFooter';
 import { TenantDashboardHomeExtras } from '../components/tenant/TenantDashboardHomeExtras';
+import { usePresence } from '../context/PresenceContext';
 
 // Lazy-loaded heavy workspace tabs (split off initial mobile dashboard bundle)
 const ClubFeedView = lazy(() =>
@@ -163,8 +165,15 @@ import {
 import { markCleanLogout, useAuth } from '../context/AuthContext';
 import { usePlatform } from '../context/PlatformContext';
 import { db } from '../lib/firebase';
+import {
+  fetchChatSeenDetails,
+  useChatSeenObserver,
+  type ChatSeenDetailsResult,
+} from '../lib/chatSeen';
 import { buildTenantMonthlyReport } from '../lib/clubFeed';
+import { loadClubReportDataset, normalizeMonthlyReportToUniversal } from '../lib/allReports';
 import { deriveClubMonogram, deriveMemberPrefix } from '../lib/clubBranding';
+import { getSaveErrorMessage } from '../lib/errors';
 import { getCurrentMonth } from '../lib/finance';
 import { toBanglaDigits } from '../lib/format';
 import { getTodayIso } from '../lib/members';
@@ -178,6 +187,7 @@ import {
   validateSocialLinksInput,
 } from '../lib/socialLinks';
 import { ClubRole, MEMBER_BLOOD_GROUPS, type MemberSocialLinks } from '../types/club';
+import type { UniversalReportPayload } from '../types/feed';
 import {
   CLUB_TYPE_LABELS,
   SUBSCRIPTION_STATUS_LABELS,
@@ -216,6 +226,12 @@ export function TenantClubWorkspacePage() {
     dismissBroadcast,
     leaveClub,
   } = usePlatform();
+  const {
+    showOnlineStatus,
+    setShowOnlineStatus,
+    setMyMemberId,
+    getMemberPresence,
+  } = usePresence();
   const navigate = useNavigate();
 
   const sellModeEnabled = Boolean(platformSettings.sellModeEnabled);
@@ -247,11 +263,18 @@ export function TenantClubWorkspacePage() {
   const [messages, setMessages] = useState<TenantChatMessage[]>([]);
   const [committeeMessages, setCommitteeMessages] = useState<TenantChatMessage[]>([]);
   const [chatRoom, setChatRoom] = useState<'general' | 'committee'>('general');
+  const [viewingChatReport, setViewingChatReport] = useState<UniversalReportPayload | null>(null);
+  const [tenantChatScrollEl, setTenantChatScrollEl] = useState<HTMLDivElement | null>(null);
+  const [tenantSeenMsg, setTenantSeenMsg] = useState<TenantChatMessage | null>(null);
+  const [tenantSeenDetails, setTenantSeenDetails] = useState<ChatSeenDetailsResult | null>(null);
+  const [tenantSeenLoading, setTenantSeenLoading] = useState(false);
+  const [tenantSeenError, setTenantSeenError] = useState(false);
+  const tenantSeenReqRef = useRef(0);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const [myQrDataUrl, setMyQrDataUrl] = useState('');
   const [clubSearchQuery, setClubSearchQuery] = useState('');
   const [memberSearch, setMemberSearch] = useState('');
-  const [memberRoleFilter, setMemberRoleFilter] = useState<'all' | 'committee' | 'member'>('all');
+  const [memberRoleFilter, setMemberRoleFilter] = useState<'all' | 'committee' | 'member' | 'online'>('all');
   const [memberBloodFilter, setMemberBloodFilter] = useState<string>('all');
   const [selectedTenantMember, setSelectedTenantMember] = useState<TenantMember | null>(null);
   const [socialEditing, setSocialEditing] = useState(false);
@@ -744,8 +767,96 @@ export function TenantClubWorkspacePage() {
     return () => unsub();
   }, [firebaseUser, activeClubId, isActualCommittee, isCommitteeView, needChat]);
 
+  const activeTenantChatRoom: 'general' | 'committee' =
+    chatRoom === 'committee' && isCommitteeView ? 'committee' : 'general';
   const activeChatMessages =
-    chatRoom === 'committee' && isCommitteeView ? committeeMessages : messages;
+    activeTenantChatRoom === 'committee' ? committeeMessages : messages;
+
+  const currentTenantMember = useMemo(() => {
+    const uid = firebaseUser?.uid || '';
+    const email = (profile?.email || firebaseUser?.email || '').trim().toLowerCase();
+    return (
+      members.find((m) => uid && m.uid === uid) ||
+      members.find((m) => email && (m.email || '').trim().toLowerCase() === email) ||
+      null
+    );
+  }, [members, firebaseUser?.uid, firebaseUser?.email, profile?.email]);
+
+  const { registerSeenTarget: registerTenantSeenTarget } = useChatSeenObserver({
+    enabled: Boolean(firebaseUser?.uid && activeClubId && tab === 'chat'),
+    target: activeClubId
+      ? { kind: 'tenant', clubId: activeClubId, room: activeTenantChatRoom }
+      : null,
+    viewer: firebaseUser?.uid
+      ? {
+          uid: firebaseUser.uid,
+          memberId: currentTenantMember?.id,
+          name: profile?.name || firebaseUser.displayName || currentTenantMember?.name || 'সদস্য',
+          role: actualRole,
+        }
+      : null,
+    scrollRoot: tenantChatScrollEl,
+  });
+
+  const loadTenantSeenDetails = useCallback(
+    async (msg: TenantChatMessage) => {
+      if (!activeClubId) return;
+      const reqId = ++tenantSeenReqRef.current;
+      setTenantSeenMsg(msg);
+      setTenantSeenLoading(true);
+      setTenantSeenError(false);
+      try {
+        const res = await fetchChatSeenDetails({
+          target: { kind: 'tenant', clubId: activeClubId, room: activeTenantChatRoom },
+          messageId: msg.id,
+          senderUid: msg.senderUid,
+          senderName: msg.senderName,
+          senderMemberId:
+            msg.senderUid === firebaseUser?.uid ? currentTenantMember?.id : undefined,
+          senderEmail:
+            msg.senderUid === firebaseUser?.uid
+              ? (profile?.email || firebaseUser?.email || '')
+              : undefined,
+          isCommitteeRoom: activeTenantChatRoom === 'committee',
+          members: members.map((m) => ({
+            id: m.id,
+            uid: m.uid,
+            email: m.email,
+            name: m.name,
+            role: m.role,
+            status: m.status,
+          })),
+        });
+        if (tenantSeenReqRef.current === reqId) {
+          setTenantSeenDetails(res);
+        }
+      } catch (err) {
+        console.warn('tenant fetchChatSeenDetails error:', err);
+        if (tenantSeenReqRef.current === reqId) {
+          setTenantSeenError(true);
+        }
+      } finally {
+        if (tenantSeenReqRef.current === reqId) {
+          setTenantSeenLoading(false);
+        }
+      }
+    },
+    [
+      activeClubId,
+      activeTenantChatRoom,
+      firebaseUser?.uid,
+      firebaseUser?.email,
+      profile?.email,
+      currentTenantMember?.id,
+      members,
+    ],
+  );
+
+  useEffect(() => {
+    setTenantSeenMsg(null);
+    setTenantSeenDetails(null);
+    setTenantSeenError(false);
+  }, [activeClubId, activeTenantChatRoom]);
 
   useEffect(() => {
     if (tab !== 'chat') return;
@@ -819,6 +930,25 @@ export function TenantClubWorkspacePage() {
     );
   }, [members, firebaseUser?.uid, firebaseUser?.email, profile?.email]);
 
+  useEffect(() => {
+    setMyMemberId(myTenantMember?.id || '');
+  }, [myTenantMember?.id, setMyMemberId]);
+
+  const onlineMembersCount = useMemo(
+    () =>
+      members.filter((m) => getMemberPresence({ uid: m.uid, memberId: m.id }).online).length,
+    [members, getMemberPresence],
+  );
+
+  const onlineCommitteeCount = useMemo(
+    () =>
+      members.filter(
+        (m) =>
+          isCommitteeRole(m.role) && getMemberPresence({ uid: m.uid, memberId: m.id }).online,
+      ).length,
+    [members, getMemberPresence],
+  );
+
   const totalIncome = useMemo(
     () =>
       entries
@@ -843,6 +973,8 @@ export function TenantClubWorkspacePage() {
       list = list.filter((m) => isCommitteeRole(m.role));
     } else if (memberRoleFilter === 'member') {
       list = list.filter((m) => m.role === ClubRole.MEMBER);
+    } else if (memberRoleFilter === 'online') {
+      list = list.filter((m) => getMemberPresence({ uid: m.uid, memberId: m.id }).online);
     }
     if (memberBloodFilter !== 'all') {
       list = list.filter((m) => (m.bloodGroup || 'unknown') === memberBloodFilter);
@@ -851,11 +983,16 @@ export function TenantClubWorkspacePage() {
       list = list.filter((m) => matchesMemberSearch(m, memberSearch));
     }
     return [...list].sort((a, b) => {
+      if (memberRoleFilter === 'online') {
+        const aOn = getMemberPresence({ uid: a.uid, memberId: a.id }).online ? 1 : 0;
+        const bOn = getMemberPresence({ uid: b.uid, memberId: b.id }).online ? 1 : 0;
+        if (aOn !== bOn) return bOn - aOn;
+      }
       if (a.role === ClubRole.PRESIDENT && b.role !== ClubRole.PRESIDENT) return -1;
       if (b.role === ClubRole.PRESIDENT && a.role !== ClubRole.PRESIDENT) return 1;
       return (a.seqNumber || 9999) - (b.seqNumber || 9999);
     });
-  }, [members, memberSearch, memberRoleFilter, memberBloodFilter]);
+  }, [members, memberSearch, memberRoleFilter, memberBloodFilter, getMemberPresence]);
 
   if (!firebaseUser || !platformReady || (activeClubId && !activeClub) || (activeClubLoading && !activeClub)) {
     return (
@@ -1058,8 +1195,8 @@ export function TenantClubWorkspacePage() {
       );
       setSocialEditing(false);
       showNotice('success', 'সোশ্যাল ও যোগাযোগ লিংক সংরক্ষিত হয়েছে।');
-    } catch {
-      showNotice('error', 'লিংক সংরক্ষণ করা যায়নি।');
+    } catch (err) {
+      showNotice('error', getSaveErrorMessage(err));
     } finally {
       setSocialSaving(false);
     }
@@ -1274,6 +1411,7 @@ export function TenantClubWorkspacePage() {
         senderUid: firebaseUser.uid,
         senderName: currentUserName,
         senderRole: actualRole,
+        seenCount: 0,
         createdAt: serverTimestamp(),
       });
       setChatText('');
@@ -1549,7 +1687,6 @@ export function TenantClubWorkspacePage() {
           badge: pendingApprovalsTotal || undefined,
         },
         { id: 'publicPage', label: 'পাবলিক ক্লাব পেজ', icon: Globe },
-        { id: 'network', label: 'ক্লাব নেটওয়ার্ক', icon: Globe },
         { id: 'clubProfile', label: canManageMembers ? 'ক্লাব প্রোফাইল' : 'আমাদের ক্লাব', icon: Building2 },
         { id: 'help', label: canManageMembers ? 'সাহায্য ও সেটআপ' : 'সাহায্য ও নির্দেশিকা', icon: HelpCircle },
         { id: 'settings', label: 'সেটিংস', icon: Settings },
@@ -1596,9 +1733,8 @@ export function TenantClubWorkspacePage() {
           </div>
         </div>
 
-        <div className="mt-2.5 space-y-1.5">
+        <div className="mt-2.5 empty:hidden">
           <ClubSwitcher compact />
-          <AccountSwitcher compact roleLabelOverride={ROLE_META[effectiveRole]?.label} />
         </div>
 
         <nav className="mt-2.5 flex-1 space-y-2.5 overflow-y-auto pr-1 no-scrollbar">
@@ -1695,9 +1831,8 @@ export function TenantClubWorkspacePage() {
             </span>
           )}
         </div>
-        <div className="space-y-1.5">
+        <div className="empty:hidden">
           <ClubSwitcher compact />
-          <AccountSwitcher compact roleLabelOverride={ROLE_META[effectiveRole]?.label} />
         </div>
       </header>
 
@@ -2287,9 +2422,13 @@ export function TenantClubWorkspacePage() {
               clubId={activeClub.id}
               clubSlug={activeClub.slug}
               clubNameBn={activeClub.nameBn}
+              clubNameEn={activeClub.nameEn}
+              clubType={activeClub.clubType}
+              memberCount={activeClub.memberCount}
               district={activeClub.district}
               initialClubCode={activeClub.clubCode || ''}
               canManage={canManageMembers}
+              canManageCode={isPresident}
               onToast={showNotice}
             />
             )}
@@ -2496,9 +2635,13 @@ export function TenantClubWorkspacePage() {
               clubId={activeClub.id}
               clubSlug={activeClub.slug}
               clubNameBn={activeClub.nameBn}
+              clubNameEn={activeClub.nameEn}
+              clubType={activeClub.clubType}
+              memberCount={activeClub.memberCount}
               district={activeClub.district}
               initialClubCode={activeClub.clubCode || ''}
               canManage={canManageMembers}
+              canManageCode={isPresident}
               onToast={showNotice}
             />
 
@@ -2513,6 +2656,12 @@ export function TenantClubWorkspacePage() {
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 text-xs font-bold text-[#065F46]">
+                    <PresenceDot online={onlineMembersCount > 0} size="xs" />
+                    <span className="tabular-nums">
+                      এখন অনলাইন: {toBanglaDigits(onlineMembersCount)} জন
+                    </span>
+                  </span>
                   {myTenantMember && !isReadOnly && (
                     <button
                       type="button"
@@ -2543,7 +2692,7 @@ export function TenantClubWorkspacePage() {
                   type="search"
                   value={memberSearch}
                   onChange={(e) => setMemberSearch(e.target.value)}
-                  placeholder="নাম, রক্তের গ্রুপ, পদবি, মোবাইল বা সদস্য আইডি দিয়ে খুঁজুন…"
+                  placeholder="নাম, মোবাইল, WhatsApp, রক্তের গ্রুপ, পদবি বা সদস্য আইডি…"
                   aria-label="সদস্য খুঁজুন"
                   className="min-h-[42px] w-full bg-transparent text-sm font-medium text-[#10231C] placeholder:text-[#47635A]/65 focus:outline-none"
                 />
@@ -2563,6 +2712,7 @@ export function TenantClubWorkspacePage() {
               <div className="flex flex-wrap items-center gap-2">
                 {([
                   { id: 'all', label: 'সবাই' },
+                  { id: 'online', label: 'অনলাইন' },
                   { id: 'committee', label: 'কমিটি' },
                   { id: 'member', label: 'সাধারণ সদস্য' },
                 ] as const).map((opt) => (
@@ -2602,6 +2752,7 @@ export function TenantClubWorkspacePage() {
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
                   {filteredMembers.map((m) => {
                     const rm = ROLE_META[m.role] || ROLE_META[ClubRole.MEMBER];
+                    const presence = getMemberPresence({ uid: m.uid, memberId: m.id });
                     const canToggle =
                       canManageMembers && m.role !== ClubRole.PRESIDENT && !isReadOnly;
                     return (
@@ -2620,7 +2771,10 @@ export function TenantClubWorkspacePage() {
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0 flex-1">
-                            <p className="truncate text-sm font-bold text-[#10231C]">{m.name}</p>
+                            <div className="flex items-center gap-1.5">
+                              <PresenceDot online={presence.online} size="sm" />
+                              <p className="truncate text-sm font-bold text-[#10231C]">{m.name}</p>
+                            </div>
                             <div className="mt-1 flex flex-wrap items-center gap-1.5">
                               <span
                                 className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-bold ${rm.badgeBg} ${rm.badgeText}`}
@@ -2631,6 +2785,11 @@ export function TenantClubWorkspacePage() {
                                 {m.memberNumber}
                               </span>
                             </div>
+                            {!presence.online && presence.lastActiveLabel && (
+                              <p className="mt-1 truncate text-[11px] text-[#47635A]">
+                                শেষ সক্রিয়: {presence.lastActiveLabel}
+                              </p>
+                            )}
                           </div>
                           {m.bloodGroup && m.bloodGroup !== 'unknown' && (
                             <span className="shrink-0 rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-bold text-rose-700">
@@ -2640,21 +2799,17 @@ export function TenantClubWorkspacePage() {
                         </div>
 
                         <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex flex-wrap items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
                             {m.mobile && (
-                              <a
-                                href={`tel:${m.mobile.replace(/[^\d+]/g, '')}`}
-                                onClick={(e) => e.stopPropagation()}
-                                className="inline-flex items-center gap-1 text-xs font-semibold tabular-nums text-[#47635A] hover:text-[#065F46]"
-                              >
-                                <Phone className="h-3.5 w-3.5 shrink-0" />
-                                <span>{m.mobile}</span>
-                              </a>
+                              <span className="text-sm font-semibold tabular-nums text-[#10231C]">
+                                {m.mobile}
+                              </span>
                             )}
                             <MemberSocialIcons
+                              mobile={m.mobile}
                               socialLinks={m.socialLinks}
                               memberName={m.name}
-                              size="xs"
+                              size="sm"
                             />
                           </div>
 
@@ -2712,6 +2867,7 @@ export function TenantClubWorkspacePage() {
             userRole={effectiveRole}
             canCreatePost={clubAccess.can('feed', 'create')}
             canManagePosts={clubAccess.can('feed', 'edit') || clubAccess.can('feed', 'approve')}
+            accessCan={(mod, act) => clubAccess.can(mod, act)}
             buildMonthlyReport={(month) =>
               buildTenantMonthlyReport(
                 month,
@@ -2720,6 +2876,22 @@ export function TenantClubWorkspacePage() {
                 members,
                 activeClub.chandaAmount || 0,
               )
+            }
+            loadReportDataset={() =>
+              loadClubReportDataset({
+                clubId: activeClub.id,
+                tenantRaw: {
+                  clubId: activeClub.id,
+                  funds,
+                  entries,
+                  members,
+                  monthlyFee: activeClub.chandaAmount || 0,
+                  expenseRequests,
+                  events,
+                  notices,
+                  meetings,
+                },
+              })
             }
             onReportChatShared={(msg) => showNotice('success', msg)}
           />
@@ -3054,10 +3226,9 @@ export function TenantClubWorkspacePage() {
           />
         )}
 
-        {/* CLUB PROFILE / OUR CLUB, PUBLIC PAGE, NETWORK, HELP */}
+        {/* CLUB PROFILE / OUR CLUB, PUBLIC PAGE, HELP */}
         {(visibleTab === 'clubProfile' ||
           visibleTab === 'publicPage' ||
-          visibleTab === 'network' ||
           visibleTab === 'help') &&
           canSeeTenantTab(visibleTab, effectiveRole, isCommitteeView) && (
             <TenantClubProfileAndToolsSection
@@ -3185,11 +3356,31 @@ export function TenantClubWorkspacePage() {
         {visibleTab === 'chat' && (
           <section className="glass-surface flex h-[calc(100dvh-14.5rem)] min-h-[380px] flex-col rounded-[24px] p-4 lg:h-[72dvh]">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#065F46]/10 pb-2.5">
-              <h2 className="text-sm font-bold text-[#065F46]">
-                {chatRoom === 'committee' && isCommitteeView
-                  ? `কমিটি চ্যাট (${activeClub.nameBn})`
-                  : `ক্লাব চ্যাট (${activeClub.nameBn})`}
-              </h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-sm font-bold text-[#065F46]">
+                  {chatRoom === 'committee' && isCommitteeView
+                    ? `কমিটি চ্যাট (${activeClub.nameBn})`
+                    : `ক্লাব চ্যাট (${activeClub.nameBn})`}
+                </h2>
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold tabular-nums text-[#065F46]">
+                  <PresenceDot
+                    online={
+                      chatRoom === 'committee' && isCommitteeView
+                        ? onlineCommitteeCount > 0
+                        : onlineMembersCount > 0
+                    }
+                    size="xs"
+                  />
+                  <span>
+                    {toBanglaDigits(
+                      chatRoom === 'committee' && isCommitteeView
+                        ? onlineCommitteeCount
+                        : onlineMembersCount,
+                    )}{' '}
+                    জন অনলাইন
+                  </span>
+                </span>
+              </div>
               {isCommitteeView && (
                 <div className="inline-flex rounded-xl bg-[#F3F6F5] p-1">
                   <button
@@ -3218,12 +3409,13 @@ export function TenantClubWorkspacePage() {
                 </div>
               )}
             </div>
-            <div className="flex-1 space-y-2.5 overflow-y-auto py-3">
+            <div
+              ref={setTenantChatScrollEl}
+              className="flex-1 space-y-2.5 overflow-y-auto py-3"
+            >
               {activeChatMessages.length === 0 ? (
                 <p className="py-10 text-center text-xs text-[#47635A]">
-                  {chatRoom === 'committee' && isCommitteeView
-                    ? 'কমিটি কক্ষে এখনো কোনো বার্তা নেই।'
-                    : 'এখনো কোনো বার্তা নেই। প্রথম বার্তা পাঠান!'}
+                  এখনো কোনো বার্তা নেই
                 </p>
               ) : (
                 activeChatMessages.map((msg) => {
@@ -3234,6 +3426,7 @@ export function TenantClubWorkspacePage() {
                   return (
                     <div
                       key={msg.id}
+                      ref={registerTenantSeenTarget(msg.id, !mine && msg.senderUid !== 'system')}
                       className={`flex flex-col ${mine ? 'items-end' : 'items-start'}`}
                     >
                       <div
@@ -3242,8 +3435,12 @@ export function TenantClubWorkspacePage() {
                         }`}
                       >
                         {!mine && (
-                          <span className="text-[11px] font-semibold text-[#10231C]">
-                            {msg.senderName}
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#10231C]">
+                            <PresenceDot
+                              online={getMemberPresence({ uid: msg.senderUid }).online}
+                              size="xs"
+                            />
+                            <span>{msg.senderName}</span>
                           </span>
                         )}
                         <span
@@ -3252,37 +3449,95 @@ export function TenantClubWorkspacePage() {
                           {msgRoleMeta.label}
                         </span>
                       </div>
-                      {msg.reportData ? (
-                        <div className="w-full max-w-[340px] space-y-1.5">
-                          <MonthlyReportChartCard
-                            data={msg.reportData}
-                            clubName={activeClub.nameBn}
-                            compact
-                            darkBubble={mine}
-                          />
-                          {msg.text &&
-                            !msg.text.startsWith('মাসিক আর্থিক রিপোর্ট —') && (
-                              <div
-                                className={`rounded-2xl px-3.5 py-2 text-xs ${
-                                  mine
-                                    ? 'bg-[#059669] text-white'
-                                    : 'bg-white text-[#10231C] shadow-sm'
-                                }`}
-                              >
-                                {msg.text}
-                              </div>
-                            )}
-                        </div>
-                      ) : (
-                        <div
-                          className={`max-w-[80%] rounded-2xl px-3.5 py-2 text-sm ${
-                            mine
-                              ? 'bg-[#059669] text-white'
-                              : 'bg-white text-[#10231C] shadow-sm'
-                          }`}
+                      {(() => {
+                        const chatPayload: UniversalReportPayload | null =
+                          msg.reportPayload ??
+                          (msg.reportData ? normalizeMonthlyReportToUniversal(msg.reportData) : null);
+
+                        if (msg.chartImageUrl || chatPayload) {
+                          const hasAutoTitle =
+                            Boolean(msg.text) &&
+                            (msg.text.startsWith('মাসিক আর্থিক রিপোর্ট —') ||
+                              Boolean(chatPayload && msg.text.startsWith(chatPayload.title)));
+                          return (
+                            <div className="w-full max-w-[340px] space-y-1.5">
+                              {msg.chartImageUrl ? (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (chatPayload) setViewingChatReport(chatPayload);
+                                  }}
+                                  className="block w-full overflow-hidden rounded-2xl border border-[#065F46]/15 bg-white text-left shadow-sm transition hover:opacity-95"
+                                >
+                                  <img
+                                    src={msg.chartImageUrl}
+                                    alt={chatPayload?.title || 'রিপোর্ট চার্ট'}
+                                    className="w-full object-cover"
+                                  />
+                                  {chatPayload && (
+                                    <div className="flex items-center justify-between gap-2 border-t border-[#065F46]/10 bg-[#ECFDF5]/60 px-3 py-2 text-[11px] font-bold text-[#065F46]">
+                                      <span className="truncate">{chatPayload.title}</span>
+                                      <span className="shrink-0">রিপোর্ট খুলুন</span>
+                                    </div>
+                                  )}
+                                </button>
+                              ) : chatPayload ? (
+                                <ReportChartCard
+                                  payload={chatPayload}
+                                  brand={{
+                                    clubNameBn: activeClub.nameBn,
+                                    clubNameEn: activeClub.nameEn,
+                                    clubLogoUrl: activeClub.logoDataUrl || '',
+                                  }}
+                                  compact
+                                  darkBubble={mine}
+                                  onOpenDetail={(p) => setViewingChatReport(p)}
+                                />
+                              ) : null}
+                              {msg.text && !hasAutoTitle && (
+                                <div
+                                  className={`rounded-2xl px-3.5 py-2 text-xs ${
+                                    mine
+                                      ? 'bg-[#059669] text-white'
+                                      : 'bg-white text-[#10231C] shadow-sm'
+                                  }`}
+                                >
+                                  {msg.text}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        }
+
+                        return (
+                          <div
+                            className={`max-w-[80%] rounded-2xl px-3.5 py-2 text-sm ${
+                              mine
+                                ? 'bg-[#059669] text-white'
+                                : 'bg-white text-[#10231C] shadow-sm'
+                            }`}
+                          >
+                            {msg.text}
+                          </div>
+                        );
+                      })()}
+                      {mine && msg.senderUid !== 'system' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void loadTenantSeenDetails(msg);
+                          }}
+                          className="mt-0.5 mr-0.5 inline-flex min-h-[24px] items-center gap-1 rounded-lg px-1.5 py-0.5 text-[11px] font-medium text-[#47635A] transition-colors hover:bg-white/75 hover:text-[#065F46]"
                         >
-                          {msg.text}
-                        </div>
+                          <Eye className="h-3 w-3 shrink-0" />
+                          <span>
+                            {typeof msg.seenCount === 'number'
+                              ? msg.seenCount > 0
+                                ? `${toBanglaDigits(msg.seenCount)} জন দেখেছে`
+                                : 'এখনো কেউ দেখেনি'
+                              : 'তথ্য নেই'}
+                          </span>
+                        </button>
                       )}
                     </div>
                   );
@@ -3315,6 +3570,34 @@ export function TenantClubWorkspacePage() {
                 <Send className="h-4.5 w-4.5" />
               </button>
             </form>
+            <ReportFullViewerModal
+              open={Boolean(viewingChatReport)}
+              onClose={() => setViewingChatReport(null)}
+              payload={viewingChatReport}
+              brand={{
+                clubNameBn: activeClub.nameBn,
+                clubNameEn: activeClub.nameEn,
+                clubLogoUrl: activeClub.logoDataUrl || '',
+              }}
+            />
+            <ChatSeenBySheet
+              open={Boolean(tenantSeenMsg)}
+              onClose={() => {
+                setTenantSeenMsg(null);
+                setTenantSeenDetails(null);
+                setTenantSeenError(false);
+              }}
+              loading={tenantSeenLoading}
+              error={tenantSeenError}
+              onRetry={
+                tenantSeenMsg
+                  ? () => {
+                      void loadTenantSeenDetails(tenantSeenMsg);
+                    }
+                  : undefined
+              }
+              details={tenantSeenDetails}
+            />
           </section>
         )}
 
@@ -3572,6 +3855,27 @@ export function TenantClubWorkspacePage() {
               </div>
             )}
 
+            {/* Online Status Privacy Toggle */}
+            <div className="glass-surface flex items-center justify-between gap-3 rounded-2xl p-4">
+              <span className="text-sm font-bold text-[#10231C]">অনলাইন অবস্থা দেখান</span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={showOnlineStatus}
+                aria-label="অনলাইন অবস্থা দেখান"
+                onClick={() => void setShowOnlineStatus(!showOnlineStatus)}
+                className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors ${
+                  showOnlineStatus ? 'bg-[#059669]' : 'bg-slate-300'
+                }`}
+              >
+                <span
+                  className={`inline-block h-5 w-5 rounded-full bg-white shadow transition-transform ${
+                    showOnlineStatus ? 'translate-x-6' : 'translate-x-1'
+                  }`}
+                />
+              </button>
+            </div>
+
             {/* Mobile Account Profile & Clean Logout Action */}
             <div className="glass-surface flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4 lg:hidden">
               <Link
@@ -3692,20 +3996,49 @@ export function TenantClubWorkspacePage() {
         {selectedTenantMember && (() => {
           const canEdit = canEditTenantSocial(selectedTenantMember);
           const links = resolveMemberSocialLinks(selectedTenantMember.socialLinks, canEdit);
+          const memberPresence = getMemberPresence({
+            uid: selectedTenantMember.uid,
+            memberId: selectedTenantMember.id,
+          });
           return (
             <div className="space-y-4">
               {!socialEditing ? (
                 <>
                   <div className="divide-y divide-[#10231C]/8 rounded-2xl border border-[#065F46]/10 bg-white px-4 text-sm">
-                    {selectedTenantMember.mobile && (
-                      <div className="flex items-center justify-between gap-2 py-3">
-                        <span className="text-[#47635A]">মোবাইল</span>
-                        <a
-                          href={`tel:${selectedTenantMember.mobile.replace(/[^\d+]/g, '')}`}
-                          className="font-bold tabular-nums text-[#065F46]"
+                    <div className="flex items-center justify-between gap-2 py-3">
+                      <span className="text-[#47635A]">সক্রিয়তা</span>
+                      <div className="text-right">
+                        <span
+                          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                            memberPresence.online
+                              ? 'bg-emerald-50 text-[#065F46]'
+                              : 'bg-slate-100 text-[#47635A]'
+                          }`}
                         >
-                          {selectedTenantMember.mobile}
-                        </a>
+                          <PresenceDot online={memberPresence.online} size="xs" />
+                          <span>{memberPresence.online ? 'অনলাইন' : 'অফলাইন'}</span>
+                        </span>
+                        {!memberPresence.online && memberPresence.lastActiveLabel && (
+                          <p className="mt-0.5 text-[11px] text-[#47635A]">
+                            শেষ সক্রিয়: {memberPresence.lastActiveLabel}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                    {selectedTenantMember.mobile && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 py-3">
+                        <span className="text-[#47635A]">মোবাইল</span>
+                        <div className="flex flex-wrap items-center justify-end gap-2">
+                          <span className="font-bold tabular-nums text-[#10231C]">
+                            {selectedTenantMember.mobile}
+                          </span>
+                          <MemberSocialIcons
+                            mobile={selectedTenantMember.mobile}
+                            socialLinks={selectedTenantMember.socialLinks}
+                            memberName={selectedTenantMember.name}
+                            size="sm"
+                          />
+                        </div>
                       </div>
                     )}
                     <div className="flex items-center justify-between gap-2 py-3">

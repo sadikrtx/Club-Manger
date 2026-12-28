@@ -295,111 +295,96 @@ export function LibraryPage({ onToast }: LibraryPageProps) {
 
   return (
     <div className="space-y-5 pb-8">
-      <section className="glass-surface rounded-[24px] p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#ECFDF5] text-[#065F46]">
-              <BookOpen className="h-6 w-6" />
-            </div>
-            <div>
-              <h1 className="text-xl font-bold text-[#10231C]">ক্লাব লাইব্রেরি</h1>
-              <p className="text-xs text-[#47635A]">
-                বইয়ের ক্যাটালগ, সদস্যদের বই ধার, ফেরত ও সময়সীমা উত্তীর্ণ তালিকা।
-              </p>
-            </div>
-          </div>
-          {isCommittee && (
-            <button
-              type="button"
-              onClick={() => setAddOpen(true)}
-              className="tap-scale inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#059669] px-4 text-sm font-bold text-white"
-            >
-              <Plus className="h-4 w-4" />
-              <span>নতুন বই</span>
-            </button>
-          )}
-        </div>
-
-        <div className="grid grid-cols-3 gap-2.5">
-          <div className="rounded-2xl border border-[#10231C]/8 bg-white/85 p-3 text-center">
+      <section className="overflow-hidden rounded-2xl border border-[#10231C]/10 bg-white">
+        <div className="grid grid-cols-3 divide-x divide-[#10231C]/8">
+          <div className="p-3.5">
             <p className="text-[11px] font-semibold text-[#47635A]">মোট বই</p>
-            <p className="text-lg font-bold tabular-nums text-[#10231C]">{books.length}</p>
+            <p className="mt-0.5 text-lg font-bold tabular-nums text-[#10231C]">{books.length}</p>
           </div>
-          <div className="rounded-2xl border border-emerald-100 bg-[#ECFDF5] p-3 text-center">
-            <p className="text-[11px] font-semibold text-[#065F46]">ধারে আছে</p>
-            <p className="text-lg font-bold tabular-nums text-[#065F46]">{activeLoans.length}</p>
+          <div className="p-3.5">
+            <p className="text-[11px] font-semibold text-[#47635A]">ধারে আছে</p>
+            <p className="mt-0.5 text-lg font-bold tabular-nums text-[#065F46]">{activeLoans.length}</p>
           </div>
-          <div className="rounded-2xl border border-rose-100 bg-rose-50 p-3 text-center">
-            <p className="text-[11px] font-semibold text-rose-800">সময় পেরিয়েছে</p>
-            <p className="text-lg font-bold tabular-nums text-rose-700">{overdueLoans.length}</p>
+          <div className={`p-3.5 ${overdueLoans.length > 0 ? 'bg-rose-50/70' : ''}`}>
+            <p className={`text-[11px] font-semibold ${overdueLoans.length > 0 ? 'text-rose-700' : 'text-[#47635A]'}`}>সময় পেরিয়েছে</p>
+            <p className={`mt-0.5 text-lg font-bold tabular-nums ${overdueLoans.length > 0 ? 'text-rose-700' : 'text-[#10231C]'}`}>{overdueLoans.length}</p>
           </div>
         </div>
+      </section>
 
-        <div className="grid grid-cols-2 gap-2 rounded-2xl bg-[#065F46]/8 p-1">
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="grid grid-cols-2 rounded-xl border border-[#10231C]/10 bg-[#F3F6F5] p-1 sm:inline-flex">
           <button
             type="button"
             onClick={() => setTab('catalog')}
-            className={`min-h-[44px] rounded-xl text-sm font-bold ${
-              tab === 'catalog' ? 'bg-[#059669] text-white shadow-sm' : 'text-[#47635A]'
+            className={`min-h-[38px] rounded-lg px-4 text-xs font-bold transition-colors sm:text-sm ${
+              tab === 'catalog' ? 'bg-white text-[#065F46] shadow-xs' : 'text-[#47635A] hover:text-[#10231C]'
             }`}
           >
-            বইয়ের তালিকা ({books.length})
+            বই ({books.length})
           </button>
           <button
             type="button"
             onClick={() => setTab('loans')}
-            className={`min-h-[44px] rounded-xl text-sm font-bold ${
-              tab === 'loans' ? 'bg-[#059669] text-white shadow-sm' : 'text-[#47635A]'
+            className={`min-h-[38px] rounded-lg px-4 text-xs font-bold transition-colors sm:text-sm ${
+              tab === 'loans' ? 'bg-white text-[#065F46] shadow-xs' : 'text-[#47635A] hover:text-[#10231C]'
             }`}
           >
             ধার ও ফেরত ({activeLoans.length})
           </button>
         </div>
 
-        {tab === 'catalog' && books.length > 0 && (
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#47635A]" />
-            <input
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="বইয়ের নাম, লেখক বা কোড খুঁজুন…"
-              className="min-h-[46px] w-full rounded-xl border border-[#10231C]/12 bg-white pl-10 pr-4 text-sm"
-            />
-          </div>
-        )}
-      </section>
+        <div className="flex items-center gap-2">
+          {tab === 'catalog' && books.length > 0 && (
+            <div className="relative flex-1 sm:w-64">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#47635A]" />
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="বই খুঁজুন…"
+                className="min-h-[40px] w-full rounded-xl border border-[#10231C]/12 bg-white pl-9 pr-3 text-sm"
+              />
+            </div>
+          )}
+          {isCommittee && (
+            <button
+              type="button"
+              onClick={() => setAddOpen(true)}
+              className="tap-scale inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl bg-[#059669] px-4 text-xs font-bold text-white hover:bg-[#065F46] sm:text-sm"
+            >
+              <Plus className="h-4 w-4" />
+              <span>নতুন বই</span>
+            </button>
+          )}
+        </div>
+      </div>
 
       {tab === 'catalog' ? (
         filteredBooks.length === 0 ? (
           <EmptyState
             icon={BookOpen}
-            title="লাইব্রেরিতে এখনো কোনো বই নেই"
-            description={
-              isCommittee
-                ? 'ক্লাব পাঠাগারের বইগুলো যুক্ত করলে সদস্যরা সহজে ধার নিতে পারবেন।'
-                : 'কমিটি লাইব্রেরিতে বই যুক্ত করলে এখানে তালিকা দেখা যাবে।'
-            }
-            ctaLabel={isCommittee ? 'প্রথম বই যুক্ত করুন' : undefined}
+            title="লাইব্রেরিতে কোনো বই নেই"
+            ctaLabel={isCommittee ? 'নতুন বই' : undefined}
             onCtaClick={isCommittee ? () => setAddOpen(true) : undefined}
           />
         ) : (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {filteredBooks.map((book) => (
-              <article key={book.id} className="list-card rounded-[22px] p-5 space-y-3">
+              <article key={book.id} className="list-card rounded-2xl p-4 space-y-3">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <span className="rounded-lg bg-[#F3F6F5] px-2.5 py-0.5 text-[11px] font-bold text-[#47635A]">
+                    <span className="rounded-md bg-[#F3F6F5] px-2 py-0.5 text-[11px] font-bold text-[#47635A]">
                       {book.category}
                     </span>
                     <h2 className="mt-1.5 text-base font-bold text-[#10231C]">{book.title}</h2>
                     <p className="text-xs text-[#47635A]">লেখক: {book.author}</p>
                   </div>
                   <span
-                    className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-bold tabular-nums ${
+                    className={`shrink-0 rounded-md px-2 py-0.5 text-xs font-bold tabular-nums ${
                       book.availableCopies > 0
                         ? 'bg-[#ECFDF5] text-[#065F46]'
-                        : 'bg-amber-100 text-amber-800'
+                        : 'bg-[#F3F6F5] text-[#47635A]'
                     }`}
                   >
                     {book.availableCopies}/{book.totalCopies} কপি
@@ -418,7 +403,7 @@ export function LibraryPage({ onToast }: LibraryPageProps) {
                   <button
                     type="button"
                     onClick={() => setLendBook(book)}
-                    className="tap-scale inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-xl bg-[#059669] text-xs font-bold text-white"
+                    className="tap-scale inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl bg-[#059669] text-xs font-bold text-white"
                   >
                     <span>সদস্যকে ধার দিন</span>
                   </button>
@@ -431,7 +416,6 @@ export function LibraryPage({ onToast }: LibraryPageProps) {
         <EmptyState
           icon={RotateCcw}
           title="কোনো বই ধার দেওয়া হয়নি"
-          description="বইয়ের তালিকা থেকে সদস্যকে বই ধার দিলে এখানে ফেরতের তারিখসহ দেখাবে।"
         />
       ) : (
         <div className="space-y-2.5">
@@ -441,7 +425,7 @@ export function LibraryPage({ onToast }: LibraryPageProps) {
             return (
               <article
                 key={loan.id}
-                className={`list-card flex flex-wrap items-center justify-between gap-3 rounded-[20px] p-4 ${
+                className={`list-card flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4 ${
                   overdue ? 'border border-rose-200 bg-rose-50/40' : ''
                 }`}
               >
@@ -449,11 +433,11 @@ export function LibraryPage({ onToast }: LibraryPageProps) {
                   <div className="flex flex-wrap items-center gap-1.5">
                     <p className="text-sm font-bold text-[#10231C]">{loan.bookTitle}</p>
                     <span
-                      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                      className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-bold ${
                         overdue
                           ? 'bg-rose-600 text-white'
                           : borrowed
-                            ? 'bg-amber-100 text-amber-800'
+                            ? 'bg-[#F3F6F5] text-[#47635A]'
                             : 'bg-[#ECFDF5] text-[#065F46]'
                       }`}
                     >
@@ -570,7 +554,6 @@ export function LibraryPage({ onToast }: LibraryPageProps) {
         open={Boolean(lendBook)}
         onClose={() => !busy && setLendBook(null)}
         title="বই ধার দিন"
-        subtitle={lendBook?.title}
       >
         <form onSubmit={handleLendBook} className="space-y-4">
           <div>

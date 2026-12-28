@@ -39,12 +39,23 @@ import {
   X,
 } from 'lucide-react';
 import { ChatBubble, PendingChatBubble } from '../components/ChatBubble';
+import { ChatSeenBySheet } from '../components/ChatSeenBySheet';
 import { DesktopChatSidebar } from '../components/DesktopChatSidebar';
+import { ReportFullViewerModal } from '../components/ReportChartCard';
 import { SkeletonCards } from '../components/SkeletonCards';
 import { useAuth } from '../context/AuthContext';
+import type { UniversalReportPayload } from '../types/feed';
 import { useChat } from '../context/ChatContext';
 import { useMembers } from '../context/MembersContext';
+import { usePresence } from '../context/PresenceContext';
+import { PresenceDot } from '../components/PresenceDot';
+import {
+  fetchChatSeenDetails,
+  useChatSeenObserver,
+  type ChatSeenDetailsResult,
+} from '../lib/chatSeen';
 import { db } from '../lib/firebase';
+import { isClubRole } from '../lib/roles';
 import {
   dateFromTimestamp,
   dateKeyFromDate,
@@ -72,12 +83,34 @@ interface ChatRoomPageProps {
 
 export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
   const { roomId: rawRoomId } = useParams<{ roomId: string }>();
-  const { firebaseUser } = useAuth();
-  const { members } = useMembers();
+  const { firebaseUser, profile, clubProfile, clubLogoUrl } = useAuth();
+  const { members, photoMap } = useMembers();
+  const { getMemberPresence } = usePresence();
   const activeMembers = useMemo(
     () => members.filter((m) => m.status === MemberStatus.ACTIVE),
     [members],
   );
+  const committeeMembers = useMemo(
+    () => activeMembers.filter((m) => m.role !== ClubRole.MEMBER),
+    [activeMembers],
+  );
+  const onlineCommitteeCount = useMemo(
+    () => committeeMembers.filter((m) => getMemberPresence({ memberId: m.id }).online).length,
+    [committeeMembers, getMemberPresence],
+  );
+  const onlineAllCount = useMemo(
+    () => activeMembers.filter((m) => getMemberPresence({ memberId: m.id }).online).length,
+    [activeMembers, getMemberPresence],
+  );
+  const currentMember = useMemo(() => {
+    const email = (profile?.email || firebaseUser?.email || '').trim().toLowerCase();
+    const name = (profile?.name || '').trim().toLowerCase();
+    return (
+      activeMembers.find((m) => email && (m.email || '').trim().toLowerCase() === email) ||
+      activeMembers.find((m) => name && m.name.trim().toLowerCase() === name) ||
+      null
+    );
+  }, [activeMembers, profile?.email, profile?.name, firebaseUser?.email]);
   const {
     isCommittee,
     isManager,
@@ -130,6 +163,11 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
 
   // Scroll state
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const [scrollRootEl, setScrollRootEl] = useState<HTMLDivElement | null>(null);
+  const setScrollContainerNode = useCallback((el: HTMLDivElement | null) => {
+    scrollContainerRef.current = el;
+    setScrollRootEl(el);
+  }, []);
   const isNearBottomRef = useRef(true);
   const shouldInitialScrollRef = useRef(true);
   const prevScrollHeightRef = useRef<number | null>(null);
@@ -147,7 +185,7 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Action sheet, delete confirm, lightbox, moderation sheet
+  // Action sheet, delete confirm, lightbox, moderation sheet, seen-by sheet
   const [actionMessage, setActionMessage] = useState<ChatMessageRecord | null>(null);
   const [confirmDeleteTarget, setConfirmDeleteTarget] = useState<{
     message: ChatMessageRecord;
@@ -155,7 +193,13 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
   } | null>(null);
   const [deletingBusy, setDeletingBusy] = useState(false);
   const [lightbox, setLightbox] = useState<{ url: string; caption: string } | null>(null);
+  const [viewingReport, setViewingReport] = useState<UniversalReportPayload | null>(null);
   const [showModLogs, setShowModLogs] = useState(false);
+  const [seenTargetMessage, setSeenTargetMessage] = useState<ChatMessageRecord | null>(null);
+  const [seenDetails, setSeenDetails] = useState<ChatSeenDetailsResult | null>(null);
+  const [seenLoading, setSeenLoading] = useState(false);
+  const [seenError, setSeenError] = useState(false);
+  const seenReqIdRef = useRef(0);
 
   // Search state
   const [searchOpen, setSearchOpen] = useState(false);
@@ -165,6 +209,73 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
 
   // Reply-deleted lookup refresh tick
   const [deletedTick, setDeletedTick] = useState(0);
+
+  const actualViewerRole = isClubRole(profile?.role) ? profile.role : ClubRole.MEMBER;
+  const { registerSeenTarget } = useChatSeenObserver({
+    enabled: Boolean(roomId && uid && !loadingInitial),
+    target: roomId ? { kind: 'owner', roomId } : null,
+    viewer: uid
+      ? {
+          uid,
+          memberId: currentMember?.id,
+          name: profile?.name || currentMember?.name || 'সদস্য',
+          role: actualViewerRole,
+        }
+      : null,
+    scrollRoot: scrollRootEl,
+  });
+
+  const loadSeenByDetails = useCallback(
+    async (msg: ChatMessageRecord) => {
+      if (!roomId) return;
+      const reqId = ++seenReqIdRef.current;
+      setSeenTargetMessage(msg);
+      setSeenLoading(true);
+      setSeenError(false);
+      try {
+        const res = await fetchChatSeenDetails({
+          target: { kind: 'owner', roomId },
+          messageId: msg.id,
+          senderUid: msg.senderUid,
+          senderName: msg.senderName,
+          senderMemberId: msg.senderUid === uid ? currentMember?.id : undefined,
+          senderEmail: msg.senderUid === uid ? (profile?.email || firebaseUser?.email || '') : undefined,
+          isCommitteeRoom: roomId === ChatRoomId.COMMITTEE,
+          members: activeMembers.map((m) => ({
+            id: m.id,
+            name: m.name,
+            email: m.email,
+            role: m.role,
+            status: m.status,
+            photo: photoMap[m.id],
+          })),
+          resolveFallbackPhoto: resolveSenderPhoto,
+        });
+        if (seenReqIdRef.current === reqId) {
+          setSeenDetails(res);
+        }
+      } catch (err) {
+        console.warn('fetchChatSeenDetails error:', err);
+        if (seenReqIdRef.current === reqId) {
+          setSeenError(true);
+        }
+      } finally {
+        if (seenReqIdRef.current === reqId) {
+          setSeenLoading(false);
+        }
+      }
+    },
+    [
+      roomId,
+      uid,
+      currentMember?.id,
+      profile?.email,
+      firebaseUser?.email,
+      activeMembers,
+      photoMap,
+      resolveSenderPhoto,
+    ],
+  );
 
   // Combine older + live messages chronologically, deduplicated
   const messages = useMemo(() => {
@@ -218,6 +329,9 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
     setSearchQuery('');
     setSearchPool(null);
     setHighlightedId(null);
+    setSeenTargetMessage(null);
+    setSeenDetails(null);
+    setSeenError(false);
     try {
       localStorage.setItem('clubmanager_last_chat_room', roomId);
       if (uid) {
@@ -701,14 +815,34 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
               <h2 className="truncate text-[15px] font-bold text-[#10231C]">
                 {meta.name}
               </h2>
-              <p className="truncate text-[11px] text-[#47635A]">
-                {isMuted
-                  ? 'শব্দ বন্ধ আছে'
-                  : `${formatCountBn(
-                      roomId === ChatRoomId.COMMITTEE
-                        ? activeMembers.filter((m) => m.role !== ClubRole.MEMBER).length
-                        : activeMembers.length,
-                    )} জন সদস্য · ${meta.subtitle}`}
+              <p className="inline-flex items-center gap-1.5 truncate text-[11px] text-[#47635A]">
+                {isMuted ? (
+                  <span>শব্দ বন্ধ আছে</span>
+                ) : (
+                  <>
+                    <span>
+                      {formatCountBn(
+                        roomId === ChatRoomId.COMMITTEE
+                          ? committeeMembers.length
+                          : activeMembers.length,
+                      )}{' '}
+                      জন সদস্য
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <PresenceDot
+                      online={
+                        (roomId === ChatRoomId.COMMITTEE ? onlineCommitteeCount : onlineAllCount) > 0
+                      }
+                      size="xs"
+                    />
+                    <span className="font-semibold text-[#065F46]">
+                      {formatCountBn(
+                        roomId === ChatRoomId.COMMITTEE ? onlineCommitteeCount : onlineAllCount,
+                      )}{' '}
+                      জন অনলাইন
+                    </span>
+                  </>
+                )}
               </p>
             </div>
           </div>
@@ -892,7 +1026,7 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
       {/* Scrollable Messages Area */}
       <div className="relative flex-1 overflow-hidden">
         <div
-          ref={scrollContainerRef}
+          ref={setScrollContainerNode}
           onScroll={handleScroll}
           className="h-full overflow-y-auto px-3 pb-3 pt-3 md:px-1"
         >
@@ -923,9 +1057,6 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
               </div>
               <p className="mt-3 text-[15px] font-bold text-[#10231C]">
                 এখনো কোনো বার্তা নেই
-              </p>
-              <p className="mt-1 max-w-xs text-xs text-[#47635A]">
-                {meta.name}-এ প্রথম বার্তাটি লিখে আলোচনা শুরু করুন।
               </p>
             </div>
           ) : (
@@ -974,17 +1105,30 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
                       isOwn={isOwn}
                       showSenderInfo={showSenderInfo}
                       senderPhoto={senderPhoto}
+                      senderOnline={
+                        !isOwn && msg.type !== ChatMessageType.SYSTEM
+                          ? getMemberPresence({ uid: msg.senderUid }).online
+                          : undefined
+                      }
                       replyDeleted={replyDeleted}
                       photoUrl={getCachedPhoto(roomId, msg.id)}
                       onLoadPhoto={() => {
                         void loadChatPhoto(roomId, msg.id);
                       }}
                       onOpenPhoto={(url, caption) => setLightbox({ url, caption })}
+                      onOpenReport={(payload) => setViewingReport(payload)}
                       onJumpToMessage={handleJumpToMessage}
                       onOpenActions={(m) => setActionMessage(m)}
                       onQuickReply={handleStartReply}
                       highlighted={highlightedId === msg.id}
                       searchQuery={searchOpen ? searchQuery : ''}
+                      bubbleRef={registerSeenTarget(
+                        msg.id,
+                        !isOwn && !msg.deleted && msg.type !== ChatMessageType.SYSTEM,
+                      )}
+                      onOpenSeenBy={(targetMsg) => {
+                        void loadSeenByDetails(targetMsg);
+                      }}
                     />
                   </div>
                 );
@@ -1079,7 +1223,6 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
                   />
                   <div className="min-w-0">
                     <p className="truncate text-xs font-bold text-[#10231C]">ছবি যুক্ত হয়েছে</p>
-                    <p className="truncate text-[11px] text-[#47635A]">চাইলে নিচে ক্যাপশন লিখুন</p>
                   </div>
                 </div>
                 <button
@@ -1376,6 +1519,36 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
           )}
         </div>
       )}
+
+      <ReportFullViewerModal
+        open={Boolean(viewingReport)}
+        onClose={() => setViewingReport(null)}
+        payload={viewingReport}
+        brand={{
+          clubNameBn: clubProfile?.nameBn || 'ক্লাব ম্যানেজার',
+          clubNameEn: clubProfile?.nameEn,
+          clubLogoUrl: clubLogoUrl || '',
+        }}
+      />
+
+      <ChatSeenBySheet
+        open={Boolean(seenTargetMessage)}
+        onClose={() => {
+          setSeenTargetMessage(null);
+          setSeenDetails(null);
+          setSeenError(false);
+        }}
+        loading={seenLoading}
+        error={seenError}
+        onRetry={
+          seenTargetMessage
+            ? () => {
+                void loadSeenByDetails(seenTargetMessage);
+              }
+            : undefined
+        }
+        details={seenDetails}
+      />
       </div>
     </div>
   );

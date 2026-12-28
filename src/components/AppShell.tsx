@@ -43,7 +43,6 @@ import {
 } from 'lucide-react';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { BrandMark } from './BrandMark';
-import { AccountSwitcher } from './AccountSwitcher';
 import { ClubSwitcher } from './ClubSwitcher';
 import { PWAInstallButton } from './PWAInstallButton';
 import { CommandPalette, type CommandPaletteRoute, type CommandPaletteSportHit } from './CommandPalette';
@@ -158,7 +157,6 @@ const ROUTE_TITLES: Record<string, [string, string]> = {
   '/sponsors': ['স্পন্সর CRM', 'Sponsors'],
   '/training': ['প্রশিক্ষণ ও কোর্স', 'Training & Courses'],
   '/relief': ['ত্রাণ সমন্বয়', 'Relief Drives'],
-  '/network': ['ক্লাব নেটওয়ার্ক', 'Club Network'],
   '/feed': ['নিউজ ফিড', 'News Feed'],
   '/constitution': ['ক্লাবের গঠনতন্ত্র', 'Constitution'],
 };
@@ -499,7 +497,6 @@ export function AppShell({ children }: { children: ReactNode }) {
         '/sponsors',
         '/training',
         '/relief',
-        '/network',
         '/constitution',
       ],
     },
@@ -666,7 +663,6 @@ export function AppShell({ children }: { children: ReactNode }) {
           icon: Globe,
           matchPrefixes: ['/public-page'],
         },
-        { to: '/network', label: t('ক্লাব নেটওয়ার্ক', 'Club Network'), icon: Globe, matchPrefixes: ['/network'] },
         {
           to: isManager ? '/club' : '/club/summary',
           label: isManager ? t('ক্লাব প্রোফাইল', 'Club Profile') : t('আমাদের ক্লাব', 'Our Club'),
@@ -933,9 +929,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </Link>
 
-        <div className="mt-2 shrink-0 space-y-1.5">
+        <div className="mt-2 shrink-0 empty:hidden">
           {memberships.length > 0 && <ClubSwitcher compact />}
-          <AccountSwitcher compact />
         </div>
 
         {/* Bounded nav scroll area — non-duplicated pinned favourites + compact collapsible groups + dynamic bottom fade */}

@@ -5,9 +5,18 @@ import { BrandMark } from '../components/BrandMark';
 import { ClubFeedView } from '../components/ClubFeedView';
 import { XadikFooter } from '../components/XadikFooter';
 import { useAuth } from '../context/AuthContext';
+import { useEvents } from '../context/EventsContext';
 import { useFinance } from '../context/FinanceContext';
+import { useGallery } from '../context/GalleryContext';
+import { useInventory } from '../context/InventoryContext';
 import { useMembers } from '../context/MembersContext';
+import { useNoticeMeeting } from '../context/NoticeMeetingContext';
 import { usePlatform } from '../context/PlatformContext';
+import { useSocial } from '../context/SocialContext';
+import { useSports } from '../context/SportsContext';
+import { useTournament } from '../context/TournamentContext';
+import { useClubAccess } from '../lib/accessControl';
+import { loadClubReportDataset } from '../lib/allReports';
 import { buildOwnerMonthlyReport } from '../lib/clubFeed';
 import { AccountStatus } from '../types/club';
 import { OWNER_CLUB_ID, OWNER_CLUB_SLUG } from '../types/platform';
@@ -27,8 +36,17 @@ function OwnerFeedReportBridge({
   userRole: string;
   isSuperAdmin: boolean;
 }) {
-  const { funds, entries, chandaLedgers, chandaSettings } = useFinance();
+  const { firebaseUser } = useAuth();
+  const { funds, entries, chandaLedgers, chandaSettings, expenseRequests } = useFinance();
   const { members } = useMembers();
+  const { events } = useEvents();
+  const { matches } = useSports();
+  const { tournaments } = useTournament();
+  const { activities, donors, aidCases } = useSocial();
+  const { items: inventoryItems, issues: inventoryIssues } = useInventory();
+  const { meetings, attendanceByMeeting, notices } = useNoticeMeeting();
+  const { awards } = useGallery();
+  const clubAccess = useClubAccess(clubId, userRole, firebaseUser?.uid);
 
   const buildMonthlyReport = useCallback(
     (month: string) =>
@@ -43,6 +61,54 @@ function OwnerFeedReportBridge({
     [funds, entries, members, chandaLedgers, chandaSettings?.amount],
   );
 
+  const loadReportDataset = useCallback(
+    () =>
+      loadClubReportDataset({
+        clubId,
+        ownerRaw: {
+          funds,
+          entries,
+          members,
+          chandaLedgers,
+          monthlyFee: chandaSettings?.amount ?? 0,
+          expenseRequests,
+          events,
+          matches,
+          tournaments,
+          socialActivities: activities,
+          bloodDonors: donors,
+          aidCases,
+          inventoryItems,
+          inventoryIssues,
+          meetings,
+          attendanceByMeeting,
+          notices,
+          awards,
+        },
+      }),
+    [
+      clubId,
+      funds,
+      entries,
+      members,
+      chandaLedgers,
+      chandaSettings?.amount,
+      expenseRequests,
+      events,
+      matches,
+      tournaments,
+      activities,
+      donors,
+      aidCases,
+      inventoryItems,
+      inventoryIssues,
+      meetings,
+      attendanceByMeeting,
+      notices,
+      awards,
+    ],
+  );
+
   return (
     <ClubFeedView
       clubId={clubId}
@@ -51,13 +117,17 @@ function OwnerFeedReportBridge({
       clubLogoUrl={clubLogoUrl}
       userRole={userRole}
       isSuperAdmin={isSuperAdmin}
+      canCreatePost={clubAccess.can('feed', 'create')}
+      canManagePosts={clubAccess.can('feed', 'edit') || clubAccess.can('feed', 'approve')}
+      accessCan={clubAccess.can}
       buildMonthlyReport={buildMonthlyReport}
+      loadReportDataset={loadReportDataset}
     />
   );
 }
 
 export function NewsFeedPage({ standalone = false }: { standalone?: boolean }) {
-  const { profile, clubProfile, clubLogoUrl } = useAuth();
+  const { firebaseUser, profile, clubProfile, clubLogoUrl } = useAuth();
   const {
     activeClub,
     activeClubId,
@@ -95,6 +165,8 @@ export function NewsFeedPage({ standalone = false }: { standalone?: boolean }) {
     ? profile?.role || ''
     : activeMembership?.role || '';
 
+  const fallbackAccess = useClubAccess(feedClubId, feedRole, firebaseUser?.uid);
+
   const content = (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-2">
@@ -102,14 +174,9 @@ export function NewsFeedPage({ standalone = false }: { standalone?: boolean }) {
           <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-100 text-[#065F46] dark:bg-emerald-500/20 dark:text-emerald-200">
             <Newspaper className="h-5 w-5" />
           </div>
-          <div>
-            <h1 className="text-lg font-bold text-[#10231C] dark:text-white">
-              নিউজ ফিড
-            </h1>
-            <p className="text-xs text-[#47635A] dark:text-emerald-100/70">
-              ক্লাবের সর্বশেষ কার্যক্রম, মাসিক রিপোর্ট ও আপডেট
-            </p>
-          </div>
+          <h1 className="text-lg font-bold text-[#10231C] dark:text-white">
+            নিউজ ফিড
+          </h1>
         </div>
       </div>
 
@@ -130,6 +197,10 @@ export function NewsFeedPage({ standalone = false }: { standalone?: boolean }) {
           clubLogoUrl={feedClubLogo}
           userRole={feedRole}
           isSuperAdmin={isSuperAdmin}
+          accessCan={fallbackAccess.can}
+          loadReportDataset={
+            feedClubId ? () => loadClubReportDataset({ clubId: feedClubId }) : undefined
+          }
         />
       )}
     </div>

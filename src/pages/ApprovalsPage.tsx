@@ -590,50 +590,36 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
 
   return (
     <div className="space-y-4">
-      {/* Header card */}
-      <section className="glass-surface rounded-[24px] p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
-              <ShieldCheck className="h-6 w-6" />
-            </div>
-            <div>
-              <h1 className="text-2xl font-bold leading-snug text-[#10231C]">অনুমোদন</h1>
-              <p className="text-sm text-[#47635A]">
-                সদস্য অ্যাকাউন্ট অনুমোদন, পদবি পরিবর্তন ও পূর্ব-অনুমোদিত ইমেইল পরিচালনা করুন।
-              </p>
-            </div>
+      {/* Compact toolbar + segmented tab bar */}
+      <section className="rounded-2xl border border-[#10231C]/10 bg-white p-3.5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-1 gap-1 overflow-x-auto no-scrollbar rounded-xl bg-[#F3F6F5] p-1 sm:grid sm:grid-cols-6">
+            {tabs.map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setActiveTab(tab.key)}
+                className={`tap-scale flex min-h-[38px] shrink-0 items-center justify-center gap-1 rounded-lg px-2.5 text-xs font-semibold transition-colors ${
+                  activeTab === tab.key
+                    ? 'bg-white text-[#065F46] shadow-xs'
+                    : 'text-[#47635A] hover:text-[#10231C]'
+                }`}
+              >
+                <span className="whitespace-nowrap">{tab.label}</span>
+                {typeof tab.count === 'number' && (
+                  <span className="tabular-nums text-[11px] opacity-75">({toBanglaDigits(tab.count)})</span>
+                )}
+              </button>
+            ))}
           </div>
-
           <button
             type="button"
             onClick={openInviteSheet}
-            className="tap-scale inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-[#059669] px-4 text-sm font-bold text-white shadow-sm hover:bg-[#065F46] sm:w-auto"
+            className="tap-scale inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl bg-[#059669] px-3.5 text-xs font-bold text-white hover:bg-[#065F46] sm:w-auto"
           >
-            <MailPlus className="h-5 w-5 shrink-0" />
+            <MailPlus className="h-4 w-4 shrink-0" />
             <span>ইমেইল যুক্ত করুন</span>
           </button>
-        </div>
-
-        {/* Segmented tab bar */}
-        <div className="mt-4 flex gap-1.5 overflow-x-auto no-scrollbar rounded-2xl bg-[#065F46]/8 p-1 sm:grid sm:grid-cols-6">
-          {tabs.map((tab) => (
-            <button
-              key={tab.key}
-              type="button"
-              onClick={() => setActiveTab(tab.key)}
-              className={`tap-scale flex min-h-[44px] shrink-0 items-center justify-center gap-1 rounded-xl px-2.5 text-xs font-semibold transition-colors sm:text-sm ${
-                activeTab === tab.key
-                  ? 'bg-white text-[#065F46] shadow-sm'
-                  : 'text-[#47635A] hover:text-[#10231C]'
-              }`}
-            >
-              <span className="whitespace-nowrap">{tab.label}</span>
-              {typeof tab.count === 'number' && (
-                <span className="tabular-nums text-[11px] opacity-75">({toBanglaDigits(tab.count)})</span>
-              )}
-            </button>
-          ))}
         </div>
       </section>
 
@@ -641,16 +627,8 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
       {activeTab === 'pending' && (
         <section className="space-y-3">
           {pendingUsers.length === 0 ? (
-            <div className="list-card rounded-[22px] p-8 text-center">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
-                <Check className="h-6 w-6" />
-              </div>
-              <p className="mt-3 text-base font-bold text-[#10231C]">
-                কোনো অপেক্ষমাণ অনুরোধ নেই
-              </p>
-              <p className="mt-1 text-sm text-[#47635A]">
-                নতুন কেউ অ্যাকাউন্ট খুললে এখানে অনুমোদনের জন্য দেখাবে।
-              </p>
+            <div className="rounded-2xl border border-[#10231C]/10 bg-white px-4 py-4 text-sm font-medium text-[#47635A]">
+              কোনো অপেক্ষমাণ অনুরোধ নেই
             </div>
           ) : (
             <div className="space-y-3 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0">
@@ -661,7 +639,7 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
               return (
                 <article key={user.uid} className="list-card card-hover flex h-full flex-col justify-between rounded-[22px] p-4 space-y-3">
                   <div className="flex items-start gap-3">
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#F3F6F5] text-[#065F46]">
                       <Clock className="h-5 w-5" />
                     </div>
                     <div className="min-w-0 flex-1">
@@ -669,7 +647,7 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
                         <h2 className="break-words text-base font-bold text-[#10231C]">
                           {user.name}
                         </h2>
-                        <span className="rounded-lg bg-sky-50 px-2 py-0.5 text-[11px] font-bold text-sky-800">
+                        <span className="rounded-md bg-[#F3F6F5] px-2 py-0.5 text-[11px] font-bold text-[#10231C]">
                           আবেদিত পদ: {ROLE_META[requestedDefault].label}
                         </span>
                       </div>
@@ -678,10 +656,6 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
                         <p className="mt-0.5 text-sm text-[#47635A]">{user.phone}</p>
                       )}
                     </div>
-                  </div>
-
-                  <div className="rounded-2xl border border-emerald-200/80 bg-emerald-50/75 px-3.5 py-2.5 text-xs font-medium text-[#065F46]">
-                    অনুমোদনে <strong>সাধারণ সদস্য</strong> হিসেবে যুক্ত হবেন। পরে <strong>‘ভূমিকা’</strong> ট্যাব থেকে পদবি ও মেয়াদ দিন।
                   </div>
 
                   <div className="grid grid-cols-2 gap-2.5">
@@ -716,10 +690,8 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
       {activeTab === 'approved' && (
         <section className="space-y-3">
           {approvedUsers.length === 0 ? (
-            <div className="list-card rounded-[22px] p-8 text-center">
-              <p className="text-base font-bold text-[#10231C]">
-                কোনো অনুমোদিত অ্যাকাউন্ট পাওয়া যায়নি
-              </p>
+            <div className="rounded-2xl border border-[#10231C]/10 bg-white px-4 py-4 text-sm font-medium text-[#47635A]">
+              কোনো অনুমোদিত অ্যাকাউন্ট পাওয়া যায়নি
             </div>
           ) : (
             <div className="space-y-3 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0">
@@ -807,7 +779,7 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
             </div>
           )}
           {/* Per-role permissions guide */}
-          <div className="glass-surface rounded-[22px] p-4 space-y-2.5">
+          <div className="rounded-2xl border border-[#10231C]/10 bg-white p-4 space-y-2.5">
             <h2 className="text-sm font-bold text-[#10231C]">ভূমিকা ও অনুমতি নির্দেশিকা</h2>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
               {ROLE_GUIDE.map((item) => {
@@ -839,24 +811,20 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
       {activeTab === 'history' && (
         <section className="space-y-3">
           {roleHistory.length === 0 ? (
-            <div className="list-card rounded-[22px] p-8 text-center">
-              <History className="mx-auto h-10 w-10 text-emerald-400" />
-              <p className="mt-3 text-base font-bold text-[#10231C]">এখনো কোনো পদবি পরিবর্তনের রেকর্ড নেই</p>
-              <p className="mt-1 text-sm text-[#47635A]">
-                ভূমিকা পরিবর্তন বা সভাপতি হস্তান্তর হলে কারণ, তারিখ ও নোটিশসহ এখানে সংরক্ষিত হবে।
-              </p>
+            <div className="rounded-2xl border border-[#10231C]/10 bg-white px-4 py-4 text-sm font-medium text-[#47635A]">
+              এখনো কোনো পদবি পরিবর্তনের রেকর্ড নেই
             </div>
           ) : (
             <div className="space-y-2.5">
               {roleHistory.map((item) => (
-                <article key={item.id} className="list-card rounded-[20px] p-4 space-y-1.5 text-sm">
+                <article key={item.id} className="rounded-2xl border border-[#10231C]/10 bg-white p-4 space-y-1.5 text-sm">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="font-bold text-[#10231C]">
                       {item.targetName}:{' '}
                       <span className="text-[#47635A]">{ROLE_META[item.fromRole]?.label || item.fromRole}</span> →{' '}
                       <span className="text-[#065F46]">{ROLE_META[item.toRole]?.label || item.toRole}</span>
                       {item.isActing && (
-                        <span className="ml-2 rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">
+                        <span className="ml-2 rounded-md bg-[#F3F6F5] px-2 py-0.5 text-[11px] font-bold text-[#10231C]">
                           ভারপ্রাপ্ত{item.actingUntil ? ` (শেষ: ${item.actingUntil})` : ''}
                         </span>
                       )}
@@ -888,17 +856,12 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
       {/* President-Editable Permission Matrix Tab */}
       {activeTab === 'matrix' && (
         <section className="space-y-3">
-          <div className="glass-surface rounded-[22px] p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="rounded-2xl border border-[#10231C]/10 bg-white p-4 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-emerald-100 text-[#065F46]">
-                <SlidersHorizontal className="h-5 w-5" />
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#ECFDF5] text-[#065F46]">
+                <SlidersHorizontal className="h-4.5 w-4.5" />
               </div>
-              <div>
-                <h2 className="text-base font-bold text-[#10231C]">অনুমতি ম্যাট্রিক্স (নিরাপদ ডিফল্টসহ)</h2>
-                <p className="text-xs text-[#47635A]">
-                  সদস্যদের কখনোই অর্থ-তৈরি বা সভাপতির ক্ষমতা দেওয়া যাবে না। নিচের ঐচ্ছিক সুবিধাগুলো পরিবর্তন করুন।
-                </p>
-              </div>
+              <h2 className="text-sm font-bold text-[#10231C]">অনুমতি ম্যাট্রিক্স</h2>
             </div>
             <div className="flex flex-wrap gap-2">
               <button
@@ -941,10 +904,7 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
                           key={f.key}
                           className="flex cursor-pointer items-center justify-between gap-3 py-2.5"
                         >
-                          <div className="min-w-0">
-                            <p className="text-xs font-bold text-[#10231C]">{f.label}</p>
-                            <p className="text-[11px] text-[#47635A]">{f.hint}</p>
-                          </div>
+                          <p className="min-w-0 text-xs font-bold text-[#10231C]">{f.label}</p>
                           <input
                             type="checkbox"
                             checked={checked}
@@ -966,16 +926,8 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
       {activeTab === 'invites' && (
         <section className="space-y-3">
           {preApprovedList.length === 0 ? (
-            <div className="list-card rounded-[22px] p-8 text-center">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-[#065F46]">
-                <MailPlus className="h-6 w-6" />
-              </div>
-              <p className="mt-3 text-base font-bold text-[#10231C]">
-                কোনো পূর্ব-যুক্ত ইমেইল নেই
-              </p>
-              <p className="mt-1 text-sm text-[#47635A]">
-                আগে থেকে ইমেইল ও ভূমিকা যুক্ত করলে প্রথমবার যাচাইকৃত লগইনেই (যেমন Google) স্বয়ংক্রিয়ভাবে সেই ভূমিকা পেয়ে যাবে।
-              </p>
+            <div className="rounded-2xl border border-[#10231C]/10 bg-white px-4 py-4 text-sm font-medium text-[#47635A]">
+              কোনো পূর্ব-যুক্ত ইমেইল নেই
             </div>
           ) : (
             <div className="space-y-3 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0">
@@ -1028,10 +980,8 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
       {activeTab === 'rejected' && (
         <section className="space-y-3">
           {rejectedUsers.length === 0 ? (
-            <div className="list-card rounded-[22px] p-8 text-center">
-              <p className="text-base font-bold text-[#10231C]">
-                কোনো প্রত্যাখ্যাত অনুরোধ নেই
-              </p>
+            <div className="rounded-2xl border border-[#10231C]/10 bg-white px-4 py-4 text-sm font-medium text-[#47635A]">
+              কোনো প্রত্যাখ্যাত অনুরোধ নেই
             </div>
           ) : (
             <div className="space-y-3 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0">
@@ -1099,7 +1049,6 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
           if (!inviteSaving) setInviteOpen(false);
         }}
         title="ইমেইল দিয়ে আগে থেকে যুক্ত করুন"
-        subtitle="এই ইমেইল দিয়ে যাচাইকৃত লগইনে (যেমন Google) স্বয়ংক্রিয়ভাবে নির্ধারিত ভূমিকা পাবে।"
         footer={
           <div className="grid grid-cols-2 gap-3">
             <button
@@ -1306,10 +1255,6 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
                 maxLength={140}
               />
             </div>
-
-            <p className="rounded-xl border border-emerald-200 bg-emerald-50/75 px-3 py-2 text-[11px] font-medium text-[#065F46]">
-              সংরক্ষণের সাথে সাথে সংশ্লিষ্ট সদস্য ব্যক্তিগত নোটিফিকেশন পাবেন এবং ক্লাবের সব সদস্যের জন্য নোটিশ ও অডিট ইতিহাস প্রকাশিত হবে।
-            </p>
           </form>
         )}
       </BottomSheet>
@@ -1321,7 +1266,6 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
           if (!transferBusy) setTransferTarget(null);
         }}
         title="সভাপতির দায়িত্ব হস্তান্তর"
-        subtitle="ক্লাবে সবসময় একজনই সভাপতি থাকবেন।"
         footer={
           <div className="grid grid-cols-2 gap-3">
             <button
@@ -1336,9 +1280,9 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
               type="button"
               disabled={transferBusy}
               onClick={() => void handleConfirmTransfer()}
-              className="tap-scale min-h-[48px] rounded-2xl bg-amber-600 px-4 text-sm font-bold text-white hover:bg-amber-700 disabled:opacity-60"
+              className="tap-scale min-h-[48px] rounded-2xl bg-[#065F46] px-4 text-sm font-bold text-white hover:bg-[#047857] disabled:opacity-60"
             >
-              {transferBusy ? 'হস্তান্তর হচ্ছে…' : 'হস্তান্তর ও নোটিশ নিশ্চিত করুন'}
+              {transferBusy ? 'হস্তান্তর হচ্ছে…' : 'হস্তান্তর নিশ্চিত করুন'}
             </button>
           </div>
         }

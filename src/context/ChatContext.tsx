@@ -556,6 +556,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           deletedBy: '',
           deletedByType: ChatDeletedByType.NONE,
           pinned: false,
+          seenCount: 0,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         };

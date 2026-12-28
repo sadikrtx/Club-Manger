@@ -61,14 +61,14 @@ interface ClubTaskRecord {
 
 const PRIORITY_META: Record<TaskPriority, { label: string; cls: string }> = {
   high: { label: 'জরুরি', cls: 'bg-rose-50 text-rose-700 border-rose-200' },
-  medium: { label: 'মাঝারি', cls: 'bg-amber-50 text-amber-800 border-amber-200' },
+  medium: { label: 'মাঝারি', cls: 'bg-[#ECFDF5] text-[#065F46] border-[#059669]/20' },
   low: { label: 'সাধারণ', cls: 'bg-[#F3F6F5] text-[#47635A] border-[#10231C]/10' },
 };
 
 const STATUS_META: Record<TaskStatus, { label: string; cls: string }> = {
   todo: { label: 'বাকি', cls: 'bg-[#F3F6F5] text-[#47635A]' },
-  in_progress: { label: 'চলছে', cls: 'bg-amber-50 text-amber-800' },
-  done: { label: 'শেষ', cls: 'bg-[#ECFDF5] text-[#065F46]' },
+  in_progress: { label: 'চলছে', cls: 'bg-[#ECFDF5]/70 text-[#065F46]' },
+  done: { label: 'শেষ', cls: 'bg-[#065F46] text-white' },
 };
 
 export function TasksPage({
@@ -286,7 +286,7 @@ export function TasksPage({
   return (
     <div className="space-y-5">
       {/* Top Action & Tabs */}
-      <section className="glass-surface flex flex-col gap-3 rounded-[22px] p-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex rounded-xl border border-[#10231C]/10 bg-[#F3F6F5] p-1">
           <button
             type="button"
@@ -312,42 +312,36 @@ export function TasksPage({
           <button
             type="button"
             onClick={() => setFormOpen(true)}
-            className="tap-scale inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-[#059669] px-4 text-sm font-bold text-white shadow-sm hover:bg-[#065F46]"
+            className="tap-scale inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-[#059669] px-4 text-sm font-bold text-white hover:bg-[#065F46]"
           >
             <Plus className="h-4 w-4" />
             <span>নতুন কাজ</span>
           </button>
         )}
-      </section>
+      </div>
 
       {/* Summary Strip (only shown when tasks exist) */}
       {tasks.length > 0 && (
-        <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <div className="list-card rounded-[18px] p-3.5">
+        <section className="grid grid-cols-2 divide-x divide-y divide-[#10231C]/8 overflow-hidden rounded-2xl border border-[#10231C]/10 bg-white sm:grid-cols-4 sm:divide-y-0">
+          <div className="p-3.5">
             <p className="text-xs font-semibold text-[#47635A]">বাকি</p>
-            <p className="mt-1 text-2xl font-bold tabular-nums text-[#10231C]">
+            <p className="mt-0.5 text-xl font-bold tabular-nums text-[#10231C]">
               {toBanglaDigits(summary.todo)}
             </p>
           </div>
-          <div className="list-card rounded-[18px] p-3.5">
-            <p className="text-xs font-semibold text-amber-800">চলছে</p>
-            <p className="mt-1 text-2xl font-bold tabular-nums text-amber-700">
+          <div className="p-3.5">
+            <p className="text-xs font-semibold text-[#47635A]">চলছে</p>
+            <p className="mt-0.5 text-xl font-bold tabular-nums text-[#065F46]">
               {toBanglaDigits(summary.inProgress)}
             </p>
           </div>
-          <div className="list-card rounded-[18px] p-3.5">
-            <p className="text-xs font-semibold text-[#065F46]">শেষ হয়েছে</p>
-            <p className="mt-1 text-2xl font-bold tabular-nums text-[#065F46]">
+          <div className="p-3.5">
+            <p className="text-xs font-semibold text-[#47635A]">শেষ হয়েছে</p>
+            <p className="mt-0.5 text-xl font-bold tabular-nums text-[#065F46]">
               {toBanglaDigits(summary.done)}
             </p>
           </div>
-          <div
-            className={`rounded-[18px] border p-3.5 ${
-              summary.overdue > 0
-                ? 'border-rose-200 bg-rose-50'
-                : 'list-card'
-            }`}
-          >
+          <div className={`p-3.5 ${summary.overdue > 0 ? 'bg-rose-50/70' : ''}`}>
             <p
               className={`text-xs font-semibold ${
                 summary.overdue > 0 ? 'text-rose-700' : 'text-[#47635A]'
@@ -356,7 +350,7 @@ export function TasksPage({
               সময় পেরিয়েছে
             </p>
             <p
-              className={`mt-1 text-2xl font-bold tabular-nums ${
+              className={`mt-0.5 text-xl font-bold tabular-nums ${
                 summary.overdue > 0 ? 'text-rose-700' : 'text-[#10231C]'
               }`}
             >
@@ -368,7 +362,7 @@ export function TasksPage({
 
       {/* Search & Status Filter (hidden until tasks exist) */}
       {tasks.length > 0 && (
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
           <div className="relative sm:w-80">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#47635A]" />
             <input
@@ -379,7 +373,7 @@ export function TasksPage({
               className="min-h-[42px] w-full rounded-xl border border-[#10231C]/12 bg-white pl-10 pr-4 text-sm text-[#10231C]"
             />
           </div>
-          <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
+          <div className="flex gap-1 rounded-xl border border-[#10231C]/10 bg-[#F3F6F5] p-1 overflow-x-auto no-scrollbar">
             {(
               [
                 { key: 'all', label: 'সব' },
@@ -392,10 +386,10 @@ export function TasksPage({
                 key={st.key}
                 type="button"
                 onClick={() => setStatusFilter(st.key)}
-                className={`min-h-[38px] shrink-0 rounded-full px-3.5 text-xs font-semibold ${
+                className={`min-h-[34px] shrink-0 rounded-lg px-3 text-xs font-bold transition-colors ${
                   statusFilter === st.key
-                    ? 'bg-[#059669] text-white'
-                    : 'border border-[#10231C]/10 bg-white text-[#47635A]'
+                    ? 'bg-white text-[#065F46] shadow-xs'
+                    : 'text-[#47635A] hover:text-[#10231C]'
                 }`}
               >
                 {st.label}
@@ -412,51 +406,10 @@ export function TasksPage({
           title={
             tab === 'my'
               ? 'আপনার নামে কোনো কাজ নেই'
-              : 'এখনো কোনো কাজ নির্ধারণ করা হয়নি'
+              : 'কোনো কাজ নেই'
           }
-          description={
-            isCommittee
-              ? 'কমিটি বা সদস্যদের দায়িত্ব ভাগ করে দিতে নিচের টেমপ্লেট বা "নতুন কাজ" বেছে নিন।'
-              : 'আপনার নামে কোনো দায়িত্ব দেওয়া হলে এখানে দেখতে পাবেন।'
-          }
-          ctaLabel={isCommittee ? 'নতুন কাজ তৈরি করুন' : undefined}
+          ctaLabel={isCommittee ? 'নতুন কাজ' : undefined}
           onCtaClick={isCommittee ? () => setFormOpen(true) : undefined}
-          templates={
-            isCommittee
-              ? [
-                  {
-                    id: 'task-tpl-meeting',
-                    label: 'মাসিক সভা আয়োজন',
-                    onClick: () => {
-                      setTitle('মাসিক সাধারণ সভা আয়োজন ও আলোচ্যসূচি প্রস্তুত');
-                      setPriority('high');
-                      setDescription('সদস্যদের নোটিশ, বসার ব্যবস্থা ও উপস্থিতি খাতা প্রস্তুত রাখা।');
-                      setFormOpen(true);
-                    },
-                  },
-                  {
-                    id: 'task-tpl-chanda',
-                    label: 'চাঁদা সংগ্রহ তাগাদা',
-                    onClick: () => {
-                      setTitle('চলতি মাসের বকেয়া চাঁদা সংগ্রহ ও রসিদ আপডেট');
-                      setPriority('medium');
-                      setDescription('বকেয়া সদস্যদের সাথে যোগাযোগ করে হিসাব হালনাগাদ করা।');
-                      setFormOpen(true);
-                    },
-                  },
-                  {
-                    id: 'task-tpl-field',
-                    label: 'মাঠ পরিষ্কার',
-                    onClick: () => {
-                      setTitle('খেলার মাঠ পরিষ্কার ও সরঞ্জাম যাচাই');
-                      setPriority('low');
-                      setDescription('অনুশীলনের আগে মাঠ, বল ও নেট পরীক্ষা করা।');
-                      setFormOpen(true);
-                    },
-                  },
-                ]
-              : undefined
-          }
         />
       ) : (
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
@@ -582,7 +535,6 @@ export function TasksPage({
         open={formOpen}
         onClose={() => !busy && setFormOpen(false)}
         title="নতুন কাজ ও দায়িত্ব"
-        subtitle="কমিটি বা সদস্যদের জন্য কাজের দায়িত্ব নির্ধারণ করুন"
         footer={
           <button
             type="submit"

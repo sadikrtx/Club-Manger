@@ -261,7 +261,7 @@ export function CashierDashboard({
           value={toBanglaDigits(approvedUnpaidCount)}
           sublabel={`অনুমোদনের অপেক্ষায় ${toBanglaDigits(pendingRequestCount)}টি`}
           to="/finance/approvals"
-          tone={approvedUnpaidCount > 0 ? 'amber' : 'default'}
+          tone="default"
           icon={AlertCircle}
         />
       </div>

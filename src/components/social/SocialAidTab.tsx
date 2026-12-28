@@ -115,92 +115,36 @@ export function SocialAidTab({
 
   return (
     <div className="space-y-4">
-      {/* Per-tab Header */}
-      <header className="flex flex-wrap items-center justify-between gap-3 rounded-[22px] border border-[#10231C]/8 bg-white px-4 py-3.5 shadow-sm">
-        <div className="flex min-w-0 items-center gap-3">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-amber-600 text-white">
-            <HandHeart className="h-5 w-5" />
-          </span>
-          <div className="min-w-0">
-            <h1 className="text-lg font-extrabold text-[#10231C] sm:text-xl">
-              মানবিক সাহায্য ও তহবিল
-            </h1>
-            <p className="truncate text-[12px] text-[#5B7068]">
-              গোপনীয় সহায়তা কেস, তহবিল সংগ্রহ ক্যাম্পেইন ও ত্রাণ বিতরণ প্রবাহ
-            </p>
-          </div>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Link
+          to="/relief"
+          className="text-xs font-bold text-[#065F46] hover:underline"
+        >
+          ত্রাণ তালিকা →
+        </Link>
         {canEditSocial && (
           <button
             type="button"
             onClick={() => onOpenNewAidCase()}
-            className="flex min-h-[42px] items-center gap-1.5 rounded-xl bg-amber-600 px-3.5 text-[13px] font-bold text-white shadow-sm hover:bg-amber-700"
+            className="flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#065F46] px-3.5 text-[13px] font-bold text-white hover:bg-[#047857]"
           >
             <Plus className="h-4 w-4" />
             <span>নতুন সাহায্য কেস</span>
           </button>
         )}
-      </header>
+      </div>
 
-      {/* Colorful Aid Templates on TOP (Unified Flow: কেস → ক্যাম্পেইন → বিতরণ/রিপোর্ট) */}
-      {canEditSocial && (
-        <section className="rounded-[22px] border border-[#10231C]/8 bg-white p-3.5 shadow-sm">
-          <div className="mb-2.5 flex items-center justify-between gap-2">
-            <div>
-              <h2 className="text-[13px] font-bold text-[#10231C]">
-                এক-ক্লিকে সাহায্যের কেস টেমপ্লেট
-              </h2>
-              <p className="text-[11px] text-[#5B7068]">
-                একটি প্রবাহ: সাহায্যের কেস → তহবিল সংগ্রহ ক্যাম্পেইন → সম্পন্ন প্রতিবেদন
-              </p>
-            </div>
-            <Link
-              to="/relief"
-              className="shrink-0 text-[11px] font-bold text-amber-800 hover:underline"
-            >
-              ত্রাণ তালিকা →
-            </Link>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-            {AID_CASE_TEMPLATES.map((tpl) => {
-              const Icon = TEMPLATE_ICONS[tpl.id] || HandHeart;
-              return (
-                <button
-                  key={tpl.id}
-                  type="button"
-                  onClick={() => onOpenNewAidCase(tpl)}
-                  className={`flex flex-col items-start justify-between rounded-2xl border p-3 text-left transition hover:-translate-y-0.5 hover:shadow-sm ${tpl.accentBg} ${tpl.accentBorder} ${tpl.accentText}`}
-                >
-                  <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-white/85 shadow-xs">
-                    <Icon className="h-4 w-4" />
-                  </span>
-                  <div className="mt-2">
-                    <p className="text-[13px] font-bold leading-snug">{tpl.label}</p>
-                    <p className="mt-0.5 text-[11px] opacity-80 tabular-nums">
-                      লক্ষ্য ~{formatMoney(tpl.targetAmount)}
-                    </p>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </section>
-      )}
-
-      {/* Per-tab Clickable Stats (Amber Accent) */}
-      <div className="grid grid-cols-3 gap-2.5">
+      {/* Stats Strip */}
+      <div className="grid grid-cols-3 divide-x divide-[#10231C]/8 overflow-hidden rounded-[16px] border border-[#10231C]/10 bg-white">
         <button
           type="button"
           onClick={() => onUpdateParam('status', AidCaseStatus.OPEN)}
-          className={`rounded-2xl border p-3 text-left transition ${
-            statusFilter === AidCaseStatus.OPEN
-              ? 'border-amber-600 bg-amber-50 shadow-sm'
-              : 'border-[#10231C]/10 bg-white hover:border-amber-300'
+          className={`px-3.5 py-3 text-left transition-colors ${
+            statusFilter === AidCaseStatus.OPEN ? 'bg-[#F3F6F5]' : 'hover:bg-[#F8FAF9]'
           }`}
         >
-          <p className="text-[11px] font-semibold text-[#5B7068]">চলমান কেস</p>
-          <p className="mt-1 text-xl font-extrabold text-amber-800 tabular-nums">
+          <p className="text-[11px] font-semibold text-[#47635A]">চলমান কেস</p>
+          <p className="mt-0.5 text-xl font-bold text-[#10231C] tabular-nums">
             {toBanglaDigits(countsByStatus.open)}
           </p>
         </button>
@@ -208,14 +152,12 @@ export function SocialAidTab({
         <button
           type="button"
           onClick={() => onUpdateParam('status', AidCaseStatus.COMPLETED)}
-          className={`rounded-2xl border p-3 text-left transition ${
-            statusFilter === AidCaseStatus.COMPLETED
-              ? 'border-amber-600 bg-amber-50 shadow-sm'
-              : 'border-[#10231C]/10 bg-white hover:border-amber-300'
+          className={`px-3.5 py-3 text-left transition-colors ${
+            statusFilter === AidCaseStatus.COMPLETED ? 'bg-[#F3F6F5]' : 'hover:bg-[#F8FAF9]'
           }`}
         >
-          <p className="text-[11px] font-semibold text-[#5B7068]">সম্পন্ন কেস</p>
-          <p className="mt-1 text-xl font-extrabold text-emerald-700 tabular-nums">
+          <p className="text-[11px] font-semibold text-[#47635A]">সম্পন্ন কেস</p>
+          <p className="mt-0.5 text-xl font-bold text-[#065F46] tabular-nums">
             {toBanglaDigits(countsByStatus.completed)}
           </p>
         </button>
@@ -223,22 +165,20 @@ export function SocialAidTab({
         <button
           type="button"
           onClick={() => onUpdateParam('status', 'all')}
-          className={`rounded-2xl border p-3 text-left transition ${
-            statusFilter === 'all'
-              ? 'border-amber-600 bg-amber-50 shadow-sm'
-              : 'border-[#10231C]/10 bg-white hover:border-amber-300'
+          className={`px-3.5 py-3 text-left transition-colors ${
+            statusFilter === 'all' ? 'bg-[#F3F6F5]' : 'hover:bg-[#F8FAF9]'
           }`}
         >
-          <p className="text-[11px] font-semibold text-[#5B7068]">মোট সংগৃহীত</p>
-          <p className="mt-1 truncate text-lg font-extrabold text-[#10231C] tabular-nums sm:text-xl">
+          <p className="text-[11px] font-semibold text-[#47635A]">মোট সংগৃহীত</p>
+          <p className="mt-0.5 truncate text-lg font-bold text-[#10231C] tabular-nums sm:text-xl">
             {formatMoney(countsByStatus.totalCollected)}
           </p>
         </button>
       </div>
 
-      {/* One-row Filter Chips with Counts + Type & Search */}
-      <div className="space-y-2.5 rounded-[22px] border border-[#10231C]/8 bg-white p-3.5 shadow-sm">
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+      {/* Filters */}
+      <div className="space-y-2.5 rounded-[16px] border border-[#10231C]/10 bg-white p-3.5">
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
           {(
             [
               { key: 'all', label: 'সব', count: countsByStatus.all },
@@ -253,10 +193,10 @@ export function SocialAidTab({
                 key={chip.key}
                 type="button"
                 onClick={() => onUpdateParam('status', chip.key)}
-                className={`shrink-0 rounded-xl border px-3.5 py-2 text-[12px] font-bold transition tabular-nums ${
+                className={`shrink-0 rounded-lg border px-3 py-1.5 text-[12px] font-bold transition tabular-nums ${
                   active
-                    ? 'border-amber-600 bg-amber-600 text-white shadow-sm'
-                    : 'border-[#10231C]/12 bg-[#F8FAF9] text-[#10231C] hover:border-amber-300'
+                    ? 'border-[#065F46] bg-[#065F46] text-white'
+                    : 'border-[#10231C]/12 bg-[#F4F7F6] text-[#10231C] hover:border-[#059669]/40'
                 }`}
               >
                 {chip.label} ({toBanglaDigits(chip.count)})
@@ -267,20 +207,20 @@ export function SocialAidTab({
 
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-12">
           <div className="relative sm:col-span-7">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5B7068]" />
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#47635A]" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="কেসের শিরোনাম বা দায়িত্বপ্রাপ্ত খুঁজুন..."
-              className="min-h-[42px] w-full rounded-xl border border-[#10231C]/12 bg-[#F8FAF9] pl-9 pr-8 text-[13px] text-[#10231C] placeholder:text-[#5B7068]/70 focus:border-amber-600 focus:bg-white focus:outline-none"
+              placeholder="কেস খুঁজুন..."
+              className="min-h-[40px] w-full rounded-lg border border-[#10231C]/12 bg-[#F4F7F6] pl-9 pr-8 text-[13px] text-[#10231C] placeholder:text-[#47635A]/70 focus:border-[#065F46] focus:bg-white focus:outline-none"
             />
             {search && (
               <button
                 type="button"
                 onClick={() => setSearch('')}
                 aria-label="খোঁজা মুছুন"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#5B7068]"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#47635A]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -292,9 +232,9 @@ export function SocialAidTab({
               value={typeFilter}
               onChange={(e) => onUpdateParam('type', e.target.value)}
               aria-label="ধরন অনুযায়ী ফিল্টার"
-              className="min-h-[42px] w-full rounded-xl border border-[#10231C]/12 bg-[#F8FAF9] px-3 text-[13px] font-medium text-[#10231C] focus:border-amber-600 focus:bg-white focus:outline-none"
+              className="min-h-[40px] w-full rounded-lg border border-[#10231C]/12 bg-[#F4F7F6] px-3 text-[13px] font-medium text-[#10231C] focus:border-[#065F46] focus:bg-white focus:outline-none"
             >
-              <option value="">সব ধরনের কেস</option>
+              <option value="">সব ধরন</option>
               {AID_CASE_TYPE_LIST.map((t) => (
                 <option key={t} value={t}>
                   {AID_CASE_TYPE_META[t].label}
@@ -307,15 +247,14 @@ export function SocialAidTab({
 
       {/* Aid Case Cards */}
       {filteredCases.length === 0 ? (
-        <div className="rounded-[22px] border border-[#10231C]/10 bg-white px-5 py-9 text-center shadow-sm">
-          <HandHeart className="mx-auto h-9 w-9 text-amber-600" />
-          <p className="mt-2.5 text-[15px] font-bold text-[#10231C]">
-            এই ফিল্টারে কোনো সাহায্যের কেস নেই
-          </p>
-          <p className="mt-1 text-[13px] text-[#5B7068]">
-            উপরের টেমপ্লেট বা নতুন কেস বাটন থেকে অসহায় মানুষ বা দুর্যোগ সহায়তার কেস শুরু করুন।
-          </p>
-          {(statusFilter !== 'all' || typeFilter || search) && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[16px] border border-[#10231C]/10 bg-white px-4 py-3.5">
+          <div className="flex items-center gap-3">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F3F6F5] text-[#065F46]">
+              <HandHeart className="h-4 w-4" />
+            </span>
+            <p className="text-sm font-bold text-[#10231C]">কোনো সাহায্যের কেস নেই</p>
+          </div>
+          {statusFilter !== 'all' || typeFilter || search ? (
             <button
               type="button"
               onClick={() => {
@@ -323,10 +262,21 @@ export function SocialAidTab({
                 onUpdateParam('type', '');
                 setSearch('');
               }}
-              className="mt-4 inline-flex min-h-[42px] items-center rounded-xl border border-[#10231C]/15 bg-[#F8FAF9] px-4 text-[13px] font-bold text-[#10231C]"
+              className="inline-flex min-h-[36px] items-center rounded-lg border border-[#10231C]/15 bg-[#F3F6F5] px-3 text-xs font-bold text-[#10231C]"
             >
-              সব কেস দেখুন
+              সব দেখুন
             </button>
+          ) : (
+            canEditSocial && (
+              <button
+                type="button"
+                onClick={() => onOpenNewAidCase()}
+                className="inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-[#065F46] px-3.5 text-xs font-bold text-white"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>নতুন কেস</span>
+              </button>
+            )
           )}
         </div>
       ) : (
@@ -348,7 +298,7 @@ export function SocialAidTab({
             return (
               <div
                 key={aidCase.id}
-                className="flex flex-col justify-between overflow-hidden rounded-[22px] border border-[#10231C]/10 bg-white shadow-sm transition hover:border-amber-300"
+                className="flex flex-col justify-between overflow-hidden rounded-2xl border border-[#10231C]/10 bg-white transition hover:border-[#059669]/40"
               >
                 {photo && (
                   <Link to={`/social/aid/${aidCase.id}`} className="block">
@@ -387,7 +337,7 @@ export function SocialAidTab({
                           className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-bold tabular-nums ${
                             daysLeft.urgent
                               ? 'bg-rose-50 text-rose-700'
-                              : 'bg-amber-50 text-amber-800'
+                              : 'bg-[#F3F6F5] text-[#47635A]'
                           }`}
                         >
                           <Clock className="h-3 w-3" />
@@ -398,7 +348,7 @@ export function SocialAidTab({
 
                     <Link
                       to={`/social/aid/${aidCase.id}`}
-                      className="mt-2 block text-[16px] font-bold leading-snug text-[#10231C] hover:text-amber-800"
+                      className="mt-2 block text-[16px] font-bold leading-snug text-[#10231C] hover:text-[#065F46]"
                     >
                       {aidCase.publicTitle}
                     </Link>
@@ -413,7 +363,7 @@ export function SocialAidTab({
                       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#5B7068]">
                         {meta.assigneeName && (
                           <span className="inline-flex items-center gap-1">
-                            <UserCheck className="h-3.5 w-3.5 text-amber-700" />
+                            <UserCheck className="h-3.5 w-3.5 text-[#065F46]" />
                             দায়িত্ব: {meta.assigneeName}
                           </span>
                         )}
@@ -434,10 +384,10 @@ export function SocialAidTab({
                         </span>
                       </div>
                       {aidCase.targetAmount > 0 && (
-                        <div className="mt-2 h-2 overflow-hidden rounded-full bg-amber-100">
+                        <div className="mt-2 h-2 overflow-hidden rounded-full bg-[#E6ECE9]">
                           <div
                             className={`h-full rounded-full transition-all ${
-                              summary.targetReached ? 'bg-emerald-600' : 'bg-amber-500'
+                              summary.targetReached ? 'bg-[#065F46]' : 'bg-[#059669]'
                             }`}
                             style={{ width: `${summary.progressPct}%` }}
                           />
@@ -452,7 +402,7 @@ export function SocialAidTab({
                       <button
                         type="button"
                         onClick={() => onOpenHelpDonate(aidCase)}
-                        className="flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-amber-600 px-3 text-[12px] font-bold text-white hover:bg-amber-700"
+                        className="flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#059669] px-3 text-[12px] font-bold text-white hover:bg-[#065F46]"
                       >
                         <HandHeart className="h-3.5 w-3.5" />
                         <span>সাহায্য করুন</span>
@@ -472,17 +422,17 @@ export function SocialAidTab({
                       aidCase.status === AidCaseStatus.OPEN && (
                         <Link
                           to={campaignUrl}
-                          className="flex min-h-[40px] items-center justify-center gap-1 rounded-xl border border-amber-200 bg-amber-50 px-3 text-[12px] font-bold text-amber-900 hover:bg-amber-100"
+                          className="flex min-h-[38px] items-center justify-center gap-1 rounded-lg border border-[#065F46]/20 bg-[#ECFDF5] px-3 text-[12px] font-bold text-[#065F46] hover:bg-emerald-100"
                         >
                           <Plus className="h-3.5 w-3.5" />
-                          <span>তহবিল সংগ্রহ শুরু করুন</span>
+                          <span>তহবিল সংগ্রহ</span>
                         </Link>
                       )
                     )}
 
                     <Link
                       to={`/social/aid/${aidCase.id}`}
-                      className="flex min-h-[40px] items-center justify-center gap-1 rounded-xl border border-[#10231C]/12 px-3 text-[12px] font-semibold text-[#47635A] hover:bg-[#F8FAF9]"
+                      className="flex min-h-[38px] items-center justify-center gap-1 rounded-lg border border-[#10231C]/12 px-3 text-[12px] font-semibold text-[#47635A] hover:bg-[#F8FAF9]"
                     >
                       <span>বিস্তারিত</span>
                       <ArrowRight className="h-3.5 w-3.5" />
@@ -495,27 +445,22 @@ export function SocialAidTab({
         </div>
       )}
 
-      {/* Linked Fundraising Section inside Social Aid */}
-      <section className="rounded-[22px] border border-[#10231C]/10 bg-white p-4 shadow-sm">
+      {/* Linked Fundraising Section */}
+      <section className="rounded-[16px] border border-[#10231C]/10 bg-white p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-100 text-amber-800">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#F3F6F5] text-[#065F46]">
               <HandCoins className="h-4 w-4" />
             </span>
-            <div>
-              <h2 className="text-[14px] font-bold text-[#10231C]">
-                সংশ্লিষ্ট তহবিল সংগ্রহ ক্যাম্পেইন ({toBanglaDigits(activeCampaigns.length)})
-              </h2>
-              <p className="text-[11px] text-[#5B7068]">
-                সামাজিক সাহায্য কেসের সাথে যুক্ত বা চলমান অনুদান ক্যাম্পেইন
-              </p>
-            </div>
+            <h2 className="text-[14px] font-bold text-[#10231C]">
+              তহবিল সংগ্রহ ক্যাম্পেইন ({toBanglaDigits(activeCampaigns.length)})
+            </h2>
           </div>
           <Link
             to="/fundraising"
-            className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-amber-200 bg-amber-50 px-3 text-[12px] font-bold text-amber-900 hover:bg-amber-100"
+            className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-[#10231C]/12 bg-[#F3F6F5] px-3 text-[12px] font-bold text-[#065F46] hover:bg-emerald-50"
           >
-            <span>তহবিল সংগ্রহ পাতা</span>
+            <span>তহবিল সংগ্রহ</span>
             <ArrowRight className="h-3.5 w-3.5" />
           </Link>
         </div>
@@ -532,18 +477,18 @@ export function SocialAidTab({
                 <Link
                   key={camp.id}
                   to="/fundraising"
-                  className="rounded-2xl border border-[#10231C]/10 bg-[#F8FAF9] p-3 transition hover:border-amber-300"
+                  className="rounded-xl border border-[#10231C]/10 bg-[#F4F7F6] p-3 transition hover:border-[#059669]/40"
                 >
                   <p className="truncate text-[13px] font-bold text-[#10231C]">{camp.title}</p>
-                  <div className="mt-1.5 flex items-baseline justify-between text-[11px] text-[#5B7068] tabular-nums">
-                    <span className="font-bold text-amber-800">{formatMoney(raised)}</span>
+                  <div className="mt-1.5 flex items-baseline justify-between text-[11px] text-[#47635A] tabular-nums">
+                    <span className="font-bold text-[#065F46]">{formatMoney(raised)}</span>
                     <span>
-                      লক্ষ্য {formatMoney(camp.targetAmount)} ({formatPercentBn(pct)})
+                      {formatMoney(camp.targetAmount)} ({formatPercentBn(pct)})
                     </span>
                   </div>
-                  <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-amber-100">
+                  <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-[#DCE6E2]">
                     <div
-                      className="h-full rounded-full bg-amber-600"
+                      className="h-full rounded-full bg-[#065F46]"
                       style={{ width: `${pct}%` }}
                     />
                   </div>

@@ -2,15 +2,20 @@ import { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   Ban,
+  BarChart3,
   CornerUpLeft,
+  Eye,
   Image as ImageIcon,
   MoreVertical,
   Pin,
   RotateCcw,
   Trash2,
 } from 'lucide-react';
+import type { UniversalReportPayload } from '../types/feed';
 import { ROLE_META, isClubRole } from '../lib/roles';
+import { toBanglaDigits } from '../lib/format';
 import { formatChatTime } from '../lib/chatTime';
+import { PresenceDot } from './PresenceDot';
 import {
   ChatMessageType,
   DELETED_MESSAGE_TEXT,
@@ -41,15 +46,29 @@ interface ChatBubbleProps {
   isOwn: boolean;
   showSenderInfo: boolean;
   senderPhoto?: string;
+  senderOnline?: boolean;
   replyDeleted: boolean;
   photoUrl?: string;
   onLoadPhoto: () => void;
   onOpenPhoto: (url: string, caption: string) => void;
+  onOpenReport?: (payload: UniversalReportPayload) => void;
   onJumpToMessage: (messageId: string) => void;
   onOpenActions: (message: ChatMessageRecord) => void;
   onQuickReply: (message: ChatMessageRecord) => void;
   highlighted?: boolean;
   searchQuery?: string;
+  bubbleRef?: (el: HTMLElement | null) => void;
+  onOpenSeenBy?: (message: ChatMessageRecord) => void;
+}
+
+function parseChatReport(raw?: string): UniversalReportPayload | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as UniversalReportPayload;
+    return parsed && parsed.reportType && parsed.title ? parsed : null;
+  } catch {
+    return null;
+  }
 }
 
 export function ChatBubble({
@@ -57,16 +76,21 @@ export function ChatBubble({
   isOwn,
   showSenderInfo,
   senderPhoto,
+  senderOnline,
   replyDeleted,
   photoUrl,
   onLoadPhoto,
   onOpenPhoto,
+  onOpenReport,
   onJumpToMessage,
   onOpenActions,
   onQuickReply,
   highlighted = false,
   searchQuery = '',
+  bubbleRef,
+  onOpenSeenBy,
 }: ChatBubbleProps) {
+  const reportPayload = parseChatReport(message.reportJson);
   const touchStartX = useRef<number | null>(null);
   const touchStartY = useRef<number | null>(null);
   const longPressTimer = useRef<number | null>(null);
@@ -148,6 +172,7 @@ export function ChatBubble({
   return (
     <div
       id={`chat-msg-${message.id}`}
+      ref={bubbleRef}
       className={`group flex w-full items-end gap-2 transition-colors ${
         isOwn ? 'justify-end' : 'justify-start'
       } ${highlighted ? 'rounded-2xl bg-emerald-100/75 p-1 -mx-1' : ''}`}
@@ -156,21 +181,31 @@ export function ChatBubble({
       {!isOwn && (
         <div className="w-8 shrink-0">
           {showSenderInfo ? (
-            senderPhoto ? (
-              <img
-                src={senderPhoto}
-                alt={message.senderName}
-                className="h-8 w-8 rounded-full border border-white object-cover shadow-xs"
-              />
-            ) : (
-              <div
-                className={`flex h-8 w-8 items-center justify-center rounded-full border border-white text-xs font-bold shadow-xs ${
-                  roleMeta ? `${roleMeta.circleBg} ${roleMeta.circleText}` : 'bg-emerald-100 text-emerald-800'
-                }`}
-              >
-                {senderInitial}
-              </div>
-            )
+            <div className="relative inline-flex">
+              {senderPhoto ? (
+                <img
+                  src={senderPhoto}
+                  alt={message.senderName}
+                  className="h-8 w-8 rounded-full border border-white object-cover shadow-xs"
+                />
+              ) : (
+                <div
+                  className={`flex h-8 w-8 items-center justify-center rounded-full border border-white text-xs font-bold shadow-xs ${
+                    roleMeta ? `${roleMeta.circleBg} ${roleMeta.circleText}` : 'bg-emerald-100 text-emerald-800'
+                  }`}
+                >
+                  {senderInitial}
+                </div>
+              )}
+              {senderOnline !== undefined && (
+                <PresenceDot
+                  online={senderOnline}
+                  size="xs"
+                  ring
+                  className="absolute -bottom-0.5 -right-0.5"
+                />
+              )}
+            </div>
           ) : null}
         </div>
       )}
@@ -212,8 +247,9 @@ export function ChatBubble({
             }`}
           >
             {!isOwn && showSenderInfo && (
-              <span className="truncate text-[12px] font-semibold text-[#10231C]">
-                {message.senderName}
+              <span className="inline-flex items-center gap-1 truncate text-[12px] font-semibold text-[#10231C]">
+                {senderOnline !== undefined && <PresenceDot online={senderOnline} size="xs" />}
+                <span>{message.senderName}</span>
               </span>
             )}
             {roleMeta && (
@@ -266,20 +302,34 @@ export function ChatBubble({
             </div>
           ) : (
             <>
-              {/* Photo attachment */}
+              {/* Photo / Chart Image Card attachment */}
               {message.hasPhoto && (
                 <div className={message.text ? 'mb-1.5' : ''}>
                   {photoUrl ? (
                     <button
                       type="button"
-                      onClick={() => onOpenPhoto(photoUrl, message.text)}
-                      className="block overflow-hidden rounded-xl"
+                      onClick={() => {
+                        if (reportPayload && onOpenReport) {
+                          onOpenReport(reportPayload);
+                        } else {
+                          onOpenPhoto(photoUrl, message.text);
+                        }
+                      }}
+                      className="block overflow-hidden rounded-xl text-left"
                     >
                       <img
                         src={photoUrl}
-                        alt={message.text || 'চ্যাটের ছবি'}
-                        className="max-h-64 w-full min-w-[160px] max-w-[260px] rounded-xl object-cover"
+                        alt={message.text || 'চার্ট রিপোর্ট'}
+                        className={`w-full rounded-xl object-contain ${
+                          reportPayload ? 'max-h-72 max-w-[300px] bg-white' : 'max-h-64 min-w-[160px] max-w-[260px] object-cover'
+                        }`}
                       />
+                      {reportPayload && (
+                        <div className="mt-1 flex items-center justify-center gap-1.5 rounded-lg bg-black/15 px-2.5 py-1 text-[11px] font-bold">
+                          <BarChart3 className="h-3.5 w-3.5" />
+                          <span>রিপোর্ট খুলুন</span>
+                        </div>
+                      )}
                     </button>
                   ) : (
                     <div
@@ -316,6 +366,24 @@ export function ChatBubble({
             <span className="tabular-nums">{timeText}</span>
           </div>
         </div>
+
+        {/* Quiet seen-by indicator under own sent messages */}
+        {isOwn && !message.deleted && onOpenSeenBy && (
+          <button
+            type="button"
+            onClick={() => onOpenSeenBy(message)}
+            className="mt-0.5 mr-0.5 inline-flex min-h-[24px] items-center gap-1 rounded-lg px-1.5 py-0.5 text-[11px] font-medium text-[#47635A] transition-colors hover:bg-white/75 hover:text-[#065F46]"
+          >
+            <Eye className="h-3 w-3 shrink-0" />
+            <span>
+              {typeof message.seenCount === 'number'
+                ? message.seenCount > 0
+                  ? `${toBanglaDigits(message.seenCount)} জন দেখেছে`
+                  : 'এখনো কেউ দেখেনি'
+                : 'তথ্য নেই'}
+            </span>
+          </button>
+        )}
       </div>
 
       {/* Action trigger (other user's message, right side) */}

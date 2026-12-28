@@ -247,7 +247,7 @@ export function canAccessRoute(
 
   // All remaining routes (/home, /card, /calendar, /tasks, /chat, /notifications, /notices,
   // /meetings, /events, /sports, /social, /gallery, /elections, /polls, /vault, /constitution,
-  // /assets, /library, /network, /club/summary, /profile, /settings, /help, /more,
+  // /assets, /library, /club/summary, /profile, /settings, /help, /more,
   // /fundraising, /achievements, /alumni, /volunteers, /relief, /training, /birthdays)
   return true;
 }

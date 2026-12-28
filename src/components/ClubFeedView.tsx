@@ -1,19 +1,38 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
   Archive,
+  ArrowUpDown,
+  Award,
   BarChart3,
+  CalendarHeart,
+  CalendarRange,
   Check,
+  Coins,
   Copy,
+  Download,
   Globe2,
+  HandHelping,
+  HeartHandshake,
   ImagePlus,
+  Landmark,
+  Loader2,
   Lock,
+  Medal,
   MessageCircle,
   Newspaper,
+  Package,
+  Printer,
   RefreshCw,
   Send,
   Share2,
+  ShieldCheck,
   ThumbsUp,
+  Trophy,
+  UserCheck,
+  Users,
+  Wallet,
   X,
+  type LucideIcon,
 } from 'lucide-react';
 import {
   collection,
@@ -22,10 +41,19 @@ import {
   query,
   where,
 } from 'firebase/firestore';
+import { BanglaDateInput } from './BanglaDateInput';
 import { BottomSheet } from './BottomSheet';
-import { MonthlyReportChartCard } from './MonthlyReportChartCard';
+import { ReportChartCard, ReportFullViewerModal } from './ReportChartCard';
+import { printUniversalReport } from './ReportPrintPortal';
 import { useAuth } from '../context/AuthContext';
 import { db } from '../lib/firebase';
+import type { AccessAction } from '../lib/accessControl';
+import {
+  buildUniversalReport,
+  normalizeMonthlyReportToUniversal,
+  resolveUnifiedPeriod,
+  type ClubReportDataset,
+} from '../lib/allReports';
 import {
   addPostComment,
   archiveClubPost,
@@ -39,19 +67,52 @@ import {
 } from '../lib/clubFeed';
 import { deriveClubMonogram } from '../lib/clubBranding';
 import { compressImageToDataUrl } from '../lib/clubTheme';
-import { getCurrentMonth } from '../lib/finance';
-import { toBanglaDigits } from '../lib/format';
+import { getLocalTodayIso, toBanglaDigits } from '../lib/format';
+import { downloadReportPdf, downloadReportPng } from '../lib/reportChartCanvas';
 import { ROLE_META, isClubRole } from '../lib/roles';
 import { copyTextSafe } from '../lib/share';
 import {
   POST_SOURCE_META,
+  REPORT_CATALOG,
+  REPORT_CATALOG_MAP,
   canPostToClubFeed,
-  canPublishMonthlyReport,
+  canPublishReportType,
   type ClubPost,
   type ClubPostComment,
   type ClubPostVisibility,
   type MonthlyReportData,
+  type ReportPeriodMode,
+  type ReportTypeCatalogMeta,
+  type ReportTypeKey,
+  type UniversalReportPayload,
 } from '../types/feed';
+
+const REPORT_ICONS: Record<ReportTypeCatalogMeta['iconName'], LucideIcon> = {
+  wallet: Wallet,
+  'calendar-range': CalendarRange,
+  coins: Coins,
+  'arrow-up-down': ArrowUpDown,
+  'heart-handshake': HeartHandshake,
+  'calendar-heart': CalendarHeart,
+  trophy: Trophy,
+  'helping-hand': HandHelping,
+  package: Package,
+  'user-check': UserCheck,
+  users: Users,
+  award: Award,
+  medal: Medal,
+  landmark: Landmark,
+  'shield-check': ShieldCheck,
+};
+
+const PERIOD_PRESETS: Array<{ key: ReportPeriodMode; label: string }> = [
+  { key: 'this_month', label: 'এই মাস' },
+  { key: 'last_month', label: 'গত মাস' },
+  { key: 'this_week', label: 'এই সপ্তাহ' },
+  { key: 'last_week', label: 'গত সপ্তাহ' },
+  { key: 'this_year', label: 'এই বছর' },
+  { key: 'custom', label: 'নিজের তারিখ' },
+];
 
 interface ClubFeedViewProps {
   clubId?: string;
@@ -63,6 +124,8 @@ interface ClubFeedViewProps {
   initialScope?: 'own' | 'public';
   compact?: boolean;
   buildMonthlyReport?: (month: string) => MonthlyReportData;
+  loadReportDataset?: () => Promise<ClubReportDataset>;
+  accessCan?: (moduleKey: string, action: AccessAction) => boolean;
   onReportChatShared?: (msg: string) => void;
   canCreatePost?: boolean;
   canManagePosts?: boolean;
@@ -107,6 +170,8 @@ export function ClubFeedView({
   initialScope,
   compact = false,
   buildMonthlyReport,
+  loadReportDataset,
+  accessCan,
   onReportChatShared,
   canCreatePost,
 }: ClubFeedViewProps) {
@@ -139,12 +204,40 @@ export function ClubFeedView({
   const [syncing, setSyncing] = useState(false);
   const photoInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Monthly report sheet state
+  // Unified All-Report Composer state
+  const allowedReportMetas = useMemo(
+    () =>
+      REPORT_CATALOG.filter((item) =>
+        canPublishReportType(userRole, item.key, accessCan, isSuperAdmin),
+      ),
+    [userRole, accessCan, isSuperAdmin],
+  );
+  const canOpenReportComposer = Boolean(
+    hasOwnClub &&
+      firebaseUser &&
+      (loadReportDataset || buildMonthlyReport) &&
+      allowedReportMetas.length > 0,
+  );
+
   const [reportSheetOpen, setReportSheetOpen] = useState(false);
-  const [reportMonth, setReportMonth] = useState(() => getCurrentMonth());
+  const [selectedReportType, setSelectedReportType] = useState<ReportTypeKey>('monthly_fund');
+  const [periodMode, setPeriodMode] = useState<ReportPeriodMode>('this_month');
+  const [customFrom, setCustomFrom] = useState(() => getLocalTodayIso().slice(0, 8) + '01');
+  const [customTo, setCustomTo] = useState(() => getLocalTodayIso());
   const [reportNote, setReportNote] = useState('');
+  const [reportSharePublic, setReportSharePublic] = useState(false);
+  const [reportDataset, setReportDataset] = useState<ClubReportDataset | null>(null);
+  const [datasetLoading, setDatasetLoading] = useState(false);
   const [reportPublishing, setReportPublishing] = useState(false);
   const [reportChatBusyId, setReportChatBusyId] = useState<string | null>(null);
+  const [previewDlBusy, setPreviewDlBusy] = useState<'pdf' | 'png' | null>(null);
+
+  // Full report modal when tapping "বিস্তারিত" on any feed post
+  const [viewerModal, setViewerModal] = useState<{
+    payload: UniversalReportPayload;
+    clubNameBn: string;
+    clubLogoUrl: string;
+  } | null>(null);
 
   const canPostHere = Boolean(
     hasOwnClub &&
@@ -152,16 +245,53 @@ export function ClubFeedView({
       (isSuperAdmin ||
         (typeof canCreatePost === 'boolean' ? canCreatePost : canPostToClubFeed(userRole))),
   );
-  const canPublishReport = Boolean(
-    hasOwnClub &&
-      firebaseUser &&
-      buildMonthlyReport &&
-      (isSuperAdmin || canPublishMonthlyReport(userRole)),
+
+  const activeReportMeta = REPORT_CATALOG_MAP[selectedReportType] || REPORT_CATALOG[0];
+
+  useEffect(() => {
+    if (allowedReportMetas.length > 0) {
+      if (!allowedReportMetas.some((m) => m.key === selectedReportType)) {
+        const first = allowedReportMetas[0];
+        setSelectedReportType(first.key);
+        setPeriodMode(first.defaultPeriodMode);
+      }
+    }
+  }, [allowedReportMetas, selectedReportType]);
+
+  // Load real club dataset cleanly whenever composer opens
+  useEffect(() => {
+    if (!reportSheetOpen || !loadReportDataset) return;
+    let active = true;
+    setDatasetLoading(true);
+    void loadReportDataset()
+      .then((ds) => {
+        if (active) setReportDataset(ds);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setDatasetLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [reportSheetOpen, loadReportDataset]);
+
+  const resolvedPeriod = useMemo(
+    () => resolveUnifiedPeriod(periodMode, customFrom, customTo),
+    [periodMode, customFrom, customTo],
   );
-  const liveReportPreview = useMemo(
-    () => (buildMonthlyReport && reportSheetOpen ? buildMonthlyReport(reportMonth) : null),
-    [buildMonthlyReport, reportMonth, reportSheetOpen],
-  );
+
+  const liveReportPreview = useMemo<UniversalReportPayload | null>(() => {
+    if (!reportSheetOpen) return null;
+    if (reportDataset) {
+      return buildUniversalReport(selectedReportType, reportDataset, resolvedPeriod);
+    }
+    if (buildMonthlyReport && selectedReportType === 'monthly_fund') {
+      return normalizeMonthlyReportToUniversal(buildMonthlyReport(resolvedPeriod.monthKey));
+    }
+    return null;
+  }, [reportSheetOpen, reportDataset, selectedReportType, resolvedPeriod, buildMonthlyReport]);
+
   const displayName = (profile?.name || firebaseUser?.displayName || 'সদস্য').trim();
 
   const flash = (type: 'ok' | 'err', text: string) => {
@@ -177,7 +307,6 @@ export function ClubFeedView({
     }
   }, [hasOwnClub, scope]);
 
-  // Listen to posts for selected scope (client-side sort avoids composite index failures)
   useEffect(() => {
     if (!firebaseUser) {
       setPosts([]);
@@ -212,7 +341,6 @@ export function ClubFeedView({
     return unsub;
   }, [firebaseUser, scope, hasOwnClub, clubId]);
 
-  // Listen to current user's likes
   useEffect(() => {
     if (!firebaseUser) {
       setLikedPostIds(new Set());
@@ -234,7 +362,6 @@ export function ClubFeedView({
     return unsub;
   }, [firebaseUser]);
 
-  // Listen to comments for the currently expanded post
   useEffect(() => {
     if (!firebaseUser || !expandedPostId) return;
     const q = query(
@@ -412,10 +539,15 @@ export function ClubFeedView({
     setShareMenuId(null);
   };
 
-  const handlePublishMonthlyReport = async () => {
-    if (!firebaseUser || !canPublishReport || !liveReportPreview) return;
+  const handlePublishUniversalReport = async () => {
+    if (!firebaseUser || !liveReportPreview) return;
+    if (!canPublishReportType(userRole, selectedReportType, accessCan, isSuperAdmin)) {
+      flash('err', 'এই রিপোর্ট প্রকাশের অনুমতি নেই।');
+      return;
+    }
     setReportPublishing(true);
     try {
+      const targetVisibility: ClubPostVisibility = reportSharePublic ? 'public' : 'club';
       await publishClubPost({
         clubId,
         clubNameBn,
@@ -424,26 +556,37 @@ export function ClubFeedView({
         authorUid: firebaseUser.uid,
         authorName: displayName,
         authorRole: userRole || 'member',
-        visibility: 'club',
-        sourceType: 'monthly_report',
-        sourceId: liveReportPreview.month,
-        title: `মাসিক আর্থিক রিপোর্ট — ${liveReportPreview.monthLabel}`,
+        visibility: targetVisibility,
+        sourceType: 'report',
+        sourceId: `${liveReportPreview.reportType}_${liveReportPreview.periodKey}`,
+        title: `${liveReportPreview.title} — ${liveReportPreview.periodLabel}`,
         text: reportNote.trim(),
-        reportData: liveReportPreview,
+        reportPayload: liveReportPreview,
+        reportModule:
+          (accessCan &&
+            !accessCan(activeReportMeta.moduleKey, 'create') &&
+            activeReportMeta.altModuleKeys?.find((alt) => accessCan(alt, 'create'))) ||
+          activeReportMeta.moduleKey,
       });
-      setScope('own');
+      setScope(targetVisibility === 'public' ? 'public' : 'own');
       setReportNote('');
+      setReportSharePublic(false);
       setReportSheetOpen(false);
-      flash('ok', 'মাসিক রিপোর্ট নিজ ক্লাবের প্রাইভেট ফিডে প্রকাশিত হয়েছে।');
+      flash(
+        'ok',
+        targetVisibility === 'public'
+          ? 'রিপোর্ট নিজ ক্লাব ও গ্লোবাল ফিডে প্রকাশিত হয়েছে।'
+          : 'রিপোর্ট নিজ ক্লাবের প্রাইভেট ফিডে প্রকাশিত হয়েছে।',
+      );
     } catch {
-      flash('err', 'মাসিক রিপোর্ট প্রকাশ করা যায়নি।');
+      flash('err', 'রিপোর্ট প্রকাশ করা যায়নি।');
     } finally {
       setReportPublishing(false);
     }
   };
 
   const handleShareReportToChat = async (
-    reportData: MonthlyReportData,
+    payload: UniversalReportPayload,
     note = '',
     busyKey = 'preview',
   ) => {
@@ -452,13 +595,15 @@ export function ClubFeedView({
     try {
       await shareReportToClubChat({
         clubId,
+        clubNameBn,
+        clubLogoUrl,
         senderUid: firebaseUser.uid,
-        senderName: displayName,
+        senderName: profile?.name || displayName,
         senderRole: userRole || 'member',
-        reportData,
+        reportPayload: payload,
         note,
       });
-      const okMsg = 'মাসিক রিপোর্ট কার্ড ক্লাব চ্যাটে পাঠানো হয়েছে।';
+      const okMsg = 'চার্ট ইমেজ কার্ড ক্লাব চ্যাটে পাঠানো হয়েছে।';
       flash('ok', okMsg);
       onReportChatShared?.(okMsg);
       if (busyKey === 'preview') {
@@ -475,6 +620,8 @@ export function ClubFeedView({
   const canModeratePost = (post: ClubPost) =>
     Boolean(isSuperAdmin || (post.clubId === clubId && canPostToClubFeed(userRole)));
 
+  const brandMeta = { clubNameBn: clubNameBn || 'ক্লাব ম্যানেজার', clubLogoUrl };
+
   return (
     <div className="mx-auto w-full max-w-2xl space-y-4">
       {/* Scope Toggle Bar */}
@@ -482,8 +629,8 @@ export function ClubFeedView({
         {hasOwnClub ? (
           <div className="inline-flex rounded-2xl border border-[#10231C]/10 bg-[#EEF3F0] p-1 dark:border-emerald-200/12 dark:bg-[#081712]">
             {[
-              { id: 'own' as const, label: 'আমার ক্লাব', sub: 'প্রাইভেট', icon: Lock },
-              { id: 'public' as const, label: 'সকল ক্লাব', sub: 'গ্লোবাল', icon: Globe2 },
+              { id: 'own' as const, label: 'আমার ক্লাব', icon: Lock },
+              { id: 'public' as const, label: 'সকল ক্লাব', icon: Globe2 },
             ].map((item) => {
               const active = scope === item.id;
               const Icon = item.icon;
@@ -500,13 +647,6 @@ export function ClubFeedView({
                 >
                   <Icon className="h-3.5 w-3.5 shrink-0" />
                   <span>{item.label}</span>
-                  <span
-                    className={`hidden text-[10px] font-semibold sm:inline ${
-                      active ? 'text-[#059669] dark:text-emerald-300' : 'opacity-70'
-                    }`}
-                  >
-                    ({item.sub})
-                  </span>
                 </button>
               );
             })}
@@ -514,19 +654,22 @@ export function ClubFeedView({
         ) : (
           <div className="inline-flex items-center gap-1.5 text-sm font-bold text-[#10231C] dark:text-white">
             <Globe2 className="h-4 w-4 text-[#059669]" />
-            <span>সকল ক্লাব ফিড (গ্লোবাল)</span>
+            <span>সকল ক্লাব ফিড</span>
           </div>
         )}
 
         <div className="flex flex-wrap items-center gap-2">
-          {canPublishReport && scope === 'own' && (
+          {canOpenReportComposer && scope === 'own' && (
             <button
               type="button"
-              onClick={() => setReportSheetOpen(true)}
+              onClick={() => {
+                setReportSharePublic(false);
+                setReportSheetOpen(true);
+              }}
               className="tap-scale inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#065F46] to-[#059669] px-3.5 text-xs font-bold text-white shadow-sm hover:opacity-95"
             >
               <BarChart3 className="h-3.5 w-3.5" />
-              <span>মাসিক রিপোর্ট প্রকাশ</span>
+              <span>রিপোর্ট প্রকাশ করুন</span>
             </button>
           )}
           {canPostHere && scope === 'own' && (
@@ -555,7 +698,7 @@ export function ClubFeedView({
         </div>
       )}
 
-      {/* Composer (Only Permitted Roles) */}
+      {/* Composer */}
       {canPostHere && !compact && (
         <form
           onSubmit={(e) => void handlePublish(e)}
@@ -585,7 +728,7 @@ export function ClubFeedView({
                 rows={3}
                 value={draftText}
                 onChange={(e) => setDraftText(e.target.value)}
-                placeholder={`${clubNameBn || 'ক্লাব'}-এর নতুন খবর বা আপডেট লিখুন…`}
+                placeholder={`${clubNameBn || 'ক্লাব'}-এর খবর বা আপডেট লিখুন…`}
                 className="w-full resize-none rounded-2xl border border-[#10231C]/10 bg-[#F7FAF8] px-3 py-2.5 text-sm leading-relaxed text-[#10231C] placeholder:text-[#47635A]/55 focus:border-[#059669] focus:bg-white focus:outline-none dark:border-emerald-200/12 dark:bg-[#081712] dark:text-white"
               />
             </div>
@@ -673,11 +816,6 @@ export function ClubFeedView({
           <p className="mt-3 text-sm font-bold text-[#10231C] dark:text-white">
             এখনো কোনো পোস্ট নেই
           </p>
-          <p className="mt-1 text-xs text-[#47635A] dark:text-emerald-100/65">
-            {canPostHere && scope === 'own'
-              ? 'উপর থেকে নতুন আপডেট পোস্ট করুন অথবা কার্যক্রম সিঙ্ক করুন।'
-              : 'ক্লাবগুলোর নতুন কার্যক্রম ও আপডেট এখানে দেখা যাবে।'}
-          </p>
         </div>
       ) : (
         <div className="space-y-4">
@@ -688,10 +826,22 @@ export function ClubFeedView({
             const comments = commentsByPost[post.id] || [];
             const canMod = canModeratePost(post);
 
+            const postReportPayload: UniversalReportPayload | null = post.reportPayload
+              ? post.reportPayload
+              : post.reportData
+                ? normalizeMonthlyReportToUniversal(post.reportData)
+                : null;
+
+            const isReportPost = Boolean(postReportPayload);
+
             return (
               <article
                 key={post.id}
-                className="overflow-hidden rounded-[24px] border border-[#10231C]/10 bg-white shadow-sm dark:border-emerald-200/12 dark:bg-[#0B1F17]"
+                className={`overflow-hidden rounded-[24px] border bg-white shadow-sm dark:bg-[#0B1F17] ${
+                  isReportPost
+                    ? 'border-[#065F46]/25 ring-1 ring-[#059669]/10 dark:border-emerald-400/25'
+                    : 'border-[#10231C]/10 dark:border-emerald-200/12'
+                }`}
               >
                 {/* Header */}
                 <div className="flex items-start justify-between gap-2.5 p-4 pb-2.5">
@@ -766,25 +916,35 @@ export function ClubFeedView({
                 </div>
 
                 {/* Body */}
-                <div className="space-y-2 px-4 pb-3">
-                  {post.title && (
-                    <h3 className="text-base font-bold leading-snug text-[#10231C] dark:text-white">
-                      {post.title}
-                    </h3>
-                  )}
-                  {post.text && (
-                    <p className="whitespace-pre-line text-sm leading-relaxed text-[#253B33] dark:text-emerald-50/90">
-                      {post.text}
-                    </p>
-                  )}
-                </div>
+                {(post.title || post.text) && (
+                  <div className="space-y-1.5 px-4 pb-3">
+                    {post.title && !postReportPayload && (
+                      <h3 className="text-base font-bold leading-snug text-[#10231C] dark:text-white">
+                        {post.title}
+                      </h3>
+                    )}
+                    {post.text && (
+                      <p className="whitespace-pre-line text-sm leading-relaxed text-[#253B33] dark:text-emerald-50/90">
+                        {post.text}
+                      </p>
+                    )}
+                  </div>
+                )}
 
-                {/* Monthly Report Chart Card */}
-                {post.reportData && (
+                {/* Unified Report Chart Card (all report types + legacy monthly report) */}
+                {postReportPayload && (
                   <div className="px-4 pb-3">
-                    <MonthlyReportChartCard
-                      data={post.reportData}
-                      clubName={post.clubNameBn}
+                    <ReportChartCard
+                      payload={postReportPayload}
+                      brand={{ clubNameBn: post.clubNameBn, clubLogoUrl: post.clubLogoUrl }}
+                      visibility={post.visibility}
+                      onOpenDetail={(p) =>
+                        setViewerModal({
+                          payload: p,
+                          clubNameBn: post.clubNameBn,
+                          clubLogoUrl: post.clubLogoUrl,
+                        })
+                      }
                     />
                   </div>
                 )}
@@ -872,33 +1032,30 @@ export function ClubFeedView({
                           onClick={() => setShareMenuId(null)}
                           aria-hidden="true"
                         />
-                        <div className="absolute bottom-full right-0 z-30 mb-1.5 w-48 rounded-2xl border border-[#10231C]/12 bg-white p-1.5 shadow-xl dark:border-emerald-200/15 dark:bg-[#0D241B]">
-                          {post.reportData &&
-                            post.clubId === clubId &&
-                            (isSuperAdmin ||
-                              canPublishMonthlyReport(userRole) ||
-                              userRole === 'general_secretary') && (
-                              <button
-                                type="button"
-                                disabled={reportChatBusyId === post.id}
-                                onClick={() => {
-                                  setShareMenuId(null);
-                                  void handleShareReportToChat(
-                                    post.reportData!,
-                                    post.text || '',
-                                    post.id,
-                                  );
-                                }}
-                                className="flex min-h-[40px] w-full items-center gap-2 rounded-xl px-3 text-xs font-bold text-[#065F46] hover:bg-emerald-50 disabled:opacity-60 dark:text-emerald-200 dark:hover:bg-emerald-500/15"
-                              >
-                                <MessageCircle className="h-3.5 w-3.5" />
-                                <span>
-                                  {reportChatBusyId === post.id
-                                    ? 'পাঠানো হচ্ছে…'
-                                    : 'ক্লাব চ্যাটে পাঠান'}
-                                </span>
-                              </button>
-                            )}
+                        <div className="absolute bottom-full right-0 z-30 mb-1.5 w-52 rounded-2xl border border-[#10231C]/12 bg-white p-1.5 shadow-xl dark:border-emerald-200/15 dark:bg-[#0D241B]">
+                          {postReportPayload && post.clubId === clubId && (
+                            <button
+                              type="button"
+                              disabled={reportChatBusyId === post.id}
+                              onClick={() => {
+                                setShareMenuId(null);
+                                void handleShareReportToChat(
+                                  postReportPayload,
+                                  post.text || '',
+                                  post.id,
+                                );
+                              }}
+                              className="flex min-h-[40px] w-full items-center gap-2 rounded-xl px-3 text-xs font-bold text-[#065F46] hover:bg-emerald-50 disabled:opacity-60 dark:text-emerald-200 dark:hover:bg-emerald-500/15"
+                            >
+                              <MessageCircle className="h-3.5 w-3.5" />
+                              <span>
+                                {reportChatBusyId === post.id
+                                  ? 'কার্ড তৈরি হচ্ছে…'
+                                  : 'ক্লাব চ্যাটে পাঠান'}
+                              </span>
+                            </button>
+                          )}
+
                           {post.visibility === 'public' && (
                             <>
                               <button
@@ -925,7 +1082,8 @@ export function ClubFeedView({
                               </a>
                             </>
                           )}
-                          {post.visibility === 'club' && !post.reportData && (
+
+                          {post.visibility === 'club' && !postReportPayload && (
                             <button
                               type="button"
                               onClick={() => void handleCopyShare(post)}
@@ -939,10 +1097,12 @@ export function ClubFeedView({
                               <span>লিংক কপি</span>
                             </button>
                           )}
-                          {post.visibility === 'club' && post.reportData && (
-                            <p className="px-3 py-1.5 text-[10px] text-[#47635A] dark:text-emerald-200/70">
-                              প্রাইভেট রিপোর্ট — শুধু নিজ ক্লাবের সদস্যরা দেখতে পাবেন।
-                            </p>
+
+                          {post.visibility === 'club' && postReportPayload && (
+                            <div className="flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-semibold text-amber-700">
+                              <Lock className="h-3 w-3" />
+                              <span>শুধু নিজ ক্লাব</span>
+                            </div>
                           )}
                         </div>
                       </>
@@ -950,14 +1110,10 @@ export function ClubFeedView({
                   </div>
                 </div>
 
-                {/* Expandable Comments */}
+                {/* Comments */}
                 {commentsOpen && (
                   <div className="space-y-3 border-t border-[#10231C]/8 bg-[#F8FBFA] p-4 dark:border-emerald-200/10 dark:bg-[#081712]/70">
-                    {comments.length === 0 ? (
-                      <p className="text-center text-xs text-[#47635A] dark:text-emerald-100/60">
-                        প্রথম মন্তব্যটি আপনি লিখুন।
-                      </p>
-                    ) : (
+                    {comments.length > 0 && (
                       <div className="space-y-2.5">
                         {comments.map((c) => {
                           const canModComment =
@@ -1017,7 +1173,7 @@ export function ClubFeedView({
                             [post.id]: e.target.value,
                           }))
                         }
-                        placeholder="একটি মন্তব্য লিখুন…"
+                        placeholder="মন্তব্য লিখুন…"
                         className="min-h-[40px] flex-1 rounded-xl border border-[#10231C]/12 bg-white px-3 text-xs text-[#10231C] placeholder:text-[#47635A]/55 focus:border-[#059669] focus:outline-none dark:border-emerald-200/15 dark:bg-[#0B1F17] dark:text-white"
                       />
                       <button
@@ -1039,58 +1195,195 @@ export function ClubFeedView({
         </div>
       )}
 
-      {/* Monthly Report Publishing Sheet */}
+      {/* Unified All-Report Picker & Live Preview Sheet */}
       <BottomSheet
         open={reportSheetOpen}
         onClose={() => setReportSheetOpen(false)}
-        title="মাসিক আর্থিক রিপোর্ট প্রকাশ"
-        subtitle="শুধু নিজ ক্লাবের প্রাইভেট ফিড ও চ্যাটে প্রকাশিত হবে"
+        title="রিপোর্ট প্রকাশ করুন"
       >
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <label htmlFor="report-month-input" className="text-xs font-bold text-[#10231C]">
-              মাস নির্বাচন করুন
-            </label>
-            <input
-              id="report-month-input"
-              type="month"
-              value={reportMonth}
-              onChange={(e) => {
-                if (e.target.value) setReportMonth(e.target.value);
-              }}
-              className="min-h-[42px] rounded-xl border border-[#065F46]/20 bg-white px-3 text-sm font-semibold text-[#10231C]"
-            />
+          {/* 1. Report Type Selector */}
+          <div>
+            <p className="mb-2 text-xs font-bold text-[#10231C]">রিপোর্টের ধরন</p>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {allowedReportMetas.map((item) => {
+                const Icon = REPORT_ICONS[item.iconName] || BarChart3;
+                const active = selectedReportType === item.key;
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => {
+                      setSelectedReportType(item.key);
+                      setPeriodMode(item.defaultPeriodMode);
+                      setReportSharePublic(false);
+                    }}
+                    className={`flex min-h-[44px] items-center gap-2 rounded-xl border px-2.5 py-2 text-left text-xs font-bold transition ${
+                      active
+                        ? 'border-[#065F46] bg-[#065F46] text-white shadow-sm'
+                        : 'border-[#10231C]/12 bg-white text-[#10231C] hover:border-[#059669]/40'
+                    }`}
+                  >
+                    <Icon className="h-4 w-4 shrink-0" />
+                    <span className="line-clamp-2 leading-tight">{item.title}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
-          {liveReportPreview && (
-            <MonthlyReportChartCard
-              data={liveReportPreview}
-              clubName={clubNameBn}
-            />
+          {/* 2. Period Selector */}
+          {activeReportMeta.supportsPeriod && (
+            <div className="space-y-2">
+              <p className="text-xs font-bold text-[#10231C]">সময়কাল</p>
+              <div className="flex flex-wrap gap-1.5">
+                {PERIOD_PRESETS.map((p) => {
+                  const active = periodMode === p.key;
+                  return (
+                    <button
+                      key={p.key}
+                      type="button"
+                      onClick={() => setPeriodMode(p.key)}
+                      className={`min-h-[36px] rounded-xl border px-3 text-xs font-bold transition ${
+                        active
+                          ? 'border-[#059669] bg-emerald-50 text-[#065F46]'
+                          : 'border-[#10231C]/10 bg-white text-[#47635A]'
+                      }`}
+                    >
+                      {p.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {periodMode === 'custom' && (
+                <div className="grid grid-cols-2 gap-2 pt-1">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-[#47635A]">
+                      শুরু
+                    </label>
+                    <BanglaDateInput
+                      value={customFrom}
+                      onChange={setCustomFrom}
+                      className="min-h-[40px] w-full rounded-xl border border-[#10231C]/15 bg-white px-2.5 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-[#47635A]">
+                      শেষ
+                    </label>
+                    <BanglaDateInput
+                      value={customTo}
+                      onChange={setCustomTo}
+                      className="min-h-[40px] w-full rounded-xl border border-[#10231C]/15 bg-white px-2.5 text-xs"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
           )}
 
-          <div>
-            <label className="mb-1 block text-xs font-bold text-[#47635A]">
-              সংক্ষিপ্ত মন্তব্য (ঐচ্ছিক)
+          {/* 3. Live Preview */}
+          {datasetLoading && !liveReportPreview ? (
+            <div className="flex items-center justify-center gap-2 rounded-2xl border border-[#10231C]/10 bg-white py-10 text-xs font-semibold text-[#47635A]">
+              <Loader2 className="h-4 w-4 animate-spin text-[#059669]" />
+              <span>হিসাব তৈরি হচ্ছে…</span>
+            </div>
+          ) : liveReportPreview ? (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-[#10231C]">প্রিভিউ</span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={previewDlBusy !== null}
+                    onClick={() => {
+                      setPreviewDlBusy('pdf');
+                      void downloadReportPdf(liveReportPreview, brandMeta).finally(() =>
+                        setPreviewDlBusy(null),
+                      );
+                    }}
+                    className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-[#065F46]/20 bg-white px-2.5 text-[11px] font-bold text-[#065F46]"
+                  >
+                    <Download className="h-3 w-3" />
+                    <span>{previewDlBusy === 'pdf' ? '…' : 'PDF'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={previewDlBusy !== null}
+                    onClick={() => {
+                      setPreviewDlBusy('png');
+                      void downloadReportPng(liveReportPreview, brandMeta).finally(() =>
+                        setPreviewDlBusy(null),
+                      );
+                    }}
+                    className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-[#065F46]/20 bg-white px-2.5 text-[11px] font-bold text-[#065F46]"
+                  >
+                    <Download className="h-3 w-3" />
+                    <span>{previewDlBusy === 'png' ? '…' : 'PNG'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => printUniversalReport(liveReportPreview, brandMeta)}
+                    className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-[#10231C]/15 bg-white px-2.5 text-[11px] font-bold text-[#10231C]"
+                  >
+                    <Printer className="h-3 w-3" />
+                    <span>প্রিন্ট</span>
+                  </button>
+                </div>
+              </div>
+              <ReportChartCard
+                payload={liveReportPreview}
+                brand={brandMeta}
+                visibility={reportSharePublic ? 'public' : 'club'}
+                hideActions
+              />
+            </div>
+          ) : null}
+
+          {/* 4. Optional Caption & Visibility */}
+          <div className="space-y-2.5">
+            <div>
+              <label className="mb-1 block text-xs font-bold text-[#47635A]">
+                মন্তব্য (ঐচ্ছিক)
+              </label>
+              <textarea
+                rows={2}
+                value={reportNote}
+                onChange={(e) => setReportNote(e.target.value)}
+                placeholder="রিপোর্টের সাথে ক্যাপশন লিখুন…"
+                className="w-full rounded-xl border border-[#065F46]/15 bg-white p-3 text-sm text-[#10231C] focus:border-[#059669] focus:outline-none"
+              />
+            </div>
+
+            <label className="flex cursor-pointer items-center justify-between rounded-xl border border-[#10231C]/10 bg-[#F8FBFA] px-3 py-2.5 text-xs font-bold text-[#10231C]">
+              <span className="flex items-center gap-2">
+                {reportSharePublic ? (
+                  <Globe2 className="h-4 w-4 text-[#059669]" />
+                ) : (
+                  <Lock className="h-4 w-4 text-amber-600" />
+                )}
+                <span>গ্লোবাল ফিডেও শেয়ার করুন</span>
+              </span>
+              <input
+                type="checkbox"
+                checked={reportSharePublic}
+                onChange={(e) => setReportSharePublic(e.target.checked)}
+                className="h-4 w-4 accent-[#059669]"
+              />
             </label>
-            <textarea
-              rows={2}
-              value={reportNote}
-              onChange={(e) => setReportNote(e.target.value)}
-              placeholder="যেমন: এই মাসের সকল আয়-ব্যয় ও চাঁদার হিসাব চূড়ান্ত হয়েছে।"
-              className="w-full rounded-xl border border-[#065F46]/15 bg-white p-3 text-sm text-[#10231C] focus:border-[#059669] focus:outline-none"
-            />
           </div>
 
+          {/* 5. Submit Buttons */}
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <button
               type="button"
               disabled={reportPublishing || !liveReportPreview}
-              onClick={() => void handlePublishMonthlyReport()}
+              onClick={() => void handlePublishUniversalReport()}
               className="tap-scale inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#065F46] to-[#059669] px-4 text-xs font-bold text-white shadow-sm disabled:opacity-55"
             >
-              <Lock className="h-4 w-4" />
-              <span>{reportPublishing ? 'প্রকাশ হচ্ছে…' : 'নিজ ফিডে প্রকাশ করুন'}</span>
+              {reportSharePublic ? <Globe2 className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
+              <span>{reportPublishing ? 'প্রকাশ হচ্ছে…' : 'ফিডে প্রকাশ করুন'}</span>
             </button>
             <button
               type="button"
@@ -1103,12 +1396,23 @@ export function ClubFeedView({
             >
               <MessageCircle className="h-4 w-4" />
               <span>
-                {reportChatBusyId === 'preview' ? 'পাঠানো হচ্ছে…' : 'ক্লাব চ্যাটে পাঠান'}
+                {reportChatBusyId === 'preview' ? 'কার্ড তৈরি হচ্ছে…' : 'ক্লাব চ্যাটে পাঠান'}
               </span>
             </button>
           </div>
         </div>
       </BottomSheet>
+
+      {/* Full Report Modal */}
+      <ReportFullViewerModal
+        open={Boolean(viewerModal)}
+        onClose={() => setViewerModal(null)}
+        payload={viewerModal?.payload || null}
+        brand={{
+          clubNameBn: viewerModal?.clubNameBn || clubNameBn,
+          clubLogoUrl: viewerModal?.clubLogoUrl || clubLogoUrl,
+        }}
+      />
     </div>
   );
 }

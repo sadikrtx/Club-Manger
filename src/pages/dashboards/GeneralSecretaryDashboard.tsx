@@ -240,7 +240,7 @@ export function GeneralSecretaryDashboard({
           value={toBanglaDigits(pendingDecisions.length)}
           sublabel={`মোট ${toBanglaDigits(decisions.length)}টি সিদ্ধান্ত`}
           to="/notices/decisions"
-          tone={pendingDecisions.length > 0 ? 'amber' : 'default'}
+          tone="default"
           icon={ClipboardList}
         />
         <DashboardKpiTile
@@ -261,8 +261,8 @@ export function GeneralSecretaryDashboard({
         <div className="space-y-5 lg:col-span-7">
           <DashboardCard title="সিদ্ধান্ত ট্র্যাকার" actionLabel="সব সিদ্ধান্ত" actionTo="/notices/decisions">
             {pendingDecisions.length === 0 ? (
-              <p className="rounded-xl bg-[#F4F7F6] px-4 py-4 text-xs text-[#47635A] dark:bg-emerald-950/40 dark:text-emerald-100/70">
-                কোনো অসমাপ্ত সিদ্ধান্ত নেই। সভার কার্যবিবরণী থেকে নতুন সিদ্ধান্ত যোগ করুন।
+              <p className="rounded-xl bg-[#F4F7F6] px-4 py-3 text-xs text-[#47635A] dark:bg-emerald-950/40 dark:text-emerald-100/70">
+                কোনো অসমাপ্ত সিদ্ধান্ত নেই।
               </p>
             ) : (
               <div className="divide-y divide-[#10231C]/6 dark:divide-emerald-200/10">

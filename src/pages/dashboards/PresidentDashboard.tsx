@@ -19,7 +19,6 @@ import {
   ProgressRing,
   type GroupedDatum,
 } from '../../components/Charts';
-import { SetupChecklistCard, type SetupStepItem } from '../../components/DesignSystem';
 import {
   DashboardCard,
   DashboardKpiTile,
@@ -76,7 +75,6 @@ export function PresidentDashboard({
     chandaSettings,
   } = useFinance();
   const {
-    notices,
     activeNotices,
     unreadNoticeCount,
     meetings,
@@ -165,56 +163,6 @@ export function PresidentDashboard({
     }
     return rows.sort((a, b) => a.meta.localeCompare(b.meta)).slice(0, 5);
   }, [meetings, events, todayIso]);
-
-  // Setup checklist for new clubs (shown only until setup is mostly complete)
-  const setupSteps = useMemo<SetupStepItem[]>(
-    () => [
-      {
-        id: 'club-info',
-        title: 'ক্লাবের পরিচিতি ও ঠিকানা যোগ করুন',
-        hint: 'ক্লাবের নাম, ঠিকানা ও লোগো সেট করুন',
-        done: Boolean(clubProfile?.nameBn && clubProfile?.address),
-        to: '/club',
-      },
-      {
-        id: 'chanda-setup',
-        title: 'মাসিক চাঁদার হার নির্ধারণ করুন',
-        hint: 'মাসিক চাঁদা ও ডিফল্ট তহবিল ঠিক করুন',
-        done: Boolean(chandaSettings && chandaSettings.amount > 0),
-        to: '/finance/chanda',
-      },
-      {
-        id: 'members-add',
-        title: 'প্রথম সদস্য যোগ করুন বা আমন্ত্রণ লিংক শেয়ার করুন',
-        hint: 'কমিটি ও সাধারণ সদস্যদের যুক্ত করুন',
-        done: members.length >= 2,
-        to: '/members?add=1',
-      },
-      {
-        id: 'first-notice',
-        title: 'প্রথম নোটিশ প্রকাশ করুন',
-        hint: 'সদস্যদের জন্য স্বাগত নোটিশ দিন',
-        done: notices.length > 0,
-        to: '/notices?add=1',
-      },
-      {
-        id: 'public-page',
-        title: 'পাবলিক পেজ ও আমন্ত্রণ লিংক চালু করুন',
-        hint: 'নতুন সদস্যরা যেন QR বা লিংকে আবেদন করতে পারেন',
-        done: Boolean(clubProfile?.hasLogo),
-        to: '/public-page',
-      },
-    ],
-    [
-      clubProfile?.nameBn,
-      clubProfile?.address,
-      clubProfile?.hasLogo,
-      chandaSettings,
-      members.length,
-      notices.length,
-    ],
-  );
-  const showSetupChecklist = setupSteps.some((s) => !s.done);
 
   // 'আজ আমার কাজ' real items
   const workItems = useMemo<TodayActionItem[]>(() => {
@@ -367,10 +315,6 @@ export function PresidentDashboard({
         ]}
       />
 
-      {showSetupChecklist && (
-        <SetupChecklistCard steps={setupSteps} heading="ক্লাব সেটআপ চেকলিস্ট" />
-      )}
-
       {/* Primary KPI row */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <DashboardKpiTile
@@ -401,7 +345,7 @@ export function PresidentDashboard({
               : 'আবেদন, খরচ ও সিদ্ধান্ত'
           }
           to={canPresidentApprove ? '/approvals' : '/notices/decisions'}
-          tone={totalPendingQueues > 0 ? 'amber' : 'default'}
+          tone={totalPendingQueues > 0 ? 'emerald' : 'default'}
           icon={ShieldCheck}
         />
         <DashboardKpiTile

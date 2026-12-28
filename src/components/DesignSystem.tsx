@@ -29,46 +29,25 @@ interface EmptyStateProps {
 export function EmptyState({
   icon: Icon,
   title,
-  description,
   ctaLabel,
   onCtaClick,
   ctaTo,
-  templates,
-  templatesLabel = 'দ্রুত শুরু করুন:',
   className = '',
 }: EmptyStateProps) {
   return (
     <div
-      className={`list-card relative flex flex-col items-center justify-center overflow-hidden rounded-[22px] px-6 py-9 text-center sm:py-11 ${className}`}
+      className={`list-card flex flex-wrap items-center justify-between gap-3 rounded-[16px] px-4 py-4 ${className}`}
     >
-      <div className="relative flex h-20 w-20 items-center justify-center">
-        <span
-          className="pointer-events-none absolute inset-0 rounded-[24px] border border-dashed border-[#059669]/25 bg-[#ECFDF5]/60"
-          aria-hidden="true"
-        />
-        <span
-          className="pointer-events-none absolute -right-2 -top-1 h-4 w-4 rounded-full bg-emerald-200/70"
-          aria-hidden="true"
-        />
-        <span
-          className="pointer-events-none absolute -bottom-1 -left-2 h-3 w-3 rounded-full bg-teal-200/80"
-          aria-hidden="true"
-        />
-        <div className="relative flex h-12 w-12 items-center justify-center rounded-2xl bg-white text-[#059669] shadow-sm ring-1 ring-[#059669]/12 dark:bg-[#0D221B]">
-          <Icon className="h-6 w-6" aria-hidden="true" />
-        </div>
+      <div className="flex min-w-0 items-center gap-3">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F3F6F5] text-[#47635A]">
+          <Icon className="h-4.5 w-4.5" aria-hidden="true" />
+        </span>
+        <p className="truncate text-sm font-semibold text-[#10231C]">{title}</p>
       </div>
-
-      <h3 className="mt-4 text-base font-bold text-[#10231C]">{title}</h3>
-      {description && (
-        <p className="mt-1.5 max-w-sm text-sm leading-relaxed text-[#47635A]">
-          {description}
-        </p>
-      )}
       {ctaLabel && ctaTo && (
         <Link
           to={ctaTo}
-          className="tap-scale mt-5 inline-flex min-h-[44px] items-center justify-center rounded-xl bg-[#059669] px-5 text-sm font-semibold text-white hover:bg-[#065F46]"
+          className="tap-scale inline-flex min-h-[38px] shrink-0 items-center justify-center rounded-xl bg-[#065F46] px-4 text-xs font-semibold text-white whitespace-nowrap hover:bg-[#054d39]"
         >
           {ctaLabel}
         </Link>
@@ -77,25 +56,10 @@ export function EmptyState({
         <button
           type="button"
           onClick={onCtaClick}
-          className="tap-scale mt-5 inline-flex min-h-[44px] items-center justify-center rounded-xl bg-[#059669] px-5 text-sm font-semibold text-white hover:bg-[#065F46]"
+          className="tap-scale inline-flex min-h-[38px] shrink-0 items-center justify-center rounded-xl bg-[#065F46] px-4 text-xs font-semibold text-white whitespace-nowrap hover:bg-[#054d39]"
         >
           {ctaLabel}
         </button>
-      )}
-      {templates && templates.length > 0 && (
-        <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-          <span className="text-xs font-medium text-[#47635A]">{templatesLabel}</span>
-          {templates.map((tpl) => (
-            <button
-              key={tpl.id}
-              type="button"
-              onClick={tpl.onClick}
-              className="tap-scale inline-flex min-h-[34px] items-center rounded-xl border border-[#059669]/25 bg-[#ECFDF5] px-3 text-xs font-semibold text-[#065F46] hover:bg-emerald-100"
-            >
-              + {tpl.label}
-            </button>
-          ))}
-        </div>
       )}
     </div>
   );

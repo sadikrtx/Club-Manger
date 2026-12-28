@@ -21,6 +21,7 @@ import {
   MapPin,
   Pencil,
   Phone,
+  Share2,
   Trash2,
   User as UserIcon,
 } from 'lucide-react';
@@ -28,9 +29,12 @@ import { Link, useNavigate } from 'react-router-dom';
 import { formatDateUnified } from '../lib/format';
 import { BottomSheet } from '../components/BottomSheet';
 import { LoginSecuritySection } from '../components/LoginSecuritySection';
+import { MemberSocialLinksList } from '../components/MemberSocialIcons';
+import { MemberSocialLinksFields } from '../components/MemberSocialLinksEditor';
 import { markCleanLogout, useAuth } from '../context/AuthContext';
 import { useOptionalMembers } from '../context/MembersContext';
 import { usePlatform } from '../context/PlatformContext';
+import { usePresence } from '../context/PresenceContext';
 import { resolveEffectiveClubId } from '../lib/clubScope';
 import { db, handleFirestoreError } from '../lib/firebase';
 import { getSaveErrorMessage, normalizeEmail } from '../lib/errors';
@@ -39,10 +43,15 @@ import { normalizeMobile } from '../lib/members';
 import type { RoleChangeHistoryEntry } from '../lib/roleGovernance';
 import { ROLE_META, isClubRole } from '../lib/roles';
 import {
+  resolveMemberSocialLinks,
+  validateSocialLinksInput,
+} from '../lib/socialLinks';
+import {
   BLOOD_GROUPS,
   type BloodGroup,
   ClubRole,
   FIELD_LIMITS,
+  type MemberSocialLinks,
   OperationType,
 } from '../types/club';
 import { BanglaDateInput } from '../components/BanglaDateInput';
@@ -55,6 +64,7 @@ export function UserProfilePage({ onToast }: UserProfilePageProps) {
   const navigate = useNavigate();
   const { firebaseUser, profile, avatarUrl, logout } = useAuth();
   const { activeClubId } = usePlatform();
+  const { showOnlineStatus, setShowOnlineStatus } = usePresence();
   const membersCtx = useOptionalMembers();
   const members = membersCtx?.members ?? [];
   const [myRoleHistory, setMyRoleHistory] = useState<RoleChangeHistoryEntry[]>([]);
@@ -74,6 +84,13 @@ export function UserProfilePage({ onToast }: UserProfilePageProps) {
   const [formError, setFormError] = useState<string | null>(null);
   const [imgBroken, setImgBroken] = useState(false);
   const [logoutBusy, setLogoutBusy] = useState(false);
+  const [presenceBusy, setPresenceBusy] = useState(false);
+  const [socialModalOpen, setSocialModalOpen] = useState(false);
+  const [socialDraft, setSocialDraft] = useState<MemberSocialLinks>({});
+  const [socialErrors, setSocialErrors] = useState<
+    Partial<Record<'whatsapp' | 'facebook' | 'instagram' | 'other', string>>
+  >({});
+  const [socialSaving, setSocialSaving] = useState(false);
 
   const currentClubId = resolveEffectiveClubId(activeClubId);
   useEffect(() => {
@@ -135,6 +152,42 @@ export function UserProfilePage({ onToast }: UserProfilePageProps) {
   const linkedMember = myEmail
     ? members.find((m) => normalizeEmail(m.email) === myEmail)
     : undefined;
+  const linkedSocialItems = linkedMember
+    ? resolveMemberSocialLinks(linkedMember.socialLinks, true)
+    : [];
+
+  const openSocialEditor = () => {
+    if (!linkedMember) return;
+    setSocialDraft({
+      whatsapp: linkedMember.socialLinks?.whatsapp || '',
+      showWhatsapp: linkedMember.socialLinks?.showWhatsapp !== false,
+      facebook: linkedMember.socialLinks?.facebook || '',
+      showFacebook: linkedMember.socialLinks?.showFacebook !== false,
+      instagram: linkedMember.socialLinks?.instagram || '',
+      showInstagram: linkedMember.socialLinks?.showInstagram !== false,
+      other: linkedMember.socialLinks?.other || '',
+      showOther: linkedMember.socialLinks?.showOther !== false,
+    });
+    setSocialErrors({});
+    setSocialModalOpen(true);
+  };
+
+  const handleSaveSocialLinks = async () => {
+    if (!linkedMember || !membersCtx) return;
+    const errs = validateSocialLinksInput(socialDraft);
+    setSocialErrors(errs);
+    if (Object.keys(errs).length > 0) return;
+    setSocialSaving(true);
+    try {
+      await membersCtx.updateMemberSocialLinks(linkedMember, socialDraft);
+      setSocialModalOpen(false);
+      onToast('success', 'সোশ্যাল ও যোগাযোগ লিংক সংরক্ষিত হয়েছে।');
+    } catch (err) {
+      onToast('error', getSaveErrorMessage(err));
+    } finally {
+      setSocialSaving(false);
+    }
+  };
 
   const handleLogoutClick = async () => {
     setLogoutBusy(true);
@@ -519,6 +572,31 @@ export function UserProfilePage({ onToast }: UserProfilePageProps) {
         </article>
       </section>
 
+      {/* Social & Contact Links */}
+      {linkedMember && (
+        <section className="list-card rounded-[24px] p-5 space-y-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-emerald-100 text-[#065F46]">
+                <Share2 className="h-5 w-5" />
+              </div>
+              <h2 className="truncate text-base font-bold text-[#10231C]">সোশ্যাল ও যোগাযোগ লিংক</h2>
+            </div>
+            <button
+              type="button"
+              onClick={openSocialEditor}
+              className="tap-scale inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl border border-[#059669]/25 bg-[#ECFDF5] px-3.5 text-xs font-bold text-[#065F46] hover:bg-emerald-100"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+              <span>{linkedSocialItems.length > 0 ? 'সম্পাদনা / লুকান' : 'লিংক যোগ করুন'}</span>
+            </button>
+          </div>
+          {linkedSocialItems.length > 0 ? (
+            <MemberSocialLinksList socialLinks={linkedMember.socialLinks} includeHidden />
+          ) : null}
+        </section>
+      )}
+
       {/* My Role History */}
       <section className="list-card rounded-[24px] p-5 space-y-3">
         <div className="flex items-center justify-between gap-2">
@@ -589,6 +667,47 @@ export function UserProfilePage({ onToast }: UserProfilePageProps) {
 
       {/* Login & Security (linking, password, Gmail transfer, verification) */}
       <LoginSecuritySection onToast={onToast} />
+
+      {/* Online Status Privacy Toggle */}
+      <section className="list-card flex items-center justify-between gap-4 rounded-[22px] px-5 py-4">
+        <div className="flex items-center gap-2.5">
+          <span
+            className={`h-2.5 w-2.5 shrink-0 rounded-full ${
+              showOnlineStatus ? 'bg-emerald-500' : 'bg-slate-300'
+            }`}
+            aria-hidden="true"
+          />
+          <span className="text-sm font-bold text-[#10231C]">অনলাইন অবস্থা দেখান</span>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={showOnlineStatus}
+          aria-label="অনলাইন অবস্থা দেখান"
+          disabled={presenceBusy}
+          onClick={() => {
+            setPresenceBusy(true);
+            void setShowOnlineStatus(!showOnlineStatus)
+              .then(() => {
+                onToast(
+                  'success',
+                  !showOnlineStatus ? 'অনলাইন অবস্থা এখন দেখা যাবে।' : 'অনলাইন অবস্থা লুকানো হয়েছে।',
+                );
+              })
+              .catch(() => onToast('error', 'পরিবর্তন সংরক্ষণ করা যায়নি।'))
+              .finally(() => setPresenceBusy(false));
+          }}
+          className={`relative inline-flex h-8 w-14 shrink-0 items-center rounded-full transition-colors disabled:opacity-60 ${
+            showOnlineStatus ? 'bg-[#059669]' : 'bg-slate-300 dark:bg-slate-700'
+          }`}
+        >
+          <span
+            className={`inline-block h-6 w-6 transform rounded-full bg-white shadow transition-transform ${
+              showOnlineStatus ? 'translate-x-7' : 'translate-x-1'
+            }`}
+          />
+        </button>
+      </section>
 
       {/* Logout */}
       <section>
@@ -795,6 +914,46 @@ export function UserProfilePage({ onToast }: UserProfilePageProps) {
           </div>
         </form>
       </BottomSheet>
+
+      {linkedMember && (
+        <BottomSheet
+          open={socialModalOpen}
+          onClose={() => {
+            if (!socialSaving) setSocialModalOpen(false);
+          }}
+          title="সোশ্যাল ও যোগাযোগ লিংক"
+          footer={
+            <div className="grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                disabled={socialSaving}
+                onClick={() => setSocialModalOpen(false)}
+                className="tap-scale min-h-[48px] rounded-2xl border border-[#10231C]/15 bg-white px-4 text-sm font-semibold text-[#47635A]"
+              >
+                বাতিল
+              </button>
+              <button
+                type="button"
+                disabled={socialSaving}
+                onClick={() => void handleSaveSocialLinks()}
+                className="tap-scale min-h-[48px] rounded-2xl bg-[#059669] px-4 text-sm font-bold text-white hover:bg-[#065F46] disabled:opacity-60"
+              >
+                {socialSaving ? 'সংরক্ষণ হচ্ছে…' : 'সংরক্ষণ করুন'}
+              </button>
+            </div>
+          }
+        >
+          <MemberSocialLinksFields
+            value={socialDraft}
+            onChange={(next) => {
+              setSocialDraft(next);
+              setSocialErrors({});
+            }}
+            errors={socialErrors}
+            disabled={socialSaving}
+          />
+        </BottomSheet>
+      )}
     </div>
   );
 }

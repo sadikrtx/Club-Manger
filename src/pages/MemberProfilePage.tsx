@@ -38,6 +38,8 @@ import { useInventory } from '../context/InventoryContext';
 import { useMembers } from '../context/MembersContext';
 import { useNoticeMeeting } from '../context/NoticeMeetingContext';
 import { usePlatform } from '../context/PlatformContext';
+import { usePresence } from '../context/PresenceContext';
+import { PresenceDot } from '../components/PresenceDot';
 import { useSocial } from '../context/SocialContext';
 import { resolveEffectiveClubId } from '../lib/clubScope';
 import { getOverdueDays } from '../types/inventory';
@@ -94,6 +96,7 @@ export function MemberProfilePage({ onToast }: MemberProfilePageProps) {
   const { getMemberAwards } = useGallery();
   const { isCommittee, myMemberRecord } = useCardApplication();
   const { activeClubId } = usePlatform();
+  const { getMemberPresence } = usePresence();
   const effectiveClubId = resolveEffectiveClubId(activeClubId);
 
   const [editOpen, setEditOpen] = useState(false);
@@ -347,42 +350,65 @@ export function MemberProfilePage({ onToast }: MemberProfilePageProps) {
       <section className="glass-surface overflow-hidden rounded-[24px]">
         <div className="bg-gradient-to-br from-[#065F46] to-[#059669] px-5 pb-6 pt-7 text-center text-white">
           <div className="flex flex-col items-center">
-            <MemberAvatar
-              photoUrl={photoUrl}
-              name={member.name}
-              size="xl"
-              tintClass="bg-white/20 text-white"
-            />
+            {(() => {
+              const mp = getMemberPresence({ memberId: member.id });
+              return (
+                <>
+                  <MemberAvatar
+                    photoUrl={photoUrl}
+                    name={member.name}
+                    size="xl"
+                    tintClass="bg-white/20 text-white"
+                    presenceStatus={mp.online ? 'online' : 'offline'}
+                  />
 
-            <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-              <h1 className="break-words text-2xl font-bold leading-snug">
-                {member.name}
-              </h1>
-              {birthdayToday && (
-                <span title="আজ জন্মদিন" aria-label="আজ জন্মদিন" className="text-2xl">
-                  🎂
-                </span>
-              )}
-            </div>
+                  <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                    <h1 className="break-words text-2xl font-bold leading-snug">
+                      {member.name}
+                    </h1>
+                    {birthdayToday && (
+                      <span title="আজ জন্মদিন" aria-label="আজ জন্মদিন" className="text-2xl">
+                        🎂
+                      </span>
+                    )}
+                  </div>
 
-            <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3.5 py-1 text-sm font-semibold text-white">
-                <RoleIcon className="h-4 w-4 shrink-0" />
-                <span>{roleMeta.label}</span>
-              </span>
-              <span className="inline-flex items-center rounded-full bg-white/18 px-3 py-1 text-sm font-semibold tabular-nums text-white">
-                {member.memberNumber}
-              </span>
-              <span
-                className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-bold ${
-                  isActive
-                    ? 'bg-emerald-100 text-emerald-800'
-                    : 'bg-slate-200 text-slate-800'
-                }`}
-              >
-                {isActive ? 'সক্রিয়' : 'নিষ্ক্রিয়'}
-              </span>
-            </div>
+                  <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3.5 py-1 text-sm font-semibold text-white">
+                      <RoleIcon className="h-4 w-4 shrink-0" />
+                      <span>{roleMeta.label}</span>
+                    </span>
+                    <span className="inline-flex items-center rounded-full bg-white/18 px-3 py-1 text-sm font-semibold tabular-nums text-white">
+                      {member.memberNumber}
+                    </span>
+                    <span
+                      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${
+                        mp.online
+                          ? 'bg-emerald-100 text-emerald-900'
+                          : 'bg-white/18 text-white/90'
+                      }`}
+                    >
+                      <PresenceDot online={mp.online} size="xs" />
+                      <span>{mp.online ? 'অনলাইন' : 'অফলাইন'}</span>
+                    </span>
+                    <span
+                      className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-bold ${
+                        isActive
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : 'bg-slate-200 text-slate-800'
+                      }`}
+                    >
+                      {isActive ? 'সক্রিয়' : 'নিষ্ক্রিয়'}
+                    </span>
+                  </div>
+                  {!mp.online && mp.lastActiveLabel && (
+                    <p className="mt-2 text-xs font-medium text-emerald-100">
+                      শেষ সক্রিয়: {mp.lastActiveLabel}
+                    </p>
+                  )}
+                </>
+              );
+            })()}
 
             {canManage && (
               <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">

@@ -256,29 +256,29 @@ export function ClubProfilePage({ onToast }: ClubProfilePageProps) {
   return (
     <div className="space-y-5 lg:grid lg:grid-cols-[360px_1fr] lg:items-start lg:gap-5 lg:space-y-0">
       {/* Hero Club Card */}
-      <section className="glass-surface overflow-hidden rounded-[24px] lg:sticky lg:top-20">
-        <div className="bg-gradient-to-br from-[#065F46] to-[#059669] px-5 pb-6 pt-7 text-center text-white sm:px-6">
+      <section className="rounded-2xl border border-[#10231C]/10 bg-white lg:sticky lg:top-20">
+        <div className="px-5 pb-6 pt-6 text-center sm:px-6">
           <div className="flex flex-col items-center">
             <BrandMark logoUrl={clubLogoUrl} monogram={deriveClubMonogram(saved.nameEn, saved.nameBn)} size="xl" />
-            <h1 className="mt-4 text-2xl font-bold leading-snug break-words">
+            <h1 className="mt-4 text-xl font-bold leading-snug text-[#10231C] break-words">
               {saved.nameBn || OFFICIAL_CLUB_NAME_BN}
             </h1>
-            <p className="mt-1 text-sm font-medium text-emerald-100 break-words">
+            <p className="mt-0.5 text-sm font-medium text-[#47635A] break-words">
               {saved.nameEn || OFFICIAL_CLUB_NAME_EN}
             </p>
-            <div className="mt-3 flex flex-wrap items-center justify-center gap-2 text-xs font-semibold text-white/95">
-              <span className="rounded-full bg-white/18 px-3 py-1 tabular-nums">
+            <div className="mt-3 flex flex-wrap items-center justify-center gap-2 text-xs font-semibold text-[#065F46]">
+              <span className="rounded-md bg-[#F3F6F5] px-2.5 py-1 tabular-nums">
                 মোট সদস্য: {formatCount(activeMemberCount, 'bn')} জন
               </span>
               {saved.foundedDate && (
-                <span className="rounded-full bg-white/18 px-3 py-1">
+                <span className="rounded-md bg-[#F3F6F5] px-2.5 py-1">
                   প্রতিষ্ঠা: {toBanglaDigits(saved.foundedDate)}
                 </span>
               )}
             </div>
 
             {isPresident && (
-              <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
                 <input
                   ref={quickLogoInputRef}
                   type="file"
@@ -290,33 +290,33 @@ export function ClubProfilePage({ onToast }: ClubProfilePageProps) {
                   type="button"
                   onClick={() => quickLogoInputRef.current?.click()}
                   disabled={logoBusy}
-                  className="tap-scale inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-white/18 px-4 text-sm font-semibold text-white hover:bg-white/26 disabled:opacity-60"
+                  className="tap-scale inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-[#10231C]/12 bg-white px-3.5 text-xs font-bold text-[#10231C] hover:bg-[#F3F6F5] disabled:opacity-60"
                 >
-                  <Camera className="h-4 w-4 shrink-0" />
+                  <Camera className="h-4 w-4 shrink-0 text-[#065F46]" />
                   <span>
                     {logoBusy
                       ? 'লোগো সংরক্ষণ হচ্ছে…'
                       : hasSavedLogo
-                        ? 'লোগো পরিবর্তন করুন'
-                        : 'লোগো আপলোড করুন'}
+                        ? 'লোগো পরিবর্তন'
+                        : 'লোগো আপলোড'}
                   </span>
                 </button>
 
                 <button
                   type="button"
                   onClick={openEditor}
-                  className="tap-scale inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-white px-4 text-sm font-bold text-[#065F46] shadow-sm hover:bg-emerald-50"
+                  className="tap-scale inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-[#059669] px-3.5 text-xs font-bold text-white hover:bg-[#065F46]"
                 >
                   <Pencil className="h-4 w-4 shrink-0" />
-                  <span>তথ্য সম্পাদনা করুন</span>
+                  <span>তথ্য সম্পাদনা</span>
                 </button>
               </div>
             )}
 
             {isPresident && hasSavedLogo && (
-              <p className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-emerald-100">
-                <CheckCircle2 className="h-4 w-4 shrink-0" />
-                <span>ক্লাবের লোগো আপলোড করা আছে</span>
+              <p className="mt-2.5 inline-flex items-center gap-1 text-xs font-medium text-[#065F46]">
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                <span>লোগো সংরক্ষিত</span>
               </p>
             )}
           </div>
@@ -366,8 +366,8 @@ export function ClubProfilePage({ onToast }: ClubProfilePageProps) {
               {saved.about ? saved.about : 'ক্লাবের বিবরণ এখনো যুক্ত করা হয়নি।'}
             </p>
             {saved.bkashNumber && (
-              <p className="mt-3 rounded-xl bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-800">
-                ক্লাবের bKash নম্বর: <span className="tabular-nums">{toBanglaDigits(saved.bkashNumber)}</span>
+              <p className="mt-3 rounded-xl bg-[#F3F6F5] px-3 py-2 text-sm font-semibold text-[#10231C]">
+                bKash নম্বর: <span className="tabular-nums text-[#065F46]">{toBanglaDigits(saved.bkashNumber)}</span>
               </p>
             )}
           </div>
@@ -376,7 +376,7 @@ export function ClubProfilePage({ onToast }: ClubProfilePageProps) {
 
       <Link
         to="/club/summary"
-        className="tap-scale flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl border border-amber-300 bg-amber-50 px-4 text-sm font-bold text-amber-900 hover:bg-amber-100/70"
+        className="tap-scale flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl border border-[#10231C]/12 bg-white px-4 text-sm font-bold text-[#065F46] hover:bg-[#ECFDF5]"
       >
         <Sparkles className="h-4 w-4" />
         <span>আমাদের ক্লাব সারাংশ দেখুন</span>
@@ -389,7 +389,6 @@ export function ClubProfilePage({ onToast }: ClubProfilePageProps) {
         size="lg"
         onClose={closeEditor}
         title="ক্লাব প্রোফাইল সম্পাদনা"
-        subtitle="সংরক্ষিত তথ্য পরিবর্তন করে সংরক্ষণ করুন।"
         footer={
           <div className="grid grid-cols-2 gap-3">
             <button

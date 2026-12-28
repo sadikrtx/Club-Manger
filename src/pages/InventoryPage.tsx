@@ -11,7 +11,6 @@ import {
   Plus,
   Search,
   ShoppingBag,
-  Trophy,
   User,
 } from 'lucide-react';
 import { ItemFormSheet } from '../components/InventoryFormSheets';
@@ -29,14 +28,6 @@ import {
 interface InventoryPageProps {
   onToast: (type: 'success' | 'error', text: string) => void;
 }
-
-const SPORTS_TABS = [
-  { label: 'আসন্ন ম্যাচ', to: '/sports', active: false },
-  { label: 'ফলাফল', to: '/sports/results', active: false },
-  { label: 'খেলোয়াড়', to: '/sports/players', active: false },
-  { label: 'দল', to: '/sports/teams', active: false },
-  { label: 'জিনিসপত্র', to: '/sports/inventory', active: true },
-];
 
 const FILTER_CHIPS = [
   { key: 'all', label: 'সব' },
@@ -138,204 +129,152 @@ export function InventoryPage({ onToast }: InventoryPageProps) {
 
   return (
     <div className="space-y-4">
-      {/* Header + Add */}
-      <div className="glass-surface flex items-center justify-between gap-3 rounded-[22px] p-4">
-        <div className="flex min-w-0 items-center gap-3">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-600">
-            <Trophy className="h-5 w-5" />
+      {/* Inventory Sub-navigation & Primary Action */}
+      <section className="list-card rounded-[18px] p-3.5 sm:p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="inline-flex flex-wrap gap-1 rounded-xl bg-[#F3F6F5] p-1">
+            <span className="inline-flex min-h-[38px] items-center rounded-lg bg-white px-3.5 text-xs font-semibold text-[#10231C] shadow-xs whitespace-nowrap sm:text-sm">
+              সব জিনিস ({toBanglaDigits(summary.itemTypes)})
+            </span>
+            <Link
+              to="/sports/inventory/issues"
+              className="tap-scale inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold text-[#47635A] whitespace-nowrap transition-colors hover:text-[#10231C] sm:text-sm"
+            >
+              <ClipboardList className="h-3.5 w-3.5" />
+              <span>বাইরে আছে ({toBanglaDigits(summary.outQty)})</span>
+            </Link>
+            <Link
+              to="/sports/inventory/buy"
+              className="tap-scale inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold text-[#47635A] whitespace-nowrap transition-colors hover:text-[#10231C] sm:text-sm"
+            >
+              <ShoppingBag className="h-3.5 w-3.5" />
+              <span>কিনতে হবে ({toBanglaDigits(lowStockItems.length)})</span>
+            </Link>
           </div>
-          <div className="min-w-0">
-            <h1 className="truncate text-lg font-bold text-[#10231C]">ইনভেন্টরি / জিনিসপত্র</h1>
-            <p className="truncate text-xs text-[#47635A]">
-              মজুদ, নেওয়া–ফেরত, কেনাকাটা ও মেরামতের হিসাব
+
+          {canEditInventory && (
+            <button
+              type="button"
+              onClick={() => setAddOpen(true)}
+              className="tap-scale inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl bg-[#065F46] px-4 text-sm font-semibold text-white whitespace-nowrap hover:bg-[#054d39]"
+            >
+              <Plus className="h-4 w-4" />
+              <span>নতুন জিনিস</span>
+            </button>
+          )}
+        </div>
+
+        {/* Clean White Stat Strip (matches Members/Finance style) */}
+        <div className="mt-3.5 grid grid-cols-2 divide-y divide-[#10231C]/8 border-t border-[#10231C]/8 pt-3 sm:grid-cols-5 sm:divide-x sm:divide-y-0">
+          <div className="pb-2.5 sm:pb-0 sm:pr-3">
+            <p className="text-[11px] font-medium text-[#47635A]">মোট ধরন</p>
+            <p className="mt-0.5 text-lg font-bold tabular-nums text-[#10231C]">
+              {toBanglaDigits(summary.itemTypes)}
+            </p>
+          </div>
+          <div className="pb-2.5 pl-3 sm:pb-0 sm:px-3">
+            <p className="text-[11px] font-medium text-[#47635A]">মোট সংখ্যা</p>
+            <p className="mt-0.5 text-lg font-bold tabular-nums text-[#10231C]">
+              {toBanglaDigits(summary.totalQty)}
+            </p>
+          </div>
+          <div className="py-2.5 sm:py-0 sm:px-3">
+            <p className="text-[11px] font-medium text-[#47635A]">বাইরে আছে</p>
+            <p className="mt-0.5 text-lg font-bold tabular-nums text-[#10231C]">
+              {toBanglaDigits(summary.outQty)}
+            </p>
+          </div>
+          <div className="py-2.5 pl-3 sm:py-0 sm:px-3">
+            <p className="text-[11px] font-medium text-[#47635A]">মেরামত দরকার</p>
+            <p className={`mt-0.5 text-lg font-bold tabular-nums ${summary.repairQty > 0 ? 'text-amber-700' : 'text-[#10231C]'}`}>
+              {toBanglaDigits(summary.repairQty)}
+            </p>
+          </div>
+          <div className="col-span-2 pt-2.5 sm:col-span-1 sm:pt-0 sm:pl-3">
+            <p className="text-[11px] font-medium text-[#47635A]">মেয়াদ পেরিয়েছে</p>
+            <p className={`mt-0.5 text-lg font-bold tabular-nums ${summary.overdueCount > 0 ? 'text-rose-700' : 'text-[#10231C]'}`}>
+              {toBanglaDigits(summary.overdueCount)}
             </p>
           </div>
         </div>
-        {canEditInventory && (
-          <button
-            type="button"
-            onClick={() => setAddOpen(true)}
-            className="tap-scale inline-flex min-h-[48px] shrink-0 items-center gap-1.5 rounded-full bg-[#059669] px-4 text-sm font-bold text-white shadow-md shadow-[#059669]/20 hover:bg-[#065F46]"
-          >
-            <Plus className="h-4 w-4" />
-            <span>জিনিস</span>
-          </button>
-        )}
-      </div>
-
-      {/* Sports Segment Navigation */}
-      <div className="flex flex-wrap gap-2">
-        {SPORTS_TABS.map((t) => (
-          <Link
-            key={t.to}
-            to={t.to}
-            className={`tap-scale inline-flex min-h-[48px] items-center rounded-full px-4 text-sm font-bold transition-colors ${
-              t.active
-                ? 'bg-[#059669] text-white shadow-sm shadow-[#059669]/20'
-                : 'border border-white bg-white/85 text-[#47635A] hover:text-[#10231C]'
-            }`}
-          >
-            {t.label}
-          </Link>
-        ))}
-      </div>
-
-      {/* Top Glass Summary Card (real numbers only) */}
-      <section className="glass-surface overflow-hidden rounded-[24px]">
-        <div className="bg-gradient-to-br from-[#065F46] via-[#059669] to-[#0D9488] p-4 text-white sm:p-5">
-          <div className="grid grid-cols-3 gap-2">
-            <div className="rounded-2xl bg-white/15 px-3 py-2.5 text-center">
-              <p className="text-[11px] font-medium text-emerald-100">মোট জিনিস</p>
-              <p className="mt-0.5 text-xl font-bold tabular-nums">{summary.itemTypes}</p>
-            </div>
-            <div className="rounded-2xl bg-white/15 px-3 py-2.5 text-center">
-              <p className="text-[11px] font-medium text-emerald-100">মোট সংখ্যা</p>
-              <p className="mt-0.5 text-xl font-bold tabular-nums">{summary.totalQty}</p>
-            </div>
-            <div className="rounded-2xl bg-white/15 px-3 py-2.5 text-center">
-              <p className="text-[11px] font-medium text-emerald-100">বাইরে গেছে</p>
-              <p className="mt-0.5 text-xl font-bold tabular-nums">{summary.outQty}</p>
-            </div>
-          </div>
-
-          <div className="mt-2 grid grid-cols-2 gap-2">
-            <div className="flex items-center justify-between rounded-2xl bg-white/15 px-3 py-2 text-xs font-semibold">
-              <span className="text-emerald-50">মেরামত দরকার</span>
-              <span className="text-sm font-bold tabular-nums">{summary.repairQty}</span>
-            </div>
-            <div
-              className={`flex items-center justify-between rounded-2xl px-3 py-2 text-xs font-semibold ${
-                summary.overdueCount > 0 ? 'bg-rose-700/80 text-white' : 'bg-white/15 text-emerald-50'
-              }`}
-            >
-              <span>মেয়াদ পেরিয়েছে</span>
-              <span className="text-sm font-bold tabular-nums">{summary.overdueCount}</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Sub-route Action Links */}
-        <div className="grid grid-cols-2 divide-x divide-[#10231C]/8 bg-white/80">
-          <Link
-            to="/sports/inventory/issues"
-            className="tap-scale flex min-h-[54px] items-center justify-between gap-2 px-4 py-2 hover:bg-emerald-50/70"
-          >
-            <span className="flex items-center gap-2 text-sm font-bold text-[#10231C]">
-              <ClipboardList className="h-4 w-4 text-emerald-600" />
-              <span>বাইরে আছে</span>
-            </span>
-            <span
-              className={`rounded-full px-2 py-0.5 text-xs font-bold tabular-nums ${
-                summary.overdueCount > 0
-                  ? 'bg-rose-100 text-rose-800'
-                  : 'bg-emerald-100 text-emerald-800'
-              }`}
-            >
-              {summary.outQty}
-            </span>
-          </Link>
-          <Link
-            to="/sports/inventory/buy"
-            className="tap-scale flex min-h-[54px] items-center justify-between gap-2 px-4 py-2 hover:bg-emerald-50/70"
-          >
-            <span className="flex items-center gap-2 text-sm font-bold text-[#10231C]">
-              <ShoppingBag className="h-4 w-4 text-emerald-600" />
-              <span>কিনতে হবে</span>
-            </span>
-            <span
-              className={`rounded-full px-2 py-0.5 text-xs font-bold tabular-nums ${
-                lowStockItems.length > 0
-                  ? 'bg-amber-100 text-amber-900'
-                  : 'bg-slate-100 text-slate-600'
-              }`}
-            >
-              {lowStockItems.length}
-            </span>
-          </Link>
-        </div>
       </section>
 
-      {/* Filter Chips */}
-      <div className="flex flex-wrap gap-2">
-        {FILTER_CHIPS.map((c) => {
-          const active = filter === c.key;
-          return (
-            <button
-              key={c.key}
-              type="button"
-              onClick={() => updateParam('cat', c.key)}
-              className={`tap-scale min-h-[48px] rounded-full px-4 text-xs font-bold transition-colors ${
-                active
-                  ? 'bg-[#065F46] text-white'
-                  : 'border border-white bg-white/90 text-[#47635A] hover:text-[#10231C]'
-              }`}
-            >
-              {c.label}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Search & Sort Row */}
-      <div className="flex items-center gap-2">
-        <div className="list-card flex min-h-[48px] flex-1 items-center gap-2 rounded-full px-4">
-          <Search className="h-4 w-4 shrink-0 text-emerald-600" />
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => updateParam('q', e.target.value)}
-            placeholder="জিনিসের নাম বা জায়গা খুঁজুন…"
-            className="w-full min-w-0 bg-transparent text-sm text-[#10231C] placeholder:text-[#47635A]/65 focus:outline-none"
-          />
-        </div>
-        <button
-          type="button"
-          onClick={() => updateParam('sort', sort === 'name' ? 'recent' : 'name')}
-          className="list-card tap-scale min-h-[48px] shrink-0 rounded-full px-3.5 text-xs font-bold text-[#10231C]"
-        >
-          {sort === 'name' ? 'নাম অনুযায়ী' : 'সাম্প্রতিক'}
-        </button>
-      </div>
-
-      {canEditInventory && items.some((it) => it.archived) && (
-        <div className="flex justify-end">
+      {/* Search, Sort & Category Controls */}
+      <div className="space-y-2.5">
+        <div className="flex items-center gap-2">
+          <div className="list-card flex min-h-[44px] flex-1 items-center gap-2 rounded-xl px-3.5">
+            <Search className="h-4 w-4 shrink-0 text-[#47635A]" />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => updateParam('q', e.target.value)}
+              placeholder="জিনিসের নাম বা জায়গা খুঁজুন…"
+              className="w-full min-w-0 bg-transparent text-sm text-[#10231C] placeholder:text-[#47635A]/65 focus:outline-none"
+            />
+          </div>
           <button
             type="button"
-            onClick={() => updateParam('archived', showArchived ? '' : '1')}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-white bg-white/85 px-3 text-xs font-semibold text-[#47635A]"
+            onClick={() => updateParam('sort', sort === 'name' ? 'recent' : 'name')}
+            className="list-card tap-scale min-h-[44px] shrink-0 rounded-xl px-3.5 text-xs font-semibold text-[#10231C] whitespace-nowrap"
           >
-            <Archive className="h-3.5 w-3.5" />
-            <span>{showArchived ? 'সংরক্ষিত লুকান' : 'সংরক্ষিত জিনিস দেখুন'}</span>
+            {sort === 'name' ? 'নাম অনুযায়ী' : 'সাম্প্রতিক'}
           </button>
+          {canEditInventory && items.some((it) => it.archived) && (
+            <button
+              type="button"
+              onClick={() => updateParam('archived', showArchived ? '' : '1')}
+              className="list-card tap-scale inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl px-3 text-xs font-semibold text-[#47635A] whitespace-nowrap"
+            >
+              <Archive className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">{showArchived ? 'সংরক্ষিত লুকান' : 'সংরক্ষিত'}</span>
+            </button>
+          )}
         </div>
-      )}
+
+        <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5 no-scrollbar">
+          {FILTER_CHIPS.map((c) => {
+            const active = filter === c.key;
+            return (
+              <button
+                key={c.key}
+                type="button"
+                onClick={() => updateParam('cat', c.key)}
+                className={`tap-scale min-h-[38px] shrink-0 rounded-lg px-3 text-xs font-semibold whitespace-nowrap transition-colors ${
+                  active
+                    ? 'bg-[#065F46] text-white'
+                    : 'border border-[#10231C]/10 bg-white text-[#47635A] hover:text-[#10231C]'
+                }`}
+              >
+                {c.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
 
       {/* Photo Card Grid */}
       {loading ? (
         <SkeletonCards count={6} />
       ) : filteredItems.length === 0 ? (
-        <div className="list-card rounded-[22px] p-8 text-center">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
-            <Package className="h-6 w-6" />
+        <div className="list-card flex flex-wrap items-center justify-between gap-3 rounded-[16px] px-4 py-4">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F3F6F5] text-[#47635A]">
+              <Package className="h-4.5 w-4.5" />
+            </span>
+            <p className="truncate text-sm font-semibold text-[#10231C]">
+              {items.length === 0
+                ? 'এখনো কোনো জিনিসপত্র যুক্ত হয়নি'
+                : 'এই ফিল্টারে কোনো জিনিস নেই'}
+            </p>
           </div>
-          <p className="mt-3 text-base font-bold text-[#10231C]">
-            {items.length === 0
-              ? 'এখনো কোনো জিনিসপত্র যুক্ত হয়নি'
-              : 'এই ফিল্টারে কোনো জিনিস পাওয়া যায়নি'}
-          </p>
-          <p className="mt-1 text-xs text-[#47635A]">
-            {canEditInventory && items.length === 0
-              ? 'প্রথম জিনিস যোগ করতে নিচের বাটনে ট্যাপ করুন।'
-              : 'অন্য ফিল্টার বেছে নিন বা সার্চ পরিষ্কার করুন।'}
-          </p>
           {canEditInventory && items.length === 0 && (
             <button
               type="button"
               onClick={() => setAddOpen(true)}
-              className="tap-scale mt-4 inline-flex min-h-[48px] items-center gap-1.5 rounded-full bg-emerald-600 px-5 text-sm font-bold text-white shadow-sm"
+              className="tap-scale inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-xl bg-[#065F46] px-4 text-xs font-semibold text-white whitespace-nowrap hover:bg-[#054d39]"
             >
               <Plus className="h-4 w-4" />
-              <span>নতুন জিনিস যোগ করুন</span>
+              <span>নতুন জিনিস</span>
             </button>
           )}
         </div>
@@ -360,34 +299,34 @@ export function InventoryPage({ onToast }: InventoryPageProps) {
               <Link
                 key={it.id}
                 to={`/sports/inventory/${it.id}`}
-                className={`group flex flex-col overflow-hidden rounded-[22px] border border-[#10231C]/10 bg-white shadow-sm transition-all hover:-translate-y-0.5 hover:border-[#059669]/30 hover:shadow-md ${
+                className={`group flex flex-col overflow-hidden rounded-[16px] border border-[#10231C]/10 bg-white transition-colors hover:border-[#059669]/40 ${
                   it.archived ? 'opacity-65' : ''
                 }`}
               >
                 {/* Photo / Category Banner */}
-                <div className="relative aspect-[16/10] w-full overflow-hidden bg-gradient-to-br from-[#ECFDF5] via-[#D1FAE5] to-[#CCFBF1]">
+                <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#F3F6F5]">
                   {thumb ? (
                     <img
                       src={thumb}
                       alt={it.name}
                       loading="lazy"
                       decoding="async"
-                      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                      className="h-full w-full object-cover"
                     />
                   ) : (
-                    <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 text-[#065F46]/70">
-                      <Package className="h-10 w-10" />
+                    <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 text-[#47635A]">
+                      <Package className="h-9 w-9 text-[#065F46]/60" />
                       <span className="text-[11px] font-bold">{it.category}</span>
                     </div>
                   )}
 
                   {/* Top-left category & archive */}
                   <div className="absolute left-2.5 top-2.5 flex flex-wrap gap-1">
-                    <span className="rounded-lg bg-white/92 px-2 py-0.5 text-[10px] font-bold text-[#065F46] shadow-sm backdrop-blur-sm">
+                    <span className="rounded-md bg-white/95 px-2 py-0.5 text-[10px] font-bold text-[#10231C] border border-[#10231C]/10">
                       {it.category}
                     </span>
                     {it.archived && (
-                      <span className="rounded-lg bg-slate-800/85 px-2 py-0.5 text-[10px] font-bold text-white">
+                      <span className="rounded-md bg-slate-800/85 px-2 py-0.5 text-[10px] font-bold text-white">
                         সংরক্ষিত
                       </span>
                     )}
@@ -396,18 +335,18 @@ export function InventoryPage({ onToast }: InventoryPageProps) {
                   {/* Top-right status badges */}
                   <div className="absolute right-2.5 top-2.5 flex flex-col items-end gap-1">
                     <span
-                      className={`rounded-lg px-2 py-0.5 text-[10px] font-bold shadow-sm ${cond.badgeBg} ${cond.badgeText}`}
+                      className={`rounded-md px-2 py-0.5 text-[10px] font-bold ${cond.badgeBg} ${cond.badgeText}`}
                     >
                       {cond.label}
                     </span>
                     {lowStock && (
-                      <span className="inline-flex items-center gap-0.5 rounded-lg bg-amber-500 px-2 py-0.5 text-[10px] font-bold text-white shadow-sm">
+                      <span className="inline-flex items-center gap-0.5 rounded-md bg-amber-600 px-2 py-0.5 text-[10px] font-bold text-white">
                         <AlertTriangle className="h-2.5 w-2.5" />
                         <span>মজুদ কম</span>
                       </span>
                     )}
                     {hasOverdue && (
-                      <span className="rounded-lg bg-rose-600 px-2 py-0.5 text-[10px] font-bold text-white shadow-sm">
+                      <span className="rounded-md bg-rose-600 px-2 py-0.5 text-[10px] font-bold text-white">
                         মেয়াদ উত্তীর্ণ
                       </span>
                     )}
@@ -417,12 +356,12 @@ export function InventoryPage({ onToast }: InventoryPageProps) {
                 {/* Body */}
                 <div className="flex flex-1 flex-col gap-2.5 p-3.5">
                   <div>
-                    <h2 className="line-clamp-1 text-[15px] font-extrabold text-[#10231C]">
+                    <h2 className="line-clamp-1 text-[15px] font-bold text-[#10231C]">
                       {it.name}
                     </h2>
                     {it.location && (
                       <p className="mt-0.5 flex items-center gap-1 truncate text-[11px] text-[#47635A]">
-                        <MapPin className="h-3 w-3 shrink-0 text-[#059669]" />
+                        <MapPin className="h-3 w-3 shrink-0 text-[#065F46]" />
                         <span className="truncate">{it.location}</span>
                       </p>
                     )}
@@ -439,7 +378,7 @@ export function InventoryPage({ onToast }: InventoryPageProps) {
                     <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#EAF1EE]">
                       <div
                         className={`h-full rounded-full transition-all ${
-                          lowStock ? 'bg-amber-500' : 'bg-[#059669]'
+                          lowStock ? 'bg-amber-600' : 'bg-[#065F46]'
                         }`}
                         style={{ width: `${availPct}%` }}
                       />
@@ -447,30 +386,30 @@ export function InventoryPage({ onToast }: InventoryPageProps) {
                   </div>
 
                   {/* 4-cell Stats */}
-                  <div className="grid grid-cols-4 gap-1 rounded-xl bg-[#F4F8F6] p-2 text-center text-[10px]">
+                  <div className="grid grid-cols-4 divide-x divide-[#10231C]/8 rounded-xl border border-[#10231C]/8 bg-[#F4F7F6] py-1.5 text-center text-[10px]">
                     <div>
                       <p className="text-[#47635A]">মোট</p>
-                      <p className="text-xs font-extrabold tabular-nums text-[#10231C]">
+                      <p className="text-xs font-bold tabular-nums text-[#10231C]">
                         {toBanglaDigits(it.totalQty)}
                       </p>
                     </div>
                     <div>
                       <p className="text-[#47635A]">হাতে</p>
-                      <p className="text-xs font-extrabold tabular-nums text-[#065F46]">
+                      <p className="text-xs font-bold tabular-nums text-[#065F46]">
                         {toBanglaDigits(availableQty)}
                       </p>
                     </div>
                     <div>
                       <p className="text-[#47635A]">বাইরে</p>
-                      <p className="text-xs font-extrabold tabular-nums text-sky-700">
+                      <p className="text-xs font-bold tabular-nums text-[#10231C]">
                         {toBanglaDigits(outQty)}
                       </p>
                     </div>
                     <div>
                       <p className="text-[#47635A]">নষ্ট/মেরা.</p>
                       <p
-                        className={`text-xs font-extrabold tabular-nums ${
-                          issueBadCount > 0 ? 'text-rose-700' : 'text-slate-500'
+                        className={`text-xs font-bold tabular-nums ${
+                          issueBadCount > 0 ? 'text-rose-700' : 'text-[#47635A]'
                         }`}
                       >
                         {toBanglaDigits(issueBadCount)}
@@ -480,16 +419,16 @@ export function InventoryPage({ onToast }: InventoryPageProps) {
 
                   {/* Active borrower line (name + date) */}
                   {firstIssue && (
-                    <div className="flex items-center justify-between gap-2 rounded-xl border border-sky-200/70 bg-sky-50/70 px-2.5 py-1.5 text-[11px] text-sky-900">
-                      <span className="flex min-w-0 items-center gap-1 font-bold">
-                        <User className="h-3 w-3 shrink-0 text-sky-600" />
+                    <div className="flex items-center justify-between gap-2 rounded-lg border border-[#10231C]/10 bg-[#F3F6F5] px-2.5 py-1.5 text-[11px] text-[#10231C]">
+                      <span className="flex min-w-0 items-center gap-1 font-semibold">
+                        <User className="h-3 w-3 shrink-0 text-[#065F46]" />
                         <span className="truncate">{firstIssue.memberName}</span>
                       </span>
-                      <span className="flex shrink-0 items-center gap-1 text-[10px] font-semibold text-sky-700">
+                      <span className="flex shrink-0 items-center gap-1 text-[10px] font-medium text-[#47635A]">
                         <Calendar className="h-2.5 w-2.5" />
                         {formatDateUnified(firstIssue.issuedDate)}
                         {activeIssues.length > 1 && (
-                          <span className="rounded bg-sky-200 px-1 text-[9px] font-bold">
+                          <span className="rounded bg-[#065F46]/10 px-1 text-[9px] font-bold text-[#065F46]">
                             +{toBanglaDigits(activeIssues.length - 1)}
                           </span>
                         )}
@@ -499,7 +438,7 @@ export function InventoryPage({ onToast }: InventoryPageProps) {
 
                   {/* Footer action */}
                   <div className="mt-auto flex items-center justify-between border-t border-[#10231C]/8 pt-2 text-xs font-bold text-[#065F46]">
-                    <span>বিস্তারিত ও নেওয়া–ফেরত</span>
+                    <span>বিস্তারিত</span>
                     <ChevronRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
                   </div>
                 </div>

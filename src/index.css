@@ -466,5 +466,13 @@ html.dark .divide-\[\#10231C\]\/8 > :not([hidden]) ~ :not([hidden]) {
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
+
+  body.report-print-mode > *:not(#report-print-portal) {
+    display: none !important;
+  }
+
+  body.report-print-mode #report-print-portal {
+    display: block !important;
+  }
 }
 

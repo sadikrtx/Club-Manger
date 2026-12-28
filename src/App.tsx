@@ -7,11 +7,13 @@ import { AppShell } from './components/AppShell';
 import { AuthGateSkeleton, type AuthShellVariant } from './components/AuthDesktopShell';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { FirstLoginPasswordGate } from './components/FirstLoginPasswordGate';
+import { GlobalReportPrintPortal } from './components/ReportPrintPortal';
 import { Toast, type ToastMessage } from './components/Toast';
 import { AuthProvider, isCleanLogoutActive, useAuth } from './context/AuthContext';
 import { RoleViewProvider, useRoleView } from './context/RoleViewContext';
 import { SettingsProvider } from './context/SettingsContext';
 import { PlatformProvider, usePlatform } from './context/PlatformContext';
+import { PresenceProvider } from './context/PresenceContext';
 import { CardApplicationProvider, useCardApplication } from './context/CardApplicationContext';
 import { canAccessRoute } from './lib/rolePermissions';
 import { ChatProvider } from './context/ChatContext';
@@ -123,7 +125,6 @@ const AnnualReportPage = lazy(() => import('./pages/AnnualReportPage').then((m) 
 const SponsorCrmPage = lazy(() => import('./pages/SponsorCrmPage').then((m) => ({ default: m.SponsorCrmPage })));
 const TrainingCoursesPage = lazy(() => import('./pages/TrainingCoursesPage').then((m) => ({ default: m.TrainingCoursesPage })));
 const ReliefCoordinationPage = lazy(() => import('./pages/ReliefCoordinationPage').then((m) => ({ default: m.ReliefCoordinationPage })));
-const ClubNetworkPage = lazy(() => import('./pages/ClubNetworkPage').then((m) => ({ default: m.ClubNetworkPage })));
 const ConstitutionPage = lazy(() => import('./pages/ConstitutionPage').then((m) => ({ default: m.ConstitutionPage })));
 
 function RoleRouteGuard({ children }: { children: React.ReactNode }) {
@@ -191,7 +192,6 @@ const KNOWN_PROTECTED_PREFIXES = [
   '/sponsors',
   '/training',
   '/relief',
-  '/network',
   '/constitution',
   '/portal',
   '/feed',
@@ -878,7 +878,6 @@ function AppRoutes() {
               <Route path="/sponsors" element={<SponsorCrmPage onToast={showToast} />} />
               <Route path="/training" element={<TrainingCoursesPage onToast={showToast} />} />
               <Route path="/relief" element={<ReliefCoordinationPage onToast={showToast} />} />
-              <Route path="/network" element={<ClubNetworkPage />} />
               <Route path="/constitution" element={<ConstitutionPage onToast={showToast} />} />
               <Route path="*" element={<NotFoundPage />} />
             </Routes>
@@ -909,13 +908,16 @@ export default function App() {
       <div className="bg-glow-emerald" aria-hidden="true" />
       <div className="bg-glow-sky" aria-hidden="true" />
       <OfflineIndicator />
+      <GlobalReportPrintPortal />
       <BrowserRouter>
         <AuthProvider>
           <SettingsProvider>
             <PlatformProvider>
-              <Suspense fallback={<AppLoading />}>
-                <AppRoutes />
-              </Suspense>
+              <PresenceProvider>
+                <Suspense fallback={<AppLoading />}>
+                  <AppRoutes />
+                </Suspense>
+              </PresenceProvider>
             </PlatformProvider>
           </SettingsProvider>
         </AuthProvider>

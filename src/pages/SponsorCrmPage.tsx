@@ -222,67 +222,64 @@ export function SponsorCrmPage({ onToast }: Props) {
 
   return (
     <div className="space-y-4 pb-10">
-      <section className="glass-surface flex flex-col gap-3 rounded-[22px] p-5 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-xl font-bold text-[#10231C]">স্পন্সর CRM</h1>
-          <p className="text-xs text-[#47635A]">সম্ভাব্য ও নিশ্চিত স্পন্সরদের চুক্তি ও তহবিল সংযোগ</p>
+      <section className="overflow-hidden rounded-2xl border border-[#10231C]/10 bg-white">
+        <div className="grid grid-cols-3 divide-x divide-[#10231C]/8">
+          <div className="p-3.5">
+            <p className="text-[11px] font-semibold text-[#47635A]">মোট প্রতিশ্রুতি</p>
+            <p className="mt-0.5 text-lg font-bold tabular-nums text-[#10231C]">{formatMoneyBn(totals.committed)}</p>
+          </div>
+          <div className="p-3.5">
+            <p className="text-[11px] font-semibold text-[#47635A]">প্রাপ্ত অর্থ</p>
+            <p className="mt-0.5 text-lg font-bold tabular-nums text-[#065F46]">{formatMoneyBn(totals.paid)}</p>
+          </div>
+          <div className="p-3.5">
+            <p className="text-[11px] font-semibold text-[#47635A]">বাকি</p>
+            <p className="mt-0.5 text-lg font-bold tabular-nums text-[#10231C]">{formatMoneyBn(totals.pending)}</p>
+          </div>
         </div>
+      </section>
+
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex gap-1 rounded-xl border border-[#10231C]/10 bg-[#F3F6F5] p-1 overflow-x-auto no-scrollbar">
+          {(['all', 'lead', 'negotiating', 'confirmed', 'paid', 'closed'] as const).map((k) => (
+            <button
+              key={k}
+              type="button"
+              onClick={() => setStatusFilter(k)}
+              className={`min-h-[34px] shrink-0 rounded-lg px-3 text-xs font-bold transition-colors ${
+                statusFilter === k
+                  ? 'bg-white text-[#065F46] shadow-xs'
+                  : 'text-[#47635A] hover:text-[#10231C]'
+              }`}
+            >
+              {k === 'all' ? `সব (${toBanglaDigits(items.length)})` : SPONSOR_STATUS_LABEL[k]}
+            </button>
+          ))}
+        </div>
+
         {canManageFinance && (
           <button
             type="button"
             onClick={openNew}
-            className="tap-scale inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-[#059669] px-4 text-sm font-bold text-white"
+            className="tap-scale inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-[#059669] px-4 text-xs font-bold text-white hover:bg-[#065F46] sm:text-sm"
           >
             <Plus className="h-4 w-4" />
             <span>নতুন স্পন্সর</span>
           </button>
         )}
-      </section>
-
-      <section className="grid grid-cols-3 gap-2.5">
-        <div className="list-card rounded-[18px] p-3.5">
-          <p className="text-[11px] font-semibold text-[#47635A]">মোট প্রতিশ্রুতি</p>
-          <p className="mt-0.5 text-lg font-bold tabular-nums text-[#10231C]">{formatMoneyBn(totals.committed)}</p>
-        </div>
-        <div className="list-card rounded-[18px] p-3.5">
-          <p className="text-[11px] font-semibold text-[#065F46]">প্রাপ্ত অর্থ</p>
-          <p className="mt-0.5 text-lg font-bold tabular-nums text-[#065F46]">{formatMoneyBn(totals.paid)}</p>
-        </div>
-        <div className="list-card rounded-[18px] p-3.5">
-          <p className="text-[11px] font-semibold text-amber-800">বাকি</p>
-          <p className="mt-0.5 text-lg font-bold tabular-nums text-amber-800">{formatMoneyBn(totals.pending)}</p>
-        </div>
-      </section>
-
-      <div className="flex gap-2 overflow-x-auto no-scrollbar">
-        {(['all', 'lead', 'negotiating', 'confirmed', 'paid', 'closed'] as const).map((k) => (
-          <button
-            key={k}
-            type="button"
-            onClick={() => setStatusFilter(k)}
-            className={`min-h-[38px] shrink-0 rounded-full px-3.5 text-xs font-bold ${
-              statusFilter === k
-                ? 'bg-[#059669] text-white'
-                : 'border border-[#10231C]/10 bg-white text-[#47635A]'
-            }`}
-          >
-            {k === 'all' ? `সব (${toBanglaDigits(items.length)})` : SPONSOR_STATUS_LABEL[k]}
-          </button>
-        ))}
       </div>
 
       {filtered.length === 0 ? (
         <EmptyState
           icon={Briefcase}
-          title="কোনো স্পন্সর তথ্য নেই"
-          description="টুর্নামেন্ট, ইভেন্ট বা ক্লাবের বার্ষিক কার্যক্রমের জন্য স্পন্সরদের তালিকা ও পেমেন্ট এখানে ট্র্যাক করুন।"
-          ctaLabel={canManageFinance ? 'প্রথম স্পন্সর যোগ করুন' : undefined}
+          title="কোনো স্পন্সর নেই"
+          ctaLabel={canManageFinance ? 'নতুন স্পন্সর' : undefined}
           onCtaClick={canManageFinance ? openNew : undefined}
         />
       ) : (
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {filtered.map((s) => (
-            <article key={s.id} className="list-card rounded-[20px] p-4 space-y-2.5">
+            <article key={s.id} className="list-card rounded-2xl p-4 space-y-2.5">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <p className="truncate text-base font-bold text-[#10231C]">{s.name}</p>
@@ -290,7 +287,7 @@ export function SponsorCrmPage({ onToast }: Props) {
                     {SPONSOR_TIER_LABEL[s.tier]} {s.contactName ? `· ${s.contactName}` : ''} {s.phone ? `· ${s.phone}` : ''}
                   </p>
                 </div>
-                <span className="shrink-0 rounded-full bg-[#ECFDF5] px-2.5 py-0.5 text-[11px] font-bold text-[#065F46]">
+                <span className="shrink-0 rounded-md bg-[#ECFDF5] px-2 py-0.5 text-[11px] font-bold text-[#065F46]">
                   {SPONSOR_STATUS_LABEL[s.status]}
                 </span>
               </div>

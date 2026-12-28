@@ -253,19 +253,19 @@ export function SportsPage({ tab, onToast }: SportsPageProps) {
 
   return (
     <div className="space-y-4">
-      {/* Compact Navigation Chips + Single Mobile Create Action (no duplicate H1/search) */}
+      {/* Sub-navigation + Create Action */}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <div className="-mx-1 flex min-w-0 flex-1 gap-2 overflow-x-auto no-scrollbar px-1 pb-0.5">
+        <div className="flex min-w-0 flex-1 gap-1 overflow-x-auto no-scrollbar rounded-xl border border-[#10231C]/10 bg-[#F3F6F5] p-1">
           {TAB_ITEMS.map((item) => {
             const active = tab === item.key;
             return (
               <Link
                 key={item.key}
                 to={item.to}
-                className={`tap-scale inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-full border px-4 text-sm font-bold whitespace-nowrap transition-colors ${
+                className={`inline-flex min-h-[36px] shrink-0 items-center justify-center rounded-lg px-3.5 text-[13px] font-bold whitespace-nowrap transition-colors ${
                   active
-                    ? 'border-[#059669]/40 bg-[#ECFDF5] text-[#065F46]'
-                    : 'border-white bg-white/90 text-[#47635A] hover:text-[#10231C]'
+                    ? 'bg-white text-[#065F46] shadow-xs'
+                    : 'text-[#47635A] hover:text-[#10231C]'
                 }`}
               >
                 {item.label}
@@ -278,7 +278,7 @@ export function SportsPage({ tab, onToast }: SportsPageProps) {
           <button
             type="button"
             onClick={handleAddClick}
-            className="tap-scale inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl bg-[#059669] px-4 text-sm font-bold text-white shadow-sm hover:bg-[#065F46] lg:hidden"
+            className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl bg-[#065F46] px-4 text-[13px] font-bold text-white hover:bg-[#047857]"
           >
             <Plus className="h-4 w-4" />
             <span>{addButtonLabel}</span>
@@ -286,106 +286,100 @@ export function SportsPage({ tab, onToast }: SportsPageProps) {
         )}
       </div>
 
-      {/* Always-Styled Dark Emerald Scoreboard Band (Upcoming & Results) */}
-      {(tab === 'upcoming' || tab === 'results') && (
-        <section className="overflow-hidden rounded-[24px] bg-gradient-to-br from-[#065F46] to-[#022C22] p-5 text-white shadow-md">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-lg bg-white/15 px-2.5 py-1 text-xs font-bold">
-              <CalendarClock className="h-3.5 w-3.5" />
-              <span>
-                {scoreboardMatch
-                  ? `${tab === 'results' ? 'সর্বশেষ ফলাফল' : 'পরবর্তী ম্যাচ'} · ${scoreboardMatch.sport}`
-                  : tab === 'results'
-                    ? 'ফলাফল স্কোরবোর্ড'
-                    : 'ম্যাচ স্কোরবোর্ড'}
-              </span>
-            </span>
-            {scoreboardMatch ? (
-              <div className="flex items-center gap-1.5">
-                <span className="rounded-lg bg-white/12 px-2.5 py-1 text-[11px] font-semibold">
-                  {MATCH_TYPE_META[scoreboardMatch.matchType]?.label}
+      {/* Compact Scoreboard Strip when a match exists, or honest empty strip */}
+      {(tab === 'upcoming' || tab === 'results') &&
+        (scoreboardMatch ? (
+          <Link
+            to={`/sports/matches/${scoreboardMatch.id}`}
+            className="block overflow-hidden rounded-[16px] border border-[#10231C]/10 bg-white transition-colors hover:border-[#059669]/40"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#10231C]/8 bg-[#F4F7F6] px-4 py-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#065F46]">
+                <CalendarClock className="h-3.5 w-3.5" />
+                <span>
+                  {tab === 'results' ? 'সর্বশেষ ফলাফল' : 'পরবর্তী ম্যাচ'} · {scoreboardMatch.sport}
                 </span>
-                <span className="rounded-lg bg-emerald-400/20 px-2.5 py-1 text-[11px] font-bold text-emerald-100">
-                  {tab === 'results' && scoreboardMatch.result
-                    ? MATCH_OUTCOME_META[scoreboardMatch.result.outcome].label
-                    : MATCH_STATUS_META[getEffectiveMatchStatus(scoreboardMatch)].label}
-                </span>
-              </div>
-            ) : (
-              <span className="rounded-lg bg-white/12 px-2.5 py-1 text-[11px] font-semibold text-emerald-100">
-                সূচি প্রস্তুত
               </span>
-            )}
-          </div>
-
-          <div className="mt-4 grid grid-cols-[1fr_auto_1fr] items-center gap-3 rounded-2xl bg-black/20 px-4 py-4">
-            <div className="flex min-w-0 flex-col items-center text-center">
-              <div
-                className="flex h-11 w-11 items-center justify-center rounded-xl text-white shadow-sm ring-2 ring-white/25"
-                style={{ backgroundColor: heroTeamColor }}
-              >
-                <Shield className="h-5 w-5" />
-              </div>
-              <p className="mt-2 line-clamp-2 text-sm font-bold leading-snug sm:text-base">
-                {scoreboardMatch ? scoreboardMatch.teamName : 'আমাদের দল'}
-              </p>
-              {tab === 'results' && scoreboardMatch?.result && (
-                <p className="mt-1 text-2xl font-extrabold tabular-nums text-emerald-200">
-                  {toBanglaDigits(scoreboardMatch.result.ourScore)}
-                </p>
-              )}
+              <span className="rounded-md bg-white px-2 py-0.5 text-[11px] font-bold text-[#10231C] border border-[#10231C]/10">
+                {tab === 'results' && scoreboardMatch.result
+                  ? MATCH_OUTCOME_META[scoreboardMatch.result.outcome].label
+                  : MATCH_STATUS_META[getEffectiveMatchStatus(scoreboardMatch)].label}
+              </span>
             </div>
 
-            <div className="flex flex-col items-center px-2">
-              <span className="rounded-xl border border-white/25 bg-white/10 px-3 py-1.5 text-sm font-extrabold tracking-widest text-emerald-100">
+            <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 px-4 py-4">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <div
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white"
+                  style={{ backgroundColor: heroTeamColor }}
+                >
+                  <Shield className="h-4 w-4" />
+                </div>
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-bold text-[#10231C] sm:text-base">
+                    {scoreboardMatch.teamName}
+                  </p>
+                  {tab === 'results' && scoreboardMatch.result && (
+                    <p className="text-xl font-extrabold tabular-nums text-[#065F46]">
+                      {toBanglaDigits(scoreboardMatch.result.ourScore)}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <span className="rounded-lg bg-[#F3F6F5] px-2.5 py-1 text-xs font-extrabold text-[#47635A]">
                 VS
               </span>
-            </div>
 
-            <div className="flex min-w-0 flex-col items-center text-center">
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/15 text-sm font-extrabold text-white ring-2 ring-white/20">
-                {scoreboardMatch ? scoreboardMatch.opponent.slice(0, 1) || 'প্র' : 'প্র'}
+              <div className="flex min-w-0 items-center justify-end gap-2.5 text-right">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-bold text-[#10231C] sm:text-base">
+                    {scoreboardMatch.opponent}
+                  </p>
+                  {tab === 'results' && scoreboardMatch.result && (
+                    <p className="text-xl font-extrabold tabular-nums text-[#10231C]">
+                      {toBanglaDigits(scoreboardMatch.result.opponentScore)}
+                    </p>
+                  )}
+                </div>
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#F3F6F5] text-xs font-extrabold text-[#47635A]">
+                  {scoreboardMatch.opponent.slice(0, 1) || 'প্র'}
+                </div>
               </div>
-              <p className="mt-2 line-clamp-2 text-sm font-bold leading-snug sm:text-base">
-                {scoreboardMatch ? scoreboardMatch.opponent : 'প্রতিপক্ষ দল'}
-              </p>
-              {tab === 'results' && scoreboardMatch?.result && (
-                <p className="mt-1 text-2xl font-extrabold tabular-nums text-white">
-                  {toBanglaDigits(scoreboardMatch.result.opponentScore)}
-                </p>
-              )}
             </div>
-          </div>
 
-          {scoreboardMatch ? (
-            <Link
-              to={`/sports/matches/${scoreboardMatch.id}`}
-              className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-100 hover:text-white sm:text-sm"
-            >
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#10231C]/8 px-4 py-2 text-xs text-[#47635A]">
               <span className="font-semibold tabular-nums">
                 {formatMeetingDateTimeBnEn(scoreboardMatch.dateTime)}
               </span>
-              <span className="flex min-w-0 items-center gap-1.5">
-                <MapPin className="h-4 w-4 shrink-0" />
+              <span className="flex min-w-0 items-center gap-1">
+                <MapPin className="h-3.5 w-3.5 shrink-0 text-[#065F46]" />
                 <span className="truncate">{scoreboardMatch.venue}</span>
               </span>
-            </Link>
-          ) : (
-            <div className="mt-3 rounded-xl border border-white/12 bg-black/20 px-4 py-3 text-center">
-              <p className="text-sm font-bold text-white">
-                {tab === 'results' ? 'এখনো কোনো ফলাফল নেই' : 'কোনো আসন্ন ম্যাচ নেই'}
-              </p>
-              <p className="mt-0.5 text-xs text-emerald-100/85">
-                {tab === 'results'
-                  ? 'ম্যাচ শেষ হওয়ার পর ফলাফল সংরক্ষণ করলে স্কোরকার্ড এখানে দেখা যাবে।'
-                  : canEditSports
-                    ? 'নতুন ম্যাচ যোগ করতে উপরের "+ নতুন" মেনু ব্যবহার করুন।'
-                    : 'বর্তমানে কোনো আসন্ন বা নির্ধারিত ম্যাচ তালিকায় নেই।'}
+            </div>
+          </Link>
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-[16px] border border-[#10231C]/10 bg-white px-4 py-3.5">
+            <div className="flex items-center gap-3">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F3F6F5] text-[#065F46]">
+                <Trophy className="h-4 w-4" />
+              </span>
+              <p className="text-sm font-bold text-[#10231C]">
+                {tab === 'results' ? 'কোনো ফলাফল নেই' : 'কোনো আসন্ন ম্যাচ নেই'}
               </p>
             </div>
-          )}
-        </section>
-      )}
+            {canEditSports && (
+              <button
+                type="button"
+                onClick={handleAddClick}
+                className="inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-[#065F46] px-3.5 text-xs font-bold text-white"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>নতুন ম্যাচ</span>
+              </button>
+            )}
+          </div>
+        ))}
 
       {/* Toggle archived / removed where relevant */}
       {tab === 'teams' && teams.some((t) => t.archived) && (
@@ -859,8 +853,8 @@ export function SportsPage({ tab, onToast }: SportsPageProps) {
               ))}
             </div>
           ) : (
-            <div className="px-4 py-3 text-center text-xs text-[#47635A]">
-              টুর্নামেন্টের ম্যাচ সম্পন্ন হলে পয়েন্ট টেবিল স্বয়ংক্রিয়ভাবে এখানে সাজানো থাকবে।
+            <div className="px-4 py-3 text-center text-xs font-medium text-[#47635A]">
+              কোনো পয়েন্ট টেবিল নেই
             </div>
           )}
         </section>

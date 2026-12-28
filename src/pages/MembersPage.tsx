@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowUpDown,
@@ -35,6 +35,8 @@ import { useAuth } from '../context/AuthContext';
 import { useRoleView } from '../context/RoleViewContext';
 import { useFinance } from '../context/FinanceContext';
 import { usePlatform } from '../context/PlatformContext';
+import { usePresence } from '../context/PresenceContext';
+import { PresenceDot } from '../components/PresenceDot';
 import { matchesMemberSearch } from '../lib/socialLinks';
 import {
   type MemberFilter,
@@ -69,12 +71,14 @@ interface MembersPageProps {
 
 const FILTER_OPTIONS: Array<{ key: MemberFilter; label: string }> = [
   { key: 'all', label: 'সবাই' },
+  { key: 'online', label: 'অনলাইন' },
   { key: 'committee', label: 'কমিটি' },
   { key: 'member', label: 'সাধারণ সদস্য' },
   { key: 'inactive', label: 'নিষ্ক্রিয়' },
 ];
 
 export function MembersPage({ onToast }: MembersPageProps) {
+  const navigate = useNavigate();
   const { profile } = useAuth();
   const { effectiveRole } = useRoleView();
   const {
@@ -93,6 +97,7 @@ export function MembersPage({ onToast }: MembersPageProps) {
     setViewMode,
   } = useMembers();
   const { activeClub, isOwnerClubActive } = usePlatform();
+  const { getMemberPresence } = usePresence();
 
   const { chandaLedgers, chandaSettings } = useFinance();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -194,10 +199,19 @@ export function MembersPage({ onToast }: MembersPageProps) {
     [activeMembers],
   );
 
+  const onlineMembersCount = useMemo(
+    () => activeMembers.filter((m) => getMemberPresence({ memberId: m.id }).online).length,
+    [activeMembers, getMemberPresence],
+  );
+
   const filteredMembers = useMemo(() => {
     let list = members;
     if (filter === 'inactive') {
       list = list.filter((m) => m.status === MemberStatus.INACTIVE);
+    } else if (filter === 'online') {
+      list = list.filter(
+        (m) => m.status === MemberStatus.ACTIVE && getMemberPresence({ memberId: m.id }).online,
+      );
     } else if (filter === 'committee') {
       list = list.filter(
         (m) => m.status === MemberStatus.ACTIVE && COMMITTEE_ROLES.includes(m.role),
@@ -219,7 +233,14 @@ export function MembersPage({ onToast }: MembersPageProps) {
     }
 
     const sorted = [...list];
-    if (sortBy === 'name') {
+    if (filter === 'online') {
+      sorted.sort((a, b) => {
+        const aOn = getMemberPresence({ memberId: a.id }).online ? 1 : 0;
+        const bOn = getMemberPresence({ memberId: b.id }).online ? 1 : 0;
+        if (bOn !== aOn) return bOn - aOn;
+        return (a.memberNumber || '').localeCompare(b.memberNumber || '', 'en', { numeric: true });
+      });
+    } else if (sortBy === 'name') {
       sorted.sort((a, b) => a.name.localeCompare(b.name, 'bn'));
     } else if (sortBy === 'newest') {
       sorted.sort((a, b) => (b.joinedDate || '').localeCompare(a.joinedDate || ''));
@@ -227,7 +248,7 @@ export function MembersPage({ onToast }: MembersPageProps) {
       sorted.sort((a, b) => (a.memberNumber || '').localeCompare(b.memberNumber || '', 'en', { numeric: true }));
     }
     return sorted;
-  }, [members, filter, bloodFilter, searchQuery, sortBy]);
+  }, [members, filter, bloodFilter, searchQuery, sortBy, getMemberPresence]);
 
   const handleSaved = (
     message: string,
@@ -345,7 +366,11 @@ export function MembersPage({ onToast }: MembersPageProps) {
             </button>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50/90 px-3 text-xs font-bold text-[#065F46] tabular-nums">
+              <PresenceDot online size="xs" />
+              <span>এখন অনলাইন: {toBanglaDigits(onlineMembersCount)} জন</span>
+            </span>
             {myOwnMember && (
               <Link
                 to={`/members/${myOwnMember.id}`}
@@ -537,7 +562,7 @@ export function MembersPage({ onToast }: MembersPageProps) {
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="নাম, রক্তের গ্রুপ, পদবি, মোবাইল বা সদস্য আইডি দিয়ে খুঁজুন…"
+                placeholder="নাম, মোবাইল, WhatsApp, রক্তের গ্রুপ, পদবি বা সদস্য আইডি…"
                 aria-label="সদস্য খুঁজুন"
                 className="min-h-[42px] w-full bg-transparent text-sm font-medium text-[#10231C] placeholder:text-[#47635A]/65 focus:outline-none sm:text-[15px]"
               />
@@ -562,13 +587,14 @@ export function MembersPage({ onToast }: MembersPageProps) {
                       key={opt.key}
                       type="button"
                       onClick={() => setFilter(opt.key)}
-                      className={`tap-scale min-h-[40px] shrink-0 whitespace-nowrap rounded-full border px-3.5 text-xs font-semibold transition-colors sm:text-sm ${
+                      className={`tap-scale inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 text-xs font-semibold transition-colors sm:text-sm ${
                         active
                           ? 'border-[#059669]/40 bg-[#ECFDF5] text-[#065F46]'
                           : 'border-white bg-white/85 text-[#47635A] hover:text-[#10231C]'
                       }`}
                     >
-                      {opt.label}
+                      {opt.key === 'online' && <PresenceDot online size="xs" />}
+                      <span>{opt.label}</span>
                     </button>
                   );
                 })}
@@ -667,39 +693,56 @@ export function MembersPage({ onToast }: MembersPageProps) {
                 const photoUrl = member.hasPhoto ? photoMap[member.id] : null;
                 const bloodLabel = getBloodGroupLabel(member.bloodGroup);
                 const chandaBadge = showChandaBadge ? getChandaBadge(member.id) : null;
+                const presence = getMemberPresence({ memberId: member.id });
 
                 return (
-                  <Link
+                  <article
                     key={member.id}
-                    to={`/members/${member.id}`}
-                    onClick={(e) => {
+                    role="link"
+                    tabIndex={0}
+                    onClick={() => {
                       if (window.innerWidth >= 1024) {
-                        e.preventDefault();
                         setDrawerMember(member);
+                      } else {
+                        navigate(`/members/${member.id}`);
                       }
                     }}
-                    className="list-card card-hover tap-scale flex items-center gap-3.5 rounded-[22px] p-3.5 hover:bg-white lg:p-4"
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        if (window.innerWidth >= 1024) {
+                          setDrawerMember(member);
+                        } else {
+                          navigate(`/members/${member.id}`);
+                        }
+                      }
+                    }}
+                    className="list-card card-hover tap-scale flex cursor-pointer items-start gap-3.5 rounded-[22px] p-3.5 hover:bg-white lg:p-4"
                   >
                     <MemberAvatar
                       photoUrl={photoUrl}
                       name={member.name}
                       size="md"
                       tintClass={`${roleMeta.circleBg} ${roleMeta.circleText}`}
+                      presenceStatus={presence.online ? 'online' : 'offline'}
                     />
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5">
-                        <h2 className="truncate text-base font-bold text-[#10231C]">
-                          {member.name}
-                        </h2>
-                        {birthdayToday && (
-                          <span
-                            title="আজ জন্মদিন"
-                            aria-label="আজ জন্মদিন"
-                            className="shrink-0 text-base leading-none"
-                          >
-                            🎂
-                          </span>
-                        )}
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-1.5">
+                          <h2 className="truncate text-base font-bold text-[#10231C]">
+                            {member.name}
+                          </h2>
+                          {birthdayToday && (
+                            <span
+                              title="আজ জন্মদিন"
+                              aria-label="আজ জন্মদিন"
+                              className="shrink-0 text-base leading-none"
+                            >
+                              🎂
+                            </span>
+                          )}
+                        </div>
+                        <ChevronRight className="h-5 w-5 shrink-0 text-[#47635A]/60" />
                       </div>
 
                       <div className="mt-1 flex flex-wrap items-center gap-1.5">
@@ -711,6 +754,11 @@ export function MembersPage({ onToast }: MembersPageProps) {
                         <span className="text-xs font-semibold tabular-nums text-[#47635A]">
                           {member.memberNumber}
                         </span>
+                        {!presence.online && presence.lastActiveLabel && (
+                          <span className="text-[11px] font-medium text-[#47635A]">
+                            শেষ সক্রিয়: {presence.lastActiveLabel}
+                          </span>
+                        )}
                         {member.status === MemberStatus.INACTIVE && (
                           <span className="inline-flex items-center rounded-full bg-slate-200 px-2 py-0.5 text-xs font-semibold text-slate-700">
                             নিষ্ক্রিয়
@@ -718,16 +766,21 @@ export function MembersPage({ onToast }: MembersPageProps) {
                         )}
                       </div>
 
-                      <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs font-medium text-[#47635A]">
-                        <span className="inline-flex items-center gap-1 tabular-nums">
-                          <Phone className="h-3.5 w-3.5 shrink-0" />
-                          <span>{member.mobile}</span>
-                        </span>
+                      <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+                        {member.mobile && (
+                          <span className="text-sm font-semibold tabular-nums text-[#10231C]">
+                            {member.mobile}
+                          </span>
+                        )}
                         <MemberSocialIcons
+                          mobile={member.mobile}
                           socialLinks={member.socialLinks}
                           memberName={member.name}
-                          size="xs"
+                          size="sm"
                         />
+                      </div>
+
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs font-medium">
                         <span
                           className={`inline-flex items-center rounded-full px-2 py-0.5 font-semibold ${
                             !member.bloodGroup || member.bloodGroup === 'unknown'
@@ -745,8 +798,7 @@ export function MembersPage({ onToast }: MembersPageProps) {
                         )}
                       </div>
                     </div>
-                    <ChevronRight className="h-5 w-5 shrink-0 text-[#47635A]/60" />
-                  </Link>
+                  </article>
                 );
               })
             )}
@@ -800,38 +852,53 @@ export function MembersPage({ onToast }: MembersPageProps) {
                   </div>
                 ) : (
                   <div className="space-y-2">
-                    {holders.map((holder) => (
-                      <Link
+                    {holders.map((holder) => {
+                      const holderPresence = getMemberPresence({ memberId: holder.id });
+                      return (
+                      <article
                         key={holder.id}
-                        to={`/members/${holder.id}`}
-                        className="tap-scale flex items-center justify-between gap-3 rounded-2xl border border-[#10231C]/8 bg-white/80 p-3 hover:bg-white"
+                        role="link"
+                        tabIndex={0}
+                        onClick={() => navigate(`/members/${holder.id}`)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            navigate(`/members/${holder.id}`);
+                          }
+                        }}
+                        className="tap-scale flex cursor-pointer items-start justify-between gap-2.5 rounded-2xl border border-[#10231C]/8 bg-white/80 p-3 hover:bg-white"
                       >
-                        <div className="flex min-w-0 items-center gap-3">
+                        <div className="flex min-w-0 flex-1 items-start gap-3">
                           <MemberAvatar
                             photoUrl={holder.hasPhoto ? photoMap[holder.id] : null}
                             name={holder.name}
                             size="md"
                             tintClass={`${meta.circleBg} ${meta.circleText}`}
+                            presenceStatus={holderPresence.online ? 'online' : 'offline'}
                           />
-                          <div className="min-w-0">
+                          <div className="min-w-0 flex-1">
                             <p className="truncate text-base font-bold text-[#10231C]">
                               {holder.name}
                             </p>
-                            <div className="flex flex-wrap items-center gap-2">
-                              <p className="text-sm font-medium tabular-nums text-[#47635A]">
-                                {holder.mobile}
-                              </p>
+                            <div className="mt-1 flex flex-wrap items-center gap-2">
+                              {holder.mobile && (
+                                <p className="text-sm font-semibold tabular-nums text-[#10231C]">
+                                  {holder.mobile}
+                                </p>
+                              )}
                               <MemberSocialIcons
+                                mobile={holder.mobile}
                                 socialLinks={holder.socialLinks}
                                 memberName={holder.name}
-                                size="xs"
+                                size="sm"
                               />
                             </div>
                           </div>
                         </div>
-                        <ChevronRight className="h-5 w-5 shrink-0 text-[#47635A]/60" />
-                      </Link>
-                    ))}
+                        <ChevronRight className="mt-1 h-5 w-5 shrink-0 text-[#47635A]/60" />
+                      </article>
+                      );
+                    })}
                   </div>
                 )}
               </article>
@@ -887,6 +954,7 @@ export function MembersPage({ onToast }: MembersPageProps) {
         {drawerMember && (() => {
           const rm = ROLE_META[drawerMember.role] || ROLE_META[ClubRole.MEMBER];
           const cb = showChandaBadge ? getChandaBadge(drawerMember.id) : null;
+          const dp = getMemberPresence({ memberId: drawerMember.id });
           return (
             <div className="space-y-4">
               <div className="flex items-center gap-4 rounded-2xl border border-white bg-white/85 p-4">
@@ -895,6 +963,7 @@ export function MembersPage({ onToast }: MembersPageProps) {
                   name={drawerMember.name}
                   size="lg"
                   tintClass={`${rm.circleBg} ${rm.circleText}`}
+                  presenceStatus={dp.online ? 'online' : 'offline'}
                 />
                 <div className="min-w-0 flex-1">
                   <p className="text-lg font-bold text-[#10231C]">{drawerMember.name}</p>
@@ -902,12 +971,21 @@ export function MembersPage({ onToast }: MembersPageProps) {
                     <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${rm.badgeBg} ${rm.badgeText}`}>
                       {rm.label}
                     </span>
+                    <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${dp.online ? 'bg-emerald-50 text-[#065F46]' : 'bg-slate-100 text-[#47635A]'}`}>
+                      <PresenceDot online={dp.online} size="xs" />
+                      <span>{dp.online ? 'অনলাইন' : 'অফলাইন'}</span>
+                    </span>
                     {cb && (
                       <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold tabular-nums ${cb.cls}`}>
                         {cb.label}
                       </span>
                     )}
                   </div>
+                  {!dp.online && dp.lastActiveLabel && (
+                    <p className="mt-1 text-xs font-medium text-[#47635A]">
+                      শেষ সক্রিয়: {dp.lastActiveLabel}
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -917,9 +995,10 @@ export function MembersPage({ onToast }: MembersPageProps) {
                   <dd className="flex flex-wrap items-center justify-end gap-2 font-semibold tabular-nums text-[#10231C]">
                     <span>{drawerMember.mobile}</span>
                     <MemberSocialIcons
+                      mobile={drawerMember.mobile}
                       socialLinks={drawerMember.socialLinks}
                       memberName={drawerMember.name}
-                      size="xs"
+                      size="sm"
                     />
                   </dd>
                 </div>
