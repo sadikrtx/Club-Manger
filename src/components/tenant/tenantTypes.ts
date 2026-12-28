@@ -40,6 +40,7 @@ export type TenantTab =
   | 'clubProfile'
   | 'help'
   | 'settings'
+  | 'access'
   // Backward-compatible quick-link aliases
   | 'meetings'
   | 'tournaments'
@@ -250,6 +251,12 @@ export interface TenantSectionSharedProps {
   userName: string;
   userRole: ClubRole;
   isReadOnly: boolean;
+  accessCan?: {
+    view: boolean;
+    create: boolean;
+    edit: boolean;
+    delete: boolean;
+  };
   members: TenantMember[];
   showNotice: (type: 'success' | 'error', text: string) => void;
 }

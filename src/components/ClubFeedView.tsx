@@ -64,6 +64,8 @@ interface ClubFeedViewProps {
   compact?: boolean;
   buildMonthlyReport?: (month: string) => MonthlyReportData;
   onReportChatShared?: (msg: string) => void;
+  canCreatePost?: boolean;
+  canManagePosts?: boolean;
 }
 
 function formatRelativeTimeBn(ts?: { toMillis?: () => number } | null): string {
@@ -106,6 +108,7 @@ export function ClubFeedView({
   compact = false,
   buildMonthlyReport,
   onReportChatShared,
+  canCreatePost,
 }: ClubFeedViewProps) {
   const { firebaseUser, profile } = useAuth();
   const hasOwnClub = Boolean(clubId);
@@ -144,7 +147,10 @@ export function ClubFeedView({
   const [reportChatBusyId, setReportChatBusyId] = useState<string | null>(null);
 
   const canPostHere = Boolean(
-    hasOwnClub && firebaseUser && (isSuperAdmin || canPostToClubFeed(userRole)),
+    hasOwnClub &&
+      firebaseUser &&
+      (isSuperAdmin ||
+        (typeof canCreatePost === 'boolean' ? canCreatePost : canPostToClubFeed(userRole))),
   );
   const canPublishReport = Boolean(
     hasOwnClub &&

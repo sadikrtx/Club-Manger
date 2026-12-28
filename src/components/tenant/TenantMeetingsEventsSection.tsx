@@ -42,13 +42,15 @@ export function TenantMeetingsEventsSection({
   userName,
   userRole,
   isReadOnly,
+  accessCan,
   members,
   meetings,
   events,
   showNotice,
 }: Props) {
-  const canManage =
-    userRole === ClubRole.PRESIDENT || userRole === ClubRole.GENERAL_SECRETARY;
+  const canManage = accessCan
+    ? accessCan.create || accessCan.edit || accessCan.delete
+    : userRole === ClubRole.PRESIDENT || userRole === ClubRole.GENERAL_SECRETARY;
 
   // Meeting create state
   const [mtTitle, setMtTitle] = useState('');

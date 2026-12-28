@@ -67,19 +67,22 @@ export function TenantInventorySocialSection({
   userName,
   userRole,
   isReadOnly,
+  accessCan,
   members,
   inventory,
   socialItems,
   showNotice,
 }: Props) {
-  const canEditInventory =
-    userRole === ClubRole.PRESIDENT ||
-    userRole === ClubRole.GENERAL_SECRETARY ||
-    userRole === ClubRole.SPORTS_SECRETARY;
-  const canEditSocial =
-    userRole === ClubRole.PRESIDENT ||
-    userRole === ClubRole.GENERAL_SECRETARY ||
-    userRole === ClubRole.SOCIAL_WELFARE_SECRETARY;
+  const canEditInventory = accessCan
+    ? accessCan.create || accessCan.edit || accessCan.delete
+    : userRole === ClubRole.PRESIDENT ||
+      userRole === ClubRole.GENERAL_SECRETARY ||
+      userRole === ClubRole.SPORTS_SECRETARY;
+  const canEditSocial = accessCan
+    ? accessCan.create || accessCan.edit || accessCan.delete
+    : userRole === ClubRole.PRESIDENT ||
+      userRole === ClubRole.GENERAL_SECRETARY ||
+      userRole === ClubRole.SOCIAL_WELFARE_SECRETARY;
 
   // Inventory form
   const [invName, setInvName] = useState('');

@@ -49,6 +49,7 @@ export function TenantFinanceHubSection({
   userName,
   userRole,
   isReadOnly,
+  accessCan,
   members,
   funds,
   entries,
@@ -56,10 +57,12 @@ export function TenantFinanceHubSection({
   myMember,
   showNotice,
 }: Props) {
-  const canManageFinance =
-    userRole === ClubRole.PRESIDENT || userRole === ClubRole.CASHIER;
+  const canManageFinance = accessCan
+    ? accessCan.create || accessCan.edit
+    : userRole === ClubRole.PRESIDENT || userRole === ClubRole.CASHIER;
   const canViewClubFinance =
     canManageFinance ||
+    (accessCan ? accessCan.view : false) ||
     userRole === ClubRole.GENERAL_SECRETARY ||
     userRole === ClubRole.VICE_PRESIDENT;
   const canRequestExpense =

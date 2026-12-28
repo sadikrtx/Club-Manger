@@ -44,6 +44,7 @@ export function TenantElectionGalleryCardSection({
   userName,
   userRole,
   isReadOnly,
+  accessCan,
   members,
   elections,
   gallery,
@@ -51,8 +52,9 @@ export function TenantElectionGalleryCardSection({
   profile,
   showNotice,
 }: Props) {
-  const canManage =
-    userRole === ClubRole.PRESIDENT || userRole === ClubRole.GENERAL_SECRETARY;
+  const canManage = accessCan
+    ? accessCan.create || accessCan.edit || accessCan.delete
+    : userRole === ClubRole.PRESIDENT || userRole === ClubRole.GENERAL_SECRETARY;
 
   // Election / Poll create state
   const [epKind, setEpKind] = useState<'poll' | 'election'>(mode === 'elections' ? 'election' : 'poll');

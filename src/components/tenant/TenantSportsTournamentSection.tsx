@@ -24,14 +24,16 @@ export function TenantSportsTournamentSection({
   userName,
   userRole,
   isReadOnly,
+  accessCan,
   matches,
   tournaments,
   showNotice,
 }: Props) {
-  const canEdit =
-    userRole === ClubRole.PRESIDENT ||
-    userRole === ClubRole.GENERAL_SECRETARY ||
-    userRole === ClubRole.SPORTS_SECRETARY;
+  const canEdit = accessCan
+    ? accessCan.create || accessCan.edit || accessCan.delete
+    : userRole === ClubRole.PRESIDENT ||
+      userRole === ClubRole.GENERAL_SECRETARY ||
+      userRole === ClubRole.SPORTS_SECRETARY;
 
   // Match form
   const [sportType, setSportType] = useState('ফুটবল');
