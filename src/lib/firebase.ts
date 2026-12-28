@@ -1,6 +1,6 @@
 import { getApps, initializeApp } from 'firebase/app';
 import {
-  browserLocalPersistence,
+  browserSessionPersistence,
   createUserWithEmailAndPassword,
   FacebookAuthProvider,
   getAuth,
@@ -15,8 +15,7 @@ import {
   getDocFromServer,
   getFirestore,
   initializeFirestore,
-  persistentLocalCache,
-  persistentMultipleTabManager,
+  memoryLocalCache,
   serverTimestamp,
   setDoc,
   type Firestore,
@@ -33,26 +32,27 @@ const dbId =
 
 function createFirestoreInstance(): Firestore {
   try {
+    // Memory cache per tab prevents cross-account IndexedDB collisions when
+    // different accounts are signed in across separate browser tabs.
     return initializeFirestore(
       app,
       {
-        localCache: persistentLocalCache({
-          tabManager: persistentMultipleTabManager(),
-        }),
+        localCache: memoryLocalCache(),
       },
       dbId,
     );
   } catch {
-    // Fallback for restricted/private browsers where IndexedDB cache is unavailable
     return dbId ? getFirestore(app, dbId) : getFirestore(app);
   }
 }
 
 export const db = createFirestoreInstance();
 export const auth = getAuth(app);
-export const authPersistenceReady = setPersistence(auth, browserLocalPersistence).catch(
+// Session persistence isolates each browser tab's Firebase Auth session inside sessionStorage
+// so logging in/out in one tab never logs out or overwrites another tab.
+export const authPersistenceReady = setPersistence(auth, browserSessionPersistence).catch(
   (error) => {
-    console.warn('Local persistence setup failed:', error);
+    console.warn('Session persistence setup failed:', error);
   },
 );
 export const googleProvider = new GoogleAuthProvider();

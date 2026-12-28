@@ -58,6 +58,12 @@ import {
 import { getAuthErrorMessage, isValidEmail, normalizeEmail } from '../lib/errors';
 import { formatMemberNumber, getTodayIso, normalizeMobile } from '../lib/members';
 import { getCurrentMonth } from '../lib/finance';
+import { ROLE_META, isClubRole } from '../lib/roles';
+import {
+  clearActiveTabAccount,
+  getTabSessionId,
+  rememberAccount,
+} from '../lib/tabSession';
 import {
   AccountStatus,
   type AccountTransferLog,
@@ -201,7 +207,7 @@ export function markCleanLogout(): void {
     sessionStorage.removeItem('returnTo');
     sessionStorage.removeItem('cm_clean_logout');
     sessionStorage.removeItem('bgsc_active_club_id');
-    localStorage.removeItem('bgsc_active_club_id');
+    clearActiveTabAccount();
     sessionStorage.setItem(CLEAN_LOGOUT_KEY, String(until));
   } catch {
     // ignore storage errors
@@ -1329,11 +1335,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  // Record non-sensitive display metadata for the current tab & Account Switcher.
+  useEffect(() => {
+    getTabSessionId();
+    if (!firebaseUser) return;
+    const displayName = (profile?.name || firebaseUser.displayName || firebaseUser.email || 'সদস্য').trim();
+    const email = (firebaseUser.email || profile?.email || '').trim().toLowerCase();
+    const roleLabel =
+      profile?.role && isClubRole(profile.role)
+        ? ROLE_META[profile.role]?.label || 'সদস্য'
+        : undefined;
+    rememberAccount({
+      uid: firebaseUser.uid,
+      email,
+      name: displayName,
+      roleLabel,
+      clubName: clubProfile?.nameBn || undefined,
+      lastUsedAt: Date.now(),
+    });
+  }, [firebaseUser, profile?.name, profile?.email, profile?.role, clubProfile?.nameBn]);
+
   const logout = useCallback(async () => {
     markCleanLogout();
     setGateNoticeState(null);
     setLoginGateState('member');
     setPendingGoogleLink(null);
+    // Firebase uses browserSessionPersistence, so signOut ends ONLY this tab's session.
     await signOut(auth);
   }, []);
 

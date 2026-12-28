@@ -43,6 +43,7 @@ import {
 } from 'lucide-react';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { BrandMark } from './BrandMark';
+import { AccountSwitcher } from './AccountSwitcher';
 import { ClubSwitcher } from './ClubSwitcher';
 import { PWAInstallButton } from './PWAInstallButton';
 import { CommandPalette, type CommandPaletteRoute, type CommandPaletteSportHit } from './CommandPalette';
@@ -909,11 +910,10 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </Link>
 
-        {memberships.length > 0 && (
-          <div className="mt-2 shrink-0">
-            <ClubSwitcher compact />
-          </div>
-        )}
+        <div className="mt-2 shrink-0 space-y-1.5">
+          {memberships.length > 0 && <ClubSwitcher compact />}
+          <AccountSwitcher compact />
+        </div>
 
         {/* Bounded nav scroll area — non-duplicated pinned favourites + compact collapsible groups + dynamic bottom fade */}
         <div className="relative mt-2 flex min-h-0 flex-1 flex-col overflow-hidden">

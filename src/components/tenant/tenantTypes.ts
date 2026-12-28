@@ -255,6 +255,7 @@ export interface TenantSectionSharedProps {
     view: boolean;
     create: boolean;
     edit: boolean;
+    approve?: boolean;
     delete: boolean;
   };
   members: TenantMember[];
@@ -287,7 +288,7 @@ export function canSeeTenantTab(
   if (tab === 'card') {
     return role === ClubRole.MEMBER || !isCommitteeMember;
   }
-  if (tab === 'approvals') {
+  if (tab === 'approvals' || tab === 'access') {
     return isPresident;
   }
   if (MANAGER_TABS.includes(tab)) {

@@ -151,7 +151,7 @@ function makeFallbackOwnerClub(presidentEmail = '', presidentName = ''): ClubRec
 
 function readStoredActiveClubId(): string {
   try {
-    return localStorage.getItem(ACTIVE_CLUB_KEY) || sessionStorage.getItem(ACTIVE_CLUB_KEY) || '';
+    return sessionStorage.getItem(ACTIVE_CLUB_KEY) || '';
   } catch {
     return '';
   }
@@ -160,11 +160,10 @@ function readStoredActiveClubId(): string {
 function writeStoredActiveClubId(clubId: string): void {
   try {
     if (clubId) {
-      localStorage.setItem(ACTIVE_CLUB_KEY, clubId);
+      sessionStorage.setItem(ACTIVE_CLUB_KEY, clubId);
     } else {
-      localStorage.removeItem(ACTIVE_CLUB_KEY);
+      sessionStorage.removeItem(ACTIVE_CLUB_KEY);
     }
-    sessionStorage.removeItem(ACTIVE_CLUB_KEY);
   } catch {
     // ignore
   }

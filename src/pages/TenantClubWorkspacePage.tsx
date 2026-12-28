@@ -73,6 +73,7 @@ import { TabSkeleton } from '../components/AppLoading';
 import { BottomSheet } from '../components/BottomSheet';
 import { BrandMark } from '../components/BrandMark';
 import { ClubInviteTools } from '../components/ClubInviteTools';
+import { AccountSwitcher } from '../components/AccountSwitcher';
 import { ClubSwitcher } from '../components/ClubSwitcher';
 import { MemberSocialIcons, MemberSocialLinksList } from '../components/MemberSocialIcons';
 import { MemberSocialLinksFields } from '../components/MemberSocialLinksEditor';
@@ -356,19 +357,6 @@ export function TenantClubWorkspacePage() {
       () => setMembers([]),
     );
 
-    const uApps = onSnapshot(
-      query(collection(db, clubPath, 'applications'), limit(100)),
-      (snap) => {
-        setApplications(
-          snap.docs
-            .map((d) => ({ id: d.id, ...(d.data() as Omit<TenantApplication, 'id'>) }))
-            .filter((x) => !x.clubId || x.clubId === activeClubId)
-            .sort(byCreatedDesc),
-        );
-      },
-      () => setApplications([]),
-    );
-
     const uFunds = onSnapshot(
       query(collection(db, clubPath, 'funds'), limit(30)),
       (snap) => {
@@ -446,33 +434,14 @@ export function TenantClubWorkspacePage() {
       () => setExpenseRequests([]),
     );
 
-    const uJoins = onSnapshot(
-      query(
-        collection(db, 'clubMemberships'),
-        where('clubId', '==', activeClubId),
-        where('status', '==', 'pending'),
-        limit(50),
-      ),
-      (snap) => {
-        setPendingJoins(
-          snap.docs
-            .map((d) => ({ id: d.id, ...(d.data() as Omit<ClubMembership, 'id'>) }))
-            .filter((x) => x.clubId === activeClubId),
-        );
-      },
-      () => setPendingJoins([]),
-    );
-
     return () => {
       uMem();
-      uApps();
       uFunds();
       uEntries();
       uNotices();
       uMeetings();
       uEvents();
       uExpReq();
-      uJoins();
     };
   }, [firebaseUser, activeClubId]);
 
@@ -671,26 +640,76 @@ export function TenantClubWorkspacePage() {
   const clubAccess = useClubAccess(activeClubId, effectiveRole, firebaseUser?.uid);
   const canManageMembers =
     isPresident ||
-    clubAccess.can('members', 'create') ||
-    clubAccess.can('members', 'edit') ||
-    clubAccess.can('members', 'delete');
+    effectiveRole === ClubRole.GENERAL_SECRETARY ||
+    clubAccess.hasExplicitGrant('members', 'create') ||
+    clubAccess.hasExplicitGrant('members', 'edit');
+  const canViewApplications =
+    isPresident ||
+    effectiveRole === ClubRole.GENERAL_SECRETARY ||
+    clubAccess.hasExplicitGrant('memberApproval', 'view') ||
+    clubAccess.hasExplicitGrant('memberApproval', 'approve');
+  const canCommitMemberApproval =
+    isPresident ||
+    effectiveRole === ClubRole.GENERAL_SECRETARY ||
+    clubAccess.hasExplicitGrant('memberApproval', 'approve');
   const canViewClubFinance =
     isPresident ||
     effectiveRole === ClubRole.CASHIER ||
     effectiveRole === ClubRole.GENERAL_SECRETARY ||
     effectiveRole === ClubRole.VICE_PRESIDENT ||
+    clubAccess.hasExplicitGrant('finance', 'view') ||
     clubAccess.hasExplicitGrant('finance', 'create') ||
-    clubAccess.hasExplicitGrant('finance', 'edit');
+    clubAccess.hasExplicitGrant('finance', 'edit') ||
+    clubAccess.hasExplicitGrant('funds', 'create');
   const canPostNotices =
-    isPresident || clubAccess.can('notices', 'create');
-  const canSendChat = (() => {
-    if (isPresident) return true;
-    const uid = firebaseUser?.uid;
-    const ov = uid ? clubAccess.config?.memberOverrides?.[uid]?.chat?.create : undefined;
-    if (typeof ov === 'boolean') return ov;
-    // Allow club chat for everyone unless explicitly revoked on role/member override.
-    return effectiveRole === ClubRole.MEMBER ? true : clubAccess.can('chat', 'create');
-  })();
+    isPresident ||
+    effectiveRole === ClubRole.GENERAL_SECRETARY ||
+    effectiveRole === ClubRole.SPORTS_SECRETARY ||
+    effectiveRole === ClubRole.SOCIAL_WELFARE_SECRETARY ||
+    clubAccess.hasExplicitGrant('notices', 'create');
+  const canSendChat = true;
+
+  // Live applications & pending join requests listener — instantly activates/revokes when President toggles extra access.
+  useEffect(() => {
+    if (!firebaseUser || !activeClubId || !canViewApplications) {
+      setApplications([]);
+      setPendingJoins([]);
+      return;
+    }
+    const clubPath = `clubs/${activeClubId}`;
+    const uApps = onSnapshot(
+      query(collection(db, clubPath, 'applications'), limit(100)),
+      (snap) => {
+        setApplications(
+          snap.docs
+            .map((d) => ({ id: d.id, ...(d.data() as Omit<TenantApplication, 'id'>) }))
+            .filter((x) => !x.clubId || x.clubId === activeClubId)
+            .sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0)),
+        );
+      },
+      () => setApplications([]),
+    );
+    const uJoins = onSnapshot(
+      query(
+        collection(db, 'clubMemberships'),
+        where('clubId', '==', activeClubId),
+        where('status', '==', 'pending'),
+        limit(50),
+      ),
+      (snap) => {
+        setPendingJoins(
+          snap.docs
+            .map((d) => ({ id: d.id, ...(d.data() as Omit<ClubMembership, 'id'>) }))
+            .filter((x) => x.clubId === activeClubId),
+        );
+      },
+      () => setPendingJoins([]),
+    );
+    return () => {
+      uApps();
+      uJoins();
+    };
+  }, [firebaseUser, activeClubId, canViewApplications]);
 
   // Strictly committee-only chat listener for tenant club (lazy on chat tab visit)
   useEffect(() => {
@@ -1061,7 +1080,7 @@ export function TenantClubWorkspacePage() {
   };
 
   const handleApproveApp = async (app: TenantApplication) => {
-    if (!canManageMembers || isReadOnly || limitReached) {
+    if (!canCommitMemberApproval || isReadOnly || limitReached) {
       showNotice('error', 'এই অবস্থায় অনুমোদন করা যাবে না।');
       return;
     }
@@ -1112,7 +1131,7 @@ export function TenantClubWorkspacePage() {
   };
 
   const handleJoinDecision = async (req: ClubMembership, decision: 'active' | 'rejected') => {
-    if (!canManageMembers || isReadOnly) return;
+    if (!canCommitMemberApproval || isReadOnly) return;
     if (decision === 'active' && limitReached) {
       showNotice('error', 'সদস্য সীমা পূর্ণ হয়েছে।');
       return;
@@ -1539,39 +1558,21 @@ export function TenantClubWorkspacePage() {
     },
   ];
 
-  const accessControlledViewTab = (id: TenantTab): boolean => {
-    if (isPresident) return true;
-    const map: Partial<Record<TenantTab, string>> = {
-      members: 'members',
-      finance: 'finance',
-      notices: 'notices',
-      events: 'events',
-      sports: 'sports',
-      social: 'social',
-      elections: 'elections',
-      polls: 'elections',
-      gallery: 'gallery',
-      feed: 'feed',
-      chat: 'chat',
-    };
-    const key = map[id];
-    if (!key) return true;
-    return clubAccess.can(key, 'view');
+  // Basic roles stay locked always; extra access grants only ADD tabs (e.g. memberApproval).
+  const canSeeTabWithExtra = (id: TenantTab): boolean => {
+    if (id === 'applications') return canViewApplications;
+    if (id === 'access') return isPresident;
+    return canSeeTenantTab(id, effectiveRole, isCommitteeView);
   };
 
   const navGroups: NavGroup[] = rawNavGroups
     .map((grp) => ({
       ...grp,
-      items: grp.items.filter(
-        (item) => canSeeTenantTab(item.id, effectiveRole, isCommitteeView) && accessControlledViewTab(item.id),
-      ),
+      items: grp.items.filter((item) => canSeeTabWithExtra(item.id)),
     }))
     .filter((grp) => grp.items.length > 0);
 
-  const visibleTab =
-    canSeeTenantTab(tab, effectiveRole, isCommitteeView) && accessControlledViewTab(tab)
-      ? tab
-      : 'home';
+  const visibleTab = canSeeTabWithExtra(tab) ? tab : 'home';
 
   const statusLabel = activeClubStatus
     ? SUBSCRIPTION_STATUS_LABELS[activeClubStatus]
@@ -1596,8 +1597,9 @@ export function TenantClubWorkspacePage() {
           </div>
         </div>
 
-        <div className="mt-2.5">
+        <div className="mt-2.5 space-y-1.5">
           <ClubSwitcher compact />
+          <AccountSwitcher compact roleLabelOverride={ROLE_META[effectiveRole]?.label} />
         </div>
 
         <nav className="mt-2.5 flex-1 space-y-2.5 overflow-y-auto pr-1 no-scrollbar">
@@ -1694,7 +1696,10 @@ export function TenantClubWorkspacePage() {
             </span>
           )}
         </div>
-        <ClubSwitcher compact />
+        <div className="space-y-1.5">
+          <ClubSwitcher compact />
+          <AccountSwitcher compact roleLabelOverride={ROLE_META[effectiveRole]?.label} />
+        </div>
       </header>
 
       {/* Mobile Full-Menu Drawer */}
@@ -2276,8 +2281,9 @@ export function TenantClubWorkspacePage() {
         )}
 
         {/* APPLICATIONS & APPROVALS TAB */}
-        {visibleTab === 'applications' && canManageMembers && (
+        {visibleTab === 'applications' && canViewApplications && (
           <div className="space-y-4">
+            {canManageMembers && (
             <ClubInviteTools
               clubId={activeClub.id}
               clubSlug={activeClub.slug}
@@ -2287,6 +2293,7 @@ export function TenantClubWorkspacePage() {
               canManage={canManageMembers}
               onToast={showNotice}
             />
+            )}
 
             <section className="glass-surface rounded-[24px] p-5 space-y-3">
               <h2 className="text-base font-bold text-[#065F46]">
@@ -2312,6 +2319,7 @@ export function TenantClubWorkspacePage() {
                             আবেদিত পদ: {ROLE_META[defaultRole].label}
                           </p>
                         </div>
+                        {canCommitMemberApproval && !isReadOnly && (
                         <div className="flex shrink-0 flex-wrap items-center gap-1.5">
                           <select
                             aria-label="অনুমোদিত পদ"
@@ -2345,6 +2353,7 @@ export function TenantClubWorkspacePage() {
                             বাতিল
                           </button>
                         </div>
+                        )}
                       </div>
                     );
                   })}
@@ -2377,6 +2386,7 @@ export function TenantClubWorkspacePage() {
                             আবেদিত পদ: {ROLE_META[defaultRole].label}
                           </p>
                         </div>
+                        {canCommitMemberApproval && !isReadOnly && (
                         <div className="flex shrink-0 items-center gap-1.5">
                           <select
                             aria-label="অনুমোদিত পদ"
@@ -2404,6 +2414,7 @@ export function TenantClubWorkspacePage() {
                             <span>অনুমোদন</span>
                           </button>
                         </div>
+                        )}
                       </div>
                     );
                   })}
@@ -2701,7 +2712,7 @@ export function TenantClubWorkspacePage() {
             clubLogoUrl={activeClub.logoDataUrl || ''}
             userRole={effectiveRole}
             canCreatePost={clubAccess.can('feed', 'create')}
-            canManagePosts={clubAccess.can('feed', 'edit') || clubAccess.can('feed', 'delete')}
+            canManagePosts={clubAccess.can('feed', 'edit') || clubAccess.can('feed', 'approve')}
             buildMonthlyReport={(month) =>
               buildTenantMonthlyReport(
                 month,
@@ -2838,7 +2849,7 @@ export function TenantClubWorkspacePage() {
                 clubAccess.config,
                 effectiveRole,
                 firebaseUser.uid,
-                sportsSubTab === 'tournaments' ? 'tournaments' : 'sports',
+                'sports',
               )}
               members={members}
               matches={sportsMatches}
@@ -3006,23 +3017,23 @@ export function TenantClubWorkspacePage() {
           </div>
         )}
 
-        {/* ACCESS CONTROL TAB (President configures per-role/member CRUD; others read-only) */}
-        {visibleTab === 'access' && (
+        {/* ACCESS CONTROL TAB (President-only editing) */}
+        {visibleTab === 'access' && isPresident && (
           <AccessControlPanel
             clubId={activeClub.id}
             clubName={activeClub.nameBn}
             currentUid={firebaseUser.uid}
+            currentUserName={currentUserName}
             currentRole={effectiveRole}
             isPresident={isPresident}
-            members={members
-              .filter((m) => Boolean(m.uid))
-              .map((m) => ({
-                uid: m.uid as string,
-                name: m.name,
-                role: m.role,
-                memberNumber: m.memberNumber,
-                mobile: m.mobile,
-              }))}
+            members={members.map((m) => ({
+              id: m.id,
+              uid: m.uid,
+              name: m.name,
+              role: m.role,
+              memberNumber: m.memberNumber,
+              mobile: m.mobile,
+            }))}
             onNotice={showNotice}
           />
         )}
@@ -3079,7 +3090,7 @@ export function TenantClubWorkspacePage() {
                 userName={currentUserName}
                 userRole={effectiveRole}
                 isReadOnly={isReadOnly}
-                accessCan={getEffectiveTabCrud(clubAccess.config, effectiveRole, firebaseUser.uid, 'meetings')}
+                accessCan={getEffectiveTabCrud(clubAccess.config, effectiveRole, firebaseUser.uid, 'notices')}
                 members={members}
                 meetings={meetings}
                 events={events}

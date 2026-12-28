@@ -1,31 +1,38 @@
 import { useEffect, useMemo, useState } from 'react';
-import { doc, onSnapshot, serverTimestamp, setDoc } from 'firebase/firestore';
+import {
+  collection,
+  doc,
+  limit,
+  onSnapshot,
+  query,
+  serverTimestamp,
+  setDoc,
+  where,
+} from 'firebase/firestore';
 import { ClubRole } from '../types/club';
 import { db } from './firebase';
 
-export type AccessAction = 'view' | 'create' | 'edit' | 'delete';
+export type AccessAction = 'view' | 'create' | 'edit' | 'approve';
 
 export interface CrudPermission {
   view: boolean;
   create: boolean;
   edit: boolean;
-  delete: boolean;
+  approve: boolean;
+  delete?: boolean;
 }
 
 export interface AccessTabMeta {
   key: string;
   label: string;
-  hint: string;
-  group: 'ক্লাব পরিচালনা' | 'অর্থ ও হিসাব' | 'কার্যক্রম' | 'কমিউনিটি';
   collections: string[];
-  deleteProtected?: boolean;
 }
 
 export const ACCESS_ACTIONS: Array<{ key: AccessAction; label: string; shortLabel: string }> = [
   { key: 'view', label: 'দেখা', shortLabel: 'দেখা' },
   { key: 'create', label: 'তৈরি', shortLabel: 'তৈরি' },
   { key: 'edit', label: 'সম্পাদনা', shortLabel: 'সম্পাদনা' },
-  { key: 'delete', label: 'মুছুন', shortLabel: 'মুছুন' },
+  { key: 'approve', label: 'অনুমোদন', shortLabel: 'অনুমোদন' },
 ];
 
 export const ACCESS_ROLES: ClubRole[] = [
@@ -37,110 +44,22 @@ export const ACCESS_ROLES: ClubRole[] = [
   ClubRole.MEMBER,
 ];
 
-export const EDITABLE_ACCESS_ROLES: ClubRole[] = ACCESS_ROLES.filter(
-  (role) => role !== ClubRole.PRESIDENT,
-);
-
 export const ACCESS_TABS: AccessTabMeta[] = [
-  {
-    key: 'members',
-    label: 'সদস্য তালিকা',
-    hint: 'সদস্য যোগ, তথ্য পরিবর্তন ও তালিকা ব্যবস্থাপনা',
-    group: 'ক্লাব পরিচালনা',
-    collections: ['members'],
-  },
-  {
-    key: 'notices',
-    label: 'নোটিশ বোর্ড',
-    hint: 'ক্লাব নোটিশ প্রকাশ, পিন ও সম্পাদনা',
-    group: 'ক্লাব পরিচালনা',
-    collections: ['notices'],
-  },
-  {
-    key: 'meetings',
-    label: 'সভা ও কার্যবিবরণী',
-    hint: 'সভার সময়সূচি, এজেন্ডা ও মিনিটস',
-    group: 'ক্লাব পরিচালনা',
-    collections: ['meetings'],
-  },
-  {
-    key: 'elections',
-    label: 'নির্বাচন ও ভোট',
-    hint: 'নির্বাচন, মতামত জরিপ ও ফলাফল প্রকাশ',
-    group: 'ক্লাব পরিচালনা',
-    collections: ['elections', 'polls'],
-  },
-  {
-    key: 'finance',
-    label: 'হিসাব ও তহবিল',
-    hint: 'চাঁদা, আয়-ব্যয় ও তহবিল এন্ট্রি (নিরাপত্তার জন্য মুছা বন্ধ)',
-    group: 'অর্থ ও হিসাব',
-    collections: ['funds', 'entries'],
-    deleteProtected: true,
-  },
-  {
-    key: 'expenseRequests',
-    label: 'খরচের আবেদন',
-    hint: 'নতুন খরচের অনুরোধ ও অনুমোদন ট্র্যাকিং',
-    group: 'অর্থ ও হিসাব',
-    collections: ['expenseRequests'],
-  },
-  {
-    key: 'events',
-    label: 'অনুষ্ঠান',
-    hint: 'ক্লাবের অনুষ্ঠান তৈরি, বাজেট ও স্বেচ্ছাসেবী',
-    group: 'কার্যক্রম',
-    collections: ['events'],
-  },
-  {
-    key: 'sports',
-    label: 'খেলাধুলা',
-    hint: 'ম্যাচ সূচি, স্কোর ও ফলাফল আপডেট',
-    group: 'কার্যক্রম',
-    collections: ['sports'],
-  },
-  {
-    key: 'tournaments',
-    label: 'টুর্নামেন্ট',
-    hint: 'দল, ফিক্সচার ও চ্যাম্পিয়ন তালিকা',
-    group: 'কার্যক্রম',
-    collections: ['tournaments'],
-  },
-  {
-    key: 'inventory',
-    label: 'জিনিসপত্র',
-    hint: 'ক্লাব সম্পদ, সরঞ্জাম ইস্যু ও ফেরত',
-    group: 'কার্যক্রম',
-    collections: ['inventory'],
-  },
-  {
-    key: 'social',
-    label: 'সামাজিক কাজ',
-    hint: 'রক্তের প্রয়োজন, সাহায্য কেস ও সামাজিক উদ্যোগ',
-    group: 'কার্যক্রম',
-    collections: ['social'],
-  },
-  {
-    key: 'gallery',
-    label: 'গ্যালারি ও ইতিহাস',
-    hint: 'ক্লাবের ছবি ও ঐতিহাসিক স্মৃতি আপলোড',
-    group: 'কমিউনিটি',
-    collections: ['gallery'],
-  },
-  {
-    key: 'feed',
-    label: 'নিউজ ফিড',
-    hint: 'ক্লাব পোস্ট ও আপডেট প্রকাশ (আর্থিক রিপোর্ট শুধু সভাপতি/কোষাধ্যক্ষ)',
-    group: 'কমিউনিটি',
-    collections: ['clubPosts'],
-  },
-  {
-    key: 'chat',
-    label: 'ক্লাব চ্যাট',
-    hint: 'চ্যাট বার্তা পড়া ও পাঠানো নিয়ন্ত্রণ',
-    group: 'কমিউনিটি',
-    collections: ['chatMessages'],
-  },
+  { key: 'members', label: 'সদস্য', collections: ['members'] },
+  { key: 'memberApproval', label: 'সদস্য অনুমোদন', collections: ['clubMemberships', 'applications'] },
+  { key: 'finance', label: 'হিসাব ও চাঁদা', collections: ['entries'] },
+  { key: 'funds', label: 'তহবিল', collections: ['funds'] },
+  { key: 'notices', label: 'নোটিশ', collections: ['notices', 'meetings'] },
+  { key: 'events', label: 'অনুষ্ঠান', collections: ['events'] },
+  { key: 'sports', label: 'খেলাধুলা', collections: ['sports', 'tournaments'] },
+  { key: 'social', label: 'সামাজিক কাজ', collections: ['social'] },
+  { key: 'inventory', label: 'সম্পদ ও জিনিসপত্র', collections: ['inventory'] },
+  { key: 'chat', label: 'চ্যাট', collections: ['chatMessages'] },
+  { key: 'feed', label: 'নিউজ ফিড', collections: ['clubPosts'] },
+  { key: 'gallery', label: 'গ্যালারি', collections: ['gallery'] },
+  { key: 'documents', label: 'নথি', collections: ['clubDocuments'] },
+  { key: 'elections', label: 'নির্বাচন', collections: ['elections', 'polls'] },
+  { key: 'settings', label: 'সেটিংস', collections: ['clubs'] },
 ];
 
 export type AccessCrudMatrix = Record<string, Record<string, CrudPermission>>;
@@ -155,69 +74,86 @@ export interface ClubAccessConfig {
   updatedAt?: unknown;
 }
 
-const ALL_ON: CrudPermission = { view: true, create: true, edit: true, delete: true };
-const ALL_ON_NO_DEL: CrudPermission = { view: true, create: true, edit: true, delete: false };
-const VIEW_ONLY: CrudPermission = { view: true, create: false, edit: false, delete: false };
-const VIEW_CREATE_EDIT: CrudPermission = { view: true, create: true, edit: true, delete: false };
+export interface AccessGrantLogEntry {
+  id: string;
+  clubId: string;
+  actorUid: string;
+  actorName: string;
+  targetUid: string;
+  targetName: string;
+  moduleKey: string;
+  moduleLabel: string;
+  action: AccessAction;
+  actionLabel: string;
+  change: 'grant' | 'revoke';
+  createdAt?: { toMillis?: () => number } | null;
+}
 
-function emptyRoleMap(base: CrudPermission): Record<string, CrudPermission> {
+const ALL_ON: CrudPermission = { view: true, create: true, edit: true, approve: true };
+const VIEW_ONLY: CrudPermission = { view: true, create: false, edit: false, approve: false };
+const VIEW_CREATE_EDIT: CrudPermission = { view: true, create: true, edit: true, approve: false };
+const VIEW_CREATE: CrudPermission = { view: true, create: true, edit: false, approve: false };
+const NONE: CrudPermission = { view: false, create: false, edit: false, approve: false };
+
+function roleBaseMap(base: CrudPermission): Record<string, CrudPermission> {
   const out: Record<string, CrudPermission> = {};
   for (const tab of ACCESS_TABS) {
-    out[tab.key] = {
-      ...base,
-      delete: tab.deleteProtected ? false : base.delete,
-    };
+    out[tab.key] = { ...base };
   }
   return out;
 }
 
+/**
+ * Locked basic permissions for each of the 6 core portals.
+ * These can NEVER be removed — extra access only adds on top.
+ */
 export function buildDefaultAccessCrud(): AccessCrudMatrix {
-  const president = emptyRoleMap(ALL_ON);
+  const president = roleBaseMap(ALL_ON);
 
-  const general_secretary = emptyRoleMap(VIEW_ONLY);
-  for (const key of [
-    'members',
-    'notices',
-    'meetings',
-    'events',
-    'elections',
-    'sports',
-    'tournaments',
-    'inventory',
-    'social',
-    'gallery',
-    'feed',
-    'chat',
-  ]) {
-    general_secretary[key] = { ...VIEW_CREATE_EDIT };
-  }
-  general_secretary.expenseRequests = { view: true, create: true, edit: false, delete: false };
-  general_secretary.finance = { ...VIEW_ONLY };
+  const general_secretary = roleBaseMap(VIEW_ONLY);
+  general_secretary.members = { ...VIEW_CREATE_EDIT };
+  general_secretary.memberApproval = { ...ALL_ON };
+  general_secretary.notices = { ...VIEW_CREATE_EDIT };
+  general_secretary.events = { ...VIEW_CREATE_EDIT };
+  general_secretary.sports = { ...VIEW_CREATE_EDIT };
+  general_secretary.social = { ...VIEW_CREATE_EDIT };
+  general_secretary.inventory = { ...VIEW_CREATE_EDIT };
+  general_secretary.chat = { ...VIEW_CREATE };
+  general_secretary.feed = { ...VIEW_CREATE_EDIT };
+  general_secretary.gallery = { ...VIEW_CREATE_EDIT };
+  general_secretary.documents = { ...VIEW_CREATE_EDIT };
+  general_secretary.elections = { ...VIEW_CREATE_EDIT };
+  general_secretary.settings = { ...VIEW_ONLY };
 
-  const cashier = emptyRoleMap(VIEW_ONLY);
-  cashier.finance = { ...ALL_ON_NO_DEL };
-  cashier.expenseRequests = { view: true, create: true, edit: false, delete: false };
+  const cashier = roleBaseMap(VIEW_ONLY);
+  cashier.memberApproval = { ...NONE };
+  cashier.finance = { ...VIEW_CREATE_EDIT };
+  cashier.funds = { ...VIEW_CREATE_EDIT };
+  cashier.chat = { ...VIEW_CREATE };
   cashier.feed = { ...VIEW_CREATE_EDIT };
-  cashier.chat = { ...VIEW_CREATE_EDIT };
+  cashier.settings = { ...NONE };
 
-  const sports_secretary = emptyRoleMap(VIEW_ONLY);
+  const sports_secretary = roleBaseMap(VIEW_ONLY);
+  sports_secretary.memberApproval = { ...NONE };
   sports_secretary.sports = { ...VIEW_CREATE_EDIT };
-  sports_secretary.tournaments = { ...VIEW_CREATE_EDIT };
   sports_secretary.inventory = { ...VIEW_CREATE_EDIT };
-  sports_secretary.notices = { view: true, create: true, edit: true, delete: false };
-  sports_secretary.expenseRequests = { view: true, create: true, edit: false, delete: false };
+  sports_secretary.notices = { ...VIEW_CREATE_EDIT };
+  sports_secretary.chat = { ...VIEW_CREATE };
   sports_secretary.feed = { ...VIEW_CREATE_EDIT };
-  sports_secretary.chat = { ...VIEW_CREATE_EDIT };
+  sports_secretary.settings = { ...NONE };
 
-  const social_welfare_secretary = emptyRoleMap(VIEW_ONLY);
+  const social_welfare_secretary = roleBaseMap(VIEW_ONLY);
+  social_welfare_secretary.memberApproval = { ...NONE };
   social_welfare_secretary.social = { ...VIEW_CREATE_EDIT };
-  social_welfare_secretary.notices = { view: true, create: true, edit: true, delete: false };
-  social_welfare_secretary.expenseRequests = { view: true, create: true, edit: false, delete: false };
+  social_welfare_secretary.notices = { ...VIEW_CREATE_EDIT };
+  social_welfare_secretary.chat = { ...VIEW_CREATE };
   social_welfare_secretary.feed = { ...VIEW_CREATE_EDIT };
-  social_welfare_secretary.chat = { ...VIEW_CREATE_EDIT };
+  social_welfare_secretary.settings = { ...NONE };
 
-  // Member default is strictly VIEW ONLY across tabs.
-  const member = emptyRoleMap(VIEW_ONLY);
+  const member = roleBaseMap(VIEW_ONLY);
+  member.memberApproval = { ...NONE };
+  member.chat = { ...VIEW_CREATE };
+  member.settings = { ...NONE };
 
   return {
     [ClubRole.PRESIDENT]: president,
@@ -230,7 +166,6 @@ export function buildDefaultAccessCrud(): AccessCrudMatrix {
 }
 
 export function normalizeAccessRoleKey(role?: string | null): ClubRole {
-  if (!role) return ClubRole.MEMBER;
   if (role === ClubRole.PRESIDENT) return ClubRole.PRESIDENT;
   if (role === ClubRole.GENERAL_SECRETARY) return ClubRole.GENERAL_SECRETARY;
   if (role === ClubRole.CASHIER) return ClubRole.CASHIER;
@@ -239,40 +174,24 @@ export function normalizeAccessRoleKey(role?: string | null): ClubRole {
   return ClubRole.MEMBER;
 }
 
+export function isBasicRolePermissionLocked(
+  role: string | null | undefined,
+  moduleKey: string,
+  action: AccessAction,
+): boolean {
+  if (role === ClubRole.PRESIDENT) return true;
+  const defaults = buildDefaultAccessCrud();
+  const roleKey = normalizeAccessRoleKey(role);
+  return Boolean(defaults[roleKey]?.[moduleKey]?.[action]);
+}
+
 export function mergeAccessConfig(
   clubId: string,
   raw?: Partial<ClubAccessConfig> | null,
 ): ClubAccessConfig {
-  const defaults = buildDefaultAccessCrud();
-  const crud: AccessCrudMatrix = {};
+  const crud = buildDefaultAccessCrud();
 
-  for (const role of ACCESS_ROLES) {
-    crud[role] = {};
-    for (const tab of ACCESS_TABS) {
-      const def = defaults[role]?.[tab.key] ?? { ...VIEW_ONLY };
-      if (role === ClubRole.PRESIDENT) {
-        crud[role][tab.key] = {
-          view: true,
-          create: true,
-          edit: true,
-          delete: !tab.deleteProtected,
-        };
-        continue;
-      }
-      const saved = raw?.crud?.[role]?.[tab.key];
-      crud[role][tab.key] = {
-        view: typeof saved?.view === 'boolean' ? saved.view : def.view,
-        create: typeof saved?.create === 'boolean' ? saved.create : def.create,
-        edit: typeof saved?.edit === 'boolean' ? saved.edit : def.edit,
-        delete: tab.deleteProtected
-          ? false
-          : typeof saved?.delete === 'boolean'
-            ? saved.delete
-            : def.delete,
-      };
-    }
-  }
-
+  // Only keep explicit extra grants (`true`) — basic role rights stay locked forever.
   const memberOverrides: MemberAccessOverrides = {};
   if (raw?.memberOverrides && typeof raw.memberOverrides === 'object') {
     for (const [uid, tabMap] of Object.entries(raw.memberOverrides)) {
@@ -282,12 +201,10 @@ export function mergeAccessConfig(
         const entry = tabMap[tab.key];
         if (!entry || typeof entry !== 'object') continue;
         const clean: Partial<CrudPermission> = {};
-        if (typeof entry.view === 'boolean') clean.view = entry.view;
-        if (typeof entry.create === 'boolean') clean.create = entry.create;
-        if (typeof entry.edit === 'boolean') clean.edit = entry.edit;
-        if (!tab.deleteProtected && typeof entry.delete === 'boolean') {
-          clean.delete = entry.delete;
-        }
+        if (entry.view === true) clean.view = true;
+        if (entry.create === true) clean.create = true;
+        if (entry.edit === true) clean.edit = true;
+        if (entry.approve === true) clean.approve = true;
         if (Object.keys(clean).length > 0) {
           cleanTabMap[tab.key] = clean;
         }
@@ -317,46 +234,52 @@ export function mergeAccessConfig(
   };
 }
 
+export function hasExtraGrantForMember(
+  config: ClubAccessConfig | null | undefined,
+  uid: string | null | undefined,
+  moduleKey: string,
+  action: AccessAction,
+): boolean {
+  if (!uid || !config?.memberOverrides?.[uid]?.[moduleKey]) return false;
+  return config.memberOverrides[uid][moduleKey][action] === true;
+}
+
+/**
+ * Effective permission = Locked Basic Role OR President-granted Extra Access.
+ * Basic roles are never removed.
+ */
 export function resolveAccessPermission(
   config: ClubAccessConfig | null | undefined,
   role: string | null | undefined,
   uid: string | null | undefined,
-  tabKey: string,
+  moduleKey: string,
   action: AccessAction,
 ): boolean {
-  const tabMeta = ACCESS_TABS.find((t) => t.key === tabKey);
-  if (action === 'delete' && tabMeta?.deleteProtected) return false;
   if (role === ClubRole.PRESIDENT) return true;
-
-  // Individual member override always takes precedence over role grant.
-  if (uid && config?.memberOverrides?.[uid]?.[tabKey]) {
-    const override = config.memberOverrides[uid][tabKey][action];
-    if (typeof override === 'boolean') return override;
-  }
-
-  const roleKey = normalizeAccessRoleKey(role);
-  const roleGrant = config?.crud?.[roleKey]?.[tabKey]?.[action];
-  if (typeof roleGrant === 'boolean') return roleGrant;
-
-  const fallback = buildDefaultAccessCrud();
-  return fallback[roleKey]?.[tabKey]?.[action] ?? action === 'view';
+  if (isBasicRolePermissionLocked(role, moduleKey, action)) return true;
+  return hasExtraGrantForMember(config, uid, moduleKey, action);
 }
 
 export function getEffectiveTabCrud(
   config: ClubAccessConfig | null | undefined,
   role: string | null | undefined,
   uid: string | null | undefined,
-  tabKey: string,
-): CrudPermission {
+  moduleKey: string,
+): { view: boolean; create: boolean; edit: boolean; approve: boolean; delete: boolean } {
+  const view = resolveAccessPermission(config, role, uid, moduleKey, 'view');
+  const create = resolveAccessPermission(config, role, uid, moduleKey, 'create');
+  const edit = resolveAccessPermission(config, role, uid, moduleKey, 'edit');
+  const approve = resolveAccessPermission(config, role, uid, moduleKey, 'approve');
   return {
-    view: resolveAccessPermission(config, role, uid, tabKey, 'view'),
-    create: resolveAccessPermission(config, role, uid, tabKey, 'create'),
-    edit: resolveAccessPermission(config, role, uid, tabKey, 'edit'),
-    delete: resolveAccessPermission(config, role, uid, tabKey, 'delete'),
+    view,
+    create,
+    edit,
+    approve,
+    delete: role === ClubRole.PRESIDENT,
   };
 }
 
-export function countMemberOverrides(
+export function countMemberExtraGrants(
   overrides: MemberAccessOverrides,
   uid: string,
 ): number {
@@ -364,37 +287,101 @@ export function countMemberOverrides(
   if (!tabMap) return 0;
   let total = 0;
   for (const entry of Object.values(tabMap)) {
-    total += Object.keys(entry).length;
+    if (!entry) continue;
+    if (entry.view === true) total += 1;
+    if (entry.create === true) total += 1;
+    if (entry.edit === true) total += 1;
+    if (entry.approve === true) total += 1;
   }
   return total;
 }
 
-export async function saveClubAccessConfig(
-  clubId: string,
-  updatedByUid: string,
-  crud: AccessCrudMatrix,
-  memberOverrides: MemberAccessOverrides,
-  memberNames: Record<string, string>,
-): Promise<void> {
-  const normalized = mergeAccessConfig(clubId, {
-    clubId,
-    crud,
-    memberOverrides,
-    memberNames,
-  });
+export async function setMemberExtraAccessGrant(params: {
+  clubId: string;
+  actorUid: string;
+  actorName: string;
+  targetUid: string;
+  targetName: string;
+  moduleKey: string;
+  action: AccessAction;
+  grant: boolean;
+  currentConfig: ClubAccessConfig | null;
+}): Promise<void> {
+  if (!params.targetUid || params.targetUid === params.actorUid) {
+    throw new Error('নিজেকে অতিরিক্ত অনুমতি দেওয়া যাবে না।');
+  }
+
+  const moduleMeta = ACCESS_TABS.find((t) => t.key === params.moduleKey);
+  const actionMeta = ACCESS_ACTIONS.find((a) => a.key === params.action);
+  if (!moduleMeta || !actionMeta) {
+    throw new Error('অবৈধ মডিউল বা অনুমতি।');
+  }
+
+  const nextOverrides: MemberAccessOverrides = {
+    ...(params.currentConfig?.memberOverrides ?? {}),
+  };
+  const nextTabMap: Record<string, Partial<CrudPermission>> = {
+    ...(nextOverrides[params.targetUid] ?? {}),
+  };
+  const nextEntry: Partial<CrudPermission> = {
+    ...(nextTabMap[params.moduleKey] ?? {}),
+  };
+
+  if (params.grant) {
+    nextEntry[params.action] = true;
+    // Granting Create/Edit/Approve also ensures View access for the module.
+    if (params.action !== 'view') {
+      nextEntry.view = true;
+    }
+  } else {
+    delete nextEntry[params.action];
+  }
+
+  if (Object.keys(nextEntry).length === 0) {
+    delete nextTabMap[params.moduleKey];
+  } else {
+    nextTabMap[params.moduleKey] = nextEntry;
+  }
+
+  if (Object.keys(nextTabMap).length === 0) {
+    delete nextOverrides[params.targetUid];
+  } else {
+    nextOverrides[params.targetUid] = nextTabMap;
+  }
+
+  const nextNames: Record<string, string> = {
+    ...(params.currentConfig?.memberNames ?? {}),
+    [params.targetUid]: params.targetName.slice(0, 120),
+  };
 
   await setDoc(
-    doc(db, 'clubPermissionMatrix', clubId),
+    doc(db, 'clubPermissionMatrix', params.clubId),
     {
-      clubId,
-      crud: normalized.crud,
-      memberOverrides: normalized.memberOverrides,
-      memberNames: normalized.memberNames,
-      updatedBy: updatedByUid,
+      clubId: params.clubId,
+      memberOverrides: nextOverrides,
+      memberNames: nextNames,
+      updatedBy: params.actorUid,
       updatedAt: serverTimestamp(),
     },
     { merge: true },
   );
+
+  // Immutable audit log recording who granted/revoked what and when.
+  const logRef = doc(collection(db, 'accessGrantLogs'));
+  await setDoc(logRef, {
+    id: logRef.id,
+    clubId: params.clubId,
+    actorUid: params.actorUid,
+    actorName: params.actorName.slice(0, 100),
+    targetUid: params.targetUid,
+    targetName: params.targetName.slice(0, 100),
+    moduleKey: params.moduleKey,
+    moduleLabel: moduleMeta.label,
+    action: params.action,
+    actionLabel: actionMeta.label,
+    change: params.grant ? 'grant' : 'revoke',
+    createdAt: serverTimestamp(),
+  });
 }
 
 export function useClubAccess(
@@ -436,22 +423,45 @@ export function useClubAccess(
   );
 
   const can = useMemo(
-    () => (tabKey: string, action: AccessAction) =>
-      resolveAccessPermission(config, role, uid, tabKey, action),
+    () => (moduleKey: string, action: AccessAction) =>
+      resolveAccessPermission(config, role, uid, moduleKey, action),
     [config, role, uid],
   );
 
   const hasExplicitGrant = useMemo(
-    () => (tabKey: string, action: AccessAction) => {
-      if (role === ClubRole.PRESIDENT) return true;
-      if (uid && typeof config?.memberOverrides?.[uid]?.[tabKey]?.[action] === 'boolean') {
-        return config.memberOverrides[uid][tabKey][action] === true;
-      }
-      const roleKey = normalizeAccessRoleKey(role);
-      return config?.crud?.[roleKey]?.[tabKey]?.[action] === true;
-    },
-    [config, role, uid],
+    () => (moduleKey: string, action: AccessAction) =>
+      hasExtraGrantForMember(config, uid, moduleKey, action),
+    [config, uid],
   );
 
   return { config, loading, can, hasExplicitGrant };
+}
+
+export function useClubAccessGrantLogs(clubId: string | null | undefined, enabled: boolean) {
+  const [logs, setLogs] = useState<AccessGrantLogEntry[]>([]);
+
+  useEffect(() => {
+    if (!clubId || !enabled) {
+      setLogs([]);
+      return;
+    }
+    const q = query(
+      collection(db, 'accessGrantLogs'),
+      where('clubId', '==', clubId),
+      limit(40),
+    );
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<AccessGrantLogEntry, 'id'>) }))
+          .sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0));
+        setLogs(list);
+      },
+      () => setLogs([]),
+    );
+    return unsub;
+  }, [clubId, enabled]);
+
+  return logs;
 }
