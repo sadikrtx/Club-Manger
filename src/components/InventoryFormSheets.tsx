@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
-import { Camera, Package, Trash2 } from 'lucide-react';
+import { Camera, Check, Minus, Package, Plus, Search, Trash2 } from 'lucide-react';
 import { BottomSheet } from './BottomSheet';
 import { useFinance } from '../context/FinanceContext';
 import { useInventory } from '../context/InventoryContext';
@@ -7,6 +7,7 @@ import { useMembers } from '../context/MembersContext';
 import { useSports } from '../context/SportsContext';
 import { getSaveErrorMessage } from '../lib/errors';
 import { formatMoney } from '../lib/finance';
+import { toBanglaDigits } from '../lib/format';
 import { compressImageToDataUrl } from '../lib/image';
 import { toEnglishDigits } from '../lib/members';
 import { MemberStatus } from '../types/club';
@@ -527,6 +528,17 @@ export function ItemFormSheet({
 /* -------------------------------------------------------------------------- */
 /* Issue Item Sheet (নেওয়া)                                                  */
 /* -------------------------------------------------------------------------- */
+function addDaysIsoLocal(days: number): string {
+  const dt = new Date();
+  dt.setDate(dt.getDate() + days);
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, '0');
+  const d = String(dt.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+const ISSUE_CONDITION_CHIPS = ['ভালো অবস্থায়', 'সূঁচ/আনুষঙ্গিকসহ', 'ব্যাগসহ', 'খোলা'] as const;
+
 export function IssueFormSheet({
   open,
   onClose,
@@ -543,7 +555,9 @@ export function IssueFormSheet({
   const { getOnHandQty, issueItem } = useInventory();
 
   const activeMembers = useMemo(
-    () => members.filter((m) => m.status === MemberStatus.ACTIVE),
+    () => (members.filter((m) => m.status === MemberStatus.ACTIVE).length > 0
+      ? members.filter((m) => m.status === MemberStatus.ACTIVE)
+      : members),
     [members],
   );
   const upcomingMatches = useMemo(
@@ -554,11 +568,13 @@ export function IssueFormSheet({
     [matches],
   );
 
-  const [qtyStr, setQtyStr] = useState('1');
+  const [qty, setQty] = useState(1);
   const [memberId, setMemberId] = useState('');
+  const [memberQuery, setMemberQuery] = useState('');
   const [playerId, setPlayerId] = useState('');
   const [issuedDate, setIssuedDate] = useState(getLocalTodayIso());
-  const [dueDate, setDueDate] = useState('');
+  const [dueDate, setDueDate] = useState(addDaysIsoLocal(7));
+  const [conditionNote, setConditionNote] = useState<string>('ভালো অবস্থায়');
   const [purpose, setPurpose] = useState('');
   const [matchId, setMatchId] = useState('');
   const [saving, setSaving] = useState(false);
@@ -566,60 +582,75 @@ export function IssueFormSheet({
 
   useEffect(() => {
     if (!open) return;
-    setQtyStr('1');
+    setQty(1);
     setMemberId('');
+    setMemberQuery('');
     setPlayerId('');
     setIssuedDate(getLocalTodayIso());
-    setDueDate('');
+    setDueDate(addDaysIsoLocal(7));
+    setConditionNote('ভালো অবস্থায়');
     setPurpose('');
     setMatchId('');
     setSaving(false);
     setError(null);
   }, [open, item?.id]);
 
+  const filteredMembers = useMemo(() => {
+    const q = memberQuery.trim().toLowerCase();
+    if (!q) return activeMembers.slice(0, 8);
+    return activeMembers
+      .filter((m) => {
+        const hay = `${m.name} ${m.memberNumber || ''} ${m.mobile || ''}`.toLowerCase();
+        return hay.includes(q);
+      })
+      .slice(0, 12);
+  }, [activeMembers, memberQuery]);
+
   if (!item) return null;
   const available = getOnHandQty(item);
+  const selectedMember = memberId ? members.find((m) => m.id === memberId) || null : null;
   const matchingPlayers = activePlayers.filter((p) => p.memberId === memberId);
+  const qtyValid = qty >= 1 && qty <= available;
+  const canSubmit = Boolean(selectedMember) && qtyValid && !saving && available > 0;
+  const remainingAfterIssue = Math.max(0, available - qty);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
 
-    const qty = parseNonNegInt(qtyStr);
-    if (!Number.isFinite(qty) || qty <= 0) {
-      setError('সঠিক সংখ্যা লিখুন (কমপক্ষে 1)।');
+    if (!qtyValid) {
+      setError(`স্টকে আছে মাত্র ${toBanglaDigits(available)}টি।`);
       return;
     }
-    if (qty > available) {
-      setError(`হাতে আছে মাত্র ${available}টি। ${qty}টি দেওয়া যাবে না।`);
-      return;
-    }
-    const member = members.find((m) => m.id === memberId);
-    if (!member) {
+    if (!selectedMember) {
       setError('কে নিচ্ছেন (সদস্য) নির্বাচন করুন।');
       return;
     }
 
     const player = playerId ? activePlayers.find((p) => p.id === playerId) : undefined;
     const match = matchId ? matches.find((m) => m.id === matchId) : undefined;
+    const combinedPurpose = [purpose.trim(), conditionNote.trim()]
+      .filter(Boolean)
+      .join(' · ')
+      .slice(0, INVENTORY_LIMITS.PURPOSE_MAX);
 
     setSaving(true);
     try {
       await issueItem({
         item,
         qty,
-        memberId: member.id,
-        memberName: member.name,
-        memberMobile: member.mobile || '',
+        memberId: selectedMember.id,
+        memberName: selectedMember.name,
+        memberMobile: selectedMember.mobile || '',
         playerId: player?.id || '',
         playerLabel: player ? `#${player.jerseyNumber} ${player.memberName} (${player.sport})` : '',
         issuedDate,
         dueDate,
-        purpose,
+        purpose: combinedPurpose,
         matchId: match?.id || '',
         matchName: match ? `${match.teamName} বনাম ${match.opponent}` : '',
       });
-      onSaved(`${member.name}-কে ${qty}টি ${item.name} দেওয়া হয়েছে।`);
+      onSaved(`${selectedMember.name}-কে ${toBanglaDigits(qty)}টি ${item.name} দেওয়া হয়েছে।`);
       onClose();
     } catch (err) {
       setError(
@@ -638,25 +669,29 @@ export function IssueFormSheet({
       onClose={() => {
         if (!saving) onClose();
       }}
-      title="জিনিস দিন (ইস্যু)"
-      subtitle={`${item.name} · হাতে আছে ${available}টি`}
+      title="ইস্যু করুন"
+      subtitle={`${item.name} · স্টকে ${toBanglaDigits(available)}টি`}
       footer={
         <div className="grid grid-cols-2 gap-3">
           <button
             type="button"
             onClick={onClose}
             disabled={saving}
-            className="tap-scale min-h-[50px] rounded-2xl border border-[#10231C]/15 bg-white px-4 text-sm font-semibold text-[#47635A]"
+            className="tap-scale min-h-[48px] rounded-xl border border-[#10231C]/15 bg-white px-4 text-sm font-bold text-[#47635A] dark:border-emerald-800/50 dark:bg-[#0F2920] dark:text-emerald-200"
           >
             বাতিল
           </button>
           <button
             type="submit"
             form="inventory-issue-form"
-            disabled={saving || available === 0}
-            className="tap-scale min-h-[50px] rounded-2xl bg-emerald-600 px-4 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
+            disabled={!canSubmit}
+            className={`tap-scale min-h-[48px] rounded-xl px-4 text-sm font-bold transition-colors ${
+              canSubmit
+                ? 'bg-[#065F46] text-white hover:bg-[#047857]'
+                : 'cursor-not-allowed bg-slate-200 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
+            }`}
           >
-            {saving ? 'হচ্ছে…' : 'জিনিস দিন'}
+            {saving ? 'হচ্ছে…' : 'ইস্যু নিশ্চিত করুন'}
           </button>
         </div>
       }
@@ -668,58 +703,138 @@ export function IssueFormSheet({
           </div>
         )}
 
-        <div>
-          <label htmlFor="iss-qty" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
-            কয়টা দেবেন <span className="text-rose-600">*</span>
-          </label>
-          <input
-            id="iss-qty"
-            type="text"
-            inputMode="numeric"
-            value={qtyStr}
-            onChange={(e) => setQtyStr(e.target.value)}
-            placeholder="যেমন: 3"
-            className="min-h-[50px] w-full rounded-2xl border border-emerald-200 bg-white px-4 text-lg font-bold tabular-nums text-[#10231C]"
-          />
-          <p className="mt-1 text-xs font-medium text-[#47635A]">
-            হাতে আছে: <strong className="tabular-nums text-emerald-700">{available}টি</strong>
-          </p>
+        {/* Quantity Stepper */}
+        <div className="rounded-2xl border border-[#10231C]/10 bg-[#F4F7F6]/70 p-3.5 dark:border-emerald-800/40 dark:bg-emerald-950/35">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <p className="text-sm font-bold text-[#10231C] dark:text-emerald-50">
+                সংখ্যা <span className="text-rose-600">*</span>
+              </p>
+              <p className="text-xs tabular-nums text-[#47635A] dark:text-emerald-200/75">
+                দেওয়ার পর স্টকে থাকবে: {toBanglaDigits(remainingAfterIssue)}টি
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                aria-label="সংখ্যা কমান"
+                disabled={qty <= 1}
+                onClick={() => setQty((prev) => Math.max(1, prev - 1))}
+                className="tap-scale flex h-11 w-11 items-center justify-center rounded-xl border border-[#10231C]/12 bg-white text-[#10231C] disabled:cursor-not-allowed disabled:opacity-40 dark:border-emerald-800/50 dark:bg-[#0F2920] dark:text-emerald-50"
+              >
+                <Minus className="h-4 w-4" />
+              </button>
+              <span className="min-w-[36px] text-center text-lg font-bold tabular-nums text-[#10231C] dark:text-emerald-50">
+                {toBanglaDigits(qty)}
+              </span>
+              <button
+                type="button"
+                aria-label="সংখ্যা বাড়ান"
+                disabled={qty >= available}
+                onClick={() => setQty((prev) => Math.min(available, prev + 1))}
+                className="tap-scale flex h-11 w-11 items-center justify-center rounded-xl border border-[#10231C]/12 bg-white text-[#10231C] disabled:cursor-not-allowed disabled:opacity-40 dark:border-emerald-800/50 dark:bg-[#0F2920] dark:text-emerald-50"
+              >
+                <Plus className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
         </div>
 
-        <div>
-          <label htmlFor="iss-member" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
+        {/* Searchable Member Picker */}
+        <div className="space-y-2">
+          <p className="text-sm font-bold text-[#10231C] dark:text-emerald-50">
             কে নিচ্ছেন (সদস্য) <span className="text-rose-600">*</span>
-          </label>
-          <select
-            id="iss-member"
-            value={memberId}
-            onChange={(e) => {
-              const id = e.target.value;
-              setMemberId(id);
-              const firstPlayer = activePlayers.find((p) => p.memberId === id);
-              setPlayerId(firstPlayer?.id || '');
-            }}
-            className="min-h-[50px] w-full rounded-2xl border border-emerald-200 bg-white px-4 text-base text-[#10231C]"
-          >
-            <option value="">সদস্য নির্বাচন করুন</option>
-            {(activeMembers.length > 0 ? activeMembers : members).map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name} ({m.memberNumber})
-              </option>
-            ))}
-          </select>
+          </p>
+
+          {selectedMember && (
+            <div className="flex items-center justify-between gap-2 rounded-xl border-2 border-[#059669] bg-emerald-50/80 px-3.5 py-2.5 dark:border-emerald-500 dark:bg-emerald-950/60">
+              <div className="min-w-0">
+                <p className="truncate text-sm font-bold text-[#065F46] dark:text-emerald-100">
+                  {selectedMember.name}
+                </p>
+                <p className="text-xs tabular-nums text-[#47635A] dark:text-emerald-200/80">
+                  {selectedMember.memberNumber}
+                  {selectedMember.mobile ? ` · ${toBanglaDigits(selectedMember.mobile)}` : ''}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setMemberId('');
+                  setPlayerId('');
+                }}
+                className="shrink-0 rounded-lg border border-emerald-300 bg-white px-2.5 py-1.5 text-xs font-bold text-[#065F46]"
+              >
+                বদলান
+              </button>
+            </div>
+          )}
+
+          {!selectedMember && (
+            <div className="space-y-2">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#47635A]" />
+                <input
+                  type="text"
+                  value={memberQuery}
+                  onChange={(e) => setMemberQuery(e.target.value)}
+                  placeholder="নাম, আইডি বা মোবাইল নম্বর লিখুন..."
+                  className="min-h-[46px] w-full rounded-xl border border-[#10231C]/15 bg-white pl-10 pr-4 text-sm text-[#10231C] focus:border-[#059669] focus:outline-none dark:border-emerald-800/50 dark:bg-[#0F2920] dark:text-emerald-50"
+                />
+              </div>
+
+              <div className="max-h-48 space-y-1 overflow-y-auto rounded-2xl border border-[#10231C]/10 bg-white p-1.5 dark:border-emerald-800/40 dark:bg-[#0F2920]">
+                {filteredMembers.length === 0 ? (
+                  <p className="py-4 text-center text-xs text-[#47635A] dark:text-emerald-200/70">
+                    কোনো সদস্য পাওয়া যায়নি।
+                  </p>
+                ) : (
+                  filteredMembers.map((m) => {
+                    const active = memberId === m.id;
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => {
+                          setMemberId(m.id);
+                          const firstPlayer = activePlayers.find((p) => p.memberId === m.id);
+                          setPlayerId(firstPlayer?.id || '');
+                        }}
+                        className={`flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left transition-colors ${
+                          active
+                            ? 'bg-emerald-50 text-[#065F46]'
+                            : 'hover:bg-[#F4F7F6] dark:hover:bg-emerald-950/50'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-bold text-[#10231C] dark:text-emerald-50">
+                            {m.name}
+                          </p>
+                          <p className="text-[11px] tabular-nums text-[#47635A] dark:text-emerald-200/75">
+                            {m.memberNumber}
+                            {m.mobile ? ` · ${toBanglaDigits(m.mobile)}` : ''}
+                          </p>
+                        </div>
+                        {active && <Check className="h-4 w-4 shrink-0 text-[#059669]" />}
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          )}
         </div>
 
         {matchingPlayers.length > 0 && (
           <div>
-            <label htmlFor="iss-player" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
-              খেলোয়াড়ের সাথে যুক্ত (জার্সি ট্র্যাকিং — ঐচ্ছিক)
+            <label htmlFor="iss-player" className="mb-1.5 block text-xs font-bold text-[#10231C] dark:text-emerald-50">
+              খেলোয়াড়ের সাথে যুক্ত (ঐচ্ছিক)
             </label>
             <select
               id="iss-player"
               value={playerId}
               onChange={(e) => setPlayerId(e.target.value)}
-              className="min-h-[48px] w-full rounded-2xl border border-emerald-200 bg-white px-4 text-sm text-[#10231C]"
+              className="min-h-[46px] w-full rounded-xl border border-[#10231C]/15 bg-white px-3 text-sm text-[#10231C] dark:border-emerald-800/50 dark:bg-[#0F2920] dark:text-emerald-50"
             >
               <option value="">যুক্ত করবেন না</option>
               {matchingPlayers.map((p) => (
@@ -733,32 +848,59 @@ export function IssueFormSheet({
 
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label htmlFor="iss-date" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
-              কবে নিল
+            <label htmlFor="iss-date" className="mb-1.5 block text-xs font-bold text-[#10231C] dark:text-emerald-50">
+              ইস্যুর তারিখ
             </label>
             <BanglaDateInput
               id="iss-date"
               value={issuedDate}
               onChange={(val) => setIssuedDate(val)}
-              className="min-h-[48px] w-full rounded-2xl border border-emerald-200 bg-white px-3 text-sm text-[#10231C]"
+              className="min-h-[46px] w-full rounded-xl border border-[#10231C]/15 bg-white px-3 text-sm text-[#10231C] dark:border-emerald-800/50 dark:bg-[#0F2920] dark:text-emerald-50"
             />
           </div>
           <div>
-            <label htmlFor="iss-due" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
+            <label htmlFor="iss-due" className="mb-1.5 block text-xs font-bold text-[#10231C] dark:text-emerald-50">
               ফেরতের তারিখ
             </label>
             <BanglaDateInput
               id="iss-due"
               value={dueDate}
+              min={issuedDate}
               onChange={(val) => setDueDate(val)}
-              className="min-h-[48px] w-full rounded-2xl border border-emerald-200 bg-white px-3 text-sm text-[#10231C]"
+              className="min-h-[46px] w-full rounded-xl border border-[#10231C]/15 bg-white px-3 text-sm text-[#10231C] dark:border-emerald-800/50 dark:bg-[#0F2920] dark:text-emerald-50"
             />
           </div>
         </div>
 
+        {/* Condition & Accessories */}
+        <div className="space-y-2">
+          <p className="text-xs font-bold text-[#10231C] dark:text-emerald-50">
+            অবস্থা ও আনুষঙ্গিক
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {ISSUE_CONDITION_CHIPS.map((chip) => {
+              const active = conditionNote === chip;
+              return (
+                <button
+                  key={chip}
+                  type="button"
+                  onClick={() => setConditionNote(active ? '' : chip)}
+                  className={`min-h-[36px] rounded-full px-3 text-xs font-bold transition-colors ${
+                    active
+                      ? 'bg-[#065F46] text-white'
+                      : 'border border-[#10231C]/12 bg-[#F4F7F6] text-[#47635A] dark:border-emerald-800/40 dark:bg-emerald-950/40 dark:text-emerald-200'
+                  }`}
+                >
+                  {chip}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         <div>
-          <label htmlFor="iss-purpose" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
-            উদ্দেশ্য (ঐচ্ছিক)
+          <label htmlFor="iss-purpose" className="mb-1.5 block text-xs font-bold text-[#10231C] dark:text-emerald-50">
+            উদ্দেশ্য / নোট (ঐচ্ছিক)
           </label>
           <input
             id="iss-purpose"
@@ -766,21 +908,21 @@ export function IssueFormSheet({
             maxLength={INVENTORY_LIMITS.PURPOSE_MAX}
             value={purpose}
             onChange={(e) => setPurpose(e.target.value)}
-            placeholder="যেমন: ম্যাচ, অনুশীলন"
-            className="min-h-[48px] w-full rounded-2xl border border-emerald-200 bg-white px-4 text-sm text-[#10231C]"
+            placeholder="যেমন: অনুশীলন, ম্যাচ, অতিরিক্ত সূঁচসহ"
+            className="min-h-[46px] w-full rounded-xl border border-[#10231C]/15 bg-white px-4 text-sm text-[#10231C] dark:border-emerald-800/50 dark:bg-[#0F2920] dark:text-emerald-50"
           />
         </div>
 
         {upcomingMatches.length > 0 && (
           <div>
-            <label htmlFor="iss-match" className="mb-1.5 block text-sm font-semibold text-[#10231C]">
+            <label htmlFor="iss-match" className="mb-1.5 block text-xs font-bold text-[#10231C] dark:text-emerald-50">
               আসন্ন ম্যাচের সাথে যুক্ত (ঐচ্ছিক)
             </label>
             <select
               id="iss-match"
               value={matchId}
               onChange={(e) => setMatchId(e.target.value)}
-              className="min-h-[48px] w-full rounded-2xl border border-emerald-200 bg-white px-4 text-sm text-[#10231C]"
+              className="min-h-[46px] w-full rounded-xl border border-[#10231C]/15 bg-white px-3 text-sm text-[#10231C] dark:border-emerald-800/50 dark:bg-[#0F2920] dark:text-emerald-50"
             >
               <option value="">কোনো ম্যাচ নয়</option>
               {upcomingMatches.map((m) => (

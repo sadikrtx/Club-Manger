@@ -3,7 +3,6 @@ import QRCode from 'qrcode';
 import {
   Archive,
   Check,
-  CheckCircle2,
   History,
   IdCard,
   ImagePlus,
@@ -11,10 +10,12 @@ import {
   Printer,
   QrCode,
   Search,
+  Trophy,
   Vote,
 } from 'lucide-react';
 import { collection, doc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import { BrandMark } from '../BrandMark';
+import { TurnoutProgressRing } from '../elections/ElectionVisuals';
 import { deriveClubMonogram } from '../../lib/clubBranding';
 import { compressImageToDataUrl } from '../../lib/clubTheme';
 import { db } from '../../lib/firebase';
@@ -211,10 +212,14 @@ export function TenantElectionGalleryCardSection({
   if (mode === 'elections' || mode === 'polls') {
     const targetKind = mode === 'elections' ? 'election' : 'poll';
     const filteredList = elections.filter((e) => e.kind === targetKind);
+    const totalEligible = Math.max(
+      1,
+      members.filter((m) => m.status === 'active').length || members.length,
+    );
     return (
       <div className="space-y-4">
         {canManage && !isReadOnly && (
-          <form onSubmit={handleCreatePollOrElection} className="glass-surface space-y-3 rounded-[24px] p-5">
+          <form onSubmit={handleCreatePollOrElection} className="glass-surface space-y-3 rounded-[22px] p-4 sm:p-5">
             <h2 className="flex items-center gap-2 text-base font-bold text-[#10231C]">
               <Vote className="h-5 w-5 text-[#059669]" />
               <span>{mode === 'elections' ? 'নতুন নির্বাচন চালু করুন' : 'নতুন মতামত জরিপ (পোল) তৈরি করুন'}</span>
@@ -267,9 +272,9 @@ export function TenantElectionGalleryCardSection({
           </form>
         )}
 
-        <section className="space-y-3">
+        <section className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {filteredList.length === 0 ? (
-            <div className="glass-surface rounded-[24px] p-8 text-center">
+            <div className="glass-surface col-span-full rounded-[22px] p-8 text-center">
               <Vote className="mx-auto h-9 w-9 text-[#059669]/50" />
               <p className="mt-2 text-sm font-bold text-[#10231C]">
                 {mode === 'elections' ? 'কোনো চলমান নির্বাচন নেই' : 'কোনো মতামত জরিপ (পোল) নেই'}
@@ -280,25 +285,60 @@ export function TenantElectionGalleryCardSection({
               const votesMap = ep.votes || {};
               const myChoice = votesMap[uid];
               const totalVotes = Object.keys(votesMap).length;
+              const turnoutPct = Math.min(100, Math.round((totalVotes / totalEligible) * 100));
+              const maxVotes = ep.options.reduce(
+                (max, o) =>
+                  Math.max(max, Object.values(votesMap).filter((v) => v === o.id).length),
+                0,
+              );
               return (
-                <article key={ep.id} className="list-card space-y-3 rounded-[22px] p-4 sm:p-5">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div>
-                      <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-[#065F46]">
-                        {ep.kind === 'election' ? 'নির্বাচন' : 'মতামত পোল'} · শেষ: {ep.endDate}
-                      </span>
-                      <h3 className="mt-1 text-base font-bold text-[#10231C]">{ep.title}</h3>
-                      {ep.description && <p className="mt-0.5 text-xs text-[#47635A]">{ep.description}</p>}
+                <article
+                  key={ep.id}
+                  className={`list-card flex h-full flex-col justify-between space-y-4 rounded-[22px] p-4 sm:p-5 ${
+                    ep.status === 'open' ? 'border-[#059669]/35 ring-1 ring-[#059669]/15' : ''
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${
+                            ep.status === 'open'
+                              ? 'border-emerald-200 bg-emerald-50 text-[#065F46]'
+                              : 'border-slate-200 bg-slate-100 text-slate-700'
+                          }`}
+                        >
+                          <span className="relative flex h-2 w-2">
+                            {ep.status === 'open' && (
+                              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-75" />
+                            )}
+                            <span
+                              className={`relative inline-flex h-2 w-2 rounded-full ${
+                                ep.status === 'open' ? 'bg-emerald-500' : 'bg-slate-500'
+                              }`}
+                            />
+                          </span>
+                          {ep.status === 'open' ? 'চলমান' : 'সমাপ্ত'}
+                        </span>
+                        <span className="text-[11px] font-semibold text-[#47635A] tabular-nums">
+                          শেষ: {toBanglaDigits(ep.endDate)}
+                        </span>
+                      </div>
+                      <h3 className="break-words text-base font-bold text-[#10231C]">{ep.title}</h3>
+                      {ep.description && <p className="text-xs text-[#47635A]">{ep.description}</p>}
                     </div>
-                    <span
-                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                        ep.status === 'open'
-                          ? 'bg-emerald-100 text-[#065F46]'
-                          : 'bg-slate-200 text-slate-700'
-                      }`}
-                    >
-                      {ep.status === 'open' ? 'ভোট চলছে' : 'বন্ধ'} · {toBanglaDigits(totalVotes)} ভোট
-                    </span>
+
+                    <div className="flex shrink-0 flex-col items-center gap-0.5">
+                      <TurnoutProgressRing
+                        percent={turnoutPct}
+                        size={56}
+                        strokeWidth={5}
+                        tone={ep.status === 'open' ? 'emerald' : 'gold'}
+                      />
+                      <span className="text-[10px] font-bold text-[#47635A] tabular-nums">
+                        {toBanglaDigits(totalVotes)} ভোট
+                      </span>
+                    </div>
                   </div>
 
                   <div className="space-y-2">
@@ -306,25 +346,35 @@ export function TenantElectionGalleryCardSection({
                       const count = Object.values(votesMap).filter((v) => v === opt.id).length;
                       const pct = totalVotes > 0 ? Math.round((count / totalVotes) * 100) : 0;
                       const chosen = myChoice === opt.id;
+                      const isWinner = ep.status !== 'open' && maxVotes > 0 && count === maxVotes;
                       return (
                         <button
                           key={opt.id}
                           type="button"
                           disabled={ep.status !== 'open' || isReadOnly}
                           onClick={() => void handleVote(ep, opt.id)}
-                          className={`relative w-full overflow-hidden rounded-2xl border p-3 text-left transition ${
-                            chosen
-                              ? 'border-[#059669] bg-emerald-50/70'
-                              : 'border-[#10231C]/10 bg-white hover:border-[#059669]/40'
+                          className={`relative w-full overflow-hidden rounded-2xl border p-3.5 text-left transition ${
+                            isWinner
+                              ? 'border-amber-400/80 bg-amber-50/60'
+                              : chosen
+                                ? 'border-2 border-[#059669] bg-emerald-50/75'
+                                : 'border-[#10231C]/12 bg-white hover:border-[#059669]/40'
                           }`}
                         >
                           <div
-                            className="absolute inset-y-0 left-0 bg-emerald-500/12 transition-all"
+                            className={`chart-bar-grow-x absolute inset-y-0 left-0 transition-all ${
+                              isWinner ? 'bg-amber-400/20' : 'bg-emerald-500/12'
+                            }`}
                             style={{ width: `${pct}%` }}
                           />
                           <div className="relative flex items-center justify-between gap-2 text-xs font-bold text-[#10231C]">
-                            <span className="flex items-center gap-1.5">
-                              {chosen && <CheckCircle2 className="h-4 w-4 text-[#059669]" />}
+                            <span className="flex items-center gap-2">
+                              {isWinner && <Trophy className="h-4 w-4 text-amber-600" />}
+                              {chosen && (
+                                <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#059669] text-white">
+                                  <Check className="h-3 w-3" strokeWidth={3} />
+                                </span>
+                              )}
                               <span>{opt.label}</span>
                             </span>
                             <span className="tabular-nums text-[#065F46]">
@@ -337,18 +387,20 @@ export function TenantElectionGalleryCardSection({
                   </div>
 
                   {canManage && !isReadOnly && ep.status === 'open' && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        void updateDoc(
-                          doc(db, 'clubs', club.id, ep.kind === 'election' ? 'elections' : 'polls', ep.id),
-                          { status: 'closed', updatedAt: serverTimestamp() },
-                        )
-                      }
-                      className="rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-700"
-                    >
-                      ভোট গ্রহণ বন্ধ করুন
-                    </button>
+                    <div className="flex justify-end border-t border-[#10231C]/8 pt-2.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void updateDoc(
+                            doc(db, 'clubs', club.id, ep.kind === 'election' ? 'elections' : 'polls', ep.id),
+                            { status: 'closed', updatedAt: serverTimestamp() },
+                          )
+                        }
+                        className="rounded-xl border border-slate-200 bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-200"
+                      >
+                        ভোট গ্রহণ বন্ধ করুন
+                      </button>
+                    </div>
                   )}
                 </article>
               );

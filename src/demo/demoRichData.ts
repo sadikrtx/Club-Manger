@@ -59,6 +59,7 @@ import {
   type InventoryIssueRecord,
   type InventoryItemRecord,
   type InventoryPurchaseRecord,
+  type InventoryAdjustmentRecord,
   type InventoryRepairRecord,
 } from '../types/inventory';
 import {
@@ -332,6 +333,7 @@ export interface DemoRichDataset {
   inventoryIssues: InventoryIssueRecord[];
   inventoryPurchases: InventoryPurchaseRecord[];
   inventoryRepairs: InventoryRepairRecord[];
+  inventoryAdjustments: InventoryAdjustmentRecord[];
   buyList: InventoryBuyListItemRecord[];
   donors: BloodDonorRecord[];
   donations: BloodDonationRecord[];
@@ -684,7 +686,7 @@ export function buildDemoRichDataset(rawClubName?: string): DemoRichDataset {
       paymentMethod: '',
       resubmittedFromId: '',
       eventId: 'ev-5',
-      eventName: 'বর্ষবরণ ও বার্ষিক পিকনিক ২০২৬',
+      eventName: 'বর্ষবরণ ও বার্ষিক পিকনিক ২০২৭',
       updatedAt: tsAgo(520),
     },
     {
@@ -870,7 +872,7 @@ export function buildDemoRichDataset(rawClubName?: string): DemoRichDataset {
     { id: 'not-6', title: 'জরুরি A+ রক্তের আবেদন — সোহরাওয়ার্দী হাসপাতাল', body: 'একজন হৃদরোগীর অপারেশনের জন্য আগামীকাল দুপুর ২টার মধ্যে ১ ব্যাগ A+ রক্ত প্রয়োজন। নিকটস্থ দাতা ভাইদের দ্রুত যোগাযোগের অনুরোধ।', category: NoticeCategory.URGENT, audience: AudienceScope.ALL, pinned: false, hasPhoto: false, expiryDate: isoOffsetDays(2), status: NoticeStatus.ACTIVE, linkedMeetingId: '', deceasedName: '', janazaTime: '', janazaPlace: '', authorUid: 'uid-demo-m5', authorName: members[4].name, authorRole: ClubRole.SOCIAL_WELFARE_SECRETARY, editedBy: '', editedByName: '', createdAt: tsAgo(240), updatedAt: tsAgo(240) },
     { id: 'not-7', title: 'বার্ষিক কমিটি নির্বাচন ২০২৬ — ভোটিং চলমান', body: 'ক্লাবের ২০২৬–২০২৭ মেয়াদের নির্বাচনের ভোটগ্রহণ চলছে। ইলেকশন ট্যাব থেকে আপনার গোপন ভোট প্রদান করুন।', category: NoticeCategory.URGENT, audience: AudienceScope.ALL, pinned: false, hasPhoto: false, expiryDate: isoOffsetDays(3), status: NoticeStatus.ACTIVE, linkedMeetingId: '', deceasedName: '', janazaTime: '', janazaPlace: '', authorUid: 'uid-demo-m1', authorName: members[0].name, authorRole: ClubRole.PRESIDENT, editedBy: '', editedByName: '', createdAt: tsAgo(2900), updatedAt: tsAgo(2900) },
     { id: 'not-8', title: 'প্রাথমিক চিকিৎসা ও সিপিআর কর্মশালা নিবন্ধন', body: 'আগামী সপ্তাহে ডা. আসাদুজ্জামান খানের পরিচালনায় ফ্রি ফার্স্ট এইড কর্মশালা অনুষ্ঠিত হবে।', category: NoticeCategory.GENERAL, audience: AudienceScope.ALL, pinned: false, hasPhoto: false, expiryDate: isoOffsetDays(6), status: NoticeStatus.ACTIVE, linkedMeetingId: '', deceasedName: '', janazaTime: '', janazaPlace: '', authorUid: 'uid-demo-m5', authorName: members[4].name, authorRole: ClubRole.SOCIAL_WELFARE_SECRETARY, editedBy: '', editedByName: '', createdAt: tsAgo(3800), updatedAt: tsAgo(3800) },
-    { id: 'not-9', title: 'বর্ষবরণ পিকনিক ২০২৬ — স্থান নির্বাচনে ভোট দিন', body: 'পোল বিভাগে গিয়ে আপনার পছন্দের পিকনিক স্পট নির্বাচন করুন। আগামী ৫ দিন পর চূড়ান্ত সিদ্ধান্ত নেওয়া হবে।', category: NoticeCategory.GENERAL, audience: AudienceScope.ALL, pinned: false, hasPhoto: false, expiryDate: isoOffsetDays(5), status: NoticeStatus.ACTIVE, linkedMeetingId: '', deceasedName: '', janazaTime: '', janazaPlace: '', authorUid: 'uid-demo-m2', authorName: members[1].name, authorRole: ClubRole.GENERAL_SECRETARY, editedBy: '', editedByName: '', createdAt: tsAgo(4500), updatedAt: tsAgo(4500) },
+    { id: 'not-9', title: 'বর্ষবরণ পিকনিক ২০২৭ — স্থান নির্বাচনে ভোট দিন', body: 'পোল বিভাগে গিয়ে আপনার পছন্দের পিকনিক স্পট নির্বাচন করুন। আগামী ৫ দিন পর চূড়ান্ত সিদ্ধান্ত নেওয়া হবে।', category: NoticeCategory.GENERAL, audience: AudienceScope.ALL, pinned: false, hasPhoto: false, expiryDate: isoOffsetDays(5), status: NoticeStatus.ACTIVE, linkedMeetingId: '', deceasedName: '', janazaTime: '', janazaPlace: '', authorUid: 'uid-demo-m2', authorName: members[1].name, authorRole: ClubRole.GENERAL_SECRETARY, editedBy: '', editedByName: '', createdAt: tsAgo(4500), updatedAt: tsAgo(4500) },
     { id: 'not-10', title: 'ক্লাব পাঠাগারের বই ফেরত ও নতুন তালিকা প্রকাশ', body: 'যাদের কাছে লাইব্রেরির বই নির্ধারিত সময়ের বেশি দিন ধরে আছে, অনুগ্রহ করে দ্রুত জমা দিন। ১৬টি বই এখন সংগ্রহে আছে।', category: NoticeCategory.GENERAL, audience: AudienceScope.ALL, pinned: false, hasPhoto: false, expiryDate: isoOffsetDays(9), status: NoticeStatus.ACTIVE, linkedMeetingId: '', deceasedName: '', janazaTime: '', janazaPlace: '', authorUid: 'uid-demo-m2', authorName: members[1].name, authorRole: ClubRole.GENERAL_SECRETARY, editedBy: '', editedByName: '', createdAt: tsAgo(6100), updatedAt: tsAgo(6100) },
     { id: 'not-11', title: 'কমিটি পর্যালোচনা: বকেয়া ও ব্যয় অনুমোদন নীতিমালা', body: '৫,০০০ টাকার ঊর্ধ্বে সকল ব্যয়ে সভাপতির পূর্বানুমোদন ও ভাউচার সংযুক্তি বাধ্যতামূলক করা হয়েছে।', category: NoticeCategory.GENERAL, audience: AudienceScope.COMMITTEE, pinned: false, hasPhoto: false, expiryDate: isoOffsetDays(14), status: NoticeStatus.ACTIVE, linkedMeetingId: '', deceasedName: '', janazaTime: '', janazaPlace: '', authorUid: 'uid-demo-m1', authorName: members[0].name, authorRole: ClubRole.PRESIDENT, editedBy: '', editedByName: '', createdAt: tsAgo(8400), updatedAt: tsAgo(8400) },
     { id: 'not-12', title: 'শোক সংবাদ ও জানাজার নামাজের সময়সূচি', body: 'আমাদের প্রবীণ উপদেষ্টা আলহাজ্জ মোশাররফ হোসেনের পিতা ইন্তেকাল করেছেন (ইন্না লিল্লাহি ওয়া ইন্না ইলাইহি রাজিউন)।', category: NoticeCategory.JANAZA, audience: AudienceScope.ALL, pinned: false, hasPhoto: false, expiryDate: isoOffsetDays(2), status: NoticeStatus.ACTIVE, linkedMeetingId: '', deceasedName: 'আলহাজ্জ মোশাররফ হোসেন (প্রবীণ উপদেষ্টা)', janazaTime: 'বাদ আসর বিকেল ৪:৩০টা', janazaPlace: 'মিরপুর ১০ কেন্দ্রীয় জামে মসজিদ প্রাঙ্গণ', authorUid: 'uid-demo-m2', authorName: members[1].name, authorRole: ClubRole.GENERAL_SECRETARY, editedBy: '', editedByName: '', createdAt: tsAgo(9800), updatedAt: tsAgo(9800) },
@@ -1010,7 +1012,7 @@ export function buildDemoRichDataset(rawClubName?: string): DemoRichDataset {
   }> = [
     { id: 'ev-1', name: 'শীতবস্ত্র ও কম্বল বিতরণ কর্মসূচি', type: EventType.SOCIAL, dayOff: 3, time: '09:00', place: 'মিরপুর বস্তি ও কেন্দ্রীয় মাঠ প্রাঙ্গণ', details: 'অসহায় ৩০টি পরিবারের মাঝে কম্বল ও শিশুদের গরম পোশাক বিতরণ করা হবে।', budget: 12000, fundId: 'social', status: EventStatus.UPCOMING, inChargeIdx: 4, guestCount: 30, coverImg: DEMO_IMAGES.socialService, noticeId: 'not-3' },
     { id: 'ev-2', name: 'নববর্ষ প্রীতি ফুটবল টুর্নামেন্ট', type: EventType.SPORTS, dayOff: 10, time: '15:30', place: 'মডেল স্কুল স্টেডিয়াম মাঠ', details: '৪টি স্থানীয় দলের অংশগ্রহণে প্রীতি ফুটবল প্রতিযোগিতা।', budget: 15000, fundId: 'sports', status: EventStatus.UPCOMING, inChargeIdx: 3, guestCount: 180, coverImg: DEMO_IMAGES.sportsMatch, noticeId: 'not-5' },
-    { id: 'ev-5', name: 'বর্ষবরণ ও বার্ষিক পিকনিক ২০২৬', type: EventType.CULTURAL, dayOff: 18, time: '08:00', place: 'গাজীপুর রিসোর্ট / ড্রিম পার্ক', details: 'সকল সদস্য ও পরিবারবর্গের অংশগ্রহণে দিনব্যাপী পিকনিক, খেলাধুলা ও সাংস্কৃতিক অনুষ্ঠান।', budget: 45000, fundId: 'main', status: EventStatus.UPCOMING, inChargeIdx: 1, guestCount: 95, coverImg: DEMO_IMAGES.bannerHero },
+    { id: 'ev-5', name: 'বর্ষবরণ ও বার্ষিক পিকনিক ২০২৭', type: EventType.CULTURAL, dayOff: 18, time: '08:00', place: 'গাজীপুর রিসোর্ট / ড্রিম পার্ক', details: 'সকল সদস্য ও পরিবারবর্গের অংশগ্রহণে দিনব্যাপী পিকনিক, খেলাধুলা ও সাংস্কৃতিক অনুষ্ঠান।', budget: 45000, fundId: 'main', status: EventStatus.UPCOMING, inChargeIdx: 1, guestCount: 95, coverImg: DEMO_IMAGES.bannerHero },
     { id: 'ev-7', name: 'প্রাথমিক চিকিৎসা ও সিপিআর কর্মশালা', type: EventType.EDUCATIONAL, dayOff: 6, time: '15:30', place: 'ক্লাব হলরুম', details: 'ডা. আসাদুজ্জামান খানের পরিচালনায় জরুরি প্রাথমিক চিকিৎসা প্রশিক্ষণ।', budget: 4000, fundId: 'social', status: EventStatus.UPCOMING, inChargeIdx: 4, guestCount: 40, coverImg: DEMO_IMAGES.editorial },
     { id: 'ev-9', name: 'বিজয় দিবস আন্তঃওয়ার্ড ফুটবল কাপ (চলমান)', type: EventType.SPORTS, dayOff: 0, time: '15:30', place: 'কেন্দ্রীয় স্টেডিয়াম মাঠ', details: '৬ দলের লিগ কাম নকআউট টুর্নামেন্ট — সেমিফাইনাল পর্ব।', budget: 35000, fundId: 'sports', status: EventStatus.ONGOING, inChargeIdx: 3, guestCount: 250, coverImg: DEMO_IMAGES.sportsMatch, noticeId: 'not-5' },
     { id: 'ev-3', name: 'বিনামূল্যে রক্তের গ্রুপ নির্ণয় ক্যাম্প', type: EventType.EDUCATIONAL, dayOff: -14, time: '10:00', place: 'ক্লাব চত্বর', details: 'স্থানীয় শিক্ষার্থী ও নাগরিকদের জন্য বিনামূল্যে রক্তের গ্রুপ নির্ণয় ও পরামর্শ।', budget: 6500, fundId: 'social', status: EventStatus.COMPLETED, inChargeIdx: 4, guestCount: 112, coverImg: DEMO_IMAGES.socialService },
@@ -1508,7 +1510,7 @@ export function buildDemoRichDataset(rawClubName?: string): DemoRichDataset {
   const polls: PollRecord[] = [
     {
       id: 'poll-1',
-      question: 'আগামী বর্ষবরণ ও বার্ষিক পিকনিক ২০২৬ কোথায় আয়োজন করা ভালো হবে?',
+      question: 'আগামী বর্ষবরণ ও বার্ষিক পিকনিক ২০২৭ কোথায় আয়োজন করা ভালো হবে?',
       options: [
         { id: 'opt-1', text: 'গাজীপুর সবুজ রিসোর্ট' },
         { id: 'opt-2', text: 'নরসিংদী ড্রিম হলিডে পার্ক' },
@@ -1760,13 +1762,45 @@ export function buildDemoRichDataset(rawClubName?: string): DemoRichDataset {
     polls,
   });
 
+  const generalPinnedPoll = extended.generalChatMessages.find((m) => m.id === 'cm-g-poll-1');
+  const generalPinnedMsg = extended.generalChatMessages[0];
+  const committeePinnedMsg = extended.committeeChatMessages[0];
   const roomMeta: Partial<Record<ChatRoomId, ChatRoomRecord>> = {
     [ChatRoomId.GENERAL]: {
       id: ChatRoomId.GENERAL,
-      pinnedMessageId: extended.generalChatMessages[0].id,
-      pinnedText: extended.generalChatMessages[0].text,
-      pinnedSenderName: extended.generalChatMessages[0].senderName,
+      pinnedMessageId: generalPinnedPoll ? generalPinnedPoll.id : generalPinnedMsg.id,
+      pinnedText: generalPinnedPoll ? generalPinnedPoll.text : generalPinnedMsg.text,
+      pinnedSenderName: generalPinnedPoll
+        ? generalPinnedPoll.senderName
+        : generalPinnedMsg.senderName,
       pinnedBy: 'uid-demo-m1',
+      pinnedList: [
+        ...(generalPinnedPoll
+          ? [
+              {
+                messageId: generalPinnedPoll.id,
+                type: 'poll' as const,
+                pollId: generalPinnedPoll.pollId || 'poll-1',
+                text: generalPinnedPoll.text,
+                senderUid: generalPinnedPoll.senderUid,
+                senderName: generalPinnedPoll.senderName,
+                pinnedByUid: 'uid-demo-m1',
+                pinnedByName: members[0].name,
+                pinnedAtMs: (generalPinnedPoll.createdAt?.toMillis?.() ?? 0) + 180_000,
+              },
+            ]
+          : []),
+        {
+          messageId: generalPinnedMsg.id,
+          type: 'text' as const,
+          text: generalPinnedMsg.text,
+          senderUid: generalPinnedMsg.senderUid,
+          senderName: generalPinnedMsg.senderName,
+          pinnedByUid: 'uid-demo-m1',
+          pinnedByName: members[0].name,
+          pinnedAtMs: (generalPinnedMsg.createdAt?.toMillis?.() ?? 0) + 60_000,
+        },
+      ],
       lastMessageId: extended.generalChatMessages[extended.generalChatMessages.length - 1].id,
       lastMessageText: extended.generalChatMessages[extended.generalChatMessages.length - 1].text,
       lastMessageSenderName: extended.generalChatMessages[extended.generalChatMessages.length - 1].senderName,
@@ -1775,10 +1809,22 @@ export function buildDemoRichDataset(rawClubName?: string): DemoRichDataset {
     },
     [ChatRoomId.COMMITTEE]: {
       id: ChatRoomId.COMMITTEE,
-      pinnedMessageId: extended.committeeChatMessages[0].id,
-      pinnedText: extended.committeeChatMessages[0].text,
-      pinnedSenderName: extended.committeeChatMessages[0].senderName,
+      pinnedMessageId: committeePinnedMsg.id,
+      pinnedText: committeePinnedMsg.text,
+      pinnedSenderName: committeePinnedMsg.senderName,
       pinnedBy: 'uid-demo-m1',
+      pinnedList: [
+        {
+          messageId: committeePinnedMsg.id,
+          type: 'text' as const,
+          text: committeePinnedMsg.text,
+          senderUid: committeePinnedMsg.senderUid,
+          senderName: committeePinnedMsg.senderName,
+          pinnedByUid: 'uid-demo-m1',
+          pinnedByName: members[0].name,
+          pinnedAtMs: (committeePinnedMsg.createdAt?.toMillis?.() ?? 0) + 60_000,
+        },
+      ],
       lastMessageId: extended.committeeChatMessages[extended.committeeChatMessages.length - 1].id,
       lastMessageText: extended.committeeChatMessages[extended.committeeChatMessages.length - 1].text,
       lastMessageSenderName: extended.committeeChatMessages[extended.committeeChatMessages.length - 1].senderName,
@@ -2189,7 +2235,7 @@ export function buildDemoRichDataset(rawClubName?: string): DemoRichDataset {
       id: 'fp-17', clubId, clubNameBn, clubSlug: 'demo', clubLogoUrl: DEMO_IMAGES.emblem,
       authorUid: 'uid-demo-m1', authorName: members[0].name, authorRole: ClubRole.PRESIDENT,
       visibility: 'club', sourceType: 'manual', sourceId: '',
-      title: 'বার্ষিক পিকনিক ২০২৬ কোথায় হবে? পোল বিভাগে আপনার মতামত দিন',
+      title: 'বার্ষিক পিকনিক ২০২৭ কোথায় হবে? পোল বিভাগে আপনার মতামত দিন',
       text: 'গাজীপুর রিসোর্ট, ড্রিম হলিডে পার্ক ও সোনারগাঁও — এই ৩টি স্থানের মধ্যে পছন্দের জায়গায় ভোট দিন।',
       photoDataUrl: '', likeCount: 20, commentCount: 0, archived: false, createdAt: tsAgo(58000),
     },
@@ -2292,6 +2338,7 @@ export function buildDemoRichDataset(rawClubName?: string): DemoRichDataset {
     inventoryIssues: extended.inventoryIssues,
     inventoryPurchases: extended.inventoryPurchases,
     inventoryRepairs: extended.inventoryRepairs,
+    inventoryAdjustments: extended.inventoryAdjustments,
     buyList: extended.buyList,
     donors,
     donations,

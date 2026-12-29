@@ -42,6 +42,7 @@ import {
   type GalleryPhotoRecord,
 } from '../types/gallery';
 import {
+  type InventoryAdjustmentRecord,
   type InventoryBuyListItemRecord,
   type InventoryIssueRecord,
   type InventoryItemRecord,
@@ -708,6 +709,57 @@ export function buildDemoExtendedSections(params: {
     };
   });
 
+  // Add sample pinned poll card (linked to poll-1) + pin event system message
+  const demoPinnedPoll = polls.find((p) => p.id === 'poll-1') || polls[0];
+  if (demoPinnedPoll) {
+    generalChatMessages.push(
+      {
+        id: 'cm-g-poll-1',
+        roomId: ChatRoomId.GENERAL,
+        type: ChatMessageType.POLL,
+        text: demoPinnedPoll.question,
+        pollId: demoPinnedPoll.id,
+        hasPhoto: false,
+        senderUid: 'uid-demo-m2',
+        senderName: members[1].name,
+        senderRole: members[1].role,
+        replyToId: '',
+        replyToSenderName: '',
+        replyToText: '',
+        edited: false,
+        deleted: false,
+        deletedBy: '',
+        deletedByType: ChatDeletedByType.NONE,
+        pinned: true,
+        seenCount: 38,
+        createdAt: tsAgo(1215),
+      },
+      {
+        id: 'cm-g-sys-pin-poll',
+        roomId: ChatRoomId.GENERAL,
+        type: ChatMessageType.SYSTEM,
+        text: `${members[0].name} একটি পোল পিন করেছেন`,
+        hasPhoto: false,
+        senderUid: 'uid-demo-m1',
+        senderName: members[0].name,
+        senderRole: members[0].role,
+        replyToId: '',
+        replyToSenderName: '',
+        replyToText: '',
+        edited: false,
+        deleted: false,
+        deletedBy: '',
+        deletedByType: ChatDeletedByType.NONE,
+        pinned: false,
+        seenCount: 36,
+        createdAt: tsAgo(1212),
+      },
+    );
+    generalChatMessages.sort(
+      (a, b) => (a.createdAt?.toMillis?.() ?? 0) - (b.createdAt?.toMillis?.() ?? 0),
+    );
+  }
+
   const committeeLines: Array<{
     mIdx: number;
     text: string;
@@ -767,7 +819,7 @@ export function buildDemoExtendedSections(params: {
       deletedBy: '',
       deletedByType: ChatDeletedByType.NONE,
       pinned: Boolean(item.pinned),
-      seenCount: Math.max(4, Math.min(11, 11 - Math.floor(idx / 3))),
+      seenCount: Math.max(3, Math.min(11, 11 - Math.floor(idx / 2.2))),
       createdAt: tsAgo(item.minsAgo),
     };
   });
@@ -1275,7 +1327,7 @@ export function buildDemoExtendedSections(params: {
     { name: 'স্কোরবোর্ড ফ্লিপ চার্ট', cat: 'অন্যান্য', tot: 2, good: 2, rep: 0, dmg: 0, min: 1, loc: 'ক্লাব অফিস' },
     { name: 'ব্লাড ক্যাম্প প্রেসার ও ওজন মেশিন', cat: 'অন্যান্য', tot: 3, good: 3, rep: 0, dmg: 0, min: 1, loc: 'মেডিকেল বক্স' },
     { name: 'এক্সটেনশন মাল্টি-প্লাগ (১০ মিটার)', cat: 'সাউন্ড সিস্টেম', tot: 5, good: 4, rep: 1, dmg: 0, min: 2, loc: 'অফিস কক্ষ' },
-    { name: 'অটো-এয়ার বল পাম্প ও সূঁচ', cat: 'ফুটবল', tot: 4, good: 3, rep: 0, dmg: 1, min: 2, loc: 'ক্লাব আলমারি' },
+    { name: 'অটো-এয়ার বল পাম্প ও সূঁচ', cat: 'ফুটবল', tot: 4, good: 3, rep: 0, dmg: 1, min: 1, loc: 'ক্লাব আলমারি' },
   ];
 
   const inventoryItems: InventoryItemRecord[] = rawInvSpecs.map((sp, i) => ({
@@ -1288,7 +1340,12 @@ export function buildDemoExtendedSections(params: {
     damagedQty: sp.dmg,
     minStockLevel: sp.min,
     location: sp.loc,
-    note: i % 3 === 0 ? 'নিয়মিত টুর্নামেন্ট ও অনুষ্ঠানে ব্যবহৃত' : 'সদস্যদের জন্য ইস্যুযোগ্য',
+    note:
+      i === rawInvSpecs.length - 1
+        ? 'ম্যাচ ও অনুশীলন ফুটবলে হাওয়া দেওয়ার জন্য, অতিরিক্ত ২টি সূঁচসহ সংরক্ষিত'
+        : i % 3 === 0
+          ? 'নিয়মিত টুর্নামেন্ট ও অনুষ্ঠানে ব্যবহৃত'
+          : 'সদস্যদের জন্য ইস্যুযোগ্য',
     hasPhoto: false,
     archived: false,
     createdBy: i % 2 === 0 ? 'uid-demo-m4' : 'uid-demo-m2',
@@ -1392,6 +1449,162 @@ export function buildDemoExtendedSections(params: {
     createdByName: members[3].name,
     createdAt: tsAgo(14000 - i * 1800),
   }));
+
+  const pumpItem = inventoryItems[inventoryItems.length - 1];
+  if (pumpItem) {
+    inventoryIssues.unshift(
+      {
+        id: 'iss-15',
+        itemId: pumpItem.id,
+        itemName: pumpItem.name,
+        itemCategory: pumpItem.category,
+        qtyIssued: 1,
+        qtyReturnedGood: 0,
+        qtyReturnedRepair: 0,
+        qtyReturnedDamaged: 0,
+        qtyLost: 0,
+        qtyOpen: 1,
+        memberId: members[6].id,
+        memberName: members[6].name,
+        memberMobile: members[6].mobile,
+        playerId: '',
+        playerLabel: '',
+        issuedDate: isoOffsetDays(-9),
+        dueDate: isoOffsetDays(-2),
+        purpose: 'অনুশীলন মাঠের জন্য (সূঁচ ও নজলসহ)',
+        matchId: '',
+        matchName: '',
+        status: 'open',
+        events: [],
+        issuedBy: 'uid-demo-m4',
+        issuedByName: members[3].name,
+        createdAt: tsAgo(12960),
+      },
+      {
+        id: 'iss-16',
+        itemId: pumpItem.id,
+        itemName: pumpItem.name,
+        itemCategory: pumpItem.category,
+        qtyIssued: 1,
+        qtyReturnedGood: 1,
+        qtyReturnedRepair: 0,
+        qtyReturnedDamaged: 0,
+        qtyLost: 0,
+        qtyOpen: 0,
+        memberId: members[9].id,
+        memberName: members[9].name,
+        memberMobile: members[9].mobile,
+        playerId: '',
+        playerLabel: '',
+        issuedDate: isoOffsetDays(-21),
+        dueDate: isoOffsetDays(-16),
+        purpose: 'বিজয় দিবস টুর্নামেন্ট প্রস্তুতি',
+        matchId: '',
+        matchName: '',
+        status: 'returned',
+        events: [
+          {
+            date: isoOffsetDays(-16),
+            goodQty: 1,
+            repairQty: 0,
+            damagedQty: 0,
+            lostQty: 0,
+            note: 'অতিরিক্ত সূঁচসহ ভালো অবস্থায় ফেরত',
+            recordedBy: 'uid-demo-m4',
+            recordedByName: members[3].name,
+            recordedAtMs: Date.now() - 16 * 86_400_000,
+          },
+        ],
+        issuedBy: 'uid-demo-m4',
+        issuedByName: members[3].name,
+        createdAt: tsAgo(30240),
+      },
+    );
+
+    inventoryPurchases.unshift({
+      id: 'pur-9',
+      itemId: pumpItem.id,
+      itemName: pumpItem.name,
+      qty: 4,
+      date: clampMonthDay(prevMonth1, 12),
+      vendor: 'আল-আমিন স্পোর্টস',
+      unitPrice: 650,
+      totalPrice: 2600,
+      isDonation: false,
+      paymentStatus: 'paid',
+      paymentMethod: 'bKash',
+      moneyEntryId: '',
+      expenseRequestId: '',
+      stockApplied: true,
+      fundId: 'sports',
+      note: 'অতিরিক্ত সূঁচ ও প্রেশার মিটারসহ নতুন ক্রয়',
+      createdBy: 'uid-demo-m4',
+      createdByName: members[3].name,
+      createdAt: tsAgo(43200),
+    });
+
+    inventoryRepairs.unshift({
+      id: 'rep-6',
+      itemId: pumpItem.id,
+      itemName: pumpItem.name,
+      qty: 1,
+      description: 'নজল ও রাবার ওয়াশার পরিবর্তন',
+      cost: 150,
+      date: isoOffsetDays(-11),
+      vendor: 'গুলিস্তান স্পোর্টস রিপেয়ার',
+      paymentStatus: 'paid',
+      paymentMethod: 'Cash',
+      moneyEntryId: '',
+      expenseRequestId: '',
+      stockApplied: true,
+      fundId: 'sports',
+      note: 'মেরামত শেষে পাম্প পুনরায় সচল',
+      createdBy: 'uid-demo-m4',
+      createdByName: members[3].name,
+      createdAt: tsAgo(15840),
+    });
+  }
+
+  const inventoryAdjustments: InventoryAdjustmentRecord[] = [
+    ...(pumpItem
+      ? [
+          {
+            id: 'adj-1',
+            itemId: pumpItem.id,
+            itemName: pumpItem.name,
+            beforeTotal: 4,
+            beforeGood: 4,
+            beforeRepair: 0,
+            beforeDamaged: 0,
+            afterTotal: 4,
+            afterGood: 3,
+            afterRepair: 0,
+            afterDamaged: 1,
+            reason: '১টি পাম্পের ভালভ লিক ও সূঁচ বাঁকা হওয়ায় নষ্ট হিসেবে চিহ্নিত',
+            actorUid: 'uid-demo-m1',
+            actorName: members[0].name,
+            createdAt: tsAgo(7200),
+          },
+        ]
+      : []),
+    {
+      id: 'adj-2',
+      itemId: inventoryItems[0].id,
+      itemName: inventoryItems[0].name,
+      beforeTotal: 10,
+      beforeGood: 9,
+      beforeRepair: 1,
+      beforeDamaged: 0,
+      afterTotal: 10,
+      afterGood: 8,
+      afterRepair: 2,
+      afterDamaged: 0,
+      reason: 'সেমিফাইনাল অনুশীলন শেষে ১টি বলের সেলাই খুলে যাওয়ায় মেরামতে স্থানান্তর',
+      actorUid: 'uid-demo-m4',
+      actorName: members[3].name,
+      createdAt: tsAgo(9800),
+    },
+  ];
 
   const buyList: InventoryBuyListItemRecord[] = [
     { id: 'buy-1', name: 'টেনিস বল (২ বক্স - ২৪ পিস)', qty: 2, category: 'ক্রিকেট', note: 'অনুশীলনের জন্য জরুরি', status: 'pending', linkedItemId: 'inv-9', createdBy: 'uid-demo-m4', createdByName: members[3].name, boughtBy: '', boughtByName: '', createdAt: tsAgo(900) },
@@ -1543,14 +1756,27 @@ export function buildDemoExtendedSections(params: {
   polls.forEach((p, idx) => {
     if (p.privacy === PollPrivacy.PUBLIC) {
       const voters = members.slice(1, 24 + idx * 5);
-      pollPublicVotesById[p.id] = voters.map((m, vi) => ({
-        id: `${p.id}_uid-${m.id}`,
-        pollId: p.id,
-        uid: `uid-${m.id}`,
-        userName: m.name,
-        optionId: p.options[vi % p.options.length].id,
-        updatedAt: tsAgo(800 - vi * 15),
-      }));
+      pollPublicVotesById[p.id] = voters.map((m, vi) => {
+        const ratio = vi / Math.max(1, voters.length);
+        const optIdx =
+          p.options.length >= 3
+            ? ratio < 0.54
+              ? 0
+              : ratio < 0.84
+                ? 1
+                : 2
+            : ratio < 0.62
+              ? 0
+              : 1;
+        return {
+          id: `${p.id}_uid-${m.id}`,
+          pollId: p.id,
+          uid: `uid-${m.id}`,
+          userName: m.name,
+          optionId: p.options[optIdx % p.options.length].id,
+          updatedAt: tsAgo(800 - vi * 15),
+        };
+      });
     } else {
       const voters = members.slice(0, 36);
       voters.forEach((m, vi) => {
@@ -2102,6 +2328,7 @@ export function buildDemoExtendedSections(params: {
     inventoryIssues,
     inventoryPurchases,
     inventoryRepairs,
+    inventoryAdjustments,
     buyList,
     galleryPhotos,
     galleryFullMap,

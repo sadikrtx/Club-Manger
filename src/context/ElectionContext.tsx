@@ -25,8 +25,12 @@ import {
 import { db } from '../lib/firebase';
 import { useIdleActivation } from '../hooks/useIdleActivation';
 import { normalizeEmail } from '../lib/errors';
-import { getTodayLocalDate } from '../lib/datetime';
+import { publishClubPost } from '../lib/clubFeed';
+import { logClubAudit } from '../lib/audit';
+import { formatDateShortBnEn, getTodayLocalDate } from '../lib/datetime';
+import { toBanglaDigits } from '../lib/format';
 import { ROLE_META } from '../lib/roles';
+import { OWNER_CLUB_ID, OWNER_CLUB_SLUG } from '../types/platform';
 import { useAuth } from './AuthContext';
 import { useMembers } from './MembersContext';
 import {
@@ -88,11 +92,14 @@ export interface CreatePollInput {
   question: string;
   options: PollOption[];
   endDate: string;
+  endTimestampMs?: number;
   audience: PollAudience;
   resultVisibility: PollResultVisibility;
   privacy: PollPrivacy;
   allowVoteChange: boolean;
   publishNotice: boolean;
+  publishToFeed?: boolean;
+  multipleChoice?: boolean;
   fromSuggestionId?: string;
 }
 
@@ -209,7 +216,7 @@ export function ElectionProvider({ children }: { children: ReactNode }) {
 
   const shouldSubscribe = useIdleActivation(
     isApproved,
-    ['/elections', '/polls', '/committee-history', '/more'],
+    ['/elections', '/polls', '/chat', '/committee-history', '/more'],
     false,
     650,
   );
@@ -1017,10 +1024,17 @@ export function ElectionProvider({ children }: { children: ReactNode }) {
 
   const createPoll = useCallback(
     async (input: CreatePollInput): Promise<PollRecord> => {
-      if (!isManager || !profile) {
-        throw new Error('শুধু সভাপতি বা সাধারণ সম্পাদক মতামত ভোট তৈরি করতে পারবেন।');
+      const canCreate =
+        isManager ||
+        (input.audience === PollAudience.ALL && isApproved) ||
+        (input.audience === PollAudience.COMMITTEE && isCommittee);
+      if (!canCreate || !profile) {
+        throw new Error('এই রুমে মতামত জরিপ তৈরি করার অনুমতি আপনার নেই।');
       }
-      const endMs = parseLocalDateEndMs(input.endDate);
+      const parsedEndMs =
+        typeof input.endTimestampMs === 'number' && input.endTimestampMs > 0
+          ? input.endTimestampMs
+          : parseLocalDateEndMs(input.endDate);
       const pollRef = doc(collection(db, 'polls'));
       const allowVoteChange =
         input.privacy === PollPrivacy.PUBLIC ? input.allowVoteChange : false;
@@ -1028,14 +1042,15 @@ export function ElectionProvider({ children }: { children: ReactNode }) {
       let linkedNoticeId = '';
       const batch = writeBatch(db);
 
-      if (input.publishNotice) {
+      if (input.publishNotice && isManager) {
         const noticeRef = doc(collection(db, 'notices'));
         linkedNoticeId = noticeRef.id;
-        const optionLines = input.options.map((o, i) => `${i + 1}. ${o.text}`).join('\n');
+        const optionLines = input.options.map((o, i) => `${toBanglaDigits(i + 1)}. ${o.text}`).join('\n');
+        const modeHint = input.multipleChoice ? '\n(একাধিক বিকল্প নির্বাচন করা যাবে)' : '';
         batch.set(noticeRef, {
           id: noticeRef.id,
-          title: `মতামত ভোট: ${input.question}`.slice(0, 160),
-          body: `নতুন মতামত ভোট চালু হয়েছে। শেষ তারিখ: ${input.endDate}\n\nবিকল্পসমূহ:\n${optionLines}\n\nআরও → নির্বাচন ও ভোট অংশে গিয়ে মতামত দিন।`.slice(
+          title: `মতামত জরিপ: ${input.question}`.slice(0, 160),
+          body: `নতুন মতামত জরিপ চালু হয়েছে। শেষ তারিখ: ${formatDateShortBnEn(input.endDate)}${modeHint}\n\nবিকল্পসমূহ:\n${optionLines}\n\nনির্বাচন ও ভোট অংশে গিয়ে আপনার মতামত দিন।`.slice(
             0,
             3000,
           ),
@@ -1067,11 +1082,12 @@ export function ElectionProvider({ children }: { children: ReactNode }) {
         question: input.question.trim(),
         options: input.options.map((o) => ({ id: o.id, text: o.text.trim() })),
         endDate: input.endDate,
-        endTimestamp: Timestamp.fromMillis(endMs > 0 ? endMs : Date.now() + 86400000),
+        endTimestamp: Timestamp.fromMillis(parsedEndMs > 0 ? parsedEndMs : Date.now() + 7 * 86400000),
         audience: input.audience,
         resultVisibility: input.resultVisibility,
         privacy: input.privacy,
         allowVoteChange,
+        allowMultiple: Boolean(input.multipleChoice),
         linkedNoticeId,
         status: PollStatus.OPEN,
         closedReason: '',
@@ -1091,23 +1107,74 @@ export function ElectionProvider({ children }: { children: ReactNode }) {
       }
 
       await batch.commit();
+
+      if (input.publishToFeed) {
+        const optionLines = input.options
+          .map((o, i) => `${toBanglaDigits(i + 1)}. ${o.text}`)
+          .join('\n');
+        const shareUrl = `${typeof window !== 'undefined' ? window.location.origin : ''}/polls/${pollRef.id}`;
+        try {
+          let clubNameBn = 'ক্লাব';
+          let clubLogoUrl = '';
+          try {
+            const clubSnap = await getDoc(doc(db, 'clubs', OWNER_CLUB_ID));
+            if (clubSnap.exists()) {
+              const cd = clubSnap.data() as { nameBn?: string; logoUrl?: string; logoDataUrl?: string };
+              clubNameBn = cd.nameBn || 'ক্লাব';
+              clubLogoUrl = cd.logoUrl || cd.logoDataUrl || '';
+            }
+          } catch {
+            // Fall back to default label
+          }
+          await publishClubPost({
+            clubId: OWNER_CLUB_ID,
+            clubNameBn,
+            clubSlug: OWNER_CLUB_SLUG,
+            clubLogoUrl,
+            authorUid: uid,
+            authorName: profile.name,
+            authorRole: profile.role,
+            visibility: 'club',
+            sourceType: 'manual',
+            title: `মতামত জরিপ: ${input.question.trim()}`.slice(0, 140),
+            text: `${optionLines}\n\nশেষ তারিখ: ${formatDateShortBnEn(input.endDate)}${
+              input.multipleChoice ? '\nএকাধিক বিকল্প নির্বাচন করা যাবে।' : ''
+            }\nভোট দিন: ${shareUrl}`.slice(0, 2000),
+          });
+        } catch (err) {
+          console.error('Poll feed publish skipped:', err);
+        }
+      }
+
       return record as unknown as PollRecord;
     },
-    [isManager, profile, uid],
+    [isApproved, isCommittee, isManager, profile, uid],
   );
 
   const closePoll = useCallback(
     async (poll: PollRecord, reason: string) => {
-      if (!isManager) {
+      if (!isManager || !profile) {
         throw new Error('শুধু সভাপতি বা সাধারণ সম্পাদক ভোট বন্ধ করতে পারবেন।');
       }
+      const trimmedReason = reason.trim().slice(0, 300);
       await updateDoc(doc(db, 'polls', poll.id), {
         status: PollStatus.CLOSED,
-        closedReason: reason.trim().slice(0, 300),
+        closedReason: trimmedReason,
         updatedAt: serverTimestamp(),
       });
+      void logClubAudit({
+        action: 'poll_close',
+        category: 'committee',
+        targetId: poll.id,
+        targetName: poll.question.slice(0, 120),
+        summary: `${profile.name} একটি মতামত জরিপ বন্ধ করেছেন${trimmedReason ? `: ${trimmedReason}` : ''}`,
+        actorUid: uid,
+        actorName: profile.name,
+        actorRole: profile.role,
+        clubId: OWNER_CLUB_ID,
+      });
     },
-    [isManager],
+    [isManager, profile, uid],
   );
 
   const submitSecretPollVote = useCallback(

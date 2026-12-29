@@ -623,6 +623,7 @@ function ScrollToTop() {
   useLayoutEffect(() => {
     if (hash) return;
     resetScrollToTopInstant();
+    if (pathname.startsWith('/chat/')) return;
     const rafId = window.requestAnimationFrame(() => {
       resetScrollToTopInstant();
     });

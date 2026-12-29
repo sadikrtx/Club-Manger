@@ -1191,7 +1191,13 @@ export function AppShell({ children }: { children: ReactNode }) {
   };
 
   return (
-    <div className="relative z-10 min-h-dvh">
+    <div
+      className={
+        isChatRoute
+          ? 'relative z-10 flex h-[100dvh] flex-col overflow-hidden'
+          : 'relative z-10 min-h-dvh'
+      }
+    >
       {/* Desktop & Tablet Left Sidebar (264px on lg) */}
       <aside className="header-opaque fixed inset-y-0 left-0 z-30 hidden w-60 flex-col rounded-none border-y-0 border-l-0 p-3 md:flex lg:w-[264px] lg:p-3.5 print:hidden">
         <Link
@@ -1443,13 +1449,21 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       {/* Slim Demo Bar (mobile & tablet above header; desktop inside right column above desktop header) */}
       {isDemo && (
-        <div className="sticky top-0 z-40 md:pl-60 lg:pl-[264px] print:hidden">
+        <div
+          className={`${isChatRoute ? 'shrink-0' : 'sticky top-0'} z-40 md:pl-60 lg:pl-[264px] print:hidden`}
+        >
           <DemoTopBar />
         </div>
       )}
 
       {/* Mobile & Tablet Compact Opaque Header (<1024px) */}
-      <header className={`header-opaque sticky z-30 rounded-none border-x-0 border-t-0 lg:hidden print:hidden md:pl-60 ${isDemo ? 'top-10' : 'top-0'}`}>
+      <header
+        className={`header-opaque rounded-none border-x-0 border-t-0 lg:hidden print:hidden md:pl-60 ${
+          isChatRoute
+            ? 'z-30 shrink-0'
+            : `sticky z-30 ${isDemo ? 'top-10' : 'top-0'}`
+        }`}
+      >
         <div className="flex h-13 items-center justify-between gap-3 px-4">
           <div className="flex min-w-0 items-center gap-2.5">
             <BrandMark logoUrl={clubLogoUrl} monogram={deriveClubMonogram(clubNameEn, clubNameBn)} size="sm" className="!h-8 !w-8 md:hidden" />
@@ -1559,9 +1573,21 @@ export function AppShell({ children }: { children: ReactNode }) {
       </header>
 
       {/* Right Column (Desktop Top Bar + Main Content) */}
-      <div className="md:pl-60 lg:pl-[264px]">
+      <div
+        className={
+          isChatRoute
+            ? 'flex min-h-0 flex-1 flex-col overflow-hidden md:pl-60 lg:pl-[264px]'
+            : 'md:pl-60 lg:pl-[264px]'
+        }
+      >
         {/* Sticky Fully-Opaque Desktop Top Bar (≥1024px) */}
-        <header className={`header-opaque sticky z-20 hidden rounded-none border-x-0 border-t-0 px-6 lg:block xl:px-8 print:hidden ${isDemo ? 'top-10' : 'top-0'}`}>
+        <header
+          className={`header-opaque hidden rounded-none border-x-0 border-t-0 px-6 lg:block xl:px-8 print:hidden ${
+            isChatRoute
+              ? 'z-20 shrink-0'
+              : `sticky z-20 ${isDemo ? 'top-10' : 'top-0'}`
+          }`}
+        >
           <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between gap-4">
             <div className="flex min-w-0 items-baseline gap-3">
               <h1 className="truncate text-lg font-bold leading-tight text-[#10231C]">
@@ -1832,17 +1858,23 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </header>
 
-        {/* Main Content Area — Full 1280px desktop canvas, mobile unchanged */}
+        {/* Main Content Area — Full 1280px desktop canvas, chat fills exact remaining viewport */}
         <main
           className={
             isChatRoute
-              ? 'mx-auto w-full px-0 pb-0 pt-0 md:px-5 md:py-5 lg:px-6 lg:pb-6 lg:pt-4 xl:px-8'
+              ? 'mx-auto flex min-h-0 w-full flex-1 flex-col overflow-hidden px-0 pb-[calc(4.5rem+env(safe-area-inset-bottom))] pt-0 md:px-5 md:py-4 lg:px-6 lg:pb-4 lg:pt-3 xl:px-8'
               : 'mx-auto w-full px-4 pb-28 pt-4 md:px-5 md:pb-10 md:pt-5 lg:px-6 lg:pb-10 lg:pt-5 xl:px-8'
           }
         >
-          <div className="mx-auto w-full max-w-4xl lg:max-w-[1440px]">
+          <div
+            className={
+              isChatRoute
+                ? 'mx-auto flex min-h-0 w-full max-w-4xl flex-1 flex-col lg:max-w-[1440px]'
+                : 'mx-auto w-full max-w-4xl lg:max-w-[1440px]'
+            }
+          >
             {visibleBroadcasts.length > 0 && (
-              <div className="mb-4 space-y-2">
+              <div className="mb-4 shrink-0 space-y-2">
                 {visibleBroadcasts.slice(0, 2).map((bc) => (
                   <div
                     key={bc.id}
@@ -1865,7 +1897,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               </div>
             )}
             {children}
-            <XadikFooter className="mt-8 pb-2" />
+            {!isChatRoute && <XadikFooter className="mt-8 pb-2" />}
           </div>
         </main>
       </div>

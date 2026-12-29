@@ -216,6 +216,7 @@ export interface PollRecord {
   resultVisibility: PollResultVisibility;
   privacy: PollPrivacy;
   allowVoteChange: boolean;
+  allowMultiple?: boolean;
   linkedNoticeId: string;
   status: PollStatus;
   closedReason: string;

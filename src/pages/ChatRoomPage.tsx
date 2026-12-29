@@ -13,7 +13,6 @@ import {
   collection,
   getDocs,
   limit,
-  onSnapshot,
   orderBy,
   query,
   startAfter,
@@ -21,9 +20,11 @@ import {
 } from 'firebase/firestore';
 import {
   ArrowDown,
+  BarChart3,
   Bell,
   BellOff,
   CornerUpLeft,
+  Eye,
   ImagePlus,
   Loader2,
   Lock,
@@ -31,6 +32,7 @@ import {
   Pencil,
   Pin,
   PinOff,
+  Plus,
   Search,
   Send,
   ShieldAlert,
@@ -39,20 +41,30 @@ import {
   X,
 } from 'lucide-react';
 import { ChatBubble, PendingChatBubble } from '../components/ChatBubble';
+import { ChatCreatePollSheet } from '../components/ChatCreatePollSheet';
+import { ChatPinnedBar } from '../components/ChatPinnedBar';
 import { ChatSeenBySheet } from '../components/ChatSeenBySheet';
 import { DesktopChatSidebar } from '../components/DesktopChatSidebar';
+import { ReasonConfirmSheet } from '../components/ElectionFormSheets';
 import { ReportFullViewerModal } from '../components/ReportChartCard';
 import { SkeletonCards } from '../components/SkeletonCards';
 import { useAuth } from '../context/AuthContext';
 import { useDemoMode } from '../context/DemoModeContext';
 import { useDemoRichData } from '../demo/demoRichDataContext';
+import { useElection } from '../context/ElectionContext';
+import { usePlatform } from '../context/PlatformContext';
+import { useClubAccess } from '../lib/accessControl';
+import type { PollRecord } from '../types/election';
 import type { UniversalReportPayload } from '../types/feed';
 import { useChat } from '../context/ChatContext';
 import { useMembers } from '../context/MembersContext';
 import { usePresence } from '../context/PresenceContext';
 import { PresenceDot } from '../components/PresenceDot';
 import {
+  computeMessengerSeenAvatars,
   fetchChatSeenDetails,
+  fetchRecentSeenByBackfill,
+  subscribeRoomReaders,
   useChatSeenObserver,
   type ChatSeenDetailsResult,
 } from '../lib/chatSeen';
@@ -74,6 +86,7 @@ import {
   ChatRoomId,
   DELETED_MESSAGE_TEXT,
   type ChatMessageRecord,
+  type ChatReaderCursorRecord,
   type PendingChatMessage,
   type ReplyDraft,
 } from '../types/chat';
@@ -90,6 +103,13 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
   const { firebaseUser, profile, clubProfile, clubLogoUrl } = useAuth();
   const { isDemo, triggerReadOnly } = useDemoMode();
   const demoRichData = useDemoRichData();
+  const { closePoll } = useElection();
+  const { activeClubId } = usePlatform();
+  const { can: canAccess } = useClubAccess(
+    isDemo ? 'demo-club' : activeClubId || OWNER_CLUB_ID,
+    profile?.role,
+    firebaseUser?.uid,
+  );
   const { members, photoMap } = useMembers();
   const { getMemberPresence } = usePresence();
   const activeMembers = useMemo(
@@ -122,6 +142,9 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
     isManager,
     roomMeta,
     readStates,
+    recentMessagesByRoom,
+    recentOldestDocByRoom,
+    recentLoadedByRoom,
     moderationLogs,
     pendingByRoom,
     drafts,
@@ -158,14 +181,45 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
   const isMuted = Boolean(roomId ? readStates[roomId]?.muted : false);
   const pendingMessages = roomId ? pendingByRoom[roomId] || [] : [];
 
-  // Messages state: latest real-time batch + older paginated batches
-  const [liveMessages, setLiveMessages] = useState<ChatMessageRecord[]>([]);
-  const [olderMessages, setOlderMessages] = useState<ChatMessageRecord[]>([]);
-  const [loadingInitial, setLoadingInitial] = useState(true);
+  // Messages state keyed per roomId so switching rooms never flashes old room data
+  const [olderByRoom, setOlderByRoom] = useState<Partial<Record<ChatRoomId, ChatMessageRecord[]>>>(
+    {},
+  );
+  const [oldestDocByRoom, setOldestDocByRoom] = useState<
+    Partial<Record<ChatRoomId, QueryDocumentSnapshot | null>>
+  >({});
+  const [hasMoreByRoom, setHasMoreByRoom] = useState<Partial<Record<ChatRoomId, boolean>>>({});
   const [loadingOlder, setLoadingOlder] = useState(false);
-  const [hasMoreOlder, setHasMoreOlder] = useState(false);
-  const oldestDocRef = useRef<QueryDocumentSnapshot | null>(null);
-  const liveOldestDocRef = useRef<QueryDocumentSnapshot | null>(null);
+
+  const baseLiveMessages = useMemo(() => {
+    if (!roomId) return [] as ChatMessageRecord[];
+    if (isDemo && demoRichData) {
+      return demoRichData.chatMessagesByRoom[roomId] || [];
+    }
+    return recentMessagesByRoom[roomId] || [];
+  }, [roomId, isDemo, demoRichData, recentMessagesByRoom]);
+
+  const olderMessages = useMemo(
+    () => (roomId ? olderByRoom[roomId] || [] : []),
+    [roomId, olderByRoom],
+  );
+
+  const loadingInitial = Boolean(roomId && !isDemo && !recentLoadedByRoom[roomId]);
+  const hasMoreOlder = Boolean(
+    roomId &&
+      !isDemo &&
+      (hasMoreByRoom[roomId] ??
+        (baseLiveMessages.length >= CHAT_LIMITS.pageSize && Boolean(recentOldestDocByRoom[roomId]))),
+  );
+
+  // Per-room reader cursors + one-time historical seenBy backfill
+  const [readersByRoom, setReadersByRoom] = useState<
+    Partial<Record<ChatRoomId, ChatReaderCursorRecord[]>>
+  >({});
+  const [backfillByRoom, setBackfillByRoom] = useState<
+    Partial<Record<ChatRoomId, ChatReaderCursorRecord[]>>
+  >({});
+  const backfilledRoomsRef = useRef<Set<string>>(new Set());
 
   // Scroll state
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
@@ -175,7 +229,7 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
     setScrollRootEl(el);
   }, []);
   const isNearBottomRef = useRef(true);
-  const shouldInitialScrollRef = useRef(true);
+  const scrolledRoomRef = useRef<ChatRoomId | null>(null);
   const prevScrollHeightRef = useRef<number | null>(null);
   const [showNewPill, setShowNewPill] = useState(false);
   const prevNewestIdRef = useRef<string | null>(null);
@@ -201,6 +255,9 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
   const [lightbox, setLightbox] = useState<{ url: string; caption: string } | null>(null);
   const [viewingReport, setViewingReport] = useState<UniversalReportPayload | null>(null);
   const [showModLogs, setShowModLogs] = useState(false);
+  const [attachMenuOpen, setAttachMenuOpen] = useState(false);
+  const [createPollOpen, setCreatePollOpen] = useState(false);
+  const [closingPoll, setClosingPoll] = useState<PollRecord | null>(null);
   const [seenTargetMessage, setSeenTargetMessage] = useState<ChatMessageRecord | null>(null);
   const [seenDetails, setSeenDetails] = useState<ChatSeenDetailsResult | null>(null);
   const [seenLoading, setSeenLoading] = useState(false);
@@ -217,19 +274,6 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
   const [deletedTick, setDeletedTick] = useState(0);
 
   const actualViewerRole = isClubRole(profile?.role) ? profile.role : ClubRole.MEMBER;
-  const { registerSeenTarget } = useChatSeenObserver({
-    enabled: Boolean(roomId && uid && !loadingInitial && !isDemo),
-    target: roomId ? { kind: 'owner', roomId } : null,
-    viewer: uid
-      ? {
-          uid,
-          memberId: currentMember?.id,
-          name: profile?.name || currentMember?.name || 'সদস্য',
-          role: actualViewerRole,
-        }
-      : null,
-    scrollRoot: scrollRootEl,
-  });
 
   const loadSeenByDetails = useCallback(
     async (msg: ChatMessageRecord) => {
@@ -294,7 +338,7 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
   const messages = useMemo(() => {
     const map = new Map<string, ChatMessageRecord>();
     for (const m of olderMessages) map.set(m.id, m);
-    for (const m of liveMessages) map.set(m.id, m);
+    for (const m of baseLiveMessages) map.set(m.id, m);
     const merged = Array.from(map.values());
     merged.sort((a, b) => {
       const am = a.createdAt?.toMillis?.() ?? Number.MAX_SAFE_INTEGER;
@@ -303,7 +347,24 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
       return a.id.localeCompare(b.id);
     });
     return merged;
-  }, [olderMessages, liveMessages]);
+  }, [olderMessages, baseLiveMessages]);
+
+  const orderedMessageIds = useMemo(() => messages.map((m) => m.id), [messages]);
+
+  const { registerSeenTarget } = useChatSeenObserver({
+    enabled: Boolean(roomId && uid && !loadingInitial && !isDemo),
+    target: roomId ? { kind: 'owner', roomId } : null,
+    viewer: uid
+      ? {
+          uid,
+          memberId: currentMember?.id,
+          name: profile?.name || currentMember?.name || 'সদস্য',
+          role: actualViewerRole,
+        }
+      : null,
+    scrollRoot: scrollRootEl,
+    orderedMessageIds,
+  });
 
   const messageMap = useMemo(() => {
     const m = new Map<string, ChatMessageRecord>();
@@ -316,16 +377,94 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
     [pendingMessages, messageMap],
   );
 
-  // Reset per-room state when switching rooms
+  // Subscribe to real-time reader cursors + one-time seenBy backfill per room
   useEffect(() => {
+    if (!roomId || !uid || isDemo) return;
+    return subscribeRoomReaders({ kind: 'owner', roomId }, (readers) => {
+      setReadersByRoom((prev) => ({ ...prev, [roomId]: readers }));
+    });
+  }, [roomId, uid, isDemo]);
+
+  useEffect(() => {
+    if (!roomId || !uid || isDemo || loadingInitial || messages.length === 0) return;
+    if (backfilledRoomsRef.current.has(roomId)) return;
+    backfilledRoomsRef.current.add(roomId);
+    let active = true;
+    void fetchRecentSeenByBackfill({
+      target: { kind: 'owner', roomId },
+      messages,
+    }).then((backfilled) => {
+      if (active && backfilled.length > 0) {
+        setBackfillByRoom((prev) => ({ ...prev, [roomId]: backfilled }));
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [roomId, uid, isDemo, loadingInitial, messages]);
+
+  const demoReaders = useMemo<ChatReaderCursorRecord[]>(() => {
+    if (!isDemo || !demoRichData || !roomId || messages.length === 0) return [];
+    const byUid = new Map<string, ChatReaderCursorRecord>();
+    const isComm = roomId === ChatRoomId.COMMITTEE;
+    for (const msg of messages) {
+      if (msg.deleted || msg.type === ChatMessageType.SYSTEM || msg.senderUid === 'system') continue;
+      const details = demoRichData.buildChatSeenDetailsForMessage(msg, isComm);
+      for (const s of details.seen) {
+        if (!s.uid || s.uid === msg.senderUid) continue;
+        byUid.set(s.uid, {
+          uid: s.uid,
+          memberId: s.memberId,
+          name: s.name,
+          role: s.role,
+          lastMessageId: msg.id,
+          seenAt: s.seenAt ?? null,
+        });
+      }
+    }
+    return Array.from(byUid.values());
+  }, [isDemo, demoRichData, roomId, messages]);
+
+  const seenRosterMembers = useMemo(
+    () =>
+      activeMembers.map((m) => ({
+        id: m.id,
+        name: m.name,
+        email: m.email,
+        role: m.role,
+        status: m.status,
+        photo: photoMap[m.id],
+      })),
+    [activeMembers, photoMap],
+  );
+
+  const seenAvatarsByMessageId = useMemo(() => {
+    if (!roomId) return {};
+    return computeMessengerSeenAvatars({
+      messages,
+      readers: isDemo ? demoReaders : readersByRoom[roomId] || [],
+      backfillReaders: isDemo ? [] : backfillByRoom[roomId] || [],
+      viewerUid: uid,
+      members: seenRosterMembers,
+      resolveFallbackPhoto: resolveSenderPhoto,
+    });
+  }, [
+    roomId,
+    messages,
+    isDemo,
+    demoReaders,
+    readersByRoom,
+    backfillByRoom,
+    uid,
+    seenRosterMembers,
+    resolveSenderPhoto,
+  ]);
+
+  // Reset transient UI state synchronously before paint when switching rooms
+  useLayoutEffect(() => {
     if (!roomId) return;
-    setLiveMessages([]);
-    setOlderMessages([]);
-    setLoadingInitial(true);
-    setHasMoreOlder(false);
-    oldestDocRef.current = null;
-    liveOldestDocRef.current = null;
-    shouldInitialScrollRef.current = true;
+    isNearBottomRef.current = true;
+    scrolledRoomRef.current = null;
     prevNewestIdRef.current = null;
     setShowNewPill(false);
     setReplyDraft(null);
@@ -355,57 +494,19 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
     }
   }, [roomId, uid]);
 
+  // Mark active room read whenever opened or newest message advances
+  const newestMsgId = messages.length > 0 ? messages[messages.length - 1].id : '';
+  useEffect(() => {
+    if (!roomId || isDemo || loadingInitial) return;
+    void markRoomRead(roomId);
+  }, [roomId, isDemo, loadingInitial, newestMsgId, markRoomRead]);
+
   // Clean up object URL on unmount
   useEffect(() => {
     return () => {
       if (selectedFilePreview) URL.revokeObjectURL(selectedFilePreview);
     };
   }, [selectedFilePreview]);
-
-  // Real-time listener on latest 50 messages in the active room
-  useEffect(() => {
-    if (!roomId) return;
-    if (isDemo && demoRichData) {
-      const demoMsgs = demoRichData.chatMessagesByRoom[roomId] || [];
-      setLiveMessages([...demoMsgs].reverse());
-      setLoadingInitial(false);
-      setHasMoreOlder(false);
-      return;
-    }
-
-    const q = query(
-      collection(db, 'chatRooms', roomId, 'messages'),
-      orderBy('createdAt', 'desc'),
-      limit(CHAT_LIMITS.pageSize),
-    );
-
-    const unsub = onSnapshot(
-      q,
-      (snap) => {
-        const list = snap.docs.map((d) => d.data() as ChatMessageRecord);
-        setLiveMessages(list);
-        setLoadingInitial(false);
-        if (snap.docs.length > 0) {
-          liveOldestDocRef.current = snap.docs[snap.docs.length - 1];
-          if (!oldestDocRef.current) {
-            oldestDocRef.current = snap.docs[snap.docs.length - 1];
-            setHasMoreOlder(snap.docs.length === CHAT_LIMITS.pageSize);
-          }
-        } else {
-          setHasMoreOlder(false);
-        }
-        // Mark room read while open
-        void markRoomRead(roomId);
-      },
-      (err) => {
-        setLoadingInitial(false);
-        console.warn('Chat room listener error', err);
-        onToast('error', 'বার্তাগুলো লোড করা যায়নি।');
-      },
-    );
-
-    return () => unsub();
-  }, [roomId, markRoomRead, onToast, isDemo, demoRichData]);
 
   // Lazy lookup for reply quotes referencing unloaded older messages
   useEffect(() => {
@@ -450,18 +551,25 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
     }
   }, [olderMessages]);
 
-  // Auto-scroll on initial load & on incoming newest message when near bottom
-  useEffect(() => {
-    if (loadingInitial) return;
-    if (shouldInitialScrollRef.current && (messages.length > 0 || pendingMessages.length > 0)) {
-      shouldInitialScrollRef.current = false;
-      requestAnimationFrame(() => scrollToBottom('auto'));
-      const newest = messages[messages.length - 1];
-      prevNewestIdRef.current = newest?.id ?? null;
+  // Snap instantly to bottom before paint on initial load / room switch, smooth on new incoming
+  useLayoutEffect(() => {
+    if (!roomId || loadingInitial) return;
+    const el = scrollContainerRef.current;
+    const newest = messages[messages.length - 1];
+
+    if (scrolledRoomRef.current !== roomId) {
+      if (messages.length > 0 || pendingMessages.length > 0) {
+        if (el) {
+          el.scrollTop = el.scrollHeight;
+        }
+        scrolledRoomRef.current = roomId;
+        isNearBottomRef.current = true;
+        prevNewestIdRef.current = newest?.id ?? null;
+        setShowNewPill(false);
+      }
       return;
     }
 
-    const newest = messages[messages.length - 1];
     if (!newest) return;
     if (prevNewestIdRef.current && newest.id !== prevNewestIdRef.current) {
       prevNewestIdRef.current = newest.id;
@@ -473,7 +581,7 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
     } else if (!prevNewestIdRef.current) {
       prevNewestIdRef.current = newest.id;
     }
-  }, [messages, pendingMessages.length, loadingInitial, uid, scrollToBottom]);
+  }, [roomId, messages, pendingMessages.length, loadingInitial, uid, scrollToBottom]);
 
   // Keep textarea height synced to draft or edit text
   const composerValue = editingMessage ? editText : roomId ? drafts[roomId] || '' : '';
@@ -497,9 +605,9 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
 
   const handleLoadOlder = useCallback(async () => {
     if (isDemo || !roomId || loadingOlder || !hasMoreOlder) return;
-    const cursor = oldestDocRef.current || liveOldestDocRef.current;
+    const cursor = oldestDocByRoom[roomId] ?? recentOldestDocByRoom[roomId] ?? null;
     if (!cursor) {
-      setHasMoreOlder(false);
+      setHasMoreByRoom((prev) => ({ ...prev, [roomId]: false }));
       return;
     }
     setLoadingOlder(true);
@@ -515,17 +623,24 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
       );
       const snap = await getDocs(q);
       if (snap.docs.length > 0) {
-        oldestDocRef.current = snap.docs[snap.docs.length - 1];
+        setOldestDocByRoom((prev) => ({
+          ...prev,
+          [roomId]: snap.docs[snap.docs.length - 1],
+        }));
         const batch = snap.docs.map((d) => d.data() as ChatMessageRecord);
-        setOlderMessages((prev) => {
+        setOlderByRoom((prev) => {
+          const existing = prev[roomId] || [];
           const map = new Map<string, ChatMessageRecord>();
           for (const item of batch) map.set(item.id, item);
-          for (const item of prev) map.set(item.id, item);
-          return Array.from(map.values());
+          for (const item of existing) map.set(item.id, item);
+          return { ...prev, [roomId]: Array.from(map.values()) };
         });
-        setHasMoreOlder(snap.docs.length === CHAT_LIMITS.pageSize);
+        setHasMoreByRoom((prev) => ({
+          ...prev,
+          [roomId]: snap.docs.length === CHAT_LIMITS.pageSize,
+        }));
       } else {
-        setHasMoreOlder(false);
+        setHasMoreByRoom((prev) => ({ ...prev, [roomId]: false }));
         prevScrollHeightRef.current = null;
       }
     } catch (err) {
@@ -535,7 +650,7 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
     } finally {
       setLoadingOlder(false);
     }
-  }, [isDemo, roomId, loadingOlder, hasMoreOlder, onToast]);
+  }, [isDemo, roomId, loadingOlder, hasMoreOlder, oldestDocByRoom, recentOldestDocByRoom, onToast]);
 
   const handleJumpToMessage = useCallback(
     (targetId: string) => {
@@ -550,12 +665,14 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
         return;
       }
       // If found in remote search pool, merge it into olderMessages temporarily then scroll
-      if (searchPool) {
+      if (searchPool && roomId) {
         const found = searchPool.find((m) => m.id === targetId);
         if (found) {
-          setOlderMessages((prev) =>
-            prev.some((p) => p.id === found.id) ? prev : [found, ...prev],
-          );
+          setOlderByRoom((prev) => {
+            const existing = prev[roomId] || [];
+            if (existing.some((p) => p.id === found.id)) return prev;
+            return { ...prev, [roomId]: [found, ...existing] };
+          });
           requestAnimationFrame(() => {
             window.setTimeout(() => {
               const targetEl = document.getElementById(`chat-msg-${targetId}`);
@@ -573,7 +690,7 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
       }
       onToast('error', 'মূল বার্তাটি দেখতে "আগের বার্তা দেখুন" চাপুন।');
     },
-    [searchPool, onToast],
+    [roomId, searchPool, onToast],
   );
 
   // Remote search loader (scans up to 500 recent messages in this room for accurate Bangla substring search)
@@ -783,6 +900,23 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
     }
   };
 
+  const isMessagePinned = (messageId: string): boolean => {
+    if (Array.isArray(currentRoomInfo?.pinnedList) && currentRoomInfo.pinnedList.length > 0) {
+      return currentRoomInfo.pinnedList.some((item) => item.messageId === messageId);
+    }
+    return currentRoomInfo?.pinnedMessageId === messageId;
+  };
+
+  const canPinMessage = (msg: ChatMessageRecord): boolean => {
+    if (msg.deleted || msg.type === ChatMessageType.SYSTEM) return false;
+    return isManager || (Boolean(uid) && msg.senderUid === uid);
+  };
+
+  const canCreateChatPoll =
+    roomId === ChatRoomId.COMMITTEE
+      ? isManager || isCommittee
+      : isManager || isCommittee || canAccess('chat', 'create');
+
   const handlePinToggle = async (msg: ChatMessageRecord) => {
     if (isDemo) {
       triggerReadOnly();
@@ -790,14 +924,17 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
     }
     if (!roomId) return;
     setActionMessage(null);
-    const isCurrentlyPinned = currentRoomInfo?.pinnedMessageId === msg.id;
+    const isCurrentlyPinned = isMessagePinned(msg.id);
     try {
       if (isCurrentlyPinned) {
-        await unpinMessage(roomId);
+        await unpinMessage(roomId, msg.id);
         onToast('success', 'পিন সরানো হয়েছে।');
       } else {
         await pinMessage(roomId, msg);
-        onToast('success', 'বার্তাটি পিন করা হয়েছে।');
+        onToast(
+          'success',
+          msg.type === ChatMessageType.POLL ? 'পোলটি পিন করা হয়েছে।' : 'বার্তাটি পিন করা হয়েছে।',
+        );
       }
     } catch (err) {
       onToast(
@@ -813,7 +950,12 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
   }
 
   const canEditMessage = (msg: ChatMessageRecord): boolean => {
-    if (msg.senderUid !== uid || msg.deleted || msg.type === ChatMessageType.SYSTEM) {
+    if (
+      msg.senderUid !== uid ||
+      msg.deleted ||
+      msg.type === ChatMessageType.SYSTEM ||
+      msg.type === ChatMessageType.POLL
+    ) {
       return false;
     }
     const createdMs = msg.createdAt?.toMillis?.() ?? 0;
@@ -827,18 +969,14 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
     <div
       className={
         isCommittee
-          ? 'lg:grid lg:h-[calc(100dvh-7rem)] lg:grid-cols-[300px_1fr] lg:gap-4'
-          : ''
+          ? 'flex-1 min-h-0 lg:grid lg:grid-cols-[300px_1fr] lg:gap-4'
+          : 'flex flex-1 min-h-0 flex-col'
       }
     >
       {isCommittee && (
         <DesktopChatSidebar activeRoomId={roomId} className="hidden lg:flex lg:h-full" />
       )}
-      <div
-        className={`flex h-[calc(100dvh-3rem)] min-h-0 flex-col overflow-hidden md:h-[calc(100dvh-2.5rem)] ${
-          isCommittee ? 'lg:h-full' : 'lg:h-[calc(100dvh-7rem)]'
-        }`}
-      >
+      <div className="flex h-full min-h-0 flex-col overflow-hidden">
         {/* Glass Room Header */}
         <div className="glass-surface z-20 mx-3 mt-2 shrink-0 rounded-[20px] px-3 py-2 md:mx-0 md:mt-0">
           <div className="flex items-center justify-between gap-2">
@@ -1038,37 +1176,23 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
         )}
       </div>
 
-      {/* Slim Pinned Message Bar */}
-      {currentRoomInfo?.pinnedMessageId && (
-        <div className="z-10 mx-3 mt-1.5 flex shrink-0 items-center gap-2 rounded-2xl border border-[#059669]/25 bg-white/90 px-3 py-2 shadow-xs md:mx-0">
-          <Pin className="h-4 w-4 shrink-0 text-[#059669]" />
-          <button
-            type="button"
-            onClick={() => handleJumpToMessage(currentRoomInfo.pinnedMessageId)}
-            className="min-w-0 flex-1 text-left"
-          >
-            <p className="truncate text-[11px] font-bold text-[#065F46]">
-              পিন করা · {currentRoomInfo.pinnedSenderName}
-            </p>
-            <p className="truncate text-xs text-[#10231C]">{currentRoomInfo.pinnedText}</p>
-          </button>
-          {isManager && (
-            <button
-              type="button"
-              onClick={() => {
-                void unpinMessage(roomId).then(
-                  () => onToast('success', 'পিন সরানো হয়েছে।'),
-                  () => onToast('error', 'পিন সরানো যায়নি।'),
-                );
-              }}
-              aria-label="পিন সরান"
-              className="tap-scale flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-[#065F46]"
-            >
-              <PinOff className="h-3.5 w-3.5" />
-            </button>
-          )}
-        </div>
-      )}
+      {/* Multi-item Pinned Bar (keeps pinned poll visible with vote CTA) */}
+      <ChatPinnedBar
+        roomInfo={currentRoomInfo}
+        uid={uid}
+        isManager={isManager}
+        onJumpToMessage={handleJumpToMessage}
+        onUnpin={(messageId) => {
+          if (isDemo) {
+            triggerReadOnly();
+            return;
+          }
+          void unpinMessage(roomId, messageId).then(
+            () => onToast('success', 'পিন সরানো হয়েছে।'),
+            () => onToast('error', 'পিন সরানো যায়নি।'),
+          );
+        }}
+      />
 
       {/* Scrollable Messages Area */}
       <div className="relative flex-1 overflow-hidden">
@@ -1173,8 +1297,18 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
                         msg.id,
                         !isOwn && !msg.deleted && msg.type !== ChatMessageType.SYSTEM,
                       )}
+                      seenAvatars={seenAvatarsByMessageId[msg.id]}
+                      isLatestMessage={idx === messages.length - 1}
                       onOpenSeenBy={(targetMsg) => {
                         void loadSeenByDetails(targetMsg);
+                      }}
+                      onToast={onToast}
+                      onClosePollRequest={(poll) => {
+                        if (isDemo) {
+                          triggerReadOnly();
+                          return;
+                        }
+                        setClosingPoll(poll);
                       }}
                     />
                   </div>
@@ -1209,7 +1343,7 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
       </div>
 
       {/* Floating Glass Input Bar above Bottom Navigation */}
-      <div className="z-20 mx-3 mb-[calc(5rem+env(safe-area-inset-bottom))] mt-1 shrink-0 md:mx-0 md:mb-0">
+      <div className="z-20 mx-3 mb-2 mt-1 shrink-0 md:mx-0 md:mb-0">
         {/* Reply / Edit preview strip */}
         {(replyDraft || editingMessage || selectedFilePreview) && (
           <div className="glass-surface mb-1.5 rounded-[18px] px-3 py-2">
@@ -1298,14 +1432,59 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
           />
 
           {!editingMessage && (
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              aria-label="ছবি যোগ করুন"
-              className="tap-scale flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-[#065F46] transition-colors hover:bg-emerald-50"
-            >
-              <ImagePlus className="h-5 w-5" />
-            </button>
+            <div className="relative shrink-0">
+              {attachMenuOpen && (
+                <>
+                  <button
+                    type="button"
+                    aria-label="মেনু বন্ধ করুন"
+                    onClick={() => setAttachMenuOpen(false)}
+                    className="fixed inset-0 z-20 cursor-default"
+                  />
+                  <div className="sheet-enter absolute bottom-14 left-0 z-30 w-52 overflow-hidden rounded-2xl border border-[#10231C]/10 bg-white p-1.5 shadow-xl dark:border-emerald-800/60 dark:bg-[#0D241C]">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAttachMenuOpen(false);
+                        fileInputRef.current?.click();
+                      }}
+                      className="tap-scale flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-3 text-left text-sm font-semibold text-[#10231C] hover:bg-emerald-50 dark:text-emerald-50 dark:hover:bg-emerald-950/60"
+                    >
+                      <ImagePlus className="h-4.5 w-4.5 shrink-0 text-[#059669]" />
+                      <span>ছবি পাঠান</span>
+                    </button>
+                    {canCreateChatPoll && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAttachMenuOpen(false);
+                          if (isDemo) {
+                            triggerReadOnly();
+                            return;
+                          }
+                          setCreatePollOpen(true);
+                        }}
+                        className="tap-scale flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-3 text-left text-sm font-semibold text-[#10231C] hover:bg-emerald-50 dark:text-emerald-50 dark:hover:bg-emerald-950/60"
+                      >
+                        <BarChart3 className="h-4.5 w-4.5 shrink-0 text-[#059669]" />
+                        <span>পোল তৈরি করুন</span>
+                      </button>
+                    )}
+                  </div>
+                </>
+              )}
+              <button
+                type="button"
+                onClick={() => setAttachMenuOpen((prev) => !prev)}
+                aria-label="ছবি বা পোল যোগ করুন"
+                title="ছবি বা পোল যোগ করুন"
+                className={`tap-scale flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-[#065F46] transition-transform hover:bg-emerald-50 dark:text-emerald-300 dark:hover:bg-emerald-950/60 ${
+                  attachMenuOpen ? 'rotate-45 bg-emerald-50 dark:bg-emerald-950/60' : ''
+                }`}
+              >
+                <Plus className="h-5.5 w-5.5" />
+              </button>
+            </div>
           )}
 
           <textarea
@@ -1392,6 +1571,21 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
                 <span>উত্তর দিন</span>
               </button>
 
+              {!actionMessage.deleted && actionMessage.type !== ChatMessageType.SYSTEM && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = actionMessage;
+                    setActionMessage(null);
+                    void loadSeenByDetails(target);
+                  }}
+                  className="tap-scale flex min-h-[48px] w-full items-center gap-3 rounded-2xl px-3.5 text-sm font-semibold text-[#10231C] hover:bg-emerald-50"
+                >
+                  <Eye className="h-4.5 w-4.5 text-[#059669]" />
+                  <span>কারা দেখেছে</span>
+                </button>
+              )}
+
               {canEditMessage(actionMessage) && (
                 <button
                   type="button"
@@ -1403,13 +1597,13 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
                 </button>
               )}
 
-              {isManager && (
+              {canPinMessage(actionMessage) && (
                 <button
                   type="button"
                   onClick={() => void handlePinToggle(actionMessage)}
                   className="tap-scale flex min-h-[48px] w-full items-center gap-3 rounded-2xl px-3.5 text-sm font-semibold text-[#10231C] hover:bg-emerald-50"
                 >
-                  {currentRoomInfo?.pinnedMessageId === actionMessage.id ? (
+                  {isMessagePinned(actionMessage.id) ? (
                     <>
                       <PinOff className="h-4.5 w-4.5 text-[#059669]" />
                       <span>পিন সরান</span>
@@ -1417,7 +1611,9 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
                   ) : (
                     <>
                       <Pin className="h-4.5 w-4.5 text-[#059669]" />
-                      <span>পিন করুন</span>
+                      <span>
+                        {actionMessage.type === ChatMessageType.POLL ? 'পোল পিন করুন' : 'পিন করুন'}
+                      </span>
                     </>
                   )}
                 </button>
@@ -1595,6 +1791,34 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
             : undefined
         }
         details={seenDetails}
+      />
+
+      <ChatCreatePollSheet
+        open={createPollOpen}
+        roomId={roomId}
+        onClose={() => setCreatePollOpen(false)}
+        onCreated={() => requestAnimationFrame(() => scrollToBottom('smooth'))}
+        onToast={onToast}
+      />
+
+      <ReasonConfirmSheet
+        open={Boolean(closingPoll)}
+        onClose={() => setClosingPoll(null)}
+        title="পোল আগেই বন্ধ করবেন?"
+        subtitle={closingPoll?.question}
+        placeholder="বন্ধ করার কারণ লিখুন (ঐচ্ছিক)"
+        confirmLabel="পোল বন্ধ করুন"
+        danger
+        required={false}
+        onConfirm={async (reason) => {
+          if (!closingPoll) return;
+          if (isDemo) {
+            triggerReadOnly();
+            return;
+          }
+          await closePoll(closingPoll, reason || 'চ্যাট থেকে আগেই বন্ধ করা হয়েছে');
+          onToast('success', 'পোল বন্ধ করা হয়েছে — ফলাফল চূড়ান্ত।');
+        }}
       />
       </div>
     </div>

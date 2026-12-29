@@ -20,14 +20,17 @@ import {
   serverTimestamp,
   setDoc,
   writeBatch,
+  type QueryDocumentSnapshot,
 } from 'firebase/firestore';
 import { db, handleFirestoreError } from '../lib/firebase';
+import { logClubAudit } from '../lib/audit';
 import { compressImageToDataUrl } from '../lib/image';
 import { isClubRole } from '../lib/roles';
 import { firstLinePreview } from '../lib/chatTime';
 import { useAuth } from './AuthContext';
 import { useMembers } from './MembersContext';
 import { useRoleView } from './RoleViewContext';
+import { OWNER_CLUB_ID } from '../types/platform';
 import {
   AccountStatus,
   ClubRole,
@@ -41,6 +44,7 @@ import {
   DELETED_MESSAGE_TEXT,
   type ChatMessageRecord,
   type ChatModerationLogRecord,
+  type ChatPinnedItem,
   type ChatReadStateRecord,
   type ChatRoomRecord,
   type PendingChatMessage,
@@ -110,6 +114,9 @@ export interface ChatContextValue {
   accessibleRooms: ChatRoomId[];
   roomMeta: Partial<Record<ChatRoomId, ChatRoomRecord>>;
   readStates: Partial<Record<ChatRoomId, ChatReadStateRecord>>;
+  recentMessagesByRoom: Record<ChatRoomId, ChatMessageRecord[]>;
+  recentOldestDocByRoom: Partial<Record<ChatRoomId, QueryDocumentSnapshot | null>>;
+  recentLoadedByRoom: Record<ChatRoomId, boolean>;
   unreadCounts: Record<ChatRoomId, number>;
   totalUnreadBadge: number;
   moderationLogs: ChatModerationLogRecord[];
@@ -119,11 +126,12 @@ export interface ChatContextValue {
   markRoomRead: (roomId: ChatRoomId) => Promise<void>;
   toggleRoomMute: (roomId: ChatRoomId) => Promise<boolean>;
   sendMessage: (input: SendMessageInput) => Promise<boolean>;
+  sendPollMessage: (roomId: ChatRoomId, pollId: string, question: string) => Promise<boolean>;
   dismissPending: (roomId: ChatRoomId, clientId: string) => void;
   editMessage: (roomId: ChatRoomId, msg: ChatMessageRecord, nextText: string) => Promise<void>;
   deleteMessage: (roomId: ChatRoomId, msg: ChatMessageRecord, isModeration: boolean) => Promise<void>;
   pinMessage: (roomId: ChatRoomId, msg: ChatMessageRecord) => Promise<void>;
-  unpinMessage: (roomId: ChatRoomId) => Promise<void>;
+  unpinMessage: (roomId: ChatRoomId, targetMessageId?: string) => Promise<void>;
   loadChatPhoto: (roomId: ChatRoomId, messageId: string) => Promise<string | null>;
   getCachedPhoto: (roomId: ChatRoomId, messageId: string) => string | undefined;
   resolveSenderPhoto: (senderUid: string, senderName: string) => string | undefined;
@@ -172,6 +180,13 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   >({
     [ChatRoomId.GENERAL]: [],
     [ChatRoomId.COMMITTEE]: [],
+  });
+  const [recentOldestDocByRoom, setRecentOldestDocByRoom] = useState<
+    Partial<Record<ChatRoomId, QueryDocumentSnapshot | null>>
+  >({});
+  const [recentLoadedByRoom, setRecentLoadedByRoom] = useState<Record<ChatRoomId, boolean>>({
+    [ChatRoomId.GENERAL]: false,
+    [ChatRoomId.COMMITTEE]: false,
   });
   const [moderationLogs, setModerationLogs] = useState<ChatModerationLogRecord[]>([]);
   const [pendingByRoom, setPendingByRoom] = useState<Record<ChatRoomId, PendingChatMessage[]>>({
@@ -234,6 +249,11 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         [ChatRoomId.GENERAL]: [],
         [ChatRoomId.COMMITTEE]: [],
       });
+      setRecentOldestDocByRoom({});
+      setRecentLoadedByRoom({
+        [ChatRoomId.GENERAL]: false,
+        [ChatRoomId.COMMITTEE]: false,
+      });
       return;
     }
 
@@ -294,8 +314,14 @@ export function ChatProvider({ children }: { children: ReactNode }) {
               deletedCacheRef.current.set(`${roomId}:${msg.id}`, msg.deleted);
             }
             setRecentMessagesByRoom((prev) => ({ ...prev, [roomId]: list }));
+            setRecentOldestDocByRoom((prev) => ({
+              ...prev,
+              [roomId]: snap.docs.length > 0 ? snap.docs[snap.docs.length - 1] : null,
+            }));
+            setRecentLoadedByRoom((prev) => (prev[roomId] ? prev : { ...prev, [roomId]: true }));
           },
           (err) => {
+            setRecentLoadedByRoom((prev) => (prev[roomId] ? prev : { ...prev, [roomId]: true }));
             console.warn(`chatRooms/${roomId}/messages unread listener error`, err);
           },
         ),
@@ -320,6 +346,14 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       setRecentMessagesByRoom((prev) => ({
         ...prev,
         [ChatRoomId.COMMITTEE]: [],
+      }));
+      setRecentOldestDocByRoom((prev) => ({
+        ...prev,
+        [ChatRoomId.COMMITTEE]: null,
+      }));
+      setRecentLoadedByRoom((prev) => ({
+        ...prev,
+        [ChatRoomId.COMMITTEE]: false,
       }));
     }
 
@@ -658,10 +692,91 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     [uid, profile, actualRole, isApproved, isCommittee, isActualCommittee, roomMeta, updatePending, markRoomRead],
   );
 
+  const sendPollMessage = useCallback(
+    async (roomId: ChatRoomId, pollId: string, question: string): Promise<boolean> => {
+      if (!uid || !profile || !actualRole || !isApproved) return false;
+      if (roomId === ChatRoomId.COMMITTEE && !isCommittee && !isActualCommittee) {
+        return false;
+      }
+      const msgId = makeId('pollmsg');
+      const trimmedQuestion = question.trim().slice(0, CHAT_LIMITS.textMax);
+      const previewText = `জরিপ: ${firstLinePreview(trimmedQuestion, 140)}`;
+      const msgRef = doc(db, 'chatRooms', roomId, 'messages', msgId);
+      const roomRef = doc(db, 'chatRooms', roomId);
+
+      const messagePayload = {
+        id: msgId,
+        roomId,
+        type: ChatMessageType.POLL,
+        text: trimmedQuestion,
+        hasPhoto: false,
+        pollId,
+        senderUid: uid,
+        senderName: profile.name,
+        senderRole: actualRole,
+        replyToId: '',
+        replyToSenderName: '',
+        replyToText: '',
+        edited: false,
+        deleted: false,
+        deletedBy: '',
+        deletedByType: ChatDeletedByType.NONE,
+        pinned: false,
+        seenCount: 0,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+
+      let roomExists = Boolean(roomMeta[roomId]);
+      if (!roomExists) {
+        const roomSnap = await getDoc(roomRef).catch(() => null);
+        roomExists = Boolean(roomSnap?.exists());
+      }
+
+      const batch = writeBatch(db);
+      batch.set(msgRef, messagePayload);
+      if (roomExists) {
+        batch.update(roomRef, {
+          lastMessageId: msgId,
+          lastMessageText: previewText,
+          lastMessageSenderName: profile.name,
+          lastMessageType: ChatMessageType.POLL,
+          lastMessageAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        batch.set(roomRef, {
+          id: roomId,
+          pinnedMessageId: '',
+          pinnedText: '',
+          pinnedSenderName: '',
+          pinnedBy: '',
+          pinnedList: [],
+          lastMessageId: msgId,
+          lastMessageText: previewText,
+          lastMessageSenderName: profile.name,
+          lastMessageType: ChatMessageType.POLL,
+          lastMessageAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      await batch.commit();
+      void markRoomRead(roomId);
+      return true;
+    },
+    [uid, profile, actualRole, isApproved, isCommittee, isActualCommittee, roomMeta, markRoomRead],
+  );
+
   const editMessage = useCallback(
     async (roomId: ChatRoomId, msg: ChatMessageRecord, nextText: string) => {
       if (!uid || !isApproved) throw new Error('অনুমতি নেই।');
-      if (msg.senderUid !== uid || msg.deleted || msg.type === ChatMessageType.SYSTEM) {
+      if (
+        msg.senderUid !== uid ||
+        msg.deleted ||
+        msg.type === ChatMessageType.SYSTEM ||
+        msg.type === ChatMessageType.POLL
+      ) {
         throw new Error('এই বার্তাটি সম্পাদনা করা যাবে না।');
       }
       const createdMs = msg.createdAt?.toMillis?.() ?? 0;
@@ -750,12 +865,17 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         roomUpdates.lastMessageText = DELETED_MESSAGE_TEXT;
         roomUpdates.lastMessageType = ChatMessageType.TEXT;
       }
-      if (currentMeta?.pinnedMessageId === msg.id && (isModeration || isManager)) {
-        roomUpdates.pinnedMessageId = '';
-        roomUpdates.pinnedText = '';
-        roomUpdates.pinnedSenderName = '';
-        roomUpdates.pinnedBy = '';
-        roomUpdates.pinnedAt = null;
+      const existingPins = Array.isArray(currentMeta?.pinnedList) ? currentMeta.pinnedList : [];
+      const hadPinInList = existingPins.some((p) => p.messageId === msg.id);
+      if (currentMeta?.pinnedMessageId === msg.id || hadPinInList) {
+        const nextPins = existingPins.filter((p) => p.messageId !== msg.id);
+        const top = nextPins[0];
+        roomUpdates.pinnedList = nextPins;
+        roomUpdates.pinnedMessageId = top?.messageId || '';
+        roomUpdates.pinnedText = top?.text || '';
+        roomUpdates.pinnedSenderName = top?.senderName || '';
+        roomUpdates.pinnedBy = top?.pinnedByUid || '';
+        roomUpdates.pinnedAt = top ? serverTimestamp() : null;
       }
       if (Object.keys(roomUpdates).length > 0) {
         roomUpdates.updatedAt = serverTimestamp();
@@ -814,39 +934,66 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 
   const pinMessage = useCallback(
     async (roomId: ChatRoomId, msg: ChatMessageRecord) => {
-      if (!uid || !profile || !isManager) {
-        throw new Error('শুধু সভাপতি বা সাধারণ সম্পাদক বার্তা পিন করতে পারবেন।');
+      if (!uid || !profile || !actualRole) {
+        throw new Error('লগইন করা প্রয়োজন।');
+      }
+      if (!isManager && msg.senderUid !== uid) {
+        throw new Error('শুধু সভাপতি, সাধারণ সম্পাদক বা বার্তাদাতা পিন করতে পারবেন।');
       }
       if (msg.deleted || msg.type === ChatMessageType.SYSTEM) return;
 
-      const batch = writeBatch(db);
       const currentMeta = roomMeta[roomId];
-
-      // Unpin previous message if different
-      if (currentMeta?.pinnedMessageId && currentMeta.pinnedMessageId !== msg.id) {
-        const prevRef = doc(db, 'chatRooms', roomId, 'messages', currentMeta.pinnedMessageId);
-        try {
-          const prevSnap = await getDoc(prevRef);
-          if (prevSnap.exists() && !prevSnap.data().deleted) {
-            batch.update(prevRef, {
-              pinned: false,
-              updatedAt: serverTimestamp(),
-            });
-          }
-        } catch {
-          // Ignore if old doc missing
-        }
-      }
-
-      batch.update(doc(db, 'chatRooms', roomId, 'messages', msg.id), {
-        pinned: true,
-        updatedAt: serverTimestamp(),
-      });
+      const existingPins: ChatPinnedItem[] = Array.isArray(currentMeta?.pinnedList)
+        ? [...currentMeta.pinnedList]
+        : currentMeta?.pinnedMessageId
+          ? [
+              {
+                messageId: currentMeta.pinnedMessageId,
+                type: 'text',
+                text: currentMeta.pinnedText,
+                senderUid: '',
+                senderName: currentMeta.pinnedSenderName,
+                pinnedByUid: currentMeta.pinnedBy,
+                pinnedByName: '',
+                pinnedAtMs: currentMeta.pinnedAt?.toMillis?.() ?? Date.now() - 1000,
+              },
+            ]
+          : [];
 
       const pinnedText =
         msg.type === ChatMessageType.PHOTO && !msg.text
           ? 'ছবি'
-          : firstLinePreview(msg.text || 'ছবি', 220);
+          : msg.type === ChatMessageType.POLL
+            ? firstLinePreview(msg.text || 'মতামত জরিপ', 200)
+            : firstLinePreview(msg.text || 'ছবি', 200);
+
+      const newPinEntry: ChatPinnedItem = {
+        messageId: msg.id,
+        type:
+          msg.type === ChatMessageType.POLL
+            ? 'poll'
+            : msg.type === ChatMessageType.PHOTO
+              ? 'photo'
+              : 'text',
+        ...(msg.pollId ? { pollId: msg.pollId } : {}),
+        text: pinnedText,
+        senderUid: msg.senderUid,
+        senderName: msg.senderName,
+        pinnedByUid: uid,
+        pinnedByName: profile.name,
+        pinnedAtMs: Date.now(),
+      };
+
+      const deduped = [
+        newPinEntry,
+        ...existingPins.filter((p) => p.messageId !== msg.id),
+      ].slice(0, CHAT_LIMITS.maxPinnedItems);
+
+      const batch = writeBatch(db);
+      batch.update(doc(db, 'chatRooms', roomId, 'messages', msg.id), {
+        pinned: true,
+        updatedAt: serverTimestamp(),
+      });
 
       const roomRef = doc(db, 'chatRooms', roomId);
       if (currentMeta) {
@@ -856,6 +1003,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           pinnedSenderName: msg.senderName,
           pinnedBy: uid,
           pinnedAt: serverTimestamp(),
+          pinnedList: deduped,
           updatedAt: serverTimestamp(),
         });
       } else {
@@ -866,6 +1014,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           pinnedSenderName: msg.senderName,
           pinnedBy: uid,
           pinnedAt: serverTimestamp(),
+          pinnedList: deduped,
           lastMessageId: msg.id,
           lastMessageText: pinnedText,
           lastMessageSenderName: msg.senderName,
@@ -875,12 +1024,15 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         });
       }
 
+      const isPoll = msg.type === ChatMessageType.POLL;
       const sysId = makeId('sys');
       batch.set(doc(db, 'chatRooms', roomId, 'messages', sysId), {
         id: sysId,
         roomId,
         type: ChatMessageType.SYSTEM,
-        text: `${profile.name} একটি বার্তা পিন করেছেন`,
+        text: isPoll
+          ? `${profile.name} একটি পোল পিন করেছেন`
+          : `${profile.name} একটি বার্তা পিন করেছেন`,
         hasPhoto: false,
         senderUid: 'system',
         senderName: 'সিস্টেম',
@@ -899,25 +1051,66 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 
       try {
         await batch.commit();
+        void logClubAudit({
+          action: isPoll ? 'chat_poll_pin' : 'chat_message_pin',
+          category: 'committee',
+          targetId: msg.pollId || msg.id,
+          targetName: pinnedText.slice(0, 120),
+          summary: `${profile.name} (${roomId === ChatRoomId.COMMITTEE ? 'কমিটি' : 'সাধারণ'} চ্যাট) একটি ${isPoll ? 'পোল' : 'বার্তা'} পিন করেছেন`,
+          actorUid: uid,
+          actorName: profile.name,
+          actorRole: actualRole,
+          clubId: OWNER_CLUB_ID,
+        });
       } catch (err) {
         handleFirestoreError(err, OperationType.UPDATE, `chatRooms/${roomId}`);
-        throw new Error('বার্তাটি পিন করা যায়নি।');
+        throw new Error('পিন করা যায়নি।');
       }
     },
-    [uid, profile, isManager, roomMeta],
+    [uid, profile, actualRole, isManager, roomMeta],
   );
 
   const unpinMessage = useCallback(
-    async (roomId: ChatRoomId) => {
-      if (!uid || !profile || !isManager) {
-        throw new Error('শুধু সভাপতি বা সাধারণ সম্পাদক আনপিন করতে পারবেন।');
+    async (roomId: ChatRoomId, targetMessageId?: string) => {
+      if (!uid || !profile || !actualRole) {
+        throw new Error('লগইন করা প্রয়োজন।');
       }
       const currentMeta = roomMeta[roomId];
-      if (!currentMeta?.pinnedMessageId) return;
+      const existingPins: ChatPinnedItem[] = Array.isArray(currentMeta?.pinnedList)
+        ? [...currentMeta.pinnedList]
+        : currentMeta?.pinnedMessageId
+          ? [
+              {
+                messageId: currentMeta.pinnedMessageId,
+                type: 'text',
+                text: currentMeta.pinnedText,
+                senderUid: '',
+                senderName: currentMeta.pinnedSenderName,
+                pinnedByUid: currentMeta.pinnedBy,
+                pinnedByName: '',
+                pinnedAtMs: currentMeta.pinnedAt?.toMillis?.() ?? 0,
+              },
+            ]
+          : [];
+
+      const messageIdToRemove = targetMessageId || existingPins[0]?.messageId || currentMeta?.pinnedMessageId;
+      if (!messageIdToRemove) return;
+
+      const targetItem = existingPins.find((p) => p.messageId === messageIdToRemove);
+      const isCreator =
+        targetItem?.senderUid === uid ||
+        targetItem?.pinnedByUid === uid ||
+        currentMeta?.pinnedBy === uid;
+      if (!isManager && !isCreator) {
+        throw new Error('শুধু সভাপতি, সাধারণ সম্পাদক বা পিনকারী আনপিন করতে পারবেন।');
+      }
+
+      const nextPins = existingPins.filter((p) => p.messageId !== messageIdToRemove);
+      const top = nextPins[0];
 
       const batch = writeBatch(db);
       try {
-        const prevRef = doc(db, 'chatRooms', roomId, 'messages', currentMeta.pinnedMessageId);
+        const prevRef = doc(db, 'chatRooms', roomId, 'messages', messageIdToRemove);
         const prevSnap = await getDoc(prevRef);
         if (prevSnap.exists() && !prevSnap.data().deleted) {
           batch.update(prevRef, {
@@ -930,20 +1123,24 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       }
 
       batch.update(doc(db, 'chatRooms', roomId), {
-        pinnedMessageId: '',
-        pinnedText: '',
-        pinnedSenderName: '',
-        pinnedBy: '',
-        pinnedAt: null,
+        pinnedList: nextPins,
+        pinnedMessageId: top?.messageId || '',
+        pinnedText: top?.text || '',
+        pinnedSenderName: top?.senderName || '',
+        pinnedBy: top?.pinnedByUid || '',
+        pinnedAt: top ? serverTimestamp() : null,
         updatedAt: serverTimestamp(),
       });
 
+      const isPoll = targetItem?.type === 'poll';
       const sysId = makeId('sys');
       batch.set(doc(db, 'chatRooms', roomId, 'messages', sysId), {
         id: sysId,
         roomId,
         type: ChatMessageType.SYSTEM,
-        text: `${profile.name} পিন করা বার্তাটি সরিয়েছেন`,
+        text: isPoll
+          ? `${profile.name} পিন করা পোলটি সরিয়েছেন`
+          : `${profile.name} পিন করা বার্তাটি সরিয়েছেন`,
         hasPhoto: false,
         senderUid: 'system',
         senderName: 'সিস্টেম',
@@ -962,12 +1159,23 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 
       try {
         await batch.commit();
+        void logClubAudit({
+          action: isPoll ? 'chat_poll_unpin' : 'chat_message_unpin',
+          category: 'committee',
+          targetId: targetItem?.pollId || messageIdToRemove,
+          targetName: (targetItem?.text || '').slice(0, 120),
+          summary: `${profile.name} (${roomId === ChatRoomId.COMMITTEE ? 'কমিটি' : 'সাধারণ'} চ্যাট) একটি ${isPoll ? 'পোল' : 'বার্তা'} আনপিন করেছেন`,
+          actorUid: uid,
+          actorName: profile.name,
+          actorRole: actualRole,
+          clubId: OWNER_CLUB_ID,
+        });
       } catch (err) {
         handleFirestoreError(err, OperationType.UPDATE, `chatRooms/${roomId}`);
         throw new Error('পিন সরানো যায়নি।');
       }
     },
-    [uid, profile, isManager, roomMeta],
+    [uid, profile, actualRole, isManager, roomMeta],
   );
 
   const loadChatPhoto = useCallback(
@@ -1051,6 +1259,9 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       accessibleRooms,
       roomMeta,
       readStates,
+      recentMessagesByRoom,
+      recentOldestDocByRoom,
+      recentLoadedByRoom,
       unreadCounts,
       totalUnreadBadge,
       moderationLogs,
@@ -1060,6 +1271,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       markRoomRead,
       toggleRoomMute,
       sendMessage,
+      sendPollMessage,
       dismissPending,
       editMessage,
       deleteMessage,
@@ -1077,6 +1289,9 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       accessibleRooms,
       roomMeta,
       readStates,
+      recentMessagesByRoom,
+      recentOldestDocByRoom,
+      recentLoadedByRoom,
       unreadCounts,
       totalUnreadBadge,
       moderationLogs,
@@ -1086,6 +1301,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       markRoomRead,
       toggleRoomMute,
       sendMessage,
+      sendPollMessage,
       dismissPending,
       editMessage,
       deleteMessage,

@@ -10,6 +10,7 @@ export enum ChatMessageType {
   TEXT = 'text',
   PHOTO = 'photo',
   SYSTEM = 'system',
+  POLL = 'poll',
 }
 
 export enum ChatDeletedByType {
@@ -41,9 +42,22 @@ export const CHAT_LIMITS = {
   photoMaxChars: 240000,
   editWindowMs: 15 * 60 * 1000,
   pageSize: 50,
+  maxPinnedItems: 10,
 } as const;
 
 export const DELETED_MESSAGE_TEXT = 'বার্তাটি মুছে ফেলা হয়েছে';
+
+export interface ChatPinnedItem {
+  messageId: string;
+  type: 'text' | 'photo' | 'poll';
+  pollId?: string;
+  text: string;
+  senderUid: string;
+  senderName: string;
+  pinnedByUid: string;
+  pinnedByName: string;
+  pinnedAtMs: number;
+}
 
 export interface ChatRoomRecord {
   id: ChatRoomId;
@@ -52,6 +66,7 @@ export interface ChatRoomRecord {
   pinnedSenderName: string;
   pinnedBy: string;
   pinnedAt?: Timestamp | null;
+  pinnedList?: ChatPinnedItem[];
   lastMessageId: string;
   lastMessageText: string;
   lastMessageSenderName: string;
@@ -66,6 +81,7 @@ export interface ChatMessageRecord {
   type: ChatMessageType;
   text: string;
   hasPhoto: boolean;
+  pollId?: string;
   senderUid: string;
   senderName: string;
   senderRole: '' | ClubRole;
@@ -90,6 +106,16 @@ export interface ChatSeenRecord {
   memberId?: string;
   name: string;
   role: '' | ClubRole | string;
+  seenAt?: Timestamp | null;
+}
+
+export interface ChatReaderCursorRecord {
+  uid: string;
+  room?: 'general' | 'committee';
+  memberId?: string;
+  name: string;
+  role: '' | ClubRole | string;
+  lastMessageId: string;
   seenAt?: Timestamp | null;
 }
 

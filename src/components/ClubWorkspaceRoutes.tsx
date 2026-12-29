@@ -125,7 +125,6 @@ const KEEP_ALIVE_TAB_PATHS = new Set<string>([
   '/social',
   '/social/aid',
   '/social/activities',
-  '/chat',
   '/card',
   '/club',
   '/club/summary',
@@ -184,8 +183,6 @@ function renderKeepAliveElement(
       return <SocialHomeRoute.Component tab="aid" />;
     case '/social/activities':
       return <SocialHomeRoute.Component tab="activities" />;
-    case '/chat':
-      return <ChatRoute.Component />;
     case '/card':
       return <MemberCardRoute.Component ownOnly />;
     case '/club':

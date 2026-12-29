@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Plus, Trash2, Lock, Eye } from 'lucide-react';
 import { BottomSheet } from './BottomSheet';
 import { getCurrentLocalTime, getTodayLocalDate } from '../lib/datetime';
+import { toBanglaDigits } from '../lib/format';
 import { MemberStatus, type MemberRecord } from '../types/club';
 import {
   DEFAULT_COMMITTEE_POSTS,
@@ -19,8 +20,10 @@ import type {
   CreatePollInput,
 } from '../context/ElectionContext';
 import { BanglaDateInput } from './BanglaDateInput';
-
-const SYMBOL_PRESETS = ['⚽', '📚', '🌟', '🕊️', '🏆', '🌿', '🔥', '🎯', '🤝', '💡'];
+import {
+  ELECTION_SYMBOL_PRESETS,
+  ElectionSymbolEmblem,
+} from './elections/ElectionVisuals';
 
 function addDaysLocalDate(days: number): string {
   const d = new Date();
@@ -348,7 +351,7 @@ export function CandidateFormSheet({
 }) {
   const [postId, setPostId] = useState(defaultPostId || election.posts[0]?.id || '');
   const [memberId, setMemberId] = useState('');
-  const [symbol, setSymbol] = useState('🌟');
+  const [symbol, setSymbol] = useState('তারা');
   const [statement, setStatement] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -357,7 +360,7 @@ export function CandidateFormSheet({
     if (open) {
       setPostId(defaultPostId || election.posts[0]?.id || '');
       setMemberId('');
-      setSymbol('🌟');
+      setSymbol('তারা');
       setStatement('');
       setError('');
     }
@@ -464,21 +467,21 @@ export function CandidateFormSheet({
 
         <div>
           <label className="mb-1.5 block text-sm font-bold text-[#10231C]">
-            প্রতীক (চিহ্ন বা ছোট লেখা) *
+            প্রতীক (চিহ্ন বা ছোট নাম) *
           </label>
-          <div className="mb-2 flex flex-wrap gap-2">
-            {SYMBOL_PRESETS.map((sym) => (
+          <div className="mb-2.5 grid grid-cols-3 gap-2 sm:grid-cols-4">
+            {ELECTION_SYMBOL_PRESETS.map((sym) => (
               <button
-                key={sym}
+                key={sym.value}
                 type="button"
-                onClick={() => setSymbol(sym)}
-                className={`tap-scale flex h-12 w-12 items-center justify-center rounded-2xl border text-2xl ${
-                  symbol === sym
-                    ? 'border-emerald-600 bg-emerald-100 ring-2 ring-emerald-500'
-                    : 'border-[#10231C]/12 bg-white'
+                onClick={() => setSymbol(sym.value)}
+                className={`tap-scale flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border px-2 py-1.5 transition-colors ${
+                  symbol === sym.value
+                    ? 'border-[#059669] bg-emerald-50 ring-2 ring-[#059669]/30'
+                    : 'border-[#10231C]/12 bg-white hover:border-[#059669]/40'
                 }`}
               >
-                {sym}
+                <ElectionSymbolEmblem symbol={sym.value} size="xs" />
               </button>
             ))}
           </div>
@@ -487,7 +490,7 @@ export function CandidateFormSheet({
             value={symbol}
             onChange={(e) => setSymbol(e.target.value)}
             maxLength={ELECTION_FIELD_LIMITS.SYMBOL_MAX}
-            placeholder="যেমন: ⚽ বা বই"
+            placeholder="যেমন: তারা, সূর্য বা কলম"
             className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 text-base text-[#10231C] focus:border-emerald-500 focus:outline-none"
           />
         </div>
@@ -513,6 +516,44 @@ export function CandidateFormSheet({
   );
 }
 
+function PollToggleRow({
+  label,
+  checked,
+  onChange,
+  icon,
+}: {
+  label: string;
+  checked: boolean;
+  onChange: (next: boolean) => void;
+  icon?: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      onClick={() => onChange(!checked)}
+      className="tap-scale flex min-h-[50px] w-full items-center justify-between gap-3 rounded-2xl border border-[#10231C]/10 bg-white px-4 py-2.5 text-left transition-colors hover:border-[#059669]/35 dark:border-emerald-800/40 dark:bg-[#0F2920]"
+    >
+      <span className="inline-flex min-w-0 items-center gap-2 text-sm font-bold text-[#10231C] dark:text-emerald-50">
+        {icon}
+        <span className="truncate">{label}</span>
+      </span>
+      <span
+        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+          checked ? 'bg-[#065F46]' : 'bg-slate-300 dark:bg-slate-700'
+        }`}
+      >
+        <span
+          className={`inline-block h-5 w-5 rounded-full bg-white shadow-xs transition-transform ${
+            checked ? 'translate-x-5' : 'translate-x-0.5'
+          }`}
+        />
+      </span>
+    </button>
+  );
+}
+
 export function PollFormSheet({
   open,
   onClose,
@@ -533,8 +574,10 @@ export function PollFormSheet({
   const [resultVisibility, setResultVisibility] = useState<PollResultVisibility>(
     PollResultVisibility.AFTER_VOTE,
   );
-  const [privacy, setPrivacy] = useState<PollPrivacy>(PollPrivacy.SECRET);
+  const [isAnonymous, setIsAnonymous] = useState(true);
+  const [multipleChoice, setMultipleChoice] = useState(false);
   const [allowVoteChange, setAllowVoteChange] = useState(false);
+  const [publishToFeed, setPublishToFeed] = useState(true);
   const [publishNotice, setPublishNotice] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -546,12 +589,16 @@ export function PollFormSheet({
       setEndDate(addDaysLocalDate(3));
       setAudience(PollAudience.ALL);
       setResultVisibility(PollResultVisibility.AFTER_VOTE);
-      setPrivacy(PollPrivacy.SECRET);
+      setIsAnonymous(true);
+      setMultipleChoice(false);
       setAllowVoteChange(false);
+      setPublishToFeed(true);
       setPublishNotice(true);
       setError('');
     }
   }, [initialQuestion, open]);
+
+  const privacy = isAnonymous ? PollPrivacy.SECRET : PollPrivacy.PUBLIC;
 
   const updateOption = (idx: number, val: string) => {
     setOptions((prev) => prev.map((o, i) => (i === idx ? val : o)));
@@ -576,7 +623,7 @@ export function PollFormSheet({
       .map((text, idx) => ({ id: `opt_${idx + 1}`, text: text.trim() }))
       .filter((o) => o.text.length > 0);
     if (cleanOptions.length < ELECTION_FIELD_LIMITS.POLL_OPTIONS_MIN) {
-      setError('কমপক্ষে 2টি বিকল্প লিখুন।');
+      setError('কমপক্ষে ২টি বিকল্প লিখুন।');
       return;
     }
     if (!endDate || endDate < getTodayLocalDate()) {
@@ -595,12 +642,14 @@ export function PollFormSheet({
         resultVisibility,
         privacy,
         allowVoteChange: privacy === PollPrivacy.PUBLIC ? allowVoteChange : false,
+        multipleChoice,
+        publishToFeed,
         publishNotice,
         fromSuggestionId,
       });
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'মতামত ভোট তৈরি করা যায়নি।');
+      setError(err instanceof Error ? err.message : 'মতামত জরিপ তৈরি করা যায়নি।');
     } finally {
       setSaving(false);
     }
@@ -610,28 +659,27 @@ export function PollFormSheet({
     <BottomSheet
       open={open}
       onClose={onClose}
-      title="নতুন মতামত ভোট"
-      subtitle="দ্রুত সবার মতামত জানুন"
+      title="নতুন মতামত জরিপ"
       footer={
         <button
           type="button"
           disabled={saving}
           onClick={() => void handleSave()}
-          className="tap-scale flex min-h-[50px] w-full items-center justify-center rounded-2xl bg-emerald-600 px-5 text-base font-bold text-white shadow-md shadow-emerald-600/25 disabled:opacity-60"
+          className="tap-scale flex min-h-[50px] w-full items-center justify-center rounded-2xl bg-[#065F46] px-5 text-base font-bold text-white shadow-md shadow-emerald-900/20 hover:bg-[#047857] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:shadow-none"
         >
-          {saving ? 'প্রকাশ হচ্ছে...' : 'মতামত ভোট চালু করুন'}
+          {saving ? 'প্রকাশ হচ্ছে...' : 'জরিপ চালু করুন'}
         </button>
       }
     >
       <div className="space-y-4">
         {error && (
-          <div className="rounded-2xl bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700 border border-rose-200">
+          <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">
             {error}
           </div>
         )}
 
         <div>
-          <label className="mb-1.5 block text-sm font-bold text-[#10231C]">
+          <label className="mb-1.5 block text-sm font-bold text-[#10231C] dark:text-emerald-50">
             প্রশ্ন *
           </label>
           <textarea
@@ -639,32 +687,40 @@ export function PollFormSheet({
             onChange={(e) => setQuestion(e.target.value)}
             maxLength={ELECTION_FIELD_LIMITS.POLL_QUESTION_MAX}
             rows={2}
-            placeholder="যেমন: আগামী পিকনিক কোথায় হবে?"
-            className="w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 py-3 text-base text-[#10231C] focus:border-emerald-500 focus:outline-none"
+            placeholder="যেমন: আগামী বার্ষিক পিকনিক কোথায় হবে?"
+            className="w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 py-3 text-base text-[#10231C] focus:border-[#059669] focus:outline-none dark:border-emerald-800/50 dark:bg-[#0F2920] dark:text-emerald-50"
           />
         </div>
 
         <div>
-          <p className="mb-1.5 text-sm font-bold text-[#10231C]">
-            বিকল্পসমূহ (2 থেকে 6টি) *
-          </p>
+          <div className="mb-1.5 flex items-center justify-between">
+            <p className="text-sm font-bold text-[#10231C] dark:text-emerald-50">
+              বিকল্পসমূহ *
+            </p>
+            <span className="text-xs font-semibold tabular-nums text-[#47635A] dark:text-emerald-200/75">
+              {toBanglaDigits(options.length)}/{toBanglaDigits(ELECTION_FIELD_LIMITS.POLL_OPTIONS_MAX)}
+            </span>
+          </div>
           <div className="space-y-2">
             {options.map((opt, idx) => (
-              <div key={idx} className="flex gap-2">
+              <div key={idx} className="flex items-center gap-2">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#F3F6F5] text-xs font-bold tabular-nums text-[#47635A] dark:bg-emerald-950/60 dark:text-emerald-200">
+                  {toBanglaDigits(idx + 1)}
+                </span>
                 <input
                   type="text"
                   value={opt}
                   onChange={(e) => updateOption(idx, e.target.value)}
                   maxLength={ELECTION_FIELD_LIMITS.POLL_OPTION_MAX}
-                  placeholder={`যেমন: বিকল্প ${idx + 1}`}
-                  className="min-h-[48px] flex-1 rounded-2xl border border-[#10231C]/15 bg-white px-4 text-sm text-[#10231C] focus:border-emerald-500 focus:outline-none"
+                  placeholder={`বিকল্প ${toBanglaDigits(idx + 1)}`}
+                  className="min-h-[48px] flex-1 rounded-2xl border border-[#10231C]/15 bg-white px-4 text-sm text-[#10231C] focus:border-[#059669] focus:outline-none dark:border-emerald-800/50 dark:bg-[#0F2920] dark:text-emerald-50"
                 />
                 {options.length > ELECTION_FIELD_LIMITS.POLL_OPTIONS_MIN && (
                   <button
                     type="button"
                     aria-label="বিকল্প মুছুন"
                     onClick={() => removeOption(idx)}
-                    className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-rose-50 text-rose-600"
+                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-rose-200/70 bg-rose-50 text-rose-600 hover:bg-rose-100"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
@@ -676,52 +732,58 @@ export function PollFormSheet({
             <button
               type="button"
               onClick={addOption}
-              className="tap-scale mt-2 inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl bg-emerald-100 px-4 text-sm font-bold text-emerald-800"
+              className="tap-scale mt-2.5 inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#059669]/25 bg-emerald-50 px-4 text-xs font-bold text-[#065F46] hover:bg-emerald-100"
             >
               <Plus className="h-4 w-4" />
-              <span>আরও বিকল্প যোগ</span>
+              <span>বিকল্প যোগ করুন</span>
             </button>
           )}
         </div>
 
-        <div>
-          <label className="mb-1.5 block text-sm font-bold text-[#10231C]">
-            শেষের তারিখ *
-          </label>
-          <BanglaDateInput
-            value={endDate}
-            min={getTodayLocalDate()}
-            onChange={(val) => setEndDate(val)}
-            className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 text-base text-[#10231C] focus:border-emerald-500 focus:outline-none"
-          />
-        </div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <label className="mb-1.5 block text-sm font-bold text-[#10231C] dark:text-emerald-50">
+              শেষের তারিখ *
+            </label>
+            <BanglaDateInput
+              value={endDate}
+              min={getTodayLocalDate()}
+              onChange={(val) => setEndDate(val)}
+              className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 text-base text-[#10231C] focus:border-[#059669] focus:outline-none dark:border-emerald-800/50 dark:bg-[#0F2920] dark:text-emerald-50"
+            />
+          </div>
 
-        <div>
-          <p className="mb-1.5 text-sm font-bold text-[#10231C]">কারা ভোট দিতে পারবেন</p>
-          <div className="grid grid-cols-2 gap-2">
-            {[
-              { value: PollAudience.ALL, label: 'সব সদস্য' },
-              { value: PollAudience.COMMITTEE, label: 'শুধু কমিটি' },
-            ].map((item) => (
-              <button
-                key={item.value}
-                type="button"
-                onClick={() => setAudience(item.value)}
-                className={`tap-scale min-h-[48px] rounded-2xl border text-sm font-bold ${
-                  audience === item.value
-                    ? 'border-emerald-600 bg-emerald-600 text-white'
-                    : 'border-[#10231C]/15 bg-white text-[#47635A]'
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
+          <div>
+            <p className="mb-1.5 text-sm font-bold text-[#10231C] dark:text-emerald-50">
+              অংশগ্রহণকারী
+            </p>
+            <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-[#10231C]/10 bg-[#F3F6F5] p-1 dark:border-emerald-800/40 dark:bg-emerald-950/50">
+              {[
+                { value: PollAudience.ALL, label: 'সব সদস্য' },
+                { value: PollAudience.COMMITTEE, label: 'শুধু কমিটি' },
+              ].map((item) => (
+                <button
+                  key={item.value}
+                  type="button"
+                  onClick={() => setAudience(item.value)}
+                  className={`min-h-[40px] rounded-xl text-xs font-bold transition-colors ${
+                    audience === item.value
+                      ? 'bg-[#065F46] text-white'
+                      : 'text-[#47635A] hover:text-[#10231C] dark:text-emerald-200/75'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 
         <div>
-          <p className="mb-1.5 text-sm font-bold text-[#10231C]">ফলাফল কখন দেখা যাবে</p>
-          <div className="grid grid-cols-2 gap-2">
+          <p className="mb-1.5 text-sm font-bold text-[#10231C] dark:text-emerald-50">
+            ফলাফল প্রকাশ
+          </p>
+          <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-[#10231C]/10 bg-[#F3F6F5] p-1 dark:border-emerald-800/40 dark:bg-emerald-950/50">
             {[
               { value: PollResultVisibility.AFTER_VOTE, label: 'ভোটের পরপরই' },
               { value: PollResultVisibility.AFTER_END, label: 'শেষ হওয়ার পর' },
@@ -730,10 +792,10 @@ export function PollFormSheet({
                 key={item.value}
                 type="button"
                 onClick={() => setResultVisibility(item.value)}
-                className={`tap-scale min-h-[48px] rounded-2xl border text-sm font-bold ${
+                className={`min-h-[42px] rounded-xl text-xs font-bold transition-colors ${
                   resultVisibility === item.value
-                    ? 'border-emerald-600 bg-emerald-600 text-white'
-                    : 'border-[#10231C]/15 bg-white text-[#47635A]'
+                    ? 'bg-[#065F46] text-white'
+                    : 'text-[#47635A] hover:text-[#10231C] dark:text-emerald-200/75'
                 }`}
               >
                 {item.label}
@@ -742,71 +804,45 @@ export function PollFormSheet({
           </div>
         </div>
 
-        <div>
-          <p className="mb-1.5 text-sm font-bold text-[#10231C]">ভোটের গোপনীয়তা</p>
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setPrivacy(PollPrivacy.SECRET);
-                setAllowVoteChange(false);
-              }}
-              className={`tap-scale flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl border text-sm font-bold ${
-                privacy === PollPrivacy.SECRET
-                  ? 'border-emerald-600 bg-emerald-600 text-white'
-                  : 'border-[#10231C]/15 bg-white text-[#47635A]'
-              }`}
-            >
-              <Lock className="h-4 w-4" />
-              <span>গোপন ভোট</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setPrivacy(PollPrivacy.PUBLIC)}
-              className={`tap-scale flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl border text-sm font-bold ${
-                privacy === PollPrivacy.PUBLIC
-                  ? 'border-amber-600 bg-amber-600 text-white'
-                  : 'border-[#10231C]/15 bg-white text-[#47635A]'
-              }`}
-            >
-              <Eye className="h-4 w-4" />
-              <span>প্রকাশ্য ভোট</span>
-            </button>
-          </div>
-          {privacy === PollPrivacy.SECRET ? (
-            <p className="mt-1.5 text-xs text-[#47635A]">
-              গোপন ভোটে পরিচয় ও পছন্দ আলাদা রাখা হয়, তাই একবার ভোট দিলে তা বদলানো যায় না।
-            </p>
-          ) : (
-            <p className="mt-1.5 text-xs text-amber-800">
-              প্রকাশ্য ভোটে ফলাফল দেখার সময় কে কোন বিকল্পে ভোট দিয়েছেন তা নামসহ দেখা যাবে।
-            </p>
-          )}
-        </div>
-
-        {privacy === PollPrivacy.PUBLIC && (
-          <label className="flex min-h-[48px] cursor-pointer items-center justify-between gap-3 rounded-2xl border border-[#10231C]/10 bg-white px-4 py-2.5">
-            <span className="text-sm font-bold text-[#10231C]">ভোট বদলানো যাবে</span>
-            <input
-              type="checkbox"
-              checked={allowVoteChange}
-              onChange={(e) => setAllowVoteChange(e.target.checked)}
-              className="h-5 w-5 accent-violet-600"
-            />
-          </label>
-        )}
-
-        <label className="flex min-h-[48px] cursor-pointer items-center justify-between gap-3 rounded-2xl border border-[#10231C]/10 bg-white px-4 py-2.5">
-          <span className="text-sm font-bold text-[#10231C]">
-            নোটিশ বোর্ডে ঘোষণা দিন
-          </span>
-          <input
-            type="checkbox"
-            checked={publishNotice}
-            onChange={(e) => setPublishNotice(e.target.checked)}
-            className="h-5 w-5 accent-violet-600"
+        <div className="space-y-2">
+          <PollToggleRow
+            label="একাধিক পছন্দ নির্বাচন"
+            checked={multipleChoice}
+            onChange={setMultipleChoice}
           />
-        </label>
+          <PollToggleRow
+            label="গোপন ভোট (পরিচয় গোপন)"
+            checked={isAnonymous}
+            onChange={(next) => {
+              setIsAnonymous(next);
+              if (next) setAllowVoteChange(false);
+            }}
+            icon={
+              isAnonymous ? (
+                <Lock className="h-4 w-4 shrink-0 text-[#065F46] dark:text-emerald-400" />
+              ) : (
+                <Eye className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+              )
+            }
+          />
+          {!isAnonymous && (
+            <PollToggleRow
+              label="ভোট বদলানো যাবে"
+              checked={allowVoteChange}
+              onChange={setAllowVoteChange}
+            />
+          )}
+          <PollToggleRow
+            label="ফিডে প্রকাশ করুন"
+            checked={publishToFeed}
+            onChange={setPublishToFeed}
+          />
+          <PollToggleRow
+            label="নোটিশ বোর্ডে ঘোষণা দিন"
+            checked={publishNotice}
+            onChange={setPublishNotice}
+          />
+        </div>
       </div>
     </BottomSheet>
   );

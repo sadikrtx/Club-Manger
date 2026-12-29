@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import QRCode from 'qrcode';
 import {
@@ -178,10 +178,14 @@ import { markCleanLogout, useAuth } from '../context/AuthContext';
 import { usePlatform } from '../context/PlatformContext';
 import { db } from '../lib/firebase';
 import {
+  computeMessengerSeenAvatars,
   fetchChatSeenDetails,
+  fetchRecentSeenByBackfill,
+  subscribeRoomReaders,
   useChatSeenObserver,
   type ChatSeenDetailsResult,
 } from '../lib/chatSeen';
+import type { ChatReaderCursorRecord } from '../types/chat';
 import { buildTenantMonthlyReport } from '../lib/clubFeed';
 import { loadClubReportDataset, normalizeMonthlyReportToUniversal } from '../lib/allReports';
 import { deriveClubMonogram, deriveMemberPrefix } from '../lib/clubBranding';
@@ -277,6 +281,15 @@ export function TenantClubWorkspacePage() {
   const [chatRoom, setChatRoom] = useState<'general' | 'committee'>('general');
   const [viewingChatReport, setViewingChatReport] = useState<UniversalReportPayload | null>(null);
   const [tenantChatScrollEl, setTenantChatScrollEl] = useState<HTMLDivElement | null>(null);
+  const [tenantReadersByRoom, setTenantReadersByRoom] = useState<
+    Partial<Record<'general' | 'committee', ChatReaderCursorRecord[]>>
+  >({});
+  const [tenantBackfillByRoom, setTenantBackfillByRoom] = useState<
+    Partial<Record<'general' | 'committee', ChatReaderCursorRecord[]>>
+  >({});
+  const tenantBackfilledRoomsRef = useRef<Set<string>>(new Set());
+  const tenantScrolledKeyRef = useRef<string>('');
+  const tenantPrevNewestMsgIdRef = useRef<string>('');
   const [tenantSeenMsg, setTenantSeenMsg] = useState<TenantChatMessage | null>(null);
   const [tenantSeenDetails, setTenantSeenDetails] = useState<ChatSeenDetailsResult | null>(null);
   const [tenantSeenLoading, setTenantSeenLoading] = useState(false);
@@ -368,6 +381,11 @@ export function TenantClubWorkspacePage() {
     setExpenseRequests([]);
     setMessages([]);
     setCommitteeMessages([]);
+    setTenantReadersByRoom({});
+    setTenantBackfillByRoom({});
+    tenantBackfilledRoomsRef.current.clear();
+    tenantScrolledKeyRef.current = '';
+    tenantPrevNewestMsgIdRef.current = '';
     setVisitedTabs({ [tab]: true });
     setChatRoom('general');
     setClubSearchQuery('');
@@ -794,6 +812,11 @@ export function TenantClubWorkspacePage() {
     );
   }, [members, firebaseUser?.uid, firebaseUser?.email, profile?.email]);
 
+  const orderedTenantMessageIds = useMemo(
+    () => activeChatMessages.map((m) => m.id),
+    [activeChatMessages],
+  );
+
   const { registerSeenTarget: registerTenantSeenTarget } = useChatSeenObserver({
     enabled: Boolean(firebaseUser?.uid && activeClubId && tab === 'chat'),
     target: activeClubId
@@ -808,7 +831,78 @@ export function TenantClubWorkspacePage() {
         }
       : null,
     scrollRoot: tenantChatScrollEl,
+    orderedMessageIds: orderedTenantMessageIds,
   });
+
+  useEffect(() => {
+    if (!firebaseUser?.uid || !activeClubId || tab !== 'chat') return;
+    return subscribeRoomReaders(
+      { kind: 'tenant', clubId: activeClubId, room: activeTenantChatRoom },
+      (readers) => {
+        setTenantReadersByRoom((prev) => ({ ...prev, [activeTenantChatRoom]: readers }));
+      },
+    );
+  }, [firebaseUser?.uid, activeClubId, tab, activeTenantChatRoom]);
+
+  useEffect(() => {
+    if (!firebaseUser?.uid || !activeClubId || tab !== 'chat' || activeChatMessages.length === 0) {
+      return;
+    }
+    const roomKey = `${activeClubId}:${activeTenantChatRoom}`;
+    if (tenantBackfilledRoomsRef.current.has(roomKey)) return;
+    tenantBackfilledRoomsRef.current.add(roomKey);
+    let active = true;
+    void fetchRecentSeenByBackfill({
+      target: { kind: 'tenant', clubId: activeClubId, room: activeTenantChatRoom },
+      messages: activeChatMessages.map((m) => ({
+        id: m.id,
+        senderUid: m.senderUid,
+        seenCount: m.seenCount,
+      })),
+    }).then((backfilled) => {
+      if (active && backfilled.length > 0) {
+        setTenantBackfillByRoom((prev) => ({ ...prev, [activeTenantChatRoom]: backfilled }));
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [firebaseUser?.uid, activeClubId, tab, activeTenantChatRoom, activeChatMessages]);
+
+  const tenantSeenRoster = useMemo(
+    () =>
+      members.map((m) => ({
+        id: m.id,
+        uid: m.uid,
+        email: m.email,
+        name: m.name,
+        role: m.role,
+        status: m.status,
+      })),
+    [members],
+  );
+
+  const tenantSeenAvatarsByMsgId = useMemo(
+    () =>
+      computeMessengerSeenAvatars({
+        messages: activeChatMessages.map((m) => ({
+          id: m.id,
+          senderUid: m.senderUid,
+        })),
+        readers: tenantReadersByRoom[activeTenantChatRoom] || [],
+        backfillReaders: tenantBackfillByRoom[activeTenantChatRoom] || [],
+        viewerUid: firebaseUser?.uid || '',
+        members: tenantSeenRoster,
+      }),
+    [
+      activeChatMessages,
+      tenantReadersByRoom,
+      activeTenantChatRoom,
+      tenantBackfillByRoom,
+      firebaseUser?.uid,
+      tenantSeenRoster,
+    ],
+  );
 
   const loadTenantSeenDetails = useCallback(
     async (msg: TenantChatMessage) => {
@@ -870,10 +964,26 @@ export function TenantClubWorkspacePage() {
     setTenantSeenError(false);
   }, [activeClubId, activeTenantChatRoom]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (tab !== 'chat') return;
-    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [tab, chatRoom, activeChatMessages.length]);
+    const roomKey = `${activeClubId || ''}:${activeTenantChatRoom}`;
+    const newestId =
+      activeChatMessages.length > 0 ? activeChatMessages[activeChatMessages.length - 1].id : '';
+    if (tenantScrolledKeyRef.current !== roomKey) {
+      if (activeChatMessages.length > 0 && tenantChatScrollEl) {
+        tenantChatScrollEl.scrollTop = tenantChatScrollEl.scrollHeight;
+        tenantScrolledKeyRef.current = roomKey;
+        tenantPrevNewestMsgIdRef.current = newestId;
+      }
+      return;
+    }
+    if (newestId && tenantPrevNewestMsgIdRef.current && newestId !== tenantPrevNewestMsgIdRef.current) {
+      tenantPrevNewestMsgIdRef.current = newestId;
+      chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    } else if (newestId && !tenantPrevNewestMsgIdRef.current) {
+      tenantPrevNewestMsgIdRef.current = newestId;
+    }
+  }, [tab, activeClubId, activeTenantChatRoom, activeChatMessages, tenantChatScrollEl]);
 
   useEffect(() => {
     if (!activeClub?.slug) {
@@ -3407,7 +3517,7 @@ export function TenantClubWorkspacePage() {
 
         {/* CHAT TAB */}
         {visibleTab === 'chat' && (
-          <section className="glass-surface flex h-[calc(100dvh-14.5rem)] min-h-[380px] flex-col rounded-[24px] p-4 lg:h-[72dvh]">
+          <section className="glass-surface flex h-[calc(100dvh-13rem)] min-h-[380px] flex-col rounded-[24px] p-4 md:h-[calc(100dvh-10.5rem)] lg:h-[74dvh]">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#065F46]/10 pb-2.5">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-sm font-bold text-[#065F46]">
@@ -3472,16 +3582,18 @@ export function TenantClubWorkspacePage() {
                   এখনো কোনো বার্তা নেই
                 </p>
               ) : (
-                activeChatMessages.map((msg) => {
+                activeChatMessages.map((msg, msgIdx) => {
                   const mine = msg.senderUid === firebaseUser.uid;
                   const msgRoleMeta = isClubRole(msg.senderRole)
                     ? ROLE_META[msg.senderRole]
                     : ROLE_META[ClubRole.MEMBER];
+                  const msgSeenAvatars = tenantSeenAvatarsByMsgId[msg.id] || [];
+                  const isLatestTenantMsg = msgIdx === activeChatMessages.length - 1;
                   return (
                     <div
                       key={msg.id}
                       ref={registerTenantSeenTarget(msg.id, !mine && msg.senderUid !== 'system')}
-                      className={`flex flex-col ${mine ? 'items-end' : 'items-start'}`}
+                      className={`group flex flex-col ${mine ? 'items-end' : 'items-start'}`}
                     >
                       <div
                         className={`mb-0.5 flex flex-wrap items-center gap-1.5 ${
@@ -3503,96 +3615,162 @@ export function TenantClubWorkspacePage() {
                           {msgRoleMeta.label}
                         </span>
                       </div>
-                      {(() => {
-                        const chatPayload: UniversalReportPayload | null =
-                          msg.reportPayload ??
-                          (msg.reportData ? normalizeMonthlyReportToUniversal(msg.reportData) : null);
+                      <div className={`flex max-w-[85%] items-end gap-1 ${mine ? 'flex-row' : 'flex-row-reverse'}`}>
+                        {msg.senderUid !== 'system' && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              void loadTenantSeenDetails(msg);
+                            }}
+                            aria-label="কারা দেখেছে"
+                            title="কারা দেখেছে"
+                            className="mb-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[#47635A]/55 transition-opacity hover:bg-white/80 hover:text-[#065F46] md:opacity-0 md:group-hover:opacity-100"
+                          >
+                            <Eye className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                        <div className="inline-flex max-w-full flex-col">
+                          {(() => {
+                            const chatPayload: UniversalReportPayload | null =
+                              msg.reportPayload ??
+                              (msg.reportData ? normalizeMonthlyReportToUniversal(msg.reportData) : null);
 
-                        if (msg.chartImageUrl || chatPayload) {
-                          const hasAutoTitle =
-                            Boolean(msg.text) &&
-                            (msg.text.startsWith('মাসিক আর্থিক রিপোর্ট —') ||
-                              Boolean(chatPayload && msg.text.startsWith(chatPayload.title)));
-                          return (
-                            <div className="w-full max-w-[340px] space-y-1.5">
-                              {msg.chartImageUrl ? (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    if (chatPayload) setViewingChatReport(chatPayload);
-                                  }}
-                                  className="block w-full overflow-hidden rounded-2xl border border-[#065F46]/15 bg-white text-left shadow-sm transition hover:opacity-95"
-                                >
-                                  <img
-                                    src={msg.chartImageUrl}
-                                    alt={chatPayload?.title || 'রিপোর্ট চার্ট'}
-                                    className="w-full object-cover"
-                                  />
-                                  {chatPayload && (
-                                    <div className="flex items-center justify-between gap-2 border-t border-[#065F46]/10 bg-[#ECFDF5]/60 px-3 py-2 text-[11px] font-bold text-[#065F46]">
-                                      <span className="truncate">{chatPayload.title}</span>
-                                      <span className="shrink-0">রিপোর্ট খুলুন</span>
+                            if (msg.chartImageUrl || chatPayload) {
+                              const hasAutoTitle =
+                                Boolean(msg.text) &&
+                                (msg.text.startsWith('মাসিক আর্থিক রিপোর্ট —') ||
+                                  Boolean(chatPayload && msg.text.startsWith(chatPayload.title)));
+                              return (
+                                <div className="w-full max-w-[340px] space-y-1.5">
+                                  {msg.chartImageUrl ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        if (chatPayload) setViewingChatReport(chatPayload);
+                                      }}
+                                      className="block w-full overflow-hidden rounded-2xl border border-[#065F46]/15 bg-white text-left shadow-sm transition hover:opacity-95"
+                                    >
+                                      <img
+                                        src={msg.chartImageUrl}
+                                        alt={chatPayload?.title || 'রিপোর্ট চার্ট'}
+                                        className="w-full object-cover"
+                                      />
+                                      {chatPayload && (
+                                        <div className="flex items-center justify-between gap-2 border-t border-[#065F46]/10 bg-[#ECFDF5]/60 px-3 py-2 text-[11px] font-bold text-[#065F46]">
+                                          <span className="truncate">{chatPayload.title}</span>
+                                          <span className="shrink-0">রিপোর্ট খুলুন</span>
+                                        </div>
+                                      )}
+                                    </button>
+                                  ) : chatPayload ? (
+                                    <ReportChartCard
+                                      payload={chatPayload}
+                                      brand={{
+                                        clubNameBn: activeClub.nameBn,
+                                        clubNameEn: activeClub.nameEn,
+                                        clubLogoUrl: activeClub.logoDataUrl || '',
+                                      }}
+                                      compact
+                                      darkBubble={mine}
+                                      onOpenDetail={(p) => setViewingChatReport(p)}
+                                    />
+                                  ) : null}
+                                  {msg.text && !hasAutoTitle && (
+                                    <div
+                                      className={`rounded-2xl px-3.5 py-2 text-xs ${
+                                        mine
+                                          ? 'bg-[#059669] text-white'
+                                          : 'bg-white text-[#10231C] shadow-sm'
+                                      }`}
+                                    >
+                                      {msg.text}
                                     </div>
                                   )}
-                                </button>
-                              ) : chatPayload ? (
-                                <ReportChartCard
-                                  payload={chatPayload}
-                                  brand={{
-                                    clubNameBn: activeClub.nameBn,
-                                    clubNameEn: activeClub.nameEn,
-                                    clubLogoUrl: activeClub.logoDataUrl || '',
-                                  }}
-                                  compact
-                                  darkBubble={mine}
-                                  onOpenDetail={(p) => setViewingChatReport(p)}
-                                />
-                              ) : null}
-                              {msg.text && !hasAutoTitle && (
-                                <div
-                                  className={`rounded-2xl px-3.5 py-2 text-xs ${
-                                    mine
-                                      ? 'bg-[#059669] text-white'
-                                      : 'bg-white text-[#10231C] shadow-sm'
-                                  }`}
-                                >
-                                  {msg.text}
                                 </div>
-                              )}
-                            </div>
-                          );
-                        }
+                              );
+                            }
 
-                        return (
-                          <div
-                            className={`max-w-[80%] rounded-2xl px-3.5 py-2 text-sm ${
-                              mine
-                                ? 'bg-[#059669] text-white'
-                                : 'bg-white text-[#10231C] shadow-sm'
-                            }`}
-                          >
-                            {msg.text}
-                          </div>
-                        );
-                      })()}
-                      {mine && msg.senderUid !== 'system' && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            void loadTenantSeenDetails(msg);
-                          }}
-                          className="mt-0.5 mr-0.5 inline-flex min-h-[24px] items-center gap-1 rounded-lg px-1.5 py-0.5 text-[11px] font-medium text-[#47635A] transition-colors hover:bg-white/75 hover:text-[#065F46]"
-                        >
-                          <Eye className="h-3 w-3 shrink-0" />
-                          <span>
-                            {typeof msg.seenCount === 'number'
-                              ? msg.seenCount > 0
-                                ? `${toBanglaDigits(msg.seenCount)} জন দেখেছে`
-                                : 'এখনো কেউ দেখেনি'
-                              : 'তথ্য নেই'}
-                          </span>
-                        </button>
-                      )}
+                            return (
+                              <div
+                                className={`rounded-2xl px-3.5 py-2 text-sm ${
+                                  mine
+                                    ? 'bg-[#059669] text-white'
+                                    : 'bg-white text-[#10231C] shadow-sm'
+                                }`}
+                              >
+                                {msg.text}
+                              </div>
+                            );
+                          })()}
+
+                          {msg.senderUid !== 'system' && msgSeenAvatars.length > 0 && (() => {
+                            const maxVisible = msgSeenAvatars.length > 4 ? 3 : 4;
+                            const shown = msgSeenAvatars.slice(0, maxVisible);
+                            const overflow = msgSeenAvatars.length - shown.length;
+                            const label =
+                              msgSeenAvatars.length === 1
+                                ? `${msgSeenAvatars[0].name} দেখেছেন`
+                                : `${msgSeenAvatars[0].name} সহ ${toBanglaDigits(msgSeenAvatars.length)} জন দেখেছেন`;
+                            return (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  void loadTenantSeenDetails(msg);
+                                }}
+                                aria-label={label}
+                                title={label}
+                                className="mt-0.5 flex items-center self-end rounded-full py-0.5 pl-1 pr-0.5 transition-transform active:scale-95 hover:bg-white/65"
+                              >
+                                <span className="flex items-center -space-x-1.5">
+                                  {shown.map((reader) => {
+                                    const readerMeta = isClubRole(reader.role)
+                                      ? ROLE_META[reader.role]
+                                      : ROLE_META.member;
+                                    const readerInitial = (reader.name || '?').trim().slice(0, 1);
+                                    return reader.photo ? (
+                                      <img
+                                        key={reader.key}
+                                        src={reader.photo}
+                                        alt={reader.name}
+                                        className="h-[18px] w-[18px] shrink-0 rounded-full object-cover ring-[1.5px] ring-[#F4F7F6] dark:ring-[#071410]"
+                                      />
+                                    ) : (
+                                      <span
+                                        key={reader.key}
+                                        className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full text-[9px] font-bold leading-none ring-[1.5px] ring-[#F4F7F6] dark:ring-[#071410] ${readerMeta.circleBg} ${readerMeta.circleText}`}
+                                      >
+                                        {readerInitial}
+                                      </span>
+                                    );
+                                  })}
+                                  {overflow > 0 && (
+                                    <span className="flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full bg-[#10231C]/80 px-1 text-[9px] font-bold leading-none text-white tabular-nums ring-[1.5px] ring-[#F4F7F6] dark:bg-emerald-200 dark:text-[#071410] dark:ring-[#071410]">
+                                      +{toBanglaDigits(overflow)}
+                                    </span>
+                                  )}
+                                </span>
+                              </button>
+                            );
+                          })()}
+
+                          {mine &&
+                            isLatestTenantMsg &&
+                            msg.senderUid !== 'system' &&
+                            msgSeenAvatars.length === 0 &&
+                            (msg.seenCount ?? 0) === 0 && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  void loadTenantSeenDetails(msg);
+                                }}
+                                className="mt-0.5 inline-flex min-h-[22px] items-center gap-1 self-end rounded-lg px-1.5 py-0.5 text-[10.5px] font-medium text-[#47635A]/80 transition-colors hover:bg-white/75 hover:text-[#065F46]"
+                              >
+                                <Eye className="h-3 w-3 shrink-0" />
+                                <span>এখনো কেউ দেখেনি</span>
+                              </button>
+                            )}
+                        </div>
+                      </div>
                     </div>
                   );
                 })

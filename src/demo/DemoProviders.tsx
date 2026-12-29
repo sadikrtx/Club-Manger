@@ -733,6 +733,17 @@ export function DemoProviders({ children }: { children: ReactNode }) {
       accessibleRooms,
       roomMeta: dataset.roomMeta,
       readStates: dataset.readStates,
+      recentMessagesByRoom: {
+        [ChatRoomId.GENERAL]: dataset.chatMessagesByRoom[ChatRoomId.GENERAL] || [],
+        [ChatRoomId.COMMITTEE]: isCommittee
+          ? dataset.chatMessagesByRoom[ChatRoomId.COMMITTEE] || []
+          : [],
+      },
+      recentOldestDocByRoom: {},
+      recentLoadedByRoom: {
+        [ChatRoomId.GENERAL]: true,
+        [ChatRoomId.COMMITTEE]: isCommittee,
+      },
       unreadCounts,
       totalUnreadBadge: unreadCounts[ChatRoomId.GENERAL] + unreadCounts[ChatRoomId.COMMITTEE],
       moderationLogs: [],
@@ -748,18 +759,19 @@ export function DemoProviders({ children }: { children: ReactNode }) {
         triggerReadOnly();
         return false;
       },
+      sendPollMessage: rejectReadOnly,
       dismissPending: () => {},
       editMessage: noopReadOnly,
       deleteMessage: noopReadOnly,
-      pinMessage: noopReadOnly,
-      unpinMessage: noopReadOnly,
+      pinMessage: rejectReadOnly,
+      unpinMessage: rejectReadOnly,
       loadChatPhoto: async (msgId) => dataset.chatPhotoMap[msgId] || null,
       getCachedPhoto: (msgId) => dataset.chatPhotoMap[msgId],
       resolveSenderPhoto: () => undefined,
       checkReplyDeleted: async () => false,
       getCachedDeletedStatus: () => false,
     };
-  }, [isCommittee, isManager, dataset.roomMeta, dataset.readStates, dataset.chatPhotoMap, chatDrafts, triggerReadOnly, noopReadOnly]);
+  }, [isCommittee, isManager, dataset.roomMeta, dataset.readStates, dataset.chatMessagesByRoom, dataset.chatPhotoMap, chatDrafts, triggerReadOnly, noopReadOnly, rejectReadOnly]);
 
   // 11. SportsContext
   const sportsValue = useMemo<SportsContextValue>(
@@ -846,7 +858,7 @@ export function DemoProviders({ children }: { children: ReactNode }) {
       overdueIssues,
       purchases: dataset.inventoryPurchases,
       repairs: dataset.inventoryRepairs,
-      adjustments: [],
+      adjustments: dataset.inventoryAdjustments,
       buyList: dataset.buyList,
       pendingBuyList,
       summary: getInventorySummary(dataset.inventoryItems, dataset.inventoryIssues),
@@ -867,13 +879,13 @@ export function DemoProviders({ children }: { children: ReactNode }) {
       },
       getMemberOpenIssues: (memberId) => openIssues.filter((i) => i.memberId === memberId),
       saveItem: rejectReadOnly,
-      archiveItem: noopReadOnly,
+      archiveItem: rejectReadOnly,
       setMinStockLevel: noopReadOnly,
       issueItem: rejectReadOnly,
-      returnIssue: noopReadOnly,
+      returnIssue: rejectReadOnly,
       recordPurchase: rejectReadOnly,
       recordRepair: rejectReadOnly,
-      adjustStock: noopReadOnly,
+      adjustStock: rejectReadOnly,
       addBuyListItem: noopReadOnly,
       markBuyListItemBought: rejectReadOnly,
       deleteBuyListItem: noopReadOnly,
@@ -1172,15 +1184,15 @@ export function DemoProviders({ children }: { children: ReactNode }) {
       addCandidate: noopReadOnly,
       withdrawCandidate: noopReadOnly,
       startElectionVoting: rejectReadOnly,
-      submitElectionBallot: noopReadOnly,
+      submitElectionBallot: rejectReadOnly,
       closeElectionAndPublish: noopReadOnly,
       cancelElection: noopReadOnly,
       createReVoteElection: rejectReadOnly,
       executeHandover: rejectReadOnly,
       createPoll: rejectReadOnly,
-      closePoll: noopReadOnly,
-      submitSecretPollVote: noopReadOnly,
-      submitPublicPollVote: noopReadOnly,
+      closePoll: rejectReadOnly,
+      submitSecretPollVote: rejectReadOnly,
+      submitPublicPollVote: rejectReadOnly,
       submitPollSuggestion: noopReadOnly,
       dismissPollSuggestion: noopReadOnly,
     };

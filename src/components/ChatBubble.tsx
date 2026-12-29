@@ -12,10 +12,13 @@ import {
   Trash2,
 } from 'lucide-react';
 import type { UniversalReportPayload } from '../types/feed';
+import type { PollRecord } from '../types/election';
 import { ROLE_META, isClubRole } from '../lib/roles';
 import { toBanglaDigits } from '../lib/format';
 import { formatChatTime } from '../lib/chatTime';
 import { PresenceDot } from './PresenceDot';
+import { ChatPollCard } from './ChatPollCard';
+import type { ChatSeenAvatarItem } from '../lib/chatSeen';
 import {
   ChatMessageType,
   DELETED_MESSAGE_TEXT,
@@ -58,7 +61,11 @@ interface ChatBubbleProps {
   highlighted?: boolean;
   searchQuery?: string;
   bubbleRef?: (el: HTMLElement | null) => void;
+  seenAvatars?: ChatSeenAvatarItem[];
+  isLatestMessage?: boolean;
   onOpenSeenBy?: (message: ChatMessageRecord) => void;
+  onToast?: (type: 'success' | 'error', text: string) => void;
+  onClosePollRequest?: (poll: PollRecord) => void;
 }
 
 function parseChatReport(raw?: string): UniversalReportPayload | null {
@@ -88,7 +95,11 @@ export function ChatBubble({
   highlighted = false,
   searchQuery = '',
   bubbleRef,
+  seenAvatars = [],
+  isLatestMessage = false,
   onOpenSeenBy,
+  onToast,
+  onClosePollRequest,
 }: ChatBubbleProps) {
   const reportPayload = parseChatReport(message.reportJson);
   const touchStartX = useRef<number | null>(null);
@@ -262,7 +273,30 @@ export function ChatBubble({
           </div>
         )}
 
-        {/* Bubble body — solid emerald (own) / white 80% semi-solid (others), NO blur */}
+        {/* Bubble + Messenger seen-by stack */}
+        <div className="inline-flex max-w-full flex-col">
+        {!message.deleted && message.type === ChatMessageType.POLL && message.pollId ? (
+          <div className="relative">
+            <ChatPollCard
+              pollId={message.pollId}
+              fallbackQuestion={message.text}
+              pinned={Boolean(message.pinned)}
+              isOwn={isOwn}
+              onToast={onToast || (() => {})}
+              onClosePollRequest={onClosePollRequest}
+            />
+            <div
+              className={`mt-1 flex items-center gap-1.5 text-[10px] leading-none text-[#47635A] dark:text-emerald-200/70 ${
+                isOwn ? 'mr-1 justify-end' : 'ml-1 justify-start'
+              }`}
+            >
+              {message.pinned && (
+                <Pin className="h-2.5 w-2.5 shrink-0 text-[#059669]" aria-label="পিন করা" />
+              )}
+              <span className="tabular-nums">{timeText}</span>
+            </div>
+          </div>
+        ) : (
         <div
           className={`relative min-w-[76px] overflow-hidden break-words px-3 py-2 text-[14.5px] leading-snug shadow-xs ${
             isOwn
@@ -366,24 +400,74 @@ export function ChatBubble({
             <span className="tabular-nums">{timeText}</span>
           </div>
         </div>
-
-        {/* Quiet seen-by indicator under own sent messages */}
-        {isOwn && !message.deleted && onOpenSeenBy && (
-          <button
-            type="button"
-            onClick={() => onOpenSeenBy(message)}
-            className="mt-0.5 mr-0.5 inline-flex min-h-[24px] items-center gap-1 rounded-lg px-1.5 py-0.5 text-[11px] font-medium text-[#47635A] transition-colors hover:bg-white/75 hover:text-[#065F46]"
-          >
-            <Eye className="h-3 w-3 shrink-0" />
-            <span>
-              {typeof message.seenCount === 'number'
-                ? message.seenCount > 0
-                  ? `${toBanglaDigits(message.seenCount)} জন দেখেছে`
-                  : 'এখনো কেউ দেখেনি'
-                : 'তথ্য নেই'}
-            </span>
-          </button>
         )}
+
+        {/* Messenger-style overlapping circular seen-by avatars at bottom-right of bubble */}
+        {!message.deleted && onOpenSeenBy && seenAvatars.length > 0 && (() => {
+          const maxVisible = seenAvatars.length > 4 ? 3 : 4;
+          const shown = seenAvatars.slice(0, maxVisible);
+          const overflow = seenAvatars.length - shown.length;
+          const label =
+            seenAvatars.length === 1
+              ? `${seenAvatars[0].name} দেখেছেন`
+              : `${seenAvatars[0].name} সহ ${toBanglaDigits(seenAvatars.length)} জন দেখেছেন`;
+          return (
+            <button
+              type="button"
+              onClick={() => onOpenSeenBy(message)}
+              aria-label={label}
+              title={label}
+              className="mt-0.5 flex items-center self-end rounded-full py-0.5 pl-1 pr-0.5 transition-transform active:scale-95 hover:bg-white/65"
+            >
+              <span className="flex items-center -space-x-1.5">
+                {shown.map((reader) => {
+                  const readerMeta = isClubRole(reader.role)
+                    ? ROLE_META[reader.role]
+                    : ROLE_META.member;
+                  const readerInitial = (reader.name || '?').trim().slice(0, 1);
+                  return reader.photo ? (
+                    <img
+                      key={reader.key}
+                      src={reader.photo}
+                      alt={reader.name}
+                      className="h-[18px] w-[18px] shrink-0 rounded-full object-cover ring-[1.5px] ring-[#F4F7F6] dark:ring-[#071410]"
+                    />
+                  ) : (
+                    <span
+                      key={reader.key}
+                      className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full text-[9px] font-bold leading-none ring-[1.5px] ring-[#F4F7F6] dark:ring-[#071410] ${readerMeta.circleBg} ${readerMeta.circleText}`}
+                    >
+                      {readerInitial}
+                    </span>
+                  );
+                })}
+                {overflow > 0 && (
+                  <span className="flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full bg-[#10231C]/80 px-1 text-[9px] font-bold leading-none text-white tabular-nums ring-[1.5px] ring-[#F4F7F6] dark:bg-emerald-200 dark:text-[#071410] dark:ring-[#071410]">
+                    +{toBanglaDigits(overflow)}
+                  </span>
+                )}
+              </span>
+            </button>
+          );
+        })()}
+
+        {/* Subtle unseen feedback only on the latest own message when nobody else saw it yet */}
+        {isOwn &&
+          isLatestMessage &&
+          !message.deleted &&
+          onOpenSeenBy &&
+          seenAvatars.length === 0 &&
+          (message.seenCount ?? 0) === 0 && (
+            <button
+              type="button"
+              onClick={() => onOpenSeenBy(message)}
+              className="mt-0.5 inline-flex min-h-[22px] items-center gap-1 self-end rounded-lg px-1.5 py-0.5 text-[10.5px] font-medium text-[#47635A]/80 transition-colors hover:bg-white/75 hover:text-[#065F46]"
+            >
+              <Eye className="h-3 w-3 shrink-0" />
+              <span>এখনো কেউ দেখেনি</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Action trigger (other user's message, right side) */}
