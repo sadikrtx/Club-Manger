@@ -11,7 +11,7 @@ import { AuthProvider, isCleanLogoutActive, useAuth } from './context/AuthContex
 import { PlatformProvider, usePlatform } from './context/PlatformContext';
 import { PresenceProvider } from './context/PresenceContext';
 import { SettingsProvider } from './context/SettingsContext';
-import { hasAuthSessionHint } from './lib/swrCache';
+import { LandingPage } from './pages/LandingPage';
 import { AccountStatus, COMMITTEE_ROLES, ClubRole } from './types/club';
 
 const AuthenticatedClubShell = lazy(() =>
@@ -26,9 +26,6 @@ const FirstLoginPasswordGate = lazy(() =>
   })),
 );
 
-const LandingPage = lazy(() =>
-  import('./pages/LandingPage').then((m) => ({ default: m.LandingPage })),
-);
 const LoginPage = lazy(() =>
   import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })),
 );
@@ -251,7 +248,8 @@ function getAuthGateSkeletonVariant(path: string): AuthShellVariant | null {
 }
 
 function isNonBlockingPublicRoute(path: string): boolean {
-  if (
+  return (
+    path === '/' ||
     path === '/pricing' ||
     path === '/privacy' ||
     path === '/data-deletion' ||
@@ -263,13 +261,7 @@ function isNonBlockingPublicRoute(path: string): boolean {
     path === '/create-club/register' ||
     path === '/admin-login' ||
     path.startsWith('/c/')
-  ) {
-    return true;
-  }
-  if (path === '/' && (!hasAuthSessionHint() || isCleanLogoutActive())) {
-    return true;
-  }
-  return false;
+  );
 }
 
 function AppRoutes() {

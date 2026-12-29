@@ -3,7 +3,7 @@ import { Monitor, Smartphone } from 'lucide-react';
 import { toBanglaDigits } from '../../lib/format';
 import { BrandMark } from '../BrandMark';
 import type { PlatformSettings } from '../../types/platform';
-import defaultHeroBanner from '../../assets/images/landing_hero_banner_1798298561847.jpg';
+import defaultHeroBanner from '../../assets/images/landing_hero_banner_1798298561847.webp';
 
 interface Props {
   draft: PlatformSettings;

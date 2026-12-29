@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Layers } from 'lucide-react';
-import defaultEmblem from '../assets/images/club_manager_emblem_1798298562063.jpg';
+import defaultEmblem from '../assets/images/club_manager_emblem_1798298562063.webp';
 
 interface BrandMarkProps {
   logoUrl?: string | null;

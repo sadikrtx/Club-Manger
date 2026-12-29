@@ -81,7 +81,7 @@ import { ChurnQueueSection } from '../components/superadmin/ChurnQueueSection';
 import { CouponManagerSection } from '../components/superadmin/CouponManagerSection';
 import { LandingLivePreviewPane } from '../components/superadmin/LandingLivePreviewPane';
 import { ModerationAndSupportSection } from '../components/superadmin/ModerationAndSupportSection';
-import defaultHeroBanner from '../assets/images/landing_hero_banner_1798298561847.jpg';
+import defaultHeroBanner from '../assets/images/landing_hero_banner_1798298561847.webp';
 import { PaymentVerifyQueueSection } from '../components/superadmin/PaymentVerifyQueueSection';
 import { PlanFeatureFlagsMatrix } from '../components/superadmin/PlanFeatureFlagsMatrix';
 import { SuperAdminClubRolePreview } from '../components/superadmin/SuperAdminClubRolePreview';

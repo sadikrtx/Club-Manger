@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { collection, getDocs, limit, query, where } from 'firebase/firestore';
+import { db } from '../lib/firebase';
 import {
   ArrowRight,
   Award,
@@ -32,7 +34,6 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { collection, getDocs, limit, query, where } from 'firebase/firestore';
 import { BrandMark } from '../components/BrandMark';
 import {
   AnimatedCounterValue,
@@ -42,14 +43,13 @@ import {
 } from '../components/LandingProductMockups';
 import { XadikFooter } from '../components/XadikFooter';
 import { usePlatform } from '../context/PlatformContext';
-import { db } from '../lib/firebase';
 import { formatMemberLimitBn, getPlanNameBn, toBanglaDigits } from '../lib/format';
 import { DEFAULT_PLATFORM_SETTINGS } from '../types/platform';
 import type { PlatformCmsItem } from '../types/features2';
-import clubMeetingImg from '../assets/images/club_hero_community_1798129671060.jpg';
-import sportsMatchImg from '../assets/images/club_sports_match_1798129674118.jpg';
-import socialServiceImg from '../assets/images/club_social_service_1798129671555.jpg';
-import workspaceEditorialImg from '../assets/images/landing_workspace_editorial_1798298561997.jpg';
+import clubMeetingImg from '../assets/images/club_hero_community_1798129671060.webp';
+import sportsMatchImg from '../assets/images/club_sports_match_1798129674118.webp';
+import socialServiceImg from '../assets/images/club_social_service_1798129671555.webp';
+import workspaceEditorialImg from '../assets/images/landing_workspace_editorial_1798298561997.webp';
 
 const LEGACY_HERO_TITLE = 'আপনার ক্লাব পরিচালনা করুন আরও স্বচ্ছ ও সহজে';
 const LEGACY_HERO_SUBTITLE =
@@ -341,18 +341,21 @@ export function LandingPage({ initialSection }: LandingPageProps) {
 
   useEffect(() => {
     let active = true;
-    void getDocs(query(collection(db, 'platformCmsItems'), where('active', '==', true), limit(50)))
-      .then((snap) => {
-        if (!active) return;
-        const list = snap.docs.map((d) => d.data() as PlatformCmsItem);
-        list.sort((a, b) => (a.order || 0) - (b.order || 0));
-        setCmsItems(list);
-      })
-      .catch(() => {
-        /* fallback cleanly to DEFAULT_FAQS */
-      });
+    const timer = window.setTimeout(() => {
+      void getDocs(query(collection(db, 'platformCmsItems'), where('active', '==', true), limit(50)))
+        .then((snap) => {
+          if (!active) return;
+          const list = snap.docs.map((d) => d.data() as PlatformCmsItem);
+          list.sort((a, b) => (a.order || 0) - (b.order || 0));
+          setCmsItems(list);
+        })
+        .catch(() => {
+          /* fallback cleanly to DEFAULT_FAQS */
+        });
+    }, 300);
     return () => {
       active = false;
+      window.clearTimeout(timer);
     };
   }, []);
 

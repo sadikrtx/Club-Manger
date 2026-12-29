@@ -702,7 +702,7 @@ export function MembersPage({ onToast }: MembersPageProps) {
                         }
                       }
                     }}
-                    className="list-card card-hover tap-scale flex cursor-pointer items-start gap-3.5 rounded-[22px] p-3.5 hover:bg-white lg:p-4"
+                    className="list-card cv-row card-hover tap-scale flex cursor-pointer items-start gap-3.5 rounded-[22px] p-3.5 hover:bg-white lg:p-4"
                   >
                     <MemberAvatar
                       photoUrl={photoUrl}

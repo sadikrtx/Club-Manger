@@ -551,7 +551,9 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
     }
   }, [olderMessages]);
 
-  // Snap instantly to bottom before paint on initial load / room switch, smooth on new incoming
+  const lastMsgId = messages.length > 0 ? messages[messages.length - 1].id : '';
+  const lastMsgSeenCount = lastMsgId ? (seenAvatarsByMessageId[lastMsgId]?.length ?? 0) : 0;
+
   useLayoutEffect(() => {
     if (!roomId || loadingInitial) return;
     const el = scrollContainerRef.current;
@@ -580,8 +582,11 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
       }
     } else if (!prevNewestIdRef.current) {
       prevNewestIdRef.current = newest.id;
+    } else if (lastMsgSeenCount > 0 && isNearBottomRef.current && el) {
+      // Keep late-arriving seen-avatar row under the last message fully scrolled into view
+      el.scrollTop = el.scrollHeight;
     }
-  }, [roomId, messages, pendingMessages.length, loadingInitial, uid, scrollToBottom]);
+  }, [roomId, messages, pendingMessages.length, loadingInitial, uid, lastMsgSeenCount, scrollToBottom]);
 
   // Keep textarea height synced to draft or edit text
   const composerValue = editingMessage ? editText : roomId ? drafts[roomId] || '' : '';
@@ -1199,7 +1204,7 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
         <div
           ref={setScrollContainerNode}
           onScroll={handleScroll}
-          className="h-full overflow-y-auto px-3 pb-3 pt-3 md:px-1"
+          className="h-full overflow-y-auto px-3 pb-8 pt-3 md:px-1"
         >
           {/* Load older button */}
           {hasMoreOlder && (

@@ -21,7 +21,7 @@ import {
 import { BrandMark } from './BrandMark';
 import { XadikFooter } from './XadikFooter';
 import { DEFAULT_PLATFORM_SETTINGS } from '../types/platform';
-import heroClubImg from '../assets/images/club_hero_community_1798129671060.jpg';
+import heroClubImg from '../assets/images/club_hero_community_1798129671060.webp';
 
 export type AuthShellVariant = 'default' | 'committee' | 'admin' | 'signup' | 'join' | 'create';
 export type GateRoleType = 'member' | 'committee' | 'admin' | 'signup' | 'join' | 'create' | 'forgot';

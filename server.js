@@ -1451,7 +1451,19 @@ ${urls.map(
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(process.cwd(), "dist");
-    app.use(express.static(distDir, { index: false }));
+    app.use(
+      express.static(distDir, {
+        index: false,
+        setHeaders(res, filePath) {
+          const normalized = filePath.replace(/\\/g, "/");
+          if (normalized.includes("/assets/")) {
+            res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+          } else if (normalized.endsWith("/index.html") || normalized.endsWith("/sw.js") || normalized.endsWith("/version.json") || normalized.endsWith("/manifest.webmanifest")) {
+            res.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
+          }
+        }
+      })
+    );
     app.get("*", async (req, res) => {
       try {
         const indexPath = path.join(distDir, "index.html");

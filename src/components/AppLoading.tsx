@@ -1,8 +1,16 @@
+import { useEffect, useState } from 'react';
 import { BrandMark } from './BrandMark';
 import { DEFAULT_PLATFORM_SETTINGS } from '../types/platform';
 
 /** Instant dashboard-shaped skeleton shown while auth/platform hydrate */
 export function AppLoading() {
+  const [slow, setSlow] = useState(false);
+
+  useEffect(() => {
+    const t = window.setTimeout(() => setSlow(true), 5000);
+    return () => window.clearTimeout(t);
+  }, []);
+
   return (
     <div className="relative z-10 min-h-dvh bg-[#F3F7F5] px-4 py-4 dark:bg-[#06130F]">
       <div className="mx-auto w-full max-w-5xl space-y-4">
@@ -22,6 +30,19 @@ export function AppLoading() {
             <div className="h-8 w-8 animate-pulse rounded-xl bg-slate-100 dark:bg-white/10" />
           </div>
         </div>
+
+        {slow && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/60 dark:text-amber-100">
+            <span className="font-semibold">নেটওয়ার্ক একটু ধীর — অনুগ্রহ করে অপেক্ষা করুন অথবা পুনরায় চেষ্টা করুন।</span>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="tap-scale inline-flex min-h-[36px] shrink-0 items-center rounded-xl bg-[#059669] px-3.5 text-xs font-bold text-white"
+            >
+              পুনরায় চেষ্টা করুন
+            </button>
+          </div>
+        )}
 
         {/* Hero KPI card skeleton */}
         <div className="rounded-[24px] bg-gradient-to-br from-[#065F46] via-[#059669] to-[#0D9488] p-5 shadow-md">

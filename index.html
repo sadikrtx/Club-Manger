@@ -35,6 +35,8 @@
         "description": "যেকোনো ক্লাব বা সংগঠনের সদস্য তালিকা, মাসিক চাঁদা, তহবিল হিসাব, নোটিশ, খেলাধুলা, টুর্নামেন্ট ও চ্যাট পরিচালনা করুন এক নিরাপদ অ্যাপে।"
       }
     </script>
+    <link rel="dns-prefetch" href="https://firestore.googleapis.com" />
+    <link rel="dns-prefetch" href="https://identitytoolkit.googleapis.com" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -65,6 +67,9 @@
           #cm-boot-main{flex:1;padding:16px;min-width:0}
           #cm-boot-inner{max-width:980px;margin:0 auto}
           #cm-boot-kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:14px}
+          #cm-boot-land{display:none;min-height:100dvh;background:#FFFFFF}
+          html.cm-is-land #cm-boot-shell{display:none}
+          html.cm-is-land #cm-boot-land{display:block}
           @media (min-width:640px){#cm-boot-kpis{grid-template-columns:repeat(4,1fr)}}
           @media (min-width:1024px){
             #cm-boot-side{display:flex;flex-direction:column;width:264px;flex-shrink:0;padding:16px;background:#fff;border-right:1px solid rgba(16,35,28,.08);gap:12px}
@@ -72,10 +77,59 @@
           }
           @media (prefers-color-scheme:dark){
             #cm-boot-wrap{background:#06130F!important}
+            #cm-boot-land{background:#071410!important}
             #cm-boot-side{background:#091914!important;border-right-color:rgba(255,255,255,.08)!important}
             .cm-sk{background:linear-gradient(90deg,#0f271e 25%,#16362a 50%,#0f271e 75%);background-size:200% 100%}
           }
         </style>
+        <script>
+          if (location.pathname === '/' || location.pathname === '/pricing') {
+            document.documentElement.classList.add('cm-is-land');
+          }
+          window.addEventListener('error', function (e) {
+            var t = e && e.target;
+            if (!t || t.tagName !== 'SCRIPT') return;
+            var src = t.getAttribute('src') || '';
+            if (src.indexOf('/assets/') === -1) return;
+            try {
+              var k = 'cm_boot_retry_at';
+              var prev = Number(sessionStorage.getItem(k) || '0');
+              if (Date.now() - prev < 15000) return;
+              sessionStorage.setItem(k, String(Date.now()));
+            } catch (_) {}
+            var reload = function () { location.reload(); };
+            var tasks = [];
+            if ('caches' in window) {
+              tasks.push(caches.keys().then(function (keys) {
+                return Promise.all(keys.map(function (n) { return caches.delete(n); }));
+              }).catch(function () {}));
+            }
+            if ('serviceWorker' in navigator) {
+              tasks.push(navigator.serviceWorker.getRegistrations().then(function (regs) {
+                return Promise.all(regs.map(function (r) { return r.update(); }));
+              }).catch(function () {}));
+            }
+            Promise.all(tasks).finally(reload);
+          }, true);
+        </script>
+        <div id="cm-boot-land">
+          <div style="height:64px;border-bottom:1px solid rgba(16,35,28,.06);display:flex;align-items:center;justify-content:space-between;max-width:1152px;margin:0 auto;padding:0 16px">
+            <div style="display:flex;align-items:center;gap:10px">
+              <div style="width:36px;height:36px;border-radius:12px;background:linear-gradient(135deg,#065F46,#059669)"></div>
+              <span style="font-size:16px;font-weight:700;color:#10231C">Club Manager</span>
+            </div>
+            <div class="cm-sk" style="width:92px;height:36px;border-radius:10px"></div>
+          </div>
+          <div style="max-width:1152px;margin:0 auto;padding:48px 16px 24px">
+            <div class="cm-sk" style="width:72%;max-width:520px;height:40px;margin-bottom:14px"></div>
+            <div class="cm-sk" style="width:88%;max-width:460px;height:18px;margin-bottom:10px"></div>
+            <div class="cm-sk" style="width:65%;max-width:360px;height:18px;margin-bottom:24px"></div>
+            <div style="display:flex;gap:10px;flex-wrap:wrap">
+              <div style="width:168px;height:46px;border-radius:12px;background:#059669;opacity:.9"></div>
+              <div class="cm-sk" style="width:142px;height:46px;border-radius:12px"></div>
+            </div>
+          </div>
+        </div>
         <div id="cm-boot-shell">
           <aside id="cm-boot-side">
             <div style="display:flex;align-items:center;gap:10px;padding-bottom:10px;border-bottom:1px solid rgba(16,35,28,.06)">

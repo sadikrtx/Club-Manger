@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Award, CheckSquare, IdCard, Printer, Search, Square, X } from 'lucide-react';
 import QRCode from 'qrcode';
@@ -77,7 +77,9 @@ export function CertificatesIdPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [printSize, setPrintSize] = useState<SheetPrintSize>('a4');
+  const [visibleCards, setVisibleCards] = useState(12);
   const [qrMap, setQrMap] = useState<Record<string, string>>({});
+  const qrRequestedRef = useRef<Set<string>>(new Set());
 
   const clubNameBn = clubProfile?.nameBn || OFFICIAL_CLUB_NAME_BN;
   const clubNameEn = clubProfile?.nameEn || OFFICIAL_CLUB_NAME_EN;
@@ -111,30 +113,59 @@ export function CertificatesIdPage() {
     return base.slice(0, 60);
   }, [filteredMembers, selectedIds]);
 
+  const renderedSheetMembers = useMemo(
+    () => (selectedIds.length > 0 ? sheetMembers : sheetMembers.slice(0, visibleCards)),
+    [sheetMembers, selectedIds.length, visibleCards],
+  );
+
   useEffect(() => {
     if (tab !== 'id_sheet') return;
+    const missing = renderedSheetMembers.filter((m) => !qrRequestedRef.current.has(m.id));
+    if (missing.length === 0) return;
+    missing.forEach((m) => qrRequestedRef.current.add(m.id));
     let cancelled = false;
     void (async () => {
-      const next: Record<string, string> = {};
-      for (const m of sheetMembers) {
-        try {
-          const url = `${window.location.origin}/verify?member=${encodeURIComponent(m.memberNumber)}`;
-          next[m.id] = await QRCode.toDataURL(url, {
-            width: 240,
-            margin: 2,
-            errorCorrectionLevel: 'M',
-            color: { dark: '#0F172A', light: '#FFFFFF' },
-          });
-        } catch {
-          // ignore
+      for (let i = 0; i < missing.length; i += 6) {
+        if (cancelled) {
+          // Allow unstarted members to retry if the effect restarts (e.g. tab switch)
+          missing.slice(i).forEach((m) => qrRequestedRef.current.delete(m.id));
+          return;
         }
+        const batch = missing.slice(i, i + 6);
+        const entries = await Promise.all(
+          batch.map(async (m) => {
+            try {
+              const url = `${window.location.origin}/verify?member=${encodeURIComponent(m.memberNumber)}`;
+              const dataUrl = await QRCode.toDataURL(url, {
+                width: 240,
+                margin: 2,
+                errorCorrectionLevel: 'M',
+                color: { dark: '#0F172A', light: '#FFFFFF' },
+              });
+              return [m.id, dataUrl] as const;
+            } catch {
+              return null;
+            }
+          }),
+        );
+        if (cancelled) {
+          missing.slice(i).forEach((m) => qrRequestedRef.current.delete(m.id));
+          return;
+        }
+        const patch: Record<string, string> = {};
+        for (const item of entries) {
+          if (item) patch[item[0]] = item[1];
+        }
+        if (Object.keys(patch).length > 0) {
+          setQrMap((prev) => ({ ...prev, ...patch }));
+        }
+        await new Promise((r) => window.setTimeout(r, 0));
       }
-      if (!cancelled) setQrMap(next);
     })();
     return () => {
       cancelled = true;
     };
-  }, [tab, sheetMembers]);
+  }, [tab, renderedSheetMembers]);
 
   const toggleId = (id: string) => {
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
@@ -460,30 +491,43 @@ export function CertificatesIdPage() {
               কোনো সদস্য পাওয়া যায়নি।
             </div>
           ) : (
-            <section className="id-sheet-print-grid grid grid-cols-1 gap-4 md:grid-cols-2">
-              {sheetMembers.map((m) => {
-                const photoUrl = m.hasPhoto ? photoMap[m.id] || null : null;
-                return (
-                  <Link
-                    key={m.id}
-                    to={`/members/${m.id}/card`}
-                    className="id-sheet-print-item block transition-transform hover:-translate-y-0.5 print:hover:translate-y-0"
+            <>
+              <section className="id-sheet-print-grid grid grid-cols-1 gap-4 md:grid-cols-2">
+                {renderedSheetMembers.map((m) => {
+                  const photoUrl = m.hasPhoto ? photoMap[m.id] || null : null;
+                  return (
+                    <Link
+                      key={m.id}
+                      to={`/members/${m.id}/card`}
+                      className="id-sheet-print-item cv-row block transition-transform hover:-translate-y-0.5 print:hover:translate-y-0"
+                    >
+                      <MemberIdCardFront
+                        member={m}
+                        photoUrl={photoUrl}
+                        clubNameBn={clubNameBn}
+                        clubNameEn={clubNameEn}
+                        clubLogoUrl={hasLogo ? clubLogoUrl : null}
+                        clubCode={clubCode}
+                        qrDataUrl={qrMap[m.id]}
+                        theme={cardTheme}
+                        compact
+                      />
+                    </Link>
+                  );
+                })}
+              </section>
+              {selectedIds.length === 0 && visibleCards < sheetMembers.length && (
+                <div className="no-print flex justify-center pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setVisibleCards((v) => Math.min(sheetMembers.length, v + 12))}
+                    className="tap-scale inline-flex min-h-[44px] items-center justify-center rounded-xl border border-[#10231C]/12 bg-white px-5 text-sm font-bold text-[#065F46] hover:bg-[#ECFDF5]"
                   >
-                    <MemberIdCardFront
-                      member={m}
-                      photoUrl={photoUrl}
-                      clubNameBn={clubNameBn}
-                      clubNameEn={clubNameEn}
-                      clubLogoUrl={hasLogo ? clubLogoUrl : null}
-                      clubCode={clubCode}
-                      qrDataUrl={qrMap[m.id]}
-                      theme={cardTheme}
-                      compact
-                    />
-                  </Link>
-                );
-              })}
-            </section>
+                    আরও দেখান ({toBanglaDigits(sheetMembers.length - visibleCards)}টি বাকি)
+                  </button>
+                </div>
+              )}
+            </>
           )}
         </div>
       )}

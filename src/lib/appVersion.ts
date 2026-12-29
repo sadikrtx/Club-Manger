@@ -1,7 +1,6 @@
 import {registerSW} from 'virtual:pwa-register';
 
 const CURRENT_BUILD_ID = typeof __APP_BUILD_ID__ !== 'undefined' ? __APP_BUILD_ID__ : 'dev';
-const RELOAD_GUARD_KEY = 'cm_app_reloaded_build';
 const CHECK_THROTTLE_MS = 60_000;
 const PERIODIC_CHECK_MS = 10 * 60_000;
 
@@ -9,18 +8,6 @@ let initialized = false;
 let checkingVersion = false;
 let lastCheckedAt = 0;
 let swRegistration: ServiceWorkerRegistration | undefined;
-
-function reloadOnceForBuild(targetBuildId: string): void {
-  try {
-    if (window.sessionStorage.getItem(RELOAD_GUARD_KEY) === targetBuildId) {
-      return;
-    }
-    window.sessionStorage.setItem(RELOAD_GUARD_KEY, targetBuildId);
-  } catch {
-    // ignore storage errors in restricted browsing modes
-  }
-  window.location.reload();
-}
 
 async function clearRuntimeCaches(): Promise<void> {
   try {
@@ -56,7 +43,7 @@ async function checkServerVersion(force = false): Promise<void> {
     if (typeof payload?.buildId !== 'string' || !payload.buildId) return;
     if (payload.buildId !== CURRENT_BUILD_ID) {
       await clearRuntimeCaches();
-      reloadOnceForBuild(payload.buildId);
+      // Leave current session uninterrupted; new version applies on next open/refresh
     }
   } catch {
     // ignore transient offline/network errors
@@ -70,25 +57,27 @@ export function initAutoUpdateAndVersionCheck(): void {
   initialized = true;
 
   if ('serviceWorker' in navigator) {
-    const hadControllerAtBoot = Boolean(navigator.serviceWorker.controller);
-    let controllerReloadTriggered = false;
-
-    navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (!hadControllerAtBoot || controllerReloadTriggered) return;
-      controllerReloadTriggered = true;
-      reloadOnceForBuild(`sw-${CURRENT_BUILD_ID}`);
-    });
-
+    if (!import.meta.env.PROD) {
+      // Remove any previously registered dev-mode SW that could serve stale routes
+      void navigator.serviceWorker
+        .getRegistrations()
+        .then((regs) => Promise.all(regs.map((r) => r.unregister())))
+        .catch(() => {});
+      void clearRuntimeCaches();
+      return;
+    }
     try {
-      const updateSW = registerSW({
+      registerSW({
         immediate: true,
         onNeedRefresh() {
-          void updateSW(true);
+          // Quiet background update — applies cleanly on next navigation/open
         },
         onRegisteredSW(_swUrl, registration) {
           swRegistration = registration;
           if (registration) {
-            void registration.update().catch(() => {});
+            window.setTimeout(() => {
+              void registration.update().catch(() => {});
+            }, 5000);
           }
         },
       });
@@ -97,7 +86,9 @@ export function initAutoUpdateAndVersionCheck(): void {
     }
   }
 
-  void checkServerVersion(true);
+  window.setTimeout(() => {
+    void checkServerVersion(true);
+  }, 5000);
 
   window.addEventListener('focus', () => {
     void checkServerVersion(false);

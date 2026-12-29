@@ -1,10 +1,10 @@
 import { Timestamp } from 'firebase/firestore';
-import heroCommunityImg from '../assets/images/club_hero_community_1798129671060.jpg';
-import emblemImg from '../assets/images/club_manager_emblem_1798298562063.jpg';
-import socialServiceImg from '../assets/images/club_social_service_1798129671555.jpg';
-import sportsMatchImg from '../assets/images/club_sports_match_1798129674118.jpg';
-import bannerHeroImg from '../assets/images/landing_hero_banner_1798298561847.jpg';
-import editorialImg from '../assets/images/landing_workspace_editorial_1798298561997.jpg';
+import heroCommunityImg from '../assets/images/club_hero_community_1798129671060.webp';
+import emblemImg from '../assets/images/club_manager_emblem_1798298562063.webp';
+import socialServiceImg from '../assets/images/club_social_service_1798129671555.webp';
+import sportsMatchImg from '../assets/images/club_sports_match_1798129674118.webp';
+import bannerHeroImg from '../assets/images/landing_hero_banner_1798298561847.webp';
+import editorialImg from '../assets/images/landing_workspace_editorial_1798298561997.webp';
 import {
   AccountStatus,
   ClubRole,

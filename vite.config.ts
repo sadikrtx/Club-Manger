@@ -36,32 +36,39 @@ export default defineConfig(() => {
         },
         workbox: {
           globPatterns: [
-            'index.html',
-            'manifest.webmanifest',
-            'icon.svg',
-            'apple-touch-icon.png',
-            'pwa-*.png',
-            'assets/index-*.{js,css}',
-            'assets/react-vendor-*.js',
-            'assets/firebase-vendor-*.js',
-            'assets/icons-vendor-*.js',
+            'assets/index-*.css',
           ],
           globIgnores: [
             '**/src/assets/**',
             '**/*.map',
+            '**/index.html',
             '**/scanner-vendor-*.js',
             '**/qr-vendor-*.js',
+            '**/firebase-vendor-*.js',
             '**/SuperAdminDashboardPage-*.js',
             '**/DemoProviders-*.js',
+            '**/DemoWorkspaceEntry-*.js',
             '**/Tenant*.js',
           ],
           cleanupOutdatedCaches: true,
           skipWaiting: true,
           clientsClaim: true,
-          navigateFallback: '/index.html',
-          navigateFallbackDenylist: [/^\/api\//, /^\/robots\.txt$/, /^\/sitemap\.xml$/, /^\/version\.json$/],
-          maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+          navigateFallback: null,
+          maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
           runtimeCaching: [
+            {
+              urlPattern: ({request, url}) =>
+                request.mode === 'navigate' &&
+                !url.pathname.startsWith('/api/') &&
+                url.pathname !== '/version.json',
+              handler: 'NetworkFirst',
+              options: {
+                cacheName: 'html-shell-cache',
+                networkTimeoutSeconds: 2,
+                expiration: {maxEntries: 8, maxAgeSeconds: 60 * 60 * 24 * 7},
+                cacheableResponse: {statuses: [0, 200]},
+              },
+            },
             {
               urlPattern: /^https:\/\/fonts\.(googleapis|gstatic)\.com\/.*/i,
               handler: 'CacheFirst',
@@ -71,30 +78,10 @@ export default defineConfig(() => {
                 cacheableResponse: {statuses: [0, 200]},
               },
             },
-            {
-              urlPattern: /\/assets\/.*\.js$/i,
-              handler: 'CacheFirst',
-              options: {
-                cacheName: 'js-chunks-cache',
-                expiration: {maxEntries: 250, maxAgeSeconds: 60 * 60 * 24 * 365},
-                cacheableResponse: {statuses: [0, 200]},
-              },
-            },
-            {
-              urlPattern: /\/assets\/.*\.(?:png|jpg|jpeg|webp|svg|woff2)$/i,
-              handler: 'CacheFirst',
-              options: {
-                cacheName: 'static-assets-cache',
-                expiration: {maxEntries: 80, maxAgeSeconds: 60 * 60 * 24 * 30},
-                cacheableResponse: {statuses: [0, 200]},
-              },
-            },
           ],
         },
         devOptions: {
-          enabled: true,
-          suppressWarnings: true,
-          type: 'module',
+          enabled: false,
         },
       }),
       // Copies src/assets into dist/ so root-relative URLs like
