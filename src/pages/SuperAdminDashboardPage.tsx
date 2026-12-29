@@ -1553,6 +1553,19 @@ export function SuperAdminDashboardPage() {
     return { clubSeries, activeSeries, userSeries, revSeries };
   }, [enrichedClubs, users, payments, dashboardRange]);
 
+  const allowedTabsForRole = PLATFORM_ADMIN_ROLE_META[adminRole].allowedTabs;
+  const isTabAllowed = (id: AdminTab) =>
+    allowedTabsForRole.includes('*') || allowedTabsForRole.includes(id);
+
+  useEffect(() => {
+    if (!isSuperAdmin || !superAdminReady) return;
+    const allowed = PLATFORM_ADMIN_ROLE_META[adminRole].allowedTabs;
+    if (!allowed.includes('*') && !allowed.includes(tab)) {
+      const fallback = (allowed[0] as AdminTab) || 'dashboard';
+      setTab(fallback);
+    }
+  }, [adminRole, isSuperAdmin, superAdminReady, tab]);
+
   if (!authReady || !superAdminReady) {
     return <AdminPortalSkeleton />;
   }
@@ -1828,24 +1841,11 @@ export function SuperAdminDashboardPage() {
     { id: 'platform-settings', label: 'সেটিংস', icon: Sliders, group: 'সিস্টেম' },
   ];
 
-  const allowedTabsForRole = PLATFORM_ADMIN_ROLE_META[adminRole].allowedTabs;
-  const isTabAllowed = (id: AdminTab) =>
-    allowedTabsForRole.includes('*') || allowedTabsForRole.includes(id);
-
   const navItems = allNavItems.filter((item) => isTabAllowed(item.id));
   const groups = ['ওভারভিউ', 'ক্লাব', 'ব্যবহারকারী', 'টাকা', 'কন্টেন্ট', 'সিস্টেম'].filter((g) =>
     navItems.some((i) => i.group === g),
   );
   const activeNavItem = navItems.find((i) => i.id === tab) || navItems[0] || allNavItems[0];
-
-  useEffect(() => {
-    if (!isSuperAdmin || !superAdminReady) return;
-    const allowed = PLATFORM_ADMIN_ROLE_META[adminRole].allowedTabs;
-    if (!allowed.includes('*') && !allowed.includes(tab)) {
-      const fallback = (allowed[0] as AdminTab) || 'dashboard';
-      setTab(fallback);
-    }
-  }, [adminRole, isSuperAdmin, superAdminReady, tab]);
 
   // Unified live Health + Security Alerts (synced automatically to top bell & SystemHealthSection)
   const healthAlerts: SystemHealthAlertItem[] = [];
