@@ -12,12 +12,14 @@ import {
   collection,
   doc,
   getDoc,
+  getDocs,
   limit,
   onSnapshot,
   query,
   runTransaction,
   serverTimestamp,
   updateDoc,
+  where,
   writeBatch,
 } from 'firebase/firestore';
 import { db, handleFirestoreError } from '../lib/firebase';
@@ -25,14 +27,23 @@ import { syncExistingMemberCardVerify } from '../lib/cardSync';
 import { resolveEffectiveClubId } from '../lib/clubScope';
 import { normalizeEmail } from '../lib/errors';
 import { getCurrentMonth } from '../lib/finance';
+import {
+  findDuplicateMemberEmailGroups,
+  mergeDuplicateMemberIntoSurvivor,
+} from '../lib/memberDedupe';
 import { formatMemberNumber, getTodayIso, normalizeMobile } from '../lib/members';
-import { buildPublicCommitteeList, syncPublicClubSnapshot } from '../lib/publicClubSync';
+import {
+  buildPublicCommitteeList,
+  computeActiveMemberCount,
+  syncClubBrandEverywhere,
+  syncPublicClubSnapshot,
+} from '../lib/publicClubSync';
 import { readSwrCache, writeSwrCache } from '../lib/swrCache';
 import { useIdleActivation } from '../hooks/useIdleActivation';
 import { useAuth } from './AuthContext';
 import { usePlatform } from './PlatformContext';
 import { usePresence } from './PresenceContext';
-import { OWNER_CLUB_SLUG } from '../types/platform';
+import { OWNER_CLUB_ID, OWNER_CLUB_SLUG } from '../types/platform';
 import {
   AccountStatus,
   ClubRole,
@@ -99,6 +110,7 @@ export interface MembersContextValue {
   updateMemberSocialLinks: (member: MemberRecord, socialLinks: MemberSocialLinks) => Promise<void>;
   setMemberStatus: (member: MemberRecord, nextStatus: MemberStatus) => Promise<void>;
   findDuplicateByMobile: (mobile: string, excludeMemberId?: string) => MemberRecord | undefined;
+  findDuplicateByEmail: (email: string, excludeMemberId?: string) => MemberRecord | undefined;
   presidentMemberMissing: boolean;
   repairPresidentMember: (mobile: string, chandaStartMonth?: string) => Promise<void>;
 }
@@ -126,6 +138,7 @@ export function MembersProvider({ children }: { children: ReactNode }) {
   const [membersLoadedOnce, setMembersLoadedOnce] = useState(false);
   const repairAttemptedRef = useRef<string | null>(null);
   const publicAutoSyncRef = useRef<string | null>(null);
+  const dedupeAttemptedRef = useRef<string | null>(null);
 
   const [searchQuery, setSearchQueryState] = useState(() => loadUiState().search);
   const [filter, setFilterState] = useState<MemberFilter>(() => loadUiState().filter);
@@ -297,17 +310,124 @@ export function MembersProvider({ children }: { children: ReactNode }) {
     });
   }, [firebaseUser, presidentMemberMissing, profile, repairPresidentMember]);
 
-  // Automatic zero-click sync & drift-heal of public club page + /join clubSlugs index
+  // Idempotent one-time-per-signature duplicate member merge (same normalized email = one person = one record)
+  useEffect(() => {
+    if (!canManage || !firebaseUser || !membersLoadedOnce || loading || members.length < 2) return;
+    const rawGroups = findDuplicateMemberEmailGroups(members);
+    if (rawGroups.length === 0) return;
+
+    const sig = rawGroups
+      .map((g) => `${g.email}:${[g.survivor.id, ...g.duplicates.map((d) => d.id)].sort().join(',')}`)
+      .sort()
+      .join('|');
+    if (dedupeAttemptedRef.current === sig) return;
+    dedupeAttemptedRef.current = sig;
+
+    let cancelled = false;
+    void (async () => {
+      try {
+        const approvedMemberIds = new Set<string>();
+        try {
+          const appsSnap = await getDocs(
+            query(collection(db, 'memberApplications'), where('status', '==', 'approved'), limit(200)),
+          );
+          appsSnap.docs.forEach((d) => {
+            const cid = String((d.data() as { createdMemberId?: string }).createdMemberId || '').trim();
+            if (cid) approvedMemberIds.add(cid);
+          });
+        } catch {
+          // non-blocking
+        }
+        if (cancelled) return;
+
+        const orderedGroups = findDuplicateMemberEmailGroups(members, approvedMemberIds);
+        const removedIds = new Set<string>();
+        const updatedById = new Map<string, MemberRecord>();
+        const clubId = resolveEffectiveClubId(activeClub?.id);
+
+        for (const group of orderedGroups) {
+          let currentSurvivor = updatedById.get(group.survivor.id) || group.survivor;
+          for (const dup of group.duplicates) {
+            if (cancelled) return;
+            currentSurvivor = await mergeDuplicateMemberIntoSurvivor({
+              survivor: currentSurvivor,
+              duplicate: dup,
+              actorUid: firebaseUser.uid,
+              actorName: profile?.name || 'সভাপতি',
+              actorRole: profile?.role || ClubRole.PRESIDENT,
+              clubId,
+              photoMap,
+              noteMap,
+            });
+            updatedById.set(currentSurvivor.id, currentSurvivor);
+            removedIds.add(dup.id);
+          }
+        }
+
+        if (!cancelled && removedIds.size > 0) {
+          const nextMembers = members
+            .filter((m) => !removedIds.has(m.id))
+            .map((m) => updatedById.get(m.id) || m);
+          void syncPublicClubSnapshot({
+            slug: activeClub?.slug || OWNER_CLUB_SLUG,
+            clubId,
+            clubNameBn: clubProfile?.nameBn || activeClub?.nameBn,
+            clubNameEn: clubProfile?.nameEn || activeClub?.nameEn,
+            district: activeClub?.district,
+            clubCode: activeClub?.clubCode,
+            logoUrl: clubProfile?.hasLogo && clubLogoUrl ? clubLogoUrl : '',
+            members: nextMembers,
+            photoMap,
+            updatedBy: firebaseUser.uid,
+            createIfMissing: true,
+          });
+        }
+      } catch (err) {
+        console.warn('Duplicate member auto-merge skipped:', err);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    canManage,
+    firebaseUser,
+    membersLoadedOnce,
+    loading,
+    members,
+    photoMap,
+    noteMap,
+    profile?.name,
+    profile?.role,
+    activeClub?.id,
+    activeClub?.slug,
+    activeClub?.nameBn,
+    activeClub?.nameEn,
+    activeClub?.district,
+    activeClub?.clubCode,
+    clubProfile?.nameBn,
+    clubProfile?.nameEn,
+    clubProfile?.hasLogo,
+    clubLogoUrl,
+  ]);
+
+  // Automatic zero-click sync & drift-heal of public club page, clubSlugs, clubs, clubCodes, and owner publicClubInfo/main
   useEffect(() => {
     if (!canManage || !firebaseUser || !membersLoadedOnce || loading || members.length === 0) return;
-    const slug = (activeClub?.slug || OWNER_CLUB_SLUG).trim().toLowerCase();
     const clubId = resolveEffectiveClubId(activeClub?.id);
-    const desiredNameBn = (clubProfile?.nameBn || activeClub?.nameBn || '').trim();
-    const desiredNameEn = (clubProfile?.nameEn || activeClub?.nameEn || '').trim();
+    const slug = (activeClub?.slug || OWNER_CLUB_SLUG).trim().toLowerCase();
+    const isOwnerClub = clubId === OWNER_CLUB_ID;
+    const desiredNameBn = (
+      isOwnerClub ? clubProfile?.nameBn || activeClub?.nameBn || '' : activeClub?.nameBn || clubProfile?.nameBn || ''
+    ).trim();
+    const desiredNameEn = (
+      isOwnerClub ? clubProfile?.nameEn || activeClub?.nameEn || '' : activeClub?.nameEn || clubProfile?.nameEn || ''
+    ).trim();
     const desiredLogo = clubProfile?.hasLogo && clubLogoUrl ? clubLogoUrl : '';
     const desiredCommittee = buildPublicCommitteeList(members, photoMap);
-    const desiredCount = members.filter((m) => m.status === MemberStatus.ACTIVE).length;
-    const syncSignature = `${slug}:${desiredCount}:${desiredNameBn}:${desiredNameEn}:${desiredLogo.length}:${desiredCommittee.map((c) => `${c.name}|${c.roleLabel}`).join(';')}`;
+    const desiredCount = computeActiveMemberCount(members);
+    const syncSignature = `${clubId}:${slug}:${desiredCount}:${desiredNameBn}:${desiredNameEn}:${desiredLogo.length}:${desiredCommittee.map((c) => `${c.name}|${c.roleLabel}`).join(';')}`;
     if (publicAutoSyncRef.current === syncSignature) return;
     publicAutoSyncRef.current = syncSignature;
 
@@ -315,8 +435,10 @@ export function MembersProvider({ children }: { children: ReactNode }) {
     void Promise.all([
       getDoc(doc(db, 'publicClubPages', slug)).catch(() => null),
       getDoc(doc(db, 'clubSlugs', slug)).catch(() => null),
+      getDoc(doc(db, 'clubs', clubId)).catch(() => null),
+      isOwnerClub ? getDoc(doc(db, 'publicClubInfo', 'main')).catch(() => null) : Promise.resolve(null),
     ])
-      .then(([pubSnap, slugSnap]) => {
+      .then(([pubSnap, slugSnap, clubSnap, infoSnap]) => {
         if (cancelled) return;
         const pubData = pubSnap?.exists()
           ? (pubSnap.data() as {
@@ -334,6 +456,25 @@ export function MembersProvider({ children }: { children: ReactNode }) {
               clubNameEn?: string;
               logoDataUrl?: string;
               hasLogo?: boolean;
+              clubCode?: string;
+            })
+          : null;
+        const clubData = clubSnap?.exists()
+          ? (clubSnap.data() as {
+              memberCount?: number;
+              nameBn?: string;
+              nameEn?: string;
+              logoDataUrl?: string;
+              hasLogo?: boolean;
+              clubCode?: string;
+            })
+          : null;
+        const infoData = infoSnap?.exists()
+          ? (infoSnap.data() as {
+              nameBn?: string;
+              nameEn?: string;
+              hasLogo?: boolean;
+              logoDataUrl?: string;
             })
           : null;
         const existingCommitteeSig = Array.isArray(pubData?.committee)
@@ -341,26 +482,57 @@ export function MembersProvider({ children }: { children: ReactNode }) {
           : '';
         const desiredCommitteeSig = desiredCommittee.map((c) => `${c.name}|${c.roleLabel}`).join(';');
         const nameMismatch =
-          (desiredNameBn && (pubData?.clubNameBn !== desiredNameBn || slugData?.clubNameBn !== desiredNameBn)) ||
-          (desiredNameEn && (pubData?.clubNameEn !== desiredNameEn || slugData?.clubNameEn !== desiredNameEn));
+          (desiredNameBn &&
+            (pubData?.clubNameBn !== desiredNameBn ||
+              slugData?.clubNameBn !== desiredNameBn ||
+              (clubData && clubData.nameBn !== desiredNameBn) ||
+              (infoData && infoData.nameBn !== desiredNameBn))) ||
+          (desiredNameEn &&
+            (pubData?.clubNameEn !== desiredNameEn ||
+              slugData?.clubNameEn !== desiredNameEn ||
+              (clubData && clubData.nameEn !== desiredNameEn) ||
+              (infoData && infoData.nameEn !== desiredNameEn)));
         const logoMismatch =
           Boolean(clubProfile) &&
-          ((pubData?.logoUrl || '') !== desiredLogo || (slugData?.logoDataUrl || '') !== desiredLogo);
+          ((pubData?.logoUrl || '') !== desiredLogo ||
+            (slugData?.logoDataUrl || '') !== desiredLogo ||
+            (clubData && (clubData.logoDataUrl || '') !== desiredLogo) ||
+            (infoData && (infoData.logoDataUrl || '') !== desiredLogo));
         const countMismatch =
-          pubData?.memberCount !== desiredCount || slugData?.memberCount !== desiredCount;
+          pubData?.memberCount !== desiredCount ||
+          slugData?.memberCount !== desiredCount ||
+          (clubData && clubData.memberCount !== desiredCount);
         if (!pubSnap?.exists() || countMismatch || nameMismatch || logoMismatch || existingCommitteeSig !== desiredCommitteeSig) {
+          const resolvedCode = activeClub?.clubCode || clubData?.clubCode || slugData?.clubCode;
           void syncPublicClubSnapshot({
             slug,
             clubId,
             clubNameBn: desiredNameBn || undefined,
             clubNameEn: desiredNameEn || undefined,
             district: activeClub?.district,
+            clubCode: resolvedCode,
             logoUrl: clubProfile ? desiredLogo : undefined,
             members,
             photoMap,
             updatedBy: firebaseUser.uid,
             createIfMissing: true,
           });
+          if ((nameMismatch || logoMismatch) && clubProfile) {
+            void syncClubBrandEverywhere({
+              clubId,
+              slug,
+              isOwnerClub,
+              nameBn: desiredNameBn || undefined,
+              nameEn: desiredNameEn || undefined,
+              district: activeClub?.district,
+              clubCode: resolvedCode,
+              memberCount: desiredCount,
+              hasLogo: Boolean(desiredLogo),
+              logoDataUrl: desiredLogo,
+              updatedBy: firebaseUser.uid,
+              verifyPublicRead: false,
+            });
+          }
         }
       })
       .catch(() => {});
@@ -438,6 +610,17 @@ export function MembersProvider({ children }: { children: ReactNode }) {
     [members],
   );
 
+  const findDuplicateByEmail = useCallback(
+    (email: string, excludeMemberId?: string): MemberRecord | undefined => {
+      const normalized = normalizeEmail(email);
+      if (!normalized) return undefined;
+      return members.find(
+        (m) => m.id !== excludeMemberId && normalizeEmail(m.email || '') === normalized,
+      );
+    },
+    [members],
+  );
+
   const createMember = useCallback(
     async (input: MemberFormInput): Promise<MemberRecord> => {
       if (!firebaseUser || !canManage) {
@@ -455,6 +638,17 @@ export function MembersProvider({ children }: { children: ReactNode }) {
       const cleanAddress = input.address.trim().slice(0, MEMBER_FIELD_LIMITS.ADDRESS_MAX);
       const cleanNote = input.note.trim().slice(0, MEMBER_FIELD_LIMITS.NOTE_MAX);
       const hasPhoto = Boolean(input.photoDataUrl);
+
+      if (cleanEmail) {
+        const dupEmail = members.find(
+          (m) => normalizeEmail(m.email || '') === cleanEmail,
+        );
+        if (dupEmail) {
+          throw new Error(
+            `এই ইমেইল (${cleanEmail}) দিয়ে ইতিমধ্যেই ${dupEmail.name} (${dupEmail.memberNumber}) নিবন্ধিত আছেন।`,
+          );
+        }
+      }
 
       let createdRecord: MemberRecord | null = null;
 
@@ -756,6 +950,7 @@ export function MembersProvider({ children }: { children: ReactNode }) {
       updateMemberSocialLinks,
       setMemberStatus,
       findDuplicateByMobile,
+      findDuplicateByEmail,
       presidentMemberMissing,
       repairPresidentMember,
     }),
@@ -776,6 +971,7 @@ export function MembersProvider({ children }: { children: ReactNode }) {
       updateMemberSocialLinks,
       setMemberStatus,
       findDuplicateByMobile,
+      findDuplicateByEmail,
       presidentMemberMissing,
       repairPresidentMember,
     ],

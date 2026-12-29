@@ -165,6 +165,27 @@ export interface BirthdayWishLog {
 
 export type SupportTicketCategory = 'billing' | 'technical' | 'feature' | 'account' | 'other';
 export type SupportTicketStatus = 'open' | 'in_progress' | 'resolved' | 'closed';
+export type SupportTicketPriority = 'low' | 'normal' | 'high' | 'urgent';
+
+export interface SupportTicketMessage {
+  id: string;
+  ticketId: string;
+  senderUid: string;
+  senderName: string;
+  senderRole: 'user' | 'admin';
+  body: string;
+  internal?: boolean;
+  screenshotDataUrl?: string;
+  createdAt?: Timestamp;
+}
+
+export interface SupportCannedReply {
+  id: string;
+  title: string;
+  body: string;
+  updatedBy: string;
+  updatedAt?: Timestamp;
+}
 
 export interface SupportTicket {
   id: string;
@@ -174,9 +195,20 @@ export interface SupportTicket {
   message: string;
   category: SupportTicketCategory;
   status: SupportTicketStatus;
+  priority?: SupportTicketPriority;
   adminReply: string;
+  assignedToEmail?: string;
+  assignedToName?: string;
+  screenshotDataUrl?: string;
+  firstResponseAt?: Timestamp | null;
+  resolvedAt?: Timestamp | null;
+  lastMessagePreview?: string;
+  lastMessageAt?: Timestamp | null;
+  unreadByAdmin?: boolean;
+  unreadByUser?: boolean;
   createdBy: string;
   createdByName: string;
+  createdByEmail?: string;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
 }

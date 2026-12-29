@@ -26,6 +26,7 @@ import { usePlatform } from '../context/PlatformContext';
 import { SearchHighlightText } from '../components/SearchHighlightText';
 import { db } from '../lib/firebase';
 import { toBanglaDigits } from '../lib/format';
+import { resolvePublicPageLogo } from '../lib/publicClubSync';
 import { buildClubSearchTerms, buildDistrictSearchTerms, matchesAllWords } from '../lib/search';
 import { AccountStatus } from '../types/club';
 import { ALL_BD_DISTRICTS } from '../types/features2';
@@ -140,11 +141,77 @@ export function JoinClubPage({ embedded = false }: { embedded?: boolean }) {
     let active = true;
     setLoadingClubs(true);
     getDocs(query(collection(db, 'clubSlugs'), where('active', '==', true), limit(100)))
-      .then((snap) => {
+      .then(async (snap) => {
         if (!active) return;
-        const list = snap.docs.map((d) => d.data() as ClubSlugRecord);
-        list.sort((a, b) => (a.clubNameBn || '').localeCompare(b.clubNameBn || '', 'bn'));
-        setClubs(list);
+        const baseList = snap.docs.map((d) => d.data() as ClubSlugRecord);
+        const hasOwnerSlug = baseList.some(
+          (c) => (c.slug || '').trim().toLowerCase() === OWNER_CLUB_SLUG,
+        );
+        const [pubSnaps, ownerInfoSnap] = await Promise.all([
+          Promise.all(
+            baseList.map((c) =>
+              c.slug
+                ? getDoc(doc(db, 'publicClubPages', c.slug.trim().toLowerCase())).catch(() => null)
+                : Promise.resolve(null),
+            ),
+          ),
+          hasOwnerSlug
+            ? getDoc(doc(db, 'publicClubInfo', 'main')).catch(() => null)
+            : Promise.resolve(null),
+        ]);
+        if (!active) return;
+        const ownerInfoData = ownerInfoSnap?.exists()
+          ? (ownerInfoSnap.data() as {
+              nameBn?: string;
+              nameEn?: string;
+              hasLogo?: boolean;
+              logoDataUrl?: string;
+            })
+          : null;
+        const enrichedList = baseList.map((c, idx) => {
+          const cleanSlug = (c.slug || '').trim().toLowerCase();
+          const pubSnap = pubSnaps[idx];
+          const pubData = pubSnap?.exists()
+            ? (pubSnap.data() as {
+                clubNameBn?: string;
+                clubNameEn?: string;
+                district?: string;
+                logoUrl?: string;
+                logoVersion?: number;
+                memberCount?: number;
+              })
+            : null;
+          const isOwner = cleanSlug === OWNER_CLUB_SLUG || c.clubId === OWNER_CLUB_ID;
+          const resolvedLogo = resolvePublicPageLogo({
+            pubData,
+            infoData: isOwner ? ownerInfoData : null,
+            slugData: c,
+          });
+          return {
+            ...c,
+            clubNameBn: (
+              pubData?.clubNameBn ||
+              (isOwner ? ownerInfoData?.nameBn : '') ||
+              c.clubNameBn ||
+              ''
+            ).trim(),
+            clubNameEn: (
+              pubData?.clubNameEn ||
+              (isOwner ? ownerInfoData?.nameEn : '') ||
+              c.clubNameEn ||
+              ''
+            ).trim(),
+            district: (pubData?.district || c.district || '').trim(),
+            memberCount:
+              typeof pubData?.memberCount === 'number' && Number.isFinite(pubData.memberCount)
+                ? pubData.memberCount
+                : c.memberCount,
+            hasLogo: Boolean(resolvedLogo),
+            logoDataUrl: resolvedLogo || undefined,
+          };
+        });
+        enrichedList.sort((a, b) => (a.clubNameBn || '').localeCompare(b.clubNameBn || '', 'bn'));
+        setClubs(enrichedList);
       })
       .catch(() => {
         if (active) setClubs([]);
@@ -170,6 +237,74 @@ export function JoinClubPage({ embedded = false }: { embedded?: boolean }) {
 
     setLookupBusy(true);
     try {
+      const buildEnrichedMatch = async (params: {
+        clubId: string;
+        slug: string;
+        fallbackNameBn: string;
+        fallbackNameEn: string;
+        fallbackDistrict: string;
+        clubType?: string;
+        fallbackMemberCount?: number;
+        clubCode?: string;
+        slugData?: ClubSlugRecord | null;
+      }) => {
+        const cleanSlug = (params.slug || '').trim().toLowerCase();
+        const isOwner = cleanSlug === OWNER_CLUB_SLUG || params.clubId === OWNER_CLUB_ID;
+        const [pubSnap, ownerInfoSnap] = await Promise.all([
+          cleanSlug ? getDoc(doc(db, 'publicClubPages', cleanSlug)).catch(() => null) : Promise.resolve(null),
+          isOwner ? getDoc(doc(db, 'publicClubInfo', 'main')).catch(() => null) : Promise.resolve(null),
+        ]);
+        const pubData = pubSnap?.exists()
+          ? (pubSnap.data() as {
+              clubNameBn?: string;
+              clubNameEn?: string;
+              district?: string;
+              logoUrl?: string;
+              logoVersion?: number;
+              memberCount?: number;
+            })
+          : null;
+        const ownerInfoData = ownerInfoSnap?.exists()
+          ? (ownerInfoSnap.data() as {
+              nameBn?: string;
+              nameEn?: string;
+              hasLogo?: boolean;
+              logoDataUrl?: string;
+            })
+          : null;
+        const resolvedLogo = resolvePublicPageLogo({
+          pubData,
+          infoData: isOwner ? ownerInfoData : null,
+          slugData: params.slugData,
+        });
+        setMatchedClub({
+          clubId: params.clubId,
+          slug: params.slug,
+          clubNameBn: (
+            pubData?.clubNameBn ||
+            (isOwner ? ownerInfoData?.nameBn : '') ||
+            params.slugData?.clubNameBn ||
+            params.fallbackNameBn
+          ).trim(),
+          clubNameEn: (
+            pubData?.clubNameEn ||
+            (isOwner ? ownerInfoData?.nameEn : '') ||
+            params.slugData?.clubNameEn ||
+            params.fallbackNameEn
+          ).trim(),
+          district: (pubData?.district || params.slugData?.district || params.fallbackDistrict || '').trim(),
+          clubType: params.slugData?.clubType || params.clubType,
+          memberCount:
+            typeof pubData?.memberCount === 'number' && Number.isFinite(pubData.memberCount)
+              ? pubData.memberCount
+              : params.slugData?.memberCount ?? params.fallbackMemberCount,
+          clubCode: params.clubCode || params.slugData?.clubCode,
+          logoDataUrl: resolvedLogo || undefined,
+          themeColor: params.slugData?.themeColor,
+          inviteId: inviteId || undefined,
+        });
+      };
+
       if (parsed.code) {
         const codeSnap = await getDoc(doc(db, 'clubCodes', parsed.code)).catch(() => null);
         if (codeSnap?.exists()) {
@@ -179,18 +314,16 @@ export function JoinClubPage({ embedded = false }: { embedded?: boolean }) {
               ? await getDoc(doc(db, 'clubSlugs', data.slug)).catch(() => null)
               : null;
             const slugData = slugSnap?.exists() ? (slugSnap.data() as ClubSlugRecord) : null;
-            setMatchedClub({
+            await buildEnrichedMatch({
               clubId: data.clubId,
               slug: data.slug,
-              clubNameBn: slugData?.clubNameBn || data.clubNameBn,
-              clubNameEn: slugData?.clubNameEn || data.clubNameEn,
-              district: slugData?.district || data.district,
-              clubType: slugData?.clubType || data.clubType,
-              memberCount: slugData?.memberCount ?? data.memberCount,
+              fallbackNameBn: data.clubNameBn,
+              fallbackNameEn: data.clubNameEn,
+              fallbackDistrict: data.district,
+              clubType: data.clubType,
+              fallbackMemberCount: data.memberCount,
               clubCode: data.code,
-              logoDataUrl: slugData?.hasLogo === false ? undefined : slugData?.logoDataUrl,
-              themeColor: slugData?.themeColor,
-              inviteId: inviteId || undefined,
+              slugData,
             });
             return;
           }
@@ -202,18 +335,16 @@ export function JoinClubPage({ embedded = false }: { embedded?: boolean }) {
         if (slugSnap?.exists()) {
           const data = slugSnap.data() as ClubSlugRecord;
           if (data.active) {
-            setMatchedClub({
+            await buildEnrichedMatch({
               clubId: data.clubId,
               slug: data.slug,
-              clubNameBn: data.clubNameBn,
-              clubNameEn: data.clubNameEn,
-              district: data.district,
+              fallbackNameBn: data.clubNameBn,
+              fallbackNameEn: data.clubNameEn,
+              fallbackDistrict: data.district,
               clubType: data.clubType,
-              memberCount: data.memberCount,
+              fallbackMemberCount: data.memberCount,
               clubCode: data.clubCode,
-              logoDataUrl: data.logoDataUrl,
-              themeColor: data.themeColor,
-              inviteId: inviteId || undefined,
+              slugData: data,
             });
             return;
           }

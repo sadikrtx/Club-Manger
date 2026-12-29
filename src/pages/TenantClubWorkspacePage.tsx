@@ -58,7 +58,6 @@ import {
 import {
   collection,
   doc,
-  increment,
   limit,
   onSnapshot,
   orderBy,
@@ -189,11 +188,11 @@ import type { ChatReaderCursorRecord } from '../types/chat';
 import { buildTenantMonthlyReport } from '../lib/clubFeed';
 import { loadClubReportDataset, normalizeMonthlyReportToUniversal } from '../lib/allReports';
 import { deriveClubMonogram, deriveMemberPrefix } from '../lib/clubBranding';
-import { getSaveErrorMessage } from '../lib/errors';
+import { getSaveErrorMessage, normalizeEmail } from '../lib/errors';
 import { getCurrentMonth } from '../lib/finance';
 import { toBanglaDigits } from '../lib/format';
 import { getTodayIso } from '../lib/members';
-import { syncPublicClubSnapshot } from '../lib/publicClubSync';
+import { computeActiveMemberCount, syncPublicClubSnapshot } from '../lib/publicClubSync';
 import { isCommitteeRole } from '../lib/rolePermissions';
 import { ROLE_META, ROLE_ORDER, isClubRole } from '../lib/roles';
 import {
@@ -1213,8 +1212,18 @@ export function TenantClubWorkspacePage() {
       showNotice('error', `সদস্য সীমা (${toBanglaDigits(memberLimit)} জন) পূর্ণ হয়েছে।`);
       return;
     }
-    if (!memName.trim() || memMobile.replace(/[^0-9]/g, '').length < 10) {
+    const cleanPhoneDigits = memMobile.replace(/[^0-9]/g, '');
+    if (!memName.trim() || cleanPhoneDigits.length < 10) {
       showNotice('error', 'সদস্যের নাম ও সঠিক মোবাইল নম্বর লিখুন।');
+      return;
+    }
+    const cleanEmailLower = normalizeEmail(memEmail);
+    if (cleanEmailLower && members.some((m) => normalizeEmail(m.email || '') === cleanEmailLower)) {
+      showNotice('error', 'এই ইমেইল দিয়ে ইতিমধ্যেই একজন সদস্য নিবন্ধিত আছেন।');
+      return;
+    }
+    if (members.some((m) => (m.mobile || '').replace(/[^0-9]/g, '').endsWith(cleanPhoneDigits.slice(-10)))) {
+      showNotice('error', 'এই মোবাইল নম্বর দিয়ে ইতিমধ্যেই একজন সদস্য নিবন্ধিত আছেন।');
       return;
     }
     setMemBusy(true);
@@ -1230,7 +1239,7 @@ export function TenantClubWorkspacePage() {
         seqNumber: nextSeq,
         name: memName.trim().slice(0, 100),
         mobile: memMobile.trim().slice(0, 30),
-        email: memEmail.trim().toLowerCase().slice(0, 128),
+        email: cleanEmailLower.slice(0, 128),
         bloodGroup: memBlood,
         role: ClubRole.MEMBER,
         status: 'active',
@@ -1239,9 +1248,26 @@ export function TenantClubWorkspacePage() {
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       };
+      const nextMembers = [
+        ...members.map((m) => ({
+          id: m.id,
+          name: m.name,
+          role: m.role,
+          status: m.status,
+          email: m.email,
+        })),
+        {
+          id: memberRef.id,
+          name: newMemberRecord.name,
+          role: ClubRole.MEMBER,
+          status: 'active',
+          email: newMemberRecord.email,
+        },
+      ];
+      const nextActiveCount = computeActiveMemberCount(nextMembers);
       batch.set(memberRef, newMemberRecord);
       batch.update(doc(db, 'clubs', activeClub.id), {
-        memberCount: increment(1),
+        memberCount: nextActiveCount,
         lastActiveAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
@@ -1252,7 +1278,9 @@ export function TenantClubWorkspacePage() {
         clubNameBn: activeClub.nameBn,
         clubNameEn: activeClub.nameEn,
         district: activeClub.district,
-        members: [...members, { id: memberRef.id, name: newMemberRecord.name, role: ClubRole.MEMBER, status: 'active' }],
+        clubCode: activeClub.clubCode,
+        logoUrl: activeClub.hasLogo && activeClub.logoDataUrl ? activeClub.logoDataUrl : '',
+        members: nextMembers,
         updatedBy: firebaseUser.uid,
       });
       setMemName('');
@@ -1274,6 +1302,29 @@ export function TenantClubWorkspacePage() {
       await updateDoc(doc(db, 'clubs', activeClub.id, 'members', m.id), {
         status: nextStatus,
         updatedAt: serverTimestamp(),
+      });
+      const nextMembers = members.map((item) => ({
+        id: item.id,
+        name: item.name,
+        role: item.role,
+        status: item.id === m.id ? nextStatus : item.status,
+        email: item.email,
+      }));
+      const nextActiveCount = computeActiveMemberCount(nextMembers);
+      await updateDoc(doc(db, 'clubs', activeClub.id), {
+        memberCount: nextActiveCount,
+        updatedAt: serverTimestamp(),
+      }).catch(() => {});
+      void syncPublicClubSnapshot({
+        slug: activeClub.slug,
+        clubId: activeClub.id,
+        clubNameBn: activeClub.nameBn,
+        clubNameEn: activeClub.nameEn,
+        district: activeClub.district,
+        clubCode: activeClub.clubCode,
+        logoUrl: activeClub.hasLogo && activeClub.logoDataUrl ? activeClub.logoDataUrl : '',
+        members: nextMembers,
+        updatedBy: firebaseUser.uid,
       });
       showNotice('success', `${m.name}-এর অবস্থা ${nextStatus === 'active' ? 'সক্রিয়' : 'নিষ্ক্রিয়'} করা হয়েছে।`);
     } catch {
@@ -1350,32 +1401,72 @@ export function TenantClubWorkspacePage() {
       return;
     }
     const chosenRole = appRoleSelections[app.id] || getAppDefaultRole(app);
+    const appEmailLower = normalizeEmail(app.email || '');
+    const appPhoneDigits = (app.mobile || '').replace(/[^0-9]/g, '');
+    const existingMember = members.find(
+      (m) =>
+        (appEmailLower && normalizeEmail(m.email || '') === appEmailLower) ||
+        (appPhoneDigits.length >= 10 &&
+          (m.mobile || '').replace(/[^0-9]/g, '').endsWith(appPhoneDigits.slice(-10))),
+    );
     try {
-      const nextSeq = members.reduce((m, x) => Math.max(m, x.seqNumber || 0), 0) + 1;
-      const memberRef = doc(collection(db, 'clubs', activeClub.id, 'members'));
       const batch = writeBatch(db);
-      batch.set(memberRef, {
-        id: memberRef.id,
-        clubId: activeClub.id,
-        memberNumber: `${deriveMemberPrefix(activeClub.nameEn, activeClub.slug)}-${String(nextSeq).padStart(3, '0')}`,
-        seqNumber: nextSeq,
-        name: app.name,
-        mobile: app.mobile,
-        email: app.email,
-        bloodGroup: app.bloodGroup || 'unknown',
-        role: chosenRole,
-        status: 'active',
-        chandaStartMonth: getCurrentMonth(),
-        joinedDate: getTodayIso(),
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
+      let nextMembers = members.map((m) => ({
+        id: m.id,
+        name: m.name,
+        role: m.role,
+        status: m.status,
+        email: m.email,
+      }));
+
+      if (existingMember) {
+        const finalRole = existingMember.role || chosenRole;
+        batch.update(doc(db, 'clubs', activeClub.id, 'members', existingMember.id), {
+          status: 'active',
+          role: finalRole,
+          mobile: existingMember.mobile || app.mobile,
+          email: normalizeEmail(existingMember.email || '') || appEmailLower,
+          bloodGroup:
+            existingMember.bloodGroup && existingMember.bloodGroup !== 'unknown'
+              ? existingMember.bloodGroup
+              : app.bloodGroup || 'unknown',
+          updatedAt: serverTimestamp(),
+        });
+        nextMembers = nextMembers.map((m) =>
+          m.id === existingMember.id ? { ...m, role: finalRole, status: 'active' } : m,
+        );
+      } else {
+        const nextSeq = members.reduce((m, x) => Math.max(m, x.seqNumber || 0), 0) + 1;
+        const memberRef = doc(collection(db, 'clubs', activeClub.id, 'members'));
+        batch.set(memberRef, {
+          id: memberRef.id,
+          clubId: activeClub.id,
+          memberNumber: `${deriveMemberPrefix(activeClub.nameEn, activeClub.slug)}-${String(nextSeq).padStart(3, '0')}`,
+          seqNumber: nextSeq,
+          name: app.name,
+          mobile: app.mobile,
+          email: appEmailLower,
+          bloodGroup: app.bloodGroup || 'unknown',
+          role: chosenRole,
+          status: 'active',
+          chandaStartMonth: getCurrentMonth(),
+          joinedDate: getTodayIso(),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        nextMembers = [
+          ...nextMembers,
+          { id: memberRef.id, name: app.name, role: chosenRole, status: 'active', email: appEmailLower },
+        ];
+      }
+
+      const nextActiveCount = computeActiveMemberCount(nextMembers);
       batch.update(doc(db, 'clubs', activeClub.id, 'applications', app.id), {
         status: 'approved',
         updatedAt: serverTimestamp(),
       });
       batch.update(doc(db, 'clubs', activeClub.id), {
-        memberCount: increment(1),
+        memberCount: nextActiveCount,
         lastActiveAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
@@ -1386,7 +1477,9 @@ export function TenantClubWorkspacePage() {
         clubNameBn: activeClub.nameBn,
         clubNameEn: activeClub.nameEn,
         district: activeClub.district,
-        members: [...members, { id: memberRef.id, name: app.name, role: chosenRole, status: 'active' }],
+        clubCode: activeClub.clubCode,
+        logoUrl: activeClub.hasLogo && activeClub.logoDataUrl ? activeClub.logoDataUrl : '',
+        members: nextMembers,
         updatedBy: firebaseUser.uid,
       });
       showNotice('success', `${app.name} (${ROLE_META[chosenRole].label}) হিসেবে অনুমোদিত হয়েছেন।`);
@@ -1412,10 +1505,11 @@ export function TenantClubWorkspacePage() {
         return;
       }
 
+      const reqEmailLower = normalizeEmail(req.userEmail || '');
       const existingMember = members.find(
         (m) =>
           (req.uid && m.uid === req.uid) ||
-          (req.userEmail && (m.email || '').trim().toLowerCase() === req.userEmail.trim().toLowerCase()),
+          (reqEmailLower && normalizeEmail(m.email || '') === reqEmailLower),
       );
       const batch = writeBatch(db);
       let finalMemberId = existingMember?.id || '';
@@ -1425,6 +1519,7 @@ export function TenantClubWorkspacePage() {
         name: m.name,
         role: m.role,
         status: m.status,
+        email: m.email,
       }));
 
       if (!existingMember) {
@@ -1440,7 +1535,7 @@ export function TenantClubWorkspacePage() {
           seqNumber: nextSeq,
           name: cleanName,
           mobile: '',
-          email: (req.userEmail || '').trim().toLowerCase().slice(0, 128),
+          email: reqEmailLower.slice(0, 128),
           bloodGroup: 'unknown',
           role: chosenRole,
           status: 'active',
@@ -1450,14 +1545,9 @@ export function TenantClubWorkspacePage() {
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
-        batch.update(doc(db, 'clubs', activeClub.id), {
-          memberCount: increment(1),
-          lastActiveAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
         updatedList = [
           ...updatedList,
-          { id: memberRef.id, name: cleanName, role: chosenRole, status: 'active' },
+          { id: memberRef.id, name: cleanName, role: chosenRole, status: 'active', email: reqEmailLower },
         ];
       } else {
         batch.update(doc(db, 'clubs', activeClub.id, 'members', existingMember.id), {
@@ -1470,6 +1560,13 @@ export function TenantClubWorkspacePage() {
           m.id === existingMember.id ? { ...m, role: chosenRole, status: 'active' } : m,
         );
       }
+
+      const nextActiveCount = computeActiveMemberCount(updatedList);
+      batch.update(doc(db, 'clubs', activeClub.id), {
+        memberCount: nextActiveCount,
+        lastActiveAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
 
       batch.update(doc(db, 'clubMemberships', req.id), {
         status: 'active',
@@ -1485,6 +1582,8 @@ export function TenantClubWorkspacePage() {
         clubNameBn: activeClub.nameBn,
         clubNameEn: activeClub.nameEn,
         district: activeClub.district,
+        clubCode: activeClub.clubCode,
+        logoUrl: activeClub.hasLogo && activeClub.logoDataUrl ? activeClub.logoDataUrl : '',
         members: updatedList,
         updatedBy: firebaseUser.uid,
       });

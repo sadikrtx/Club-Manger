@@ -41,7 +41,6 @@ import {
   Tag,
   Unlock,
   Upload,
-  UserPlus,
   Users,
   X,
 } from 'lucide-react';
@@ -74,6 +73,8 @@ import {
 } from '../components/SuperAdminCharts';
 import { SuperAdminSessionsSection } from '../components/SuperAdminSessionsSection';
 import { AdminAllClubsSection } from '../components/superadmin/AdminAllClubsSection';
+import { AdminSupportInboxSection } from '../components/superadmin/AdminSupportInboxSection';
+import { AdminUsersTeamSection } from '../components/superadmin/AdminUsersTeamSection';
 import { ChurnQueueSection, hasBeenRemindedRecently } from '../components/superadmin/ChurnQueueSection';
 import { CouponManagerSection } from '../components/superadmin/CouponManagerSection';
 import { LandingLivePreviewPane } from '../components/superadmin/LandingLivePreviewPane';
@@ -119,11 +120,16 @@ import {
   generateFaviconFromLogo,
 } from '../lib/image';
 import { ROLE_META, isClubRole } from '../lib/roles';
+import { computeActiveMemberCount, resolvePublicPageLogo } from '../lib/publicClubSync';
 import {
   type BroadcastSegment,
   type ClubMembership,
   type ClubRecord,
+  type ClubSlugRecord,
   DEFAULT_PLATFORM_SETTINGS,
+  OWNER_CLUB_ID,
+  OWNER_CLUB_SLUG,
+  PLATFORM_ADMIN_ROLE_META,
   type PlatformBroadcast,
   type PlatformSettings,
   SUBSCRIPTION_STATUS_LABELS,
@@ -136,6 +142,7 @@ import {
   getEffectiveClubStatus,
   maskEmail,
 } from '../types/platform';
+import type { SupportTicket } from '../types/features2';
 import { AccountStatus, ClubRole, type UserProfile } from '../types/club';
 import {
   buildAdminLoginUrl,
@@ -289,6 +296,7 @@ export function SuperAdminDashboardPage() {
     refetchPlans,
     memberships: userMemberships,
     isSuperAdmin,
+    adminRole,
     superAdminBootstrap,
     superAdminReady,
     ensureDefaultPlansSeeded,
@@ -336,22 +344,20 @@ export function SuperAdminDashboardPage() {
   const [bulkSuspendOpen, setBulkSuspendOpen] = useState(false);
   const [bulkSuspendBusy, setBulkSuspendBusy] = useState(false);
   const [settingsSubTab, setSettingsSubTab] = useState<'all' | 'landing' | 'seo' | 'preview'>('all');
-  const [openTicketsCount, setOpenTicketsCount] = useState(0);
+  const [openTicketsList, setOpenTicketsList] = useState<Array<{ id: string; subject: string; createdByName: string; unreadByAdmin?: boolean }>>([]);
+  const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
+  const [viewAsUser, setViewAsUser] = useState<UserProfile | null>(null);
   const [pendingReportsCount, setPendingReportsCount] = useState(0);
   const [toast, setToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [dashboardRange, setDashboardRange] = useState<DashboardDateRange>('30d');
   const [impersonatingClub, setImpersonatingClub] = useState<ClubRecord | null>(null);
   const [previewRole, setPreviewRole] = useState<ClubRole>(ClubRole.PRESIDENT);
-  const [userSort, setUserSort] = useState<{ key: 'name' | 'email' | 'status'; dir: 'asc' | 'desc' }>({
-    key: 'name',
-    dir: 'asc',
-  });
   const [paymentSort, setPaymentSort] = useState<{ key: 'date' | 'amount' | 'club'; dir: 'asc' | 'desc' }>({
     key: 'date',
     dir: 'desc',
   });
-  const [usersVisibleCount, setUsersVisibleCount] = useState(25);
   const [paymentsVisibleCount, setPaymentsVisibleCount] = useState(25);
+  const openTicketsCount = openTicketsList.length;
 
   // Verification banner state
   const [verifyBusy, setVerifyBusy] = useState(false);
@@ -366,6 +372,36 @@ export function SuperAdminDashboardPage() {
 
   // Real platform collections + loading/error tracking (never fake zeros!)
   const [clubs, setClubs] = useState<ClubRecord[]>([]);
+  const [publicClubPagesMap, setPublicClubPagesMap] = useState<
+    Record<
+      string,
+      {
+        clubId?: string;
+        slug?: string;
+        clubNameBn?: string;
+        clubNameEn?: string;
+        district?: string;
+        logoUrl?: string;
+        logoVersion?: number;
+        memberCount?: number;
+      }
+    >
+  >({});
+  const [clubSlugsMap, setClubSlugsMap] = useState<Record<string, ClubSlugRecord>>({});
+  const [ownerProfileSnap, setOwnerProfileSnap] = useState<{
+    nameBn?: string;
+    nameEn?: string;
+    hasLogo?: boolean;
+  } | null>(null);
+  const [ownerLogoUrlState, setOwnerLogoUrlState] = useState('');
+  const [ownerInfoSnap, setOwnerInfoSnap] = useState<{
+    nameBn?: string;
+    nameEn?: string;
+    hasLogo?: boolean;
+    logoDataUrl?: string;
+  } | null>(null);
+  const [clubActiveMemberCounts, setClubActiveMemberCounts] = useState<Record<string, number>>({});
+  const healedClubsSigRef = useRef('');
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [memberships, setMemberships] = useState<ClubMembership[]>([]);
   const [payments, setPayments] = useState<SubscriptionPayment[]>([]);
@@ -393,21 +429,12 @@ export function SuperAdminDashboardPage() {
   const currentSessionId = firebaseUser ? `${firebaseUser.uid}_${deviceKey}` : '';
 
   // Filters, pagination & search
-  const [userSearch, setUserSearch] = useState('');
   const [auditSearch, setAuditSearch] = useState('');
   const [auditFilter, setAuditFilter] = useState<AuditFilterType>('all');
 
   const [paymentSearch, setPaymentSearch] = useState('');
   const [paymentStatusFilter, setPaymentStatusFilter] = useState<'all' | SubscriptionPayment['status']>('all');
   const [paymentProviderFilter, setPaymentProviderFilter] = useState<'all' | 'manual' | 'payverify'>('all');
-
-  // User disable modal
-  const [disableTarget, setDisableTarget] = useState<UserProfile | null>(null);
-  const [disableReason, setDisableReason] = useState('');
-
-  // Add Super Admin staff form
-  const [newAdminEmail, setNewAdminEmail] = useState('');
-  const [newAdminName, setNewAdminName] = useState('');
 
   // Club detail & cross-tab district filter state
   const [selectedClub, setSelectedClub] = useState<ClubRecord | null>(null);
@@ -496,19 +523,30 @@ export function SuperAdminDashboardPage() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  // Compact live counts for support tickets & moderation reports (notification badges)
+  // Compact live counts & ticket items for support tickets & moderation reports (notification badges)
   useEffect(() => {
     if (!isSuperAdmin || !firebaseUser) return;
     const unsubT = onSnapshot(
       query(collection(db, 'supportTickets'), limit(100)),
       (snap) => {
-        const count = snap.docs.filter((d) => {
-          const st = (d.data() as { status?: string }).status;
-          return st === 'open' || st === 'in_progress';
-        }).length;
-        setOpenTicketsCount(count);
+        const openItems = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<SupportTicket, 'id'>) }))
+          .filter((t) => t.status === 'open' || t.status === 'in_progress')
+          .sort((a, b) => {
+            const ua = a.unreadByAdmin ? 1 : 0;
+            const ub = b.unreadByAdmin ? 1 : 0;
+            if (ua !== ub) return ub - ua;
+            return (b.updatedAt?.toMillis?.() ?? 0) - (a.updatedAt?.toMillis?.() ?? 0);
+          })
+          .map((t) => ({
+            id: t.id,
+            subject: t.subject || 'সাপোর্ট টিকিট',
+            createdByName: t.createdByName || 'ব্যবহারকারী',
+            unreadByAdmin: t.unreadByAdmin,
+          }));
+        setOpenTicketsList(openItems);
       },
-      () => setOpenTicketsCount(0),
+      () => setOpenTicketsList([]),
     );
     const unsubR = onSnapshot(
       query(collection(db, 'moderationReports'), limit(100)),
@@ -523,6 +561,17 @@ export function SuperAdminDashboardPage() {
       unsubR();
     };
   }, [isSuperAdmin, firebaseUser]);
+
+  // Update admin lastActiveAt heartbeat once per mount
+  useEffect(() => {
+    if (!isSuperAdmin || !firebaseUser?.email) return;
+    const emailLower = normalizeEmail(firebaseUser.email);
+    if (!emailLower) return;
+    void updateDoc(doc(db, 'superAdminEmails', emailLower), {
+      lastActiveAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    }).catch(() => {});
+  }, [isSuperAdmin, firebaseUser?.email]);
 
   // Non-admins receive a calm refusal screen below without redirecting or leaking portal UI.
 
@@ -856,7 +905,125 @@ export function SuperAdminDashboardPage() {
         },
       );
 
-      unsubs = [uClubs, uUsers, uMem, uPay, uBc, uAudit, uAdmins, uSessions];
+      const uPubPages = onSnapshot(
+        query(collection(db, 'publicClubPages'), limit(300)),
+        (snap) => {
+          const map: Record<
+            string,
+            {
+              clubId?: string;
+              slug?: string;
+              clubNameBn?: string;
+              clubNameEn?: string;
+              district?: string;
+              logoUrl?: string;
+              logoVersion?: number;
+              memberCount?: number;
+            }
+          > = {};
+          for (const d of snap.docs) {
+            const data = d.data() as {
+              clubId?: string;
+              slug?: string;
+              clubNameBn?: string;
+              clubNameEn?: string;
+              district?: string;
+              logoUrl?: string;
+              logoVersion?: number;
+              memberCount?: number;
+            };
+            const cleanSlug = (data.slug || d.id || '').trim().toLowerCase();
+            if (data.clubId) map[data.clubId] = data;
+            if (cleanSlug) map[`slug:${cleanSlug}`] = data;
+          }
+          setPublicClubPagesMap(map);
+        },
+        () => {},
+      );
+
+      const uClubSlugs = onSnapshot(
+        query(collection(db, 'clubSlugs'), limit(300)),
+        (snap) => {
+          const map: Record<string, ClubSlugRecord> = {};
+          for (const d of snap.docs) {
+            const data = d.data() as ClubSlugRecord;
+            const cleanSlug = (data.slug || d.id || '').trim().toLowerCase();
+            if (data.clubId) map[data.clubId] = data;
+            if (cleanSlug) map[`slug:${cleanSlug}`] = data;
+          }
+          setClubSlugsMap(map);
+        },
+        () => {},
+      );
+
+      const uOwnerProfile = onSnapshot(
+        doc(db, 'club', 'profile'),
+        (snap) => {
+          setOwnerProfileSnap(
+            snap.exists()
+              ? (snap.data() as { nameBn?: string; nameEn?: string; hasLogo?: boolean })
+              : null,
+          );
+        },
+        () => {},
+      );
+
+      const uOwnerLogo = onSnapshot(
+        doc(db, 'clubAssets', 'logo'),
+        (snap) => {
+          setOwnerLogoUrlState(
+            snap.exists() ? String((snap.data() as { dataUrl?: string }).dataUrl || '') : '',
+          );
+        },
+        () => {},
+      );
+
+      const uOwnerInfo = onSnapshot(
+        doc(db, 'publicClubInfo', 'main'),
+        (snap) => {
+          setOwnerInfoSnap(
+            snap.exists()
+              ? (snap.data() as {
+                  nameBn?: string;
+                  nameEn?: string;
+                  hasLogo?: boolean;
+                  logoDataUrl?: string;
+                })
+              : null,
+          );
+        },
+        () => {},
+      );
+
+      const uOwnerMembers = onSnapshot(
+        query(collection(db, 'members'), limit(500)),
+        (snap) => {
+          const count = computeActiveMemberCount(
+            snap.docs.map((d) => d.data() as { id?: string; status?: string; email?: string }),
+          );
+          setClubActiveMemberCounts((prev) =>
+            prev[OWNER_CLUB_ID] === count ? prev : { ...prev, [OWNER_CLUB_ID]: count },
+          );
+        },
+        () => {},
+      );
+
+      unsubs = [
+        uClubs,
+        uUsers,
+        uMem,
+        uPay,
+        uBc,
+        uAudit,
+        uAdmins,
+        uSessions,
+        uPubPages,
+        uClubSlugs,
+        uOwnerProfile,
+        uOwnerLogo,
+        uOwnerInfo,
+        uOwnerMembers,
+      ];
 
       // Immediate parallel hydration so first paint never lingers on skeletons or empty zeros
       void fetchCollections(
@@ -871,6 +1038,216 @@ export function SuperAdminDashboardPage() {
       for (const u of unsubs) u();
     };
   }, [isSuperAdmin, firebaseUser, fetchCollections, refetchPlans]);
+
+  const tenantClubIdsKey = useMemo(
+    () =>
+      clubs
+        .filter((c) => c.id !== OWNER_CLUB_ID && !c.isOwnerClub && !c.archived)
+        .map((c) => c.id)
+        .sort()
+        .join(','),
+    [clubs],
+  );
+
+  // Fetch exact active member counts per tenant club from clubs/{clubId}/members
+  useEffect(() => {
+    if (!isSuperAdmin || !firebaseUser || !tenantClubIdsKey) return;
+    let active = true;
+    const ids = tenantClubIdsKey.split(',').filter(Boolean);
+    void Promise.all(
+      ids.map(async (id) => {
+        try {
+          const snap = await getDocs(query(collection(db, 'clubs', id, 'members'), limit(500)));
+          const count = computeActiveMemberCount(
+            snap.docs.map((d) => d.data() as { id?: string; status?: string; email?: string }),
+          );
+          return [id, count] as const;
+        } catch {
+          return null;
+        }
+      }),
+    ).then((results) => {
+      if (!active) return;
+      setClubActiveMemberCounts((prev) => {
+        let changed = false;
+        const next = { ...prev };
+        for (const r of results) {
+          if (r && next[r[0]] !== r[1]) {
+            next[r[0]] = r[1];
+            changed = true;
+          }
+        }
+        return changed ? next : prev;
+      });
+    });
+    return () => {
+      active = false;
+    };
+  }, [isSuperAdmin, firebaseUser, tenantClubIdsKey]);
+
+  const enrichedClubs = useMemo<ClubRecord[]>(() => {
+    return clubs.map((c) => {
+      const isOwner = c.id === OWNER_CLUB_ID || Boolean(c.isOwnerClub);
+      const cleanSlug = (c.slug || (isOwner ? OWNER_CLUB_SLUG : '')).trim().toLowerCase();
+      const pub =
+        publicClubPagesMap[c.id] ||
+        (cleanSlug ? publicClubPagesMap[`slug:${cleanSlug}`] : undefined);
+      const slugRec =
+        clubSlugsMap[c.id] ||
+        (cleanSlug ? clubSlugsMap[`slug:${cleanSlug}`] : undefined);
+
+      const resolvedNameBn = (
+        isOwner
+          ? ownerProfileSnap?.nameBn ||
+            pub?.clubNameBn ||
+            ownerInfoSnap?.nameBn ||
+            slugRec?.clubNameBn ||
+            c.nameBn ||
+            ''
+          : pub?.clubNameBn || slugRec?.clubNameBn || c.nameBn || ''
+      ).trim();
+
+      const resolvedNameEn = (
+        isOwner
+          ? ownerProfileSnap?.nameEn ||
+            pub?.clubNameEn ||
+            ownerInfoSnap?.nameEn ||
+            slugRec?.clubNameEn ||
+            c.nameEn ||
+            ''
+          : pub?.clubNameEn || slugRec?.clubNameEn || c.nameEn || ''
+      ).trim();
+
+      const resolvedDistrict = (pub?.district || slugRec?.district || c.district || '').trim();
+
+      let resolvedLogo = '';
+      if (isOwner) {
+        if (ownerProfileSnap?.hasLogo !== false && ownerLogoUrlState) {
+          resolvedLogo = ownerLogoUrlState;
+        } else {
+          resolvedLogo = resolvePublicPageLogo({
+            pubData: pub,
+            infoData: ownerInfoSnap,
+            slugData: slugRec,
+          });
+        }
+        if (!resolvedLogo && c.hasLogo !== false && c.logoDataUrl) {
+          resolvedLogo = c.logoDataUrl;
+        }
+      } else {
+        resolvedLogo = resolvePublicPageLogo({
+          pubData: pub,
+          slugData: slugRec,
+        });
+        if (!resolvedLogo && c.hasLogo !== false && c.logoDataUrl) {
+          resolvedLogo = c.logoDataUrl;
+        }
+      }
+
+      const liveCount = clubActiveMemberCounts[c.id];
+      const resolvedMemberCount =
+        typeof liveCount === 'number'
+          ? liveCount
+          : typeof pub?.memberCount === 'number' && Number.isFinite(pub.memberCount)
+            ? pub.memberCount
+            : typeof slugRec?.memberCount === 'number' && Number.isFinite(slugRec.memberCount)
+              ? slugRec.memberCount
+              : Number(c.memberCount || 0);
+
+      return {
+        ...c,
+        nameBn: resolvedNameBn || c.nameBn,
+        nameEn: resolvedNameEn || c.nameEn,
+        district: resolvedDistrict || c.district,
+        hasLogo: Boolean(resolvedLogo),
+        logoDataUrl: resolvedLogo,
+        memberCount: resolvedMemberCount,
+      };
+    });
+  }, [
+    clubs,
+    publicClubPagesMap,
+    clubSlugsMap,
+    ownerProfileSnap,
+    ownerLogoUrlState,
+    ownerInfoSnap,
+    clubActiveMemberCounts,
+  ]);
+
+  // Guarded auto-heal: keep clubs/{id}, clubSlugs/{slug}, and publicClubPages/{slug} aligned in Firestore
+  useEffect(() => {
+    if (!isSuperAdmin || !firebaseUser || enrichedClubs.length === 0) return;
+    const rawById = new Map(clubs.map((c) => [c.id, c]));
+    const diffs = enrichedClubs.filter((ec) => {
+      const raw = rawById.get(ec.id);
+      if (!raw) return false;
+      const logoFits = !ec.logoDataUrl || ec.logoDataUrl.length <= 260000;
+      return (
+        ec.nameBn !== raw.nameBn ||
+        ec.nameEn !== raw.nameEn ||
+        ec.memberCount !== Number(raw.memberCount || 0) ||
+        (logoFits &&
+          (Boolean(ec.hasLogo) !== Boolean(raw.hasLogo && raw.logoDataUrl) ||
+            (ec.logoDataUrl || '') !== (raw.logoDataUrl || '')))
+      );
+    });
+    if (diffs.length === 0) return;
+    const sig = diffs
+      .map((d) => `${d.id}:${d.nameBn}:${d.nameEn}:${d.memberCount}:${d.logoDataUrl?.length || 0}`)
+      .join('|');
+    if (healedClubsSigRef.current === sig) return;
+    healedClubsSigRef.current = sig;
+
+    void Promise.all(
+      diffs.map(async (ec) => {
+        const clubPatch: Record<string, unknown> = {
+          nameBn: ec.nameBn,
+          nameEn: ec.nameEn,
+          memberCount: ec.memberCount,
+          updatedAt: serverTimestamp(),
+        };
+        if (!ec.logoDataUrl || ec.logoDataUrl.length <= 260000) {
+          clubPatch.hasLogo = Boolean(ec.logoDataUrl);
+          clubPatch.logoDataUrl = ec.logoDataUrl || '';
+        }
+        await updateDoc(doc(db, 'clubs', ec.id), clubPatch).catch(() => {});
+
+        const cleanSlug = (ec.slug || '').trim().toLowerCase();
+        if (cleanSlug) {
+          const slugPatch: Record<string, unknown> = {
+            clubNameBn: ec.nameBn,
+            clubNameEn: ec.nameEn,
+            memberCount: ec.memberCount,
+            updatedAt: serverTimestamp(),
+          };
+          if (!ec.logoDataUrl || ec.logoDataUrl.length <= 260000) {
+            slugPatch.hasLogo = Boolean(ec.logoDataUrl);
+            slugPatch.logoDataUrl = ec.logoDataUrl || '';
+          }
+          await setDoc(doc(db, 'clubSlugs', cleanSlug), slugPatch, { merge: true }).catch(() => {});
+
+          const pubRec =
+            publicClubPagesMap[ec.id] || publicClubPagesMap[`slug:${cleanSlug}`];
+          if (pubRec) {
+            const pubNeedsHeal =
+              (pubRec.clubNameBn || '').trim() !== ec.nameBn ||
+              (pubRec.clubNameEn || '').trim() !== ec.nameEn ||
+              Number(pubRec.memberCount ?? -1) !== ec.memberCount ||
+              ((ec.logoDataUrl || '') !== (pubRec.logoUrl || '') && Boolean(ec.logoDataUrl));
+            if (pubNeedsHeal) {
+              await updateDoc(doc(db, 'publicClubPages', cleanSlug), {
+                clubNameBn: ec.nameBn,
+                clubNameEn: ec.nameEn,
+                memberCount: ec.memberCount,
+                ...(ec.logoDataUrl ? { logoUrl: ec.logoDataUrl } : {}),
+                updatedAt: serverTimestamp(),
+              }).catch(() => {});
+            }
+          }
+        }
+      }),
+    );
+  }, [isSuperAdmin, firebaseUser, clubs, enrichedClubs, publicClubPagesMap]);
 
   // Refetch active tab's data whenever switching tabs so data is always fresh
   useEffect(() => {
@@ -1029,7 +1406,7 @@ export function SuperAdminDashboardPage() {
     let newInRange = 0;
     let totalMembers = 0;
     const expiringIn7: ClubRecord[] = [];
-    const nonArchivedClubs = clubs.filter((c) => !c.archived);
+    const nonArchivedClubs = enrichedClubs.filter((c) => !c.archived);
 
     for (const c of nonArchivedClubs) {
       const st = getEffectiveClubStatus(c);
@@ -1091,11 +1468,11 @@ export function SuperAdminDashboardPage() {
       recentClubs,
       recentUsers,
     };
-  }, [clubs, users, payments, dashboardRange]);
+  }, [enrichedClubs, users, payments, dashboardRange]);
 
   const planSubscribers = useMemo(() => {
     const map: Record<string, { total: number; active: number; trial: number }> = {};
-    for (const c of clubs) {
+    for (const c of enrichedClubs) {
       const pid = c.planId || 'standard';
       if (!map[pid]) map[pid] = { total: 0, active: 0, trial: 0 };
       map[pid].total += 1;
@@ -1104,29 +1481,7 @@ export function SuperAdminDashboardPage() {
       else if (st === 'trial') map[pid].trial += 1;
     }
     return map;
-  }, [clubs]);
-
-  const filteredUsers = useMemo(() => {
-    const q = userSearch.trim().toLowerCase();
-    const list = !q
-      ? users
-      : users.filter(
-          (u) =>
-            u.name.toLowerCase().includes(q) ||
-            u.email.toLowerCase().includes(q) ||
-            u.phone.toLowerCase().includes(q),
-        );
-    const dir = userSort.dir === 'asc' ? 1 : -1;
-    return [...list].sort((a, b) => {
-      if (userSort.key === 'email') return (a.email || '').localeCompare(b.email || '') * dir;
-      if (userSort.key === 'status') {
-        const sa = a.disabled ? 'বন্ধ' : a.status === 'approved' ? 'সক্রিয়' : a.status || '';
-        const sb = b.disabled ? 'বন্ধ' : b.status === 'approved' ? 'সক্রিয়' : b.status || '';
-        return sa.localeCompare(sb, 'bn') * dir;
-      }
-      return (a.name || '').localeCompare(b.name || '', 'bn') * dir;
-    });
-  }, [users, userSearch, userSort]);
+  }, [enrichedClubs]);
 
   const filteredAuditLogs = useMemo(() => {
     const q = auditSearch.trim().toLowerCase();
@@ -1184,7 +1539,7 @@ export function SuperAdminDashboardPage() {
 
   // Dynamic Broadcast Recipient List
   const matchingBroadcastClubs = useMemo(() => {
-    return clubs.filter((c) => {
+    return enrichedClubs.filter((c) => {
       const st = getEffectiveClubStatus(c);
       if (bcSegment === 'all') return true;
       if (bcSegment === 'trial') return st === 'trial';
@@ -1195,7 +1550,7 @@ export function SuperAdminDashboardPage() {
       if (bcSegment === 'plan') return c.planId === bcPlanId;
       return false;
     });
-  }, [clubs, bcSegment, bcPlanId]);
+  }, [enrichedClubs, bcSegment, bcPlanId]);
 
   const activeNavGroup = (() => {
     const map: Record<string, string> = {
@@ -1249,7 +1604,7 @@ export function SuperAdminDashboardPage() {
   // Real 6-bucket sparklines tailored per metric (distinct curves/bars from live records)
   const sparkData = useMemo(() => {
     const now = Date.now();
-    const earliestClub = clubs.reduce((min, c) => {
+    const earliestClub = enrichedClubs.reduce((min, c) => {
       const ms = c.createdAt?.toMillis?.() ?? 0;
       return ms > 0 && ms < min ? ms : min;
     }, now - 30 * 24 * 60 * 60 * 1000);
@@ -1260,7 +1615,7 @@ export function SuperAdminDashboardPage() {
 
     const bucketEnds = Array.from({ length: 6 }, (_, i) => startMs + (i + 1) * bucketMs);
     const clubSeries = bucketEnds.map((endMs) =>
-      clubs.filter((c) => {
+      enrichedClubs.filter((c) => {
         const ms = c.createdAt?.toMillis?.() ?? 0;
         return ms > 0 ? ms <= endMs : endMs >= now - 1000;
       }).length,
@@ -1270,7 +1625,7 @@ export function SuperAdminDashboardPage() {
     const userSeries = Array(6).fill(0);
     const revSeries = Array(6).fill(0);
 
-    for (const c of clubs) {
+    for (const c of enrichedClubs) {
       const st = getEffectiveClubStatus(c);
       if (st !== 'active' && st !== 'lifetime_free') continue;
       const ms = c.lastActiveAt?.toMillis?.() ?? c.createdAt?.toMillis?.() ?? 0;
@@ -1292,7 +1647,7 @@ export function SuperAdminDashboardPage() {
       revSeries[idx] += Number(p.amount || 0);
     }
     return { clubSeries, activeSeries, userSeries, revSeries };
-  }, [clubs, users, payments, dashboardRange]);
+  }, [enrichedClubs, users, payments, dashboardRange]);
 
   if (!authReady || !superAdminReady) {
     return <AdminPortalSkeleton />;
@@ -1571,111 +1926,6 @@ export function SuperAdminDashboardPage() {
     }
   };
 
-  const handleToggleUserDisabled = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!disableTarget || !firebaseUser) return;
-    if (disableTarget.uid === firebaseUser.uid) {
-      notify('error', 'নিজের অ্যাকাউন্ট বন্ধ করা যাবে না।');
-      return;
-    }
-    const nextDisabled = !disableTarget.disabled;
-    if (nextDisabled && !disableReason.trim()) {
-      notify('error', 'অ্যাকাউন্ট বন্ধ করতে অবশ্যই কারণ লিখুন।');
-      return;
-    }
-    const reason = disableReason.trim() || 'পুনরায় সক্রিয়';
-    try {
-      await updateDoc(doc(db, 'users', disableTarget.uid), {
-        disabled: nextDisabled,
-        disabledReason: nextDisabled ? reason : '',
-        updatedAt: serverTimestamp(),
-      });
-      await writeAudit(
-        nextDisabled ? 'ব্যবহারকারী বন্ধ' : 'ব্যবহারকারী সক্রিয়',
-        'user',
-        disableTarget.uid,
-        disableTarget.email || disableTarget.name,
-        reason,
-      );
-      setDisableTarget(null);
-      setDisableReason('');
-      notify('success', nextDisabled ? 'ব্যবহারকারী বন্ধ করা হয়েছে।' : 'ব্যবহারকারী পুনরায় সক্রিয় হয়েছে।');
-    } catch {
-      notify('error', 'ব্যবহারকারীর অবস্থা পরিবর্তন করা যায়নি।');
-    }
-  };
-
-  const handleAddAdminEmail = async (e: FormEvent) => {
-    e.preventDefault();
-    const cleanEmail = normalizeEmail(newAdminEmail);
-    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-      notify('error', 'সঠিক ইমেইল ঠিকানা লিখুন।');
-      return;
-    }
-    const alreadyExists = adminEmails.find((a) => a.email === cleanEmail);
-    if (alreadyExists) {
-      notify(
-        'error',
-        alreadyExists.isOwner
-          ? 'প্রথম সুপার অ্যাডমিনের ইমেইল ইতিমধ্যেই স্থায়ীভাবে যুক্ত রয়েছে।'
-          : 'এই ইমেইলটি ইতিমধ্যেই সুপার অ্যাডমিন তালিকায় যুক্ত আছে।',
-      );
-      return;
-    }
-    try {
-      const actorEmail = normalizeEmail(firebaseUser?.email || '');
-      await setDoc(doc(db, 'superAdminEmails', cleanEmail), {
-        email: cleanEmail,
-        name: newAdminName.trim().slice(0, 80) || 'স্টাফ অ্যাডমিন',
-        active: true,
-        isOwner: false,
-        addedBy: actorEmail || firebaseUser?.uid || 'admin',
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-      await writeAudit('সুপার অ্যাডমিন স্টাফ যোগ', 'admin', cleanEmail, cleanEmail, newAdminName.trim() || 'নতুন স্টাফ');
-      setNewAdminEmail('');
-      setNewAdminName('');
-      notify('success', `${cleanEmail} সুপার অ্যাডমিন তালিকায় যুক্ত হয়েছে।`);
-    } catch {
-      notify('error', 'স্টাফ যোগ করা যায়নি।');
-    }
-  };
-
-  const handleToggleAdminEmail = async (entry: SuperAdminEmailEntry) => {
-    const myEmail = normalizeEmail(firebaseUser?.email || '');
-    if (entry.isOwner) {
-      notify('error', 'প্রথম সুপার অ্যাডমিনের অনুমতি পরিবর্তন করা যাবে না।');
-      return;
-    }
-    if (entry.email === myEmail) {
-      notify('error', 'নিজের সুপার অ্যাডমিন অনুমতি নিজে পরিবর্তন করা যাবে না।');
-      return;
-    }
-    const activeCount = adminEmails.filter((a) => a.active).length;
-    if (entry.active && activeCount <= 1) {
-      notify('error', 'সর্বশেষ সক্রিয় সুপার অ্যাডমিনকে স্থগিত করা যাবে না।');
-      return;
-    }
-    const nextActive = !entry.active;
-    try {
-      await updateDoc(doc(db, 'superAdminEmails', entry.email), {
-        active: nextActive,
-        updatedAt: serverTimestamp(),
-      });
-      await writeAudit(
-        nextActive ? 'স্টাফ অ্যাডমিন সক্রিয়' : 'স্টাফ অ্যাডমিন স্থগিত',
-        'admin',
-        entry.email,
-        entry.email,
-        nextActive ? 'পুনরায় সক্রিয়' : 'অনুমতি বন্ধ',
-      );
-      notify('success', nextActive ? 'স্টাফ সক্রিয় হয়েছে।' : 'স্টাফ স্থগিত হয়েছে।');
-    } catch {
-      notify('error', 'স্টাফ অবস্থা পরিবর্তন করা যায়নি।');
-    }
-  };
-
   const handleRevokeSession = async (session: SuperAdminSession) => {
     if (!firebaseUser) return;
     try {
@@ -1911,7 +2161,7 @@ export function SuperAdminDashboardPage() {
     notify('success', `${toBanglaDigits(filteredAuditLogs.length)}টি অডিট লগ CSV ডাউনলোড হয়েছে।`);
   };
 
-  const navItems: Array<{
+  const allNavItems: Array<{
     id: AdminTab;
     label: string;
     icon: typeof LayoutDashboard;
@@ -1936,11 +2186,45 @@ export function SuperAdminDashboardPage() {
     { id: 'platform-settings', label: 'সেটিংস', icon: Sliders, group: 'সিস্টেম' },
   ];
 
-  const groups = ['ওভারভিউ', 'ক্লাব', 'ব্যবহারকারী', 'টাকা', 'কন্টেন্ট', 'সিস্টেম'];
-  const activeNavItem = navItems.find((i) => i.id === tab) || navItems[0];
+  const allowedTabsForRole = PLATFORM_ADMIN_ROLE_META[adminRole].allowedTabs;
+  const isTabAllowed = (id: AdminTab) =>
+    allowedTabsForRole.includes('*') || allowedTabsForRole.includes(id);
 
-  const actionableNotifs = [
-    metrics.pendingPayments > 0
+  const navItems = allNavItems.filter((item) => isTabAllowed(item.id));
+  const groups = ['ওভারভিউ', 'ক্লাব', 'ব্যবহারকারী', 'টাকা', 'কন্টেন্ট', 'সিস্টেম'].filter((g) =>
+    navItems.some((i) => i.group === g),
+  );
+  const activeNavItem = navItems.find((i) => i.id === tab) || navItems[0] || allNavItems[0];
+
+  useEffect(() => {
+    if (!isSuperAdmin || !superAdminReady) return;
+    const allowed = PLATFORM_ADMIN_ROLE_META[adminRole].allowedTabs;
+    if (!allowed.includes('*') && !allowed.includes(tab)) {
+      const fallback = (allowed[0] as AdminTab) || 'dashboard';
+      setTab(fallback);
+    }
+  }, [adminRole, isSuperAdmin, superAdminReady, tab]);
+
+  const actionableNotifs: Array<{
+    key: string;
+    label: string;
+    count?: number;
+    tab: AdminTab;
+    ticketId?: string;
+    tone: string;
+    time: string;
+  }> = [
+    ...openTicketsList.slice(0, 5).map((t) => ({
+      key: `tkt-item-${t.id}`,
+      label: t.subject,
+      tab: 'support' as AdminTab,
+      ticketId: t.id,
+      tone: t.unreadByAdmin
+        ? 'text-rose-700 dark:text-rose-300'
+        : 'text-[#059669] dark:text-emerald-300',
+      time: `টিকিট · ${t.createdByName}`,
+    })),
+    metrics.pendingPayments > 0 && isTabAllowed('payments')
       ? {
           key: `pay-${metrics.pendingPayments}`,
           label: 'অপেক্ষমাণ পেমেন্ট যাচাই',
@@ -1950,7 +2234,7 @@ export function SuperAdminDashboardPage() {
           time: 'এখন করণীয়',
         }
       : null,
-    metrics.expiringIn7.length > 0
+    metrics.expiringIn7.length > 0 && isTabAllowed('churn')
       ? {
           key: `exp-${metrics.expiringIn7.length}`,
           label: '৭ দিনে মেয়াদ শেষ হচ্ছে',
@@ -1960,17 +2244,7 @@ export function SuperAdminDashboardPage() {
           time: '৭ দিনের মধ্যে',
         }
       : null,
-    openTicketsCount > 0
-      ? {
-          key: `tkt-${openTicketsCount}`,
-          label: 'খোলা সাপোর্ট টিকিট',
-          count: openTicketsCount,
-          tab: 'support' as AdminTab,
-          tone: 'text-[#059669] dark:text-emerald-300',
-          time: 'এখন করণীয়',
-        }
-      : null,
-    pendingReportsCount > 0
+    pendingReportsCount > 0 && isTabAllowed('moderation')
       ? {
           key: `rep-${pendingReportsCount}`,
           label: 'মডারেশন অভিযোগ',
@@ -2010,12 +2284,6 @@ export function SuperAdminDashboardPage() {
     .slice(0, 2)
     .toUpperCase();
 
-  const toggleUserSort = (key: 'name' | 'email' | 'status') => {
-    setUserSort((prev) =>
-      prev.key === key ? { key, dir: prev.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'asc' },
-    );
-  };
-
   const togglePaymentSort = (key: 'date' | 'amount' | 'club') => {
     setPaymentSort((prev) =>
       prev.key === key ? { key, dir: prev.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: key === 'club' ? 'asc' : 'desc' },
@@ -2023,7 +2291,7 @@ export function SuperAdminDashboardPage() {
   };
 
   const handleBulkSuspendSelectedClubs = async () => {
-    const targets = clubs.filter((c) => selectedClubIds.includes(c.id) && !c.isOwnerClub && !c.suspended);
+    const targets = enrichedClubs.filter((c) => selectedClubIds.includes(c.id) && !c.isOwnerClub && !c.suspended);
     if (targets.length === 0) {
       setBulkSuspendOpen(false);
       notify('error', 'স্থগিত করার মতো কোনো ক্লাব নির্বাচিত নেই।');
@@ -2380,6 +2648,7 @@ export function SuperAdminDashboardPage() {
                           type="button"
                           onClick={() => {
                             markSingleNotifRead(n.key);
+                            if (n.ticketId) setSelectedTicketId(n.ticketId);
                             setTab(n.tab);
                             setNotifOpen(false);
                           }}
@@ -2394,11 +2663,13 @@ export function SuperAdminDashboardPage() {
                               )}
                               {n.label}
                             </p>
-                            <p className="mt-0.5 text-[10.5px] text-[#47635A] dark:text-slate-400">{n.time}</p>
+                            <p className="mt-0.5 truncate text-[10.5px] text-[#47635A] dark:text-slate-400">{n.time}</p>
                           </div>
-                          <span className={`shrink-0 font-bold tabular-nums ${n.tone}`}>
-                            {toBanglaDigits(n.count)}
-                          </span>
+                          {typeof n.count === 'number' && (
+                            <span className={`shrink-0 font-bold tabular-nums ${n.tone}`}>
+                              {toBanglaDigits(n.count)}
+                            </span>
+                          )}
                         </button>
                       );
                     })}
@@ -2627,11 +2898,42 @@ export function SuperAdminDashboardPage() {
           </div>
         )}
 
+        {/* Read-Only View-As User Banner */}
+        {viewAsUser && (
+          <div className="sticky top-[68px] z-20 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-400/80 bg-amber-100/95 px-4 py-2.5 text-xs font-bold text-amber-950 shadow-sm backdrop-blur-sm dark:border-amber-400/40 dark:bg-amber-500/20 dark:text-amber-100">
+            <span className="inline-flex min-w-0 items-center gap-2">
+              <Eye className="h-4 w-4 shrink-0" />
+              <span className="truncate">
+                আপনি {viewAsUser.name || maskEmail(viewAsUser.email)} হিসেবে দেখছেন
+              </span>
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                const target = viewAsUser;
+                setViewAsUser(null);
+                void writeAudit(
+                  'ব্যবহারকারী প্রিভিউ বন্ধ',
+                  'user',
+                  target.uid,
+                  target.name || maskEmail(target.email),
+                  'রিড-অনলি প্রিভিউ থেকে বেরিয়েছেন',
+                );
+                notify('success', 'স্বাভাবিক অ্যাডমিন ভিউতে ফিরে এসেছেন।');
+              }}
+              className="inline-flex min-h-[32px] shrink-0 items-center gap-1 rounded-xl bg-amber-900 px-3 text-[11px] font-bold text-white hover:bg-amber-950 dark:bg-amber-300 dark:text-amber-950"
+            >
+              <X className="h-3.5 w-3.5" />
+              <span>বেরিয়ে আসুন</span>
+            </button>
+          </div>
+        )}
+
         {/* Super Admin Exclusive Read-Only Club & Role Preview */}
         {impersonatingClub && (
           <SuperAdminClubRolePreview
-            club={impersonatingClub}
-            clubs={clubs}
+            club={enrichedClubs.find((c) => c.id === impersonatingClub.id) || impersonatingClub}
+            clubs={enrichedClubs}
             previewRole={previewRole}
             onChangeClub={(nextClub) => setImpersonatingClub(nextClub)}
             onChangeRole={(nextRole) => setPreviewRole(nextRole)}
@@ -2736,7 +3038,7 @@ export function SuperAdminDashboardPage() {
 
             {/* Growth & Revenue Trend Charts */}
             <SuperAdminCharts
-              clubs={clubs}
+              clubs={enrichedClubs}
               users={users}
               payments={payments}
               dateRange={dashboardRange}
@@ -2781,7 +3083,7 @@ export function SuperAdminDashboardPage() {
                     <span>আজকের কাজ</span>
                   </h2>
                   <span className="rounded-full bg-[#F3F7F5] px-2.5 py-0.5 text-[11px] font-bold text-[#47635A] tabular-nums dark:bg-white/[0.06] dark:text-slate-300">
-                    মোট {toBanglaDigits(actionableNotifs.reduce((s, n) => s + n.count, 0))} টি
+                    মোট {toBanglaDigits(actionableNotifs.reduce((s, n) => s + (n.count ?? 1), 0))} টি
                   </span>
                 </div>
                 <div className="divide-y divide-[#10231C]/8 dark:divide-white/8">
@@ -2878,9 +3180,17 @@ export function SuperAdminDashboardPage() {
                           className="flex w-full items-center justify-between gap-2.5 rounded-xl px-1.5 py-2.5 text-left text-xs transition hover:bg-[#F6FAF8] dark:hover:bg-white/[0.04]"
                         >
                           <div className="flex min-w-0 items-center gap-2.5">
-                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-xs font-bold text-[#065F46] dark:bg-emerald-500/15 dark:text-emerald-300">
-                              {(c.nameBn || 'ক').slice(0, 1)}
-                            </span>
+                            {c.logoDataUrl ? (
+                              <img
+                                src={c.logoDataUrl}
+                                alt={c.nameBn}
+                                className="h-8 w-8 shrink-0 rounded-lg border border-[#10231C]/10 object-cover"
+                              />
+                            ) : (
+                              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-xs font-bold text-[#065F46] dark:bg-emerald-500/15 dark:text-emerald-300">
+                                {(c.nameBn || 'ক').slice(0, 1)}
+                              </span>
+                            )}
                             <div className="min-w-0">
                               <p className="truncate font-bold text-[#10231C] dark:text-white">{c.nameBn}</p>
                               <p className="truncate text-[#47635A] dark:text-slate-400">
@@ -2952,7 +3262,7 @@ export function SuperAdminDashboardPage() {
         {/* 2. CLUBS TAB (Rebuilt All Clubs + Full Detail View + Recycle Bin) */}
         {tab === 'clubs' && (
           <AdminAllClubsSection
-            clubs={clubs}
+            clubs={enrichedClubs}
             memberships={memberships}
             payments={payments}
             plans={plans}
@@ -2960,7 +3270,11 @@ export function SuperAdminDashboardPage() {
             adminName={profile?.name || firebaseUser?.displayName || 'সুপার অ্যাডমিন'}
             initialDistrictFilter={clubDistrictFilter}
             onClearInitialDistrict={() => setClubDistrictFilter('')}
-            selectedClub={selectedClub}
+            selectedClub={
+              selectedClub
+                ? enrichedClubs.find((c) => c.id === selectedClub.id) || selectedClub
+                : null
+            }
             onSelectClub={setSelectedClub}
             onImpersonate={(club) => {
               setPreviewRole(ClubRole.PRESIDENT);
@@ -2983,366 +3297,38 @@ export function SuperAdminDashboardPage() {
           />
         )}
 
-        {/* 3. USERS, STAFF ALLOWLIST & AUDIT TAB */}
+        {/* 3. USERS & PLATFORM TEAM TAB */}
         {tab === 'users' && (
-          <div className="space-y-4">
-            {/* Super Admin Allowlist Team */}
-            <AdminCard className="space-y-3 p-5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h2 className="flex items-center gap-2 text-base font-bold text-[#072B22] dark:text-white">
-                    <ShieldCheck className="h-4.5 w-4.5 text-[#059669] dark:text-emerald-400" />
-                    <span>সুপার অ্যাডমিন টিম (অনুমোদিত তালিকা)</span>
-                  </h2>
-                  <p className="text-xs text-[#47635A] dark:text-slate-300/80">
-                    শুধু এই তালিকার যাচাইকৃত ইমেইলগুলো /admin-login দিয়ে প্রবেশ করতে পারবে। মালিকের অ্যাকাউন্ট ও শেষ সক্রিয় অ্যাডমিন সুরক্ষিত।
-                  </p>
-                </div>
-              </div>
-
-              <form onSubmit={handleAddAdminEmail} className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                <input
-                  type="email"
-                  value={newAdminEmail}
-                  onChange={(e) => setNewAdminEmail(e.target.value)}
-                  placeholder="স্টাফ ইমেইল (Gmail)"
-                  className={`${ADMIN_INPUT_CLS} !text-xs`}
-                />
-                <input
-                  type="text"
-                  value={newAdminName}
-                  onChange={(e) => setNewAdminName(e.target.value)}
-                  placeholder="স্টাফের নাম"
-                  className={`${ADMIN_INPUT_CLS} !text-xs`}
-                />
-                <button
-                  type="submit"
-                  className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#059669] to-[#047857] px-4 text-xs font-bold text-white hover:from-[#047857] hover:to-[#065F46]"
-                >
-                  <UserPlus className="h-4 w-4" /> স্টাফ যোগ করুন
-                </button>
-              </form>
-
-              {loading.admins ? (
-                <SkeletonCards count={2} />
-              ) : (
-                <div className="space-y-2">
-                  {(() => {
-                    const activeAdminsCount = adminEmails.filter((item) => item.active).length;
-                    return adminEmails.map((a) => {
-                      const isSelf = normalizeEmail(firebaseUser?.email || '') === a.email;
-                      if (a.isOwner) {
-                        return (
-                          <div
-                            key={a.email}
-                            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/80 p-3 text-xs dark:border-emerald-400/30 dark:bg-emerald-500/12"
-                          >
-                            <div>
-                              <p className="font-bold text-[#064E3B] dark:text-emerald-200">{maskEmail(a.email)}</p>
-                              <p className="text-[#47635A] dark:text-slate-300/80">
-                                {a.name || 'প্রথম সুপার অ্যাডমিন'} · প্রথম সুপার অ্যাডমিন (স্থায়ী ও সুরক্ষিত)
-                              </p>
-                            </div>
-                            <span className="rounded-full bg-[#065F46] px-2.5 py-0.5 text-[11px] font-bold text-white dark:bg-emerald-500 dark:text-[#052019]">
-                              মালিক
-                            </span>
-                          </div>
-                        );
-                      }
-                      const isLastActive = a.active && activeAdminsCount <= 1;
-                      return (
-                        <div
-                          key={a.email}
-                          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#10231C]/8 bg-[#F6FAF8] p-3 text-xs dark:border-white/8 dark:bg-white/[0.04]"
-                        >
-                          <div>
-                            <p className="font-bold text-[#10231C] dark:text-white">{a.email}</p>
-                            <p className="text-[#47635A] dark:text-slate-400">
-                              {a.name} · যোগ করেছেন: {a.addedBy.includes('@') ? maskEmail(a.addedBy) : 'প্রথম অ্যাডমিন'}
-                            </p>
-                          </div>
-                          <button
-                            type="button"
-                            disabled={isSelf || isLastActive}
-                            onClick={() => void handleToggleAdminEmail(a)}
-                            className={`min-h-[34px] rounded-xl px-3 text-[11px] font-bold disabled:opacity-50 ${
-                              a.active
-                                ? 'bg-rose-50 text-rose-700 hover:bg-rose-100 dark:bg-rose-500/15 dark:text-rose-200'
-                                : 'bg-emerald-50 text-[#065F46] hover:bg-emerald-100 dark:bg-emerald-500/15 dark:text-emerald-300'
-                            }`}
-                          >
-                            {a.active ? 'স্থগিত করুন' : 'সক্রিয় করুন'}
-                          </button>
-                        </div>
-                      );
-                    });
-                  })()}
-                </div>
-              )}
-            </AdminCard>
-
-            {/* Platform Users */}
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-base font-bold text-[#072B22] dark:text-white">
-                প্ল্যাটফর্ম ব্যবহারকারী ({loading.users ? '…' : toBanglaDigits(filteredUsers.length)})
-              </h2>
-              <input
-                type="text"
-                value={userSearch}
-                onChange={(e) => {
-                  setUserSearch(e.target.value);
-                  setUsersVisibleCount(25);
-                }}
-                placeholder="নাম, ইমেইল বা ফোন খুঁজুন"
-                className={`${ADMIN_INPUT_CLS} !text-xs sm:w-64`}
-              />
-            </div>
-
-            {loading.users ? (
-              <SkeletonCards count={4} />
-            ) : (
-              <>
-                <div className={`${ADMIN_CARD_CLS} hidden overflow-x-auto p-2 sm:p-3 md:block`}>
-                  <table className="w-full min-w-[680px] text-left text-xs">
-                    <thead className="border-b border-[#10231C]/10 text-[#47635A] dark:border-white/10 dark:text-slate-300">
-                      <tr>
-                        <th className="p-2.5">
-                          <button type="button" onClick={() => toggleUserSort('name')} className="inline-flex items-center gap-1 hover:text-[#065F46] dark:hover:text-emerald-300">
-                            নাম <ArrowUpDown className="h-3 w-3 opacity-60" />
-                          </button>
-                        </th>
-                        <th className="p-2.5">
-                          <button type="button" onClick={() => toggleUserSort('email')} className="inline-flex items-center gap-1 hover:text-[#065F46] dark:hover:text-emerald-300">
-                            ইমেইল <ArrowUpDown className="h-3 w-3 opacity-60" />
-                          </button>
-                        </th>
-                        <th className="p-2.5">ক্লাব ও ভূমিকা</th>
-                        <th className="p-2.5">
-                          <button type="button" onClick={() => toggleUserSort('status')} className="inline-flex items-center gap-1 hover:text-[#065F46] dark:hover:text-emerald-300">
-                            অবস্থা <ArrowUpDown className="h-3 w-3 opacity-60" />
-                          </button>
-                        </th>
-                        <th className="p-2.5 text-right">পদক্ষেপ</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[#10231C]/6 dark:divide-white/6">
-                      {filteredUsers.length === 0 ? (
-                        <tr>
-                          <td colSpan={5} className="p-6 text-center text-[#47635A] dark:text-slate-400">
-                            কোনো ব্যবহারকারী পাওয়া যায়নি।
-                          </td>
-                        </tr>
-                      ) : (
-                        filteredUsers.slice(0, usersVisibleCount).map((u) => {
-                          const userMems = memberships.filter((m) => m.uid === u.uid && m.status === 'active');
-                          const roleTags: string[] = [];
-                          if (u.status === 'approved' && u.role) {
-                            roleTags.push(`মূল ক্লাব (${isClubRole(u.role) ? ROLE_META[u.role].label : u.role})`);
-                          }
-                          for (const m of userMems) {
-                            roleTags.push(`${m.clubNameBn} (${isClubRole(m.role) ? ROLE_META[m.role].label : m.role})`);
-                          }
-                          const isSelf = firebaseUser?.uid === u.uid;
-                          return (
-                            <tr key={u.uid} className="hover:bg-emerald-50/40 dark:hover:bg-white/[0.03]">
-                              <td className="p-2.5 font-semibold text-[#10231C] dark:text-white">{u.name || '—'}</td>
-                              <td className="p-2.5 text-[#47635A] dark:text-slate-300">{u.email}</td>
-                              <td className="p-2.5 text-[#47635A] dark:text-slate-400">
-                                {roleTags.length > 0 ? roleTags.join(', ') : '—'}
-                              </td>
-                              <td className="p-2.5">
-                                <span
-                                  className={`rounded-full px-2.5 py-0.5 font-semibold ${
-                                    u.disabled
-                                      ? 'bg-rose-100 text-rose-800 dark:bg-rose-500/20 dark:text-rose-200'
-                                      : 'bg-emerald-50 text-[#065F46] dark:bg-emerald-500/15 dark:text-emerald-300'
-                                  }`}
-                                >
-                                  {u.disabled ? 'বন্ধ' : u.status === 'approved' ? 'সক্রিয়' : u.status}
-                                </span>
-                              </td>
-                              <td className="p-2.5 text-right">
-                                {!isSelf && (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setDisableTarget(u);
-                                      setDisableReason('');
-                                    }}
-                                    className={`min-h-[32px] rounded-lg px-2.5 text-[11px] font-bold ${
-                                      u.disabled
-                                        ? 'bg-emerald-100 text-[#065F46] dark:bg-emerald-500/20 dark:text-emerald-300'
-                                        : 'bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-200'
-                                    }`}
-                                  >
-                                    {u.disabled ? 'সক্রিয় করুন' : 'বন্ধ করুন'}
-                                  </button>
-                                )}
-                              </td>
-                            </tr>
-                          );
-                        })
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-
-                {/* Mobile User Cards */}
-                <div className="grid grid-cols-1 gap-2.5 md:hidden">
-                  {filteredUsers.length === 0 ? (
-                    <AdminEmptyState icon={Users} title="কোনো ব্যবহারকারী পাওয়া যায়নি" />
-                  ) : (
-                    filteredUsers.slice(0, usersVisibleCount).map((u) => {
-                      const userMems = memberships.filter((m) => m.uid === u.uid && m.status === 'active');
-                      const roleTags: string[] = [];
-                      if (u.status === 'approved' && u.role) {
-                        roleTags.push(`মূল ক্লাব (${isClubRole(u.role) ? ROLE_META[u.role].label : u.role})`);
-                      }
-                      for (const m of userMems) {
-                        roleTags.push(`${m.clubNameBn} (${isClubRole(m.role) ? ROLE_META[m.role].label : m.role})`);
-                      }
-                      const isSelf = firebaseUser?.uid === u.uid;
-                      return (
-                        <article key={u.uid} className={`${ADMIN_CARD_CLS} space-y-2 p-3.5 text-xs`}>
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="min-w-0">
-                              <p className="truncate font-bold text-[#10231C] dark:text-white">{u.name || '—'}</p>
-                              <p className="truncate text-[11px] text-[#47635A] dark:text-slate-400">{u.email}</p>
-                            </div>
-                            <span
-                              className={`shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-bold ${
-                                u.disabled
-                                  ? 'bg-rose-100 text-rose-800 dark:bg-rose-500/20 dark:text-rose-200'
-                                  : 'bg-emerald-50 text-[#065F46] dark:bg-emerald-500/15 dark:text-emerald-300'
-                              }`}
-                            >
-                              {u.disabled ? 'বন্ধ' : u.status === 'approved' ? 'সক্রিয়' : u.status}
-                            </span>
-                          </div>
-                          {roleTags.length > 0 && (
-                            <p className="text-[11px] text-[#47635A] dark:text-slate-400">{roleTags.join(', ')}</p>
-                          )}
-                          {!isSelf && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setDisableTarget(u);
-                                setDisableReason('');
-                              }}
-                              className={`min-h-[34px] w-full rounded-xl text-[11px] font-bold ${
-                                u.disabled
-                                  ? 'bg-emerald-100 text-[#065F46] dark:bg-emerald-500/20 dark:text-emerald-300'
-                                  : 'bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-200'
-                              }`}
-                            >
-                              {u.disabled ? 'সক্রিয় করুন' : 'বন্ধ করুন'}
-                            </button>
-                          )}
-                        </article>
-                      );
-                    })
-                  )}
-                </div>
-
-                {filteredUsers.length > usersVisibleCount && (
-                  <div className="flex justify-center">
-                    <button
-                      type="button"
-                      onClick={() => setUsersVisibleCount((n) => n + 25)}
-                      className="min-h-[38px] rounded-xl border border-[#10231C]/12 bg-white px-4 text-xs font-bold text-[#065F46] hover:bg-emerald-50 dark:border-white/12 dark:bg-white/[0.05] dark:text-emerald-300"
-                    >
-                      আরও দেখুন ({toBanglaDigits(filteredUsers.length - usersVisibleCount)})
-                    </button>
-                  </div>
-                )}
-              </>
-            )}
-
-            {/* Searchable, Filterable & Exportable Audit Log */}
-            <AdminCard className="space-y-3 p-4 sm:p-5">
-              <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-                <h2 className="text-sm font-bold text-[#072B22] dark:text-white">
-                  সুপার অ্যাডমিন অডিট লগ ({loading.auditLogs ? '…' : toBanglaDigits(filteredAuditLogs.length)})
-                </h2>
-                <div className="flex flex-wrap items-center gap-2">
-                  <div className="relative min-w-0 flex-1 sm:w-60 sm:flex-initial">
-                    <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#47635A] dark:text-slate-400" />
-                    <input
-                      type="text"
-                      value={auditSearch}
-                      onChange={(e) => setAuditSearch(e.target.value)}
-                      placeholder="অ্যাকশন, অ্যাডমিন বা লক্ষ্য খুঁজুন"
-                      className={`${ADMIN_INPUT_CLS} !min-h-[38px] !pl-8 !text-xs`}
-                    />
-                  </div>
-                  <select
-                    value={auditFilter}
-                    onChange={(e) => setAuditFilter(e.target.value as AuditFilterType)}
-                    className={`${ADMIN_INPUT_CLS} !min-h-[38px] !w-auto !text-xs font-semibold`}
-                  >
-                    {(Object.keys(AUDIT_CATEGORY_BN) as AuditFilterType[]).map((key) => (
-                      <option key={key} value={key}>
-                        {AUDIT_CATEGORY_BN[key]}
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    type="button"
-                    onClick={handleExportAuditCsv}
-                    disabled={loading.auditLogs || filteredAuditLogs.length === 0}
-                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#10231C]/15 bg-white px-3 text-xs font-bold text-[#065F46] hover:bg-emerald-50 disabled:opacity-50 dark:border-white/12 dark:bg-white/[0.05] dark:text-emerald-300 dark:hover:bg-white/[0.1]"
-                  >
-                    <Download className="h-3.5 w-3.5" />
-                    <span>অডিট CSV</span>
-                  </button>
-                </div>
-              </div>
-
-              {loading.auditLogs ? (
-                <SkeletonCards count={3} />
-              ) : filteredAuditLogs.length === 0 ? (
-                <AdminEmptyState
-                  icon={FileText}
-                  title="কোনো অডিট লগ পাওয়া যায়নি"
-                  action={
-                    auditSearch || auditFilter !== 'all' ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setAuditSearch('');
-                          setAuditFilter('all');
-                        }}
-                        className="text-xs font-bold text-[#059669] hover:underline dark:text-emerald-400"
-                      >
-                        ফিল্টার রিসেট করুন
-                      </button>
-                    ) : undefined
-                  }
-                />
-              ) : (
-                <div className="space-y-2">
-                  {filteredAuditLogs.slice(0, 60).map((log) => (
-                    <div
-                      key={log.id}
-                      className="rounded-xl border border-[#10231C]/8 bg-[#F6FAF8] p-3 text-xs dark:border-white/8 dark:bg-white/[0.03]"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-1">
-                        <span className="font-bold text-[#10231C] dark:text-white">
-                          {log.action} · {log.targetName}
-                        </span>
-                        <span className="text-[11px] text-[#47635A] tabular-nums dark:text-slate-400">
-                          {AUDIT_CATEGORY_BN[log.targetType] || log.targetType} · {formatBnDateTime(log.createdAt)}
-                        </span>
-                      </div>
-                      <p className="mt-0.5 text-[#47635A] dark:text-slate-400">
-                        করেছেন: {log.adminEmail || log.adminName} · বিবরণ: {log.reason || '—'}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </AdminCard>
-          </div>
+          <AdminUsersTeamSection
+            currentUid={firebaseUser?.uid || ''}
+            currentEmail={firebaseUser?.email || ''}
+            callerRole={adminRole}
+            adminEmails={adminEmails}
+            users={users}
+            clubs={enrichedClubs}
+            memberships={memberships}
+            payments={payments}
+            auditLogs={auditLogs}
+            loadingAdmins={loading.admins}
+            loadingUsers={loading.users}
+            readOnlyViewAs={Boolean(viewAsUser)}
+            onWriteAudit={writeAudit}
+            onSendSelfVerification={async () => {
+              await sendVerificationEmail();
+            }}
+            onViewAsUser={(targetUser) => {
+              setViewAsUser(targetUser);
+              void writeAudit(
+                'ব্যবহারকারী হিসেবে দেখা',
+                'user',
+                targetUser.uid,
+                targetUser.name || maskEmail(targetUser.email),
+                'রিড-অনলি প্রিভিউ শুরু',
+              );
+              notify('success', `আপনি এখন ${targetUser.name || maskEmail(targetUser.email)} হিসেবে রিড-অনলি দেখছেন।`);
+            }}
+            onToast={notify}
+          />
         )}
 
         {/* 4. PLANS TAB */}
@@ -3439,7 +3425,7 @@ export function SuperAdminDashboardPage() {
           <div className="space-y-4">
             <PaymentVerifyQueueSection
               payments={payments}
-              clubs={clubs}
+              clubs={enrichedClubs}
               adminUid={firebaseUser?.uid || ''}
               paymentMethods={platformSettings.paymentMethods}
               onOpenSettings={() => setTab('platform-settings')}
@@ -4300,7 +4286,7 @@ export function SuperAdminDashboardPage() {
             platformSettings={platformSettings}
             platformLogoUrl={platformLogoUrl}
             platformFaviconUrl={platformFaviconUrl}
-            clubs={clubs}
+            clubs={enrichedClubs}
             usersCount={users.length}
             adminUid={firebaseUser?.uid || ''}
             onUploadLogo={handleLogoUpload}
@@ -4315,7 +4301,7 @@ export function SuperAdminDashboardPage() {
         {/* Rebuilt Admin Tabs (Prompt 108) */}
         {tab === 'insights' && (
           <SuperAdminInsightsSection
-            clubs={clubs}
+            clubs={enrichedClubs}
             users={users}
             payments={payments}
             plans={plans}
@@ -4333,7 +4319,7 @@ export function SuperAdminDashboardPage() {
 
         {(tab === 'churn' || tab === 'operations') && (
           <ChurnQueueSection
-            clubs={clubs}
+            clubs={enrichedClubs}
             payments={payments}
             plans={plans}
             adminUid={firebaseUser?.uid || ''}
@@ -4360,14 +4346,20 @@ export function SuperAdminDashboardPage() {
         )}
 
         {tab === 'support' && (
-          <ModerationAndSupportSection
-            mode="support"
+          <AdminSupportInboxSection
+            currentUid={firebaseUser?.uid || ''}
+            currentEmail={firebaseUser?.email || ''}
+            currentName={profile?.name || firebaseUser?.displayName || 'অ্যাডমিন'}
+            adminEmails={adminEmails}
             supportContacts={{
               email: platformSettings.supportEmail,
               whatsapp: platformSettings.supportWhatsapp,
               mobile: platformSettings.supportMobile,
             }}
-            onOpenSettings={() => setTab('platform-settings')}
+            initialTicketId={selectedTicketId}
+            readOnlyViewAs={Boolean(viewAsUser)}
+            onClearInitialTicket={() => setSelectedTicketId(null)}
+            onOpenSettings={isTabAllowed('platform-settings') ? () => setTab('platform-settings') : undefined}
             onLogAudit={(action, targetId, targetName, reason) =>
               writeAudit(action, 'club', targetId, targetName, reason)
             }
@@ -4378,7 +4370,7 @@ export function SuperAdminDashboardPage() {
         {tab === 'moderation' && (
           <ModerationAndSupportSection
             mode="moderation"
-            clubs={clubs}
+            clubs={enrichedClubs}
             adminUid={firebaseUser?.uid || ''}
             adminName={profile?.name || firebaseUser?.displayName || 'সুপার অ্যাডমিন'}
             onRefreshClubs={() => void fetchCollections(['clubs'])}
@@ -4464,6 +4456,91 @@ export function SuperAdminDashboardPage() {
               onRevokeSession={handleRevokeSession}
               onRefreshSessions={() => void fetchCollections(['sessions', 'auditLogs'], true)}
             />
+
+            {/* Full Searchable, Filterable & Exportable Audit Log (single source of truth) */}
+            <AdminCard className="space-y-3 p-4 sm:p-5">
+              <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                <h2 className="text-sm font-bold text-[#072B22] dark:text-white">
+                  সুপার অ্যাডমিন অডিট লগ ({loading.auditLogs ? '…' : toBanglaDigits(filteredAuditLogs.length)})
+                </h2>
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="relative min-w-0 flex-1 sm:w-60 sm:flex-initial">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#47635A] dark:text-slate-400" />
+                    <input
+                      type="text"
+                      value={auditSearch}
+                      onChange={(e) => setAuditSearch(e.target.value)}
+                      placeholder="অ্যাকশন, অ্যাডমিন বা লক্ষ্য খুঁজুন"
+                      className={`${ADMIN_INPUT_CLS} !min-h-[38px] !pl-8 !text-xs`}
+                    />
+                  </div>
+                  <select
+                    value={auditFilter}
+                    onChange={(e) => setAuditFilter(e.target.value as AuditFilterType)}
+                    className={`${ADMIN_INPUT_CLS} !min-h-[38px] !w-auto !text-xs font-semibold`}
+                  >
+                    {(Object.keys(AUDIT_CATEGORY_BN) as AuditFilterType[]).map((key) => (
+                      <option key={key} value={key}>
+                        {AUDIT_CATEGORY_BN[key]}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={handleExportAuditCsv}
+                    disabled={loading.auditLogs || filteredAuditLogs.length === 0}
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#10231C]/15 bg-white px-3 text-xs font-bold text-[#065F46] hover:bg-emerald-50 disabled:opacity-50 dark:border-white/12 dark:bg-white/[0.05] dark:text-emerald-300 dark:hover:bg-white/[0.1]"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>অডিট CSV</span>
+                  </button>
+                </div>
+              </div>
+
+              {loading.auditLogs ? (
+                <SkeletonCards count={3} />
+              ) : filteredAuditLogs.length === 0 ? (
+                <AdminEmptyState
+                  icon={FileText}
+                  title="কোনো অডিট লগ পাওয়া যায়নি"
+                  action={
+                    auditSearch || auditFilter !== 'all' ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAuditSearch('');
+                          setAuditFilter('all');
+                        }}
+                        className="text-xs font-bold text-[#059669] hover:underline dark:text-emerald-400"
+                      >
+                        ফিল্টার রিসেট করুন
+                      </button>
+                    ) : undefined
+                  }
+                />
+              ) : (
+                <div className="space-y-2">
+                  {filteredAuditLogs.slice(0, 80).map((log) => (
+                    <div
+                      key={log.id}
+                      className="rounded-xl border border-[#10231C]/8 bg-[#F6FAF8] p-3 text-xs dark:border-white/8 dark:bg-white/[0.03]"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-1">
+                        <span className="font-bold text-[#10231C] dark:text-white">
+                          {log.action} · {log.targetName}
+                        </span>
+                        <span className="text-[11px] text-[#47635A] tabular-nums dark:text-slate-400">
+                          {AUDIT_CATEGORY_BN[log.targetType] || log.targetType} · {formatBnDateTime(log.createdAt)}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-[#47635A] dark:text-slate-400">
+                        করেছেন: {log.adminEmail || log.adminName} · বিবরণ: {log.reason || '—'}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </AdminCard>
           </div>
         )}
       </main>
@@ -4528,44 +4605,6 @@ export function SuperAdminDashboardPage() {
       )}
 
       {/* Legacy Club 360 modal replaced by full-page detail view inside AdminAllClubsSection */}
-
-      {/* User Disable/Enable Modal */}
-      {disableTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm">
-          <form onSubmit={handleToggleUserDisabled} className="w-full max-w-md space-y-3 rounded-3xl border border-[#10231C]/10 bg-white p-5 shadow-2xl dark:border-white/12 dark:bg-[#0B1722]">
-            <h2 className="text-lg font-bold text-[#064E3B] dark:text-white">
-              {disableTarget.disabled ? 'ব্যবহারকারী পুনরায় সক্রিয় করুন' : 'ব্যবহারকারী বন্ধ করুন'}
-            </h2>
-            <p className="text-xs text-[#47635A] dark:text-slate-300">
-              <strong className="text-[#10231C] dark:text-white">{disableTarget.name}</strong> ({disableTarget.email})
-            </p>
-            <input
-              type="text"
-              value={disableReason}
-              onChange={(e) => setDisableReason(e.target.value)}
-              placeholder={disableTarget.disabled ? 'কারণ (ঐচ্ছিক)' : 'বন্ধের কারণ লিখুন (বাধ্যতামূলক)'}
-              className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-white px-3 text-xs text-[#10231C] dark:border-white/12 dark:bg-[#0D1C29] dark:text-white dark:placeholder:text-slate-500"
-            />
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setDisableTarget(null)}
-                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-[#47635A] dark:border-white/15 dark:text-slate-200"
-              >
-                বাতিল
-              </button>
-              <button
-                type="submit"
-                className={`rounded-xl px-4 py-2 text-xs font-bold text-white ${
-                  disableTarget.disabled ? 'bg-[#059669]' : 'bg-rose-600'
-                }`}
-              >
-                {disableTarget.disabled ? 'সক্রিয় করুন' : 'বন্ধ করুন'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
 
       {/* Plan Editor / New Plan Modal */}
       {editingPlan && (
@@ -4771,7 +4810,7 @@ export function SuperAdminDashboardPage() {
         open={bulkSuspendOpen}
         title="নির্বাচিত ক্লাব স্থগিত করবেন?"
         message={`${toBanglaDigits(
-          clubs.filter((c) => selectedClubIds.includes(c.id) && !c.isOwnerClub && !c.suspended).length,
+          enrichedClubs.filter((c) => selectedClubIds.includes(c.id) && !c.isOwnerClub && !c.suspended).length,
         )}টি ক্লাব সাময়িকভাবে স্থগিত হবে। নিশ্চিত করতে নিচে “স্থগিত” লিখুন।`}
         confirmText="স্থগিত করুন"
         tone="danger"
@@ -4786,7 +4825,7 @@ export function SuperAdminDashboardPage() {
         open={cmdOpen}
         onClose={() => setCmdOpen(false)}
         navItems={navItems}
-        clubs={clubs}
+        clubs={enrichedClubs}
         users={users}
         onSelectTab={(tabId) => setTab(tabId as AdminTab)}
         onSelectClub={(club) => {

@@ -423,12 +423,19 @@ export function CardApplicationProvider({ children }: { children: ReactNode }) {
 
       const appRef = doc(db, 'memberApplications', app.id);
       const counterRef = doc(db, 'system', 'memberCounter');
-      const memberRef = doc(collection(db, 'members'));
-      const memberId = memberRef.id;
       const newToken = generateVerifyToken();
       const joinedDate = getTodayIso();
       const cleanMobileNorm = normalizeMobile(app.mobile);
       const appEmailLower = normalizeEmail(app.email || '');
+      const existingMember = members.find(
+        (m) =>
+          (appEmailLower && normalizeEmail(m.email || '') === appEmailLower) ||
+          (cleanMobileNorm && m.mobileNormalized === cleanMobileNorm),
+      );
+      const memberRef = existingMember
+        ? doc(db, 'members', existingMember.id)
+        : doc(collection(db, 'members'));
+      const memberId = memberRef.id;
       const hasPhoto = Boolean(app.hasPhoto && app.photoDataUrl);
       const hasClubLogo = Boolean(clubProfile?.hasLogo && clubLogoUrl);
       const chosenRole =
@@ -452,6 +459,106 @@ export function CardApplicationProvider({ children }: { children: ReactNode }) {
           const freshApp = freshAppSnap.data() as MemberApplicationRecord;
           if (freshApp.status !== ApplicationStatus.PENDING) {
             throw new Error('already_reviewed');
+          }
+
+          if (existingMember) {
+            const existingSnap = await tx.get(memberRef);
+            if (existingSnap.exists()) {
+              const cur = existingSnap.data() as MemberRecord;
+              const finalMemberNumber = cur.memberNumber || existingMember.memberNumber;
+              const finalRole = cur.role || chosenRole;
+              const mergedBlood =
+                cur.bloodGroup && cur.bloodGroup !== 'unknown'
+                  ? cur.bloodGroup
+                  : freshApp.bloodGroup;
+              const mergedHasPhoto = Boolean(cur.hasPhoto || hasPhoto);
+              const memberPatch: Record<string, unknown> = {
+                status: MemberStatus.ACTIVE,
+                mobile: cur.mobile || freshApp.mobile.slice(0, 30),
+                mobileNormalized: cur.mobileNormalized || cleanMobileNorm.slice(0, 30),
+                email: cur.email || (freshApp.email || '').trim().toLowerCase().slice(0, 128),
+                bloodGroup: mergedBlood,
+                address: cur.address || freshApp.address.slice(0, 300),
+                hasPhoto: mergedHasPhoto,
+                updatedBy: firebaseUser.uid,
+                updatedAt: serverTimestamp(),
+              };
+              tx.update(memberRef, memberPatch);
+
+              if (!cur.hasPhoto && hasPhoto && freshApp.photoDataUrl) {
+                tx.set(doc(db, 'memberPhotos', memberId), {
+                  memberId,
+                  dataUrl: freshApp.photoDataUrl,
+                  updatedBy: firebaseUser.uid,
+                  updatedAt: serverTimestamp(),
+                });
+              }
+
+              tx.update(appRef, {
+                status: ApplicationStatus.APPROVED,
+                reviewedBy: firebaseUser.uid,
+                reviewedByName: actorName,
+                reviewedAt: serverTimestamp(),
+                createdMemberId: memberId,
+                createdMemberNumber: finalMemberNumber,
+                assignedRole: finalRole,
+                chandaStartMonth: cur.chandaStartMonth || input.chandaStartMonth,
+                updatedAt: serverTimestamp(),
+              });
+
+              if (isPresident && matchedUser && matchedUser.status === AccountStatus.PENDING) {
+                tx.update(doc(db, 'users', matchedUser.uid), {
+                  status: AccountStatus.APPROVED,
+                  role: finalRole,
+                  updatedAt: serverTimestamp(),
+                });
+              }
+
+              tx.set(notifRef, {
+                id: notifRef.id,
+                clubId: effectiveClubId,
+                recipientUid: matchedUser?.uid || '',
+                audience: matchedUser?.uid ? 'user' : 'committee',
+                type: 'approval',
+                title: `${cur.name || freshApp.name} অনুমোদিত হয়েছে`.slice(0, 160),
+                body: `সদস্য নম্বর: ${finalMemberNumber}`.slice(0, 500),
+                linkTo: matchedUser?.uid ? '/home' : '/members',
+                readByUids: [],
+                createdBy: firebaseUser.uid,
+                createdByName: actorName,
+                createdAt: serverTimestamp(),
+              });
+
+              tx.set(auditRef, {
+                action: 'application_approved',
+                category: 'member',
+                targetId: app.id,
+                targetName: (cur.name || freshApp.name).slice(0, 160),
+                summary: `${cur.name || freshApp.name}-এর আবেদন বিদ্যমান সদস্য (${finalMemberNumber}) হিসেবে যুক্ত হয়েছে`.slice(
+                  0,
+                  400,
+                ),
+                actorUid: firebaseUser.uid,
+                actorName,
+                actorRole: profile?.role || '',
+                clubId: effectiveClubId,
+                createdAt: serverTimestamp(),
+              });
+
+              createdMember = {
+                ...cur,
+                id: memberId,
+                memberNumber: finalMemberNumber,
+                status: MemberStatus.ACTIVE,
+                mobile: (cur.mobile || freshApp.mobile).slice(0, 30),
+                mobileNormalized: cur.mobileNormalized || cleanMobileNorm.slice(0, 30),
+                email: cur.email || (freshApp.email || '').trim().toLowerCase().slice(0, 128),
+                bloodGroup: mergedBlood,
+                address: cur.address || freshApp.address.slice(0, 300),
+                hasPhoto: mergedHasPhoto,
+              };
+              return;
+            }
           }
 
           const counterSnap = await tx.get(counterRef);
@@ -604,9 +711,12 @@ export function CardApplicationProvider({ children }: { children: ReactNode }) {
 
       if (!createdMember) throw new Error('অনুমোদন করা যায়নি, আবার চেষ্টা করুন');
       const savedMember: MemberRecord = createdMember;
-      const nextMembers = [...members, savedMember];
+      const alreadyInList = members.some((m) => m.id === savedMember.id);
+      const nextMembers = alreadyInList
+        ? members.map((m) => (m.id === savedMember.id ? savedMember : m))
+        : [...members, savedMember];
       const nextPhotoMap =
-        hasPhoto && app.photoDataUrl
+        hasPhoto && app.photoDataUrl && !photoMap[savedMember.id]
           ? { ...photoMap, [savedMember.id]: app.photoDataUrl }
           : photoMap;
       void syncPublicClubSnapshot({
@@ -614,6 +724,9 @@ export function CardApplicationProvider({ children }: { children: ReactNode }) {
         clubId: effectiveClubId,
         clubNameBn: clubProfile?.nameBn || activeClub?.nameBn,
         clubNameEn: clubProfile?.nameEn || activeClub?.nameEn,
+        district: activeClub?.district,
+        clubCode: activeClub?.clubCode,
+        logoUrl: hasClubLogo ? clubLogoUrl || '' : '',
         members: nextMembers,
         photoMap: nextPhotoMap,
         updatedBy: firebaseUser.uid,
@@ -635,6 +748,8 @@ export function CardApplicationProvider({ children }: { children: ReactNode }) {
       activeClub?.slug,
       activeClub?.nameBn,
       activeClub?.nameEn,
+      activeClub?.district,
+      activeClub?.clubCode,
       effectiveClubId,
     ],
   );

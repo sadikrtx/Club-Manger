@@ -9,6 +9,7 @@ export interface PublicCommitteeSourceMember {
   name: string;
   role: ClubRole;
   status?: string;
+  email?: string;
   hasPhoto?: boolean;
 }
 
@@ -18,6 +19,7 @@ export interface SyncPublicClubSnapshotInput {
   clubNameBn?: string;
   clubNameEn?: string;
   district?: string;
+  clubCode?: string;
   logoUrl?: string;
   members: PublicCommitteeSourceMember[];
   photoMap?: Record<string, string>;
@@ -33,6 +35,7 @@ export interface SyncClubBrandEverywhereInput {
   nameEn?: string;
   district?: string;
   clubCode?: string;
+  memberCount?: number;
   hasLogo?: boolean;
   logoDataUrl?: string | null;
   desktopCoverUrl?: string | null;
@@ -51,6 +54,28 @@ export interface SyncClubBrandResult {
 }
 
 const DEFAULT_FAVICON_HREF = '/pwa-192x192.png';
+const MAX_CLUB_LOGO_LEN = 260000;
+
+/**
+ * Counts unique active members, deduplicating by normalized email when present
+ * so a transient duplicate never inflates synced member counts.
+ */
+export function computeActiveMemberCount(
+  members: Array<{ id?: string; status?: string; email?: string }>,
+): number {
+  const seenEmails = new Set<string>();
+  let count = 0;
+  for (const m of members) {
+    if (m.status && m.status !== MemberStatus.ACTIVE) continue;
+    const email = typeof m.email === 'string' ? m.email.trim().toLowerCase() : '';
+    if (email) {
+      if (seenEmails.has(email)) continue;
+      seenEmails.add(email);
+    }
+    count += 1;
+  }
+  return count;
+}
 
 /**
  * Appends a cache-busting query param to http(s) URLs.
@@ -193,8 +218,9 @@ export function buildPublicCommitteeList(
 }
 
 /**
- * Keeps `publicClubPages/{slug}` committee list, active `memberCount`, and optional club name/logo
- * synchronized whenever member roles or approvals change (never leaks PII).
+ * Keeps `publicClubPages/{slug}`, `clubSlugs/{slug}`, `clubs/{clubId}`, `clubCodes/{code}`,
+ * and (for owner club) `publicClubInfo/main` synchronized whenever member roles, counts,
+ * or club identity change (never leaks PII).
  */
 export async function syncPublicClubSnapshot(
   input: SyncPublicClubSnapshotInput,
@@ -206,41 +232,53 @@ export async function syncPublicClubSnapshot(
     (m) => !m.status || m.status === MemberStatus.ACTIVE,
   );
   const committee = buildPublicCommitteeList(activeMembers, input.photoMap);
-  const memberCount = activeMembers.length;
+  const memberCount = computeActiveMemberCount(activeMembers);
+  const cleanNameBn = typeof input.clubNameBn === 'string' ? input.clubNameBn.trim().slice(0, 160) : '';
+  const cleanNameEn = typeof input.clubNameEn === 'string' ? input.clubNameEn.trim().slice(0, 120) : '';
+  const cleanDistrict = typeof input.district === 'string' ? input.district.trim().slice(0, 100) : '';
+  const hasLogoInput = typeof input.logoUrl === 'string';
+  const trimmedLogo = hasLogoInput ? (input.logoUrl || '').trim() : undefined;
+  const safeLogo =
+    typeof trimmedLogo === 'string' && trimmedLogo.length <= MAX_CLUB_LOGO_LEN
+      ? trimmedLogo
+      : trimmedLogo === ''
+        ? ''
+        : undefined;
 
   const publicRef = doc(db, 'publicClubPages', cleanSlug);
-  const snap = await getDoc(publicRef).catch(() => null);
+  const clubRef = doc(db, 'clubs', input.clubId);
+  const slugRef = doc(db, 'clubSlugs', cleanSlug);
 
-  if (snap?.exists()) {
+  const [pubSnap, clubSnap, slugSnap] = await Promise.all([
+    getDoc(publicRef).catch(() => null),
+    getDoc(clubRef).catch(() => null),
+    getDoc(slugRef).catch(() => null),
+  ]);
+
+  if (pubSnap?.exists()) {
     const patch: Record<string, unknown> = {
       committee,
       memberCount,
       updatedBy: input.updatedBy,
       updatedAt: serverTimestamp(),
     };
-    if (typeof input.clubNameBn === 'string' && input.clubNameBn.trim()) {
-      patch.clubNameBn = input.clubNameBn.trim().slice(0, 160);
-    }
-    if (typeof input.clubNameEn === 'string' && input.clubNameEn.trim()) {
-      patch.clubNameEn = input.clubNameEn.trim().slice(0, 120);
-    }
-    if (typeof input.district === 'string' && input.district.trim()) {
-      patch.district = input.district.trim().slice(0, 100);
-    }
-    if (typeof input.logoUrl === 'string') {
-      patch.logoUrl = input.logoUrl;
-    }
-    await updateDoc(publicRef, patch).catch(() => {});
+    if (cleanNameBn) patch.clubNameBn = cleanNameBn;
+    if (cleanNameEn) patch.clubNameEn = cleanNameEn;
+    if (cleanDistrict) patch.district = cleanDistrict;
+    if (hasLogoInput) patch.logoUrl = trimmedLogo || '';
+    await updateDoc(publicRef, patch).catch((err) => {
+      console.warn('syncPublicClubSnapshot publicClubPages update error:', err);
+    });
   } else if (input.createIfMissing) {
     await setDoc(
       publicRef,
       {
         slug: cleanSlug,
         clubId: input.clubId,
-        clubNameBn: input.clubNameBn || '',
-        clubNameEn: input.clubNameEn || '',
-        district: input.district || '',
-        logoUrl: input.logoUrl || '',
+        clubNameBn: cleanNameBn,
+        clubNameEn: cleanNameEn,
+        district: cleanDistrict,
+        logoUrl: trimmedLogo || '',
         enabled: true,
         committee,
         memberCount,
@@ -248,36 +286,104 @@ export async function syncPublicClubSnapshot(
         updatedAt: serverTimestamp(),
       },
       { merge: true },
-    ).catch(() => {});
+    ).catch((err) => {
+      console.warn('syncPublicClubSnapshot publicClubPages create error:', err);
+    });
   }
 
   const slugPatch: Record<string, unknown> = {
+    slug: cleanSlug,
+    clubId: input.clubId,
     memberCount,
     updatedAt: serverTimestamp(),
   };
-  if (typeof input.clubNameBn === 'string' && input.clubNameBn.trim()) {
-    slugPatch.clubNameBn = input.clubNameBn.trim().slice(0, 160);
+  if (cleanNameBn) slugPatch.clubNameBn = cleanNameBn;
+  if (cleanNameEn) slugPatch.clubNameEn = cleanNameEn;
+  if (cleanDistrict) slugPatch.district = cleanDistrict;
+  if (typeof safeLogo === 'string') {
+    slugPatch.hasLogo = Boolean(safeLogo);
+    slugPatch.logoDataUrl = safeLogo;
   }
-  if (typeof input.clubNameEn === 'string' && input.clubNameEn.trim()) {
-    slugPatch.clubNameEn = input.clubNameEn.trim().slice(0, 120);
+  await setDoc(slugRef, slugPatch, { merge: true }).catch((err) => {
+    console.warn('syncPublicClubSnapshot clubSlugs sync error:', err);
+  });
+
+  if (clubSnap?.exists()) {
+    const clubPatch: Record<string, unknown> = {
+      memberCount,
+      updatedAt: serverTimestamp(),
+    };
+    if (cleanNameBn) clubPatch.nameBn = cleanNameBn.slice(0, 140);
+    if (cleanNameEn) clubPatch.nameEn = cleanNameEn.slice(0, 120);
+    if (cleanDistrict) clubPatch.district = cleanDistrict;
+    if (typeof safeLogo === 'string') {
+      clubPatch.hasLogo = Boolean(safeLogo);
+      clubPatch.logoDataUrl = safeLogo;
+    }
+    await updateDoc(clubRef, clubPatch).catch(async () => {
+      // Approver roles without full brand edit permission can still sync memberCount
+      await updateDoc(clubRef, {
+        memberCount,
+        updatedAt: serverTimestamp(),
+      }).catch(() => {});
+    });
   }
-  if (typeof input.logoUrl === 'string') {
-    const trimmedLogo = input.logoUrl.trim();
-    if (!trimmedLogo) {
-      slugPatch.hasLogo = false;
-      slugPatch.logoDataUrl = '';
-    } else if (trimmedLogo.length <= 220000) {
-      slugPatch.hasLogo = true;
-      slugPatch.logoDataUrl = trimmedLogo;
+
+  const resolvedCode = (
+    input.clubCode ||
+    (clubSnap?.exists() ? (clubSnap.data() as { clubCode?: string }).clubCode : '') ||
+    (slugSnap?.exists() ? (slugSnap.data() as { clubCode?: string }).clubCode : '') ||
+    ''
+  )
+    .trim()
+    .toUpperCase();
+
+  if (resolvedCode) {
+    const codePatch: Record<string, unknown> = {
+      memberCount,
+      updatedAt: serverTimestamp(),
+    };
+    if (cleanNameBn) codePatch.clubNameBn = cleanNameBn.slice(0, 140);
+    if (cleanDistrict) codePatch.district = cleanDistrict.slice(0, 120);
+    await updateDoc(doc(db, 'clubCodes', resolvedCode), codePatch).catch(() => {});
+  }
+
+  if (input.clubId === OWNER_CLUB_ID && (cleanNameBn || cleanNameEn || typeof safeLogo === 'string')) {
+    const infoRef = doc(db, 'publicClubInfo', 'main');
+    const infoSnap = await getDoc(infoRef).catch(() => null);
+    if (infoSnap?.exists()) {
+      const existing = infoSnap.data() as {
+        nameBn?: string;
+        nameEn?: string;
+        hasLogo?: boolean;
+        logoDataUrl?: string;
+      };
+      const needsInfoUpdate =
+        (cleanNameBn && existing.nameBn !== cleanNameBn) ||
+        (cleanNameEn && existing.nameEn !== cleanNameEn) ||
+        (typeof safeLogo === 'string' &&
+          ((existing.hasLogo ?? false) !== Boolean(safeLogo) || (existing.logoDataUrl || '') !== safeLogo));
+      if (needsInfoUpdate) {
+        const infoPatch: Record<string, unknown> = {
+          updatedBy: input.updatedBy,
+          updatedAt: serverTimestamp(),
+        };
+        if (cleanNameBn) infoPatch.nameBn = cleanNameBn;
+        if (cleanNameEn) infoPatch.nameEn = cleanNameEn;
+        if (typeof safeLogo === 'string') {
+          infoPatch.hasLogo = Boolean(safeLogo);
+          infoPatch.logoDataUrl = safeLogo;
+        }
+        await updateDoc(infoRef, infoPatch).catch(() => {});
+      }
     }
   }
-  await setDoc(doc(db, 'clubSlugs', cleanSlug), slugPatch, { merge: true }).catch(() => {});
 }
 
 /**
- * Single source-of-truth propagation for club logo, club name, and desktop/mobile covers.
- * Updates `publicClubPages/{slug}`, `clubSlugs/{slug}`, optionally `clubs/{clubId}` and `clubCodes/{code}`,
- * and verifies that reading `publicClubPages/{slug}` returns the expected logo before reporting success.
+ * Single source-of-truth propagation for club logo, club name, memberCount, and desktop/mobile covers.
+ * Updates `publicClubPages/{slug}`, `clubSlugs/{slug}`, `clubs/{clubId}`, `clubCodes/{code}`,
+ * and `publicClubInfo/main` (owner club), and verifies public read returns the expected logo.
  */
 export async function syncClubBrandEverywhere(
   input: SyncClubBrandEverywhereInput,
@@ -293,7 +399,7 @@ export async function syncClubBrandEverywhere(
       ? Boolean((input.hasLogo ?? Boolean(normalizedLogo)) && normalizedLogo)
       : undefined;
   const safeSlugLogo =
-    typeof normalizedLogo === 'string' && normalizedLogo.length <= 220000
+    typeof normalizedLogo === 'string' && normalizedLogo.length <= MAX_CLUB_LOGO_LEN
       ? normalizedLogo
       : normalizedLogo === ''
         ? ''
@@ -324,6 +430,9 @@ export async function syncClubBrandEverywhere(
     if (typeof input.clubCode === 'string' && input.clubCode.trim()) {
       publicPatch.clubCode = input.clubCode.trim().toUpperCase().slice(0, 32);
     }
+    if (typeof input.memberCount === 'number' && Number.isFinite(input.memberCount)) {
+      publicPatch.memberCount = Math.max(0, Math.round(input.memberCount));
+    }
     if (hasLogoInput) {
       publicPatch.logoUrl = finalHasLogo ? normalizedLogo || '' : '';
       publicPatch.logoVersion = logoVersion;
@@ -344,6 +453,7 @@ export async function syncClubBrandEverywhere(
     await setDoc(doc(db, 'publicClubPages', cleanSlug), publicPatch, { merge: true });
 
     // 2. clubSlugs/{slug} (join search, login/apply brand fallback, club switcher)
+    const slugRef = doc(db, 'clubSlugs', cleanSlug);
     const slugPatch: Record<string, unknown> = {
       slug: cleanSlug,
       clubId: cleanClubId,
@@ -358,17 +468,24 @@ export async function syncClubBrandEverywhere(
     if (typeof input.district === 'string') {
       slugPatch.district = input.district.trim().slice(0, 100);
     }
+    if (typeof input.memberCount === 'number' && Number.isFinite(input.memberCount)) {
+      slugPatch.memberCount = Math.max(0, Math.round(input.memberCount));
+    }
     if (typeof finalHasLogo === 'boolean' && typeof safeSlugLogo === 'string') {
       slugPatch.hasLogo = finalHasLogo;
       slugPatch.logoDataUrl = finalHasLogo ? safeSlugLogo : '';
     }
-    await setDoc(doc(db, 'clubSlugs', cleanSlug), slugPatch, { merge: true }).catch(() => {});
+    await setDoc(slugRef, slugPatch, { merge: true }).catch((err) => {
+      console.warn('syncClubBrandEverywhere clubSlugs update error:', err);
+    });
 
     // 3. clubs/{clubId} (Super Admin all-clubs list/detail, activeClub context)
+    let clubDataCode = '';
     if (input.updateClubDoc !== false) {
       const clubRef = doc(db, 'clubs', cleanClubId);
       const clubSnap = await getDoc(clubRef).catch(() => null);
       if (clubSnap?.exists()) {
+        clubDataCode = String((clubSnap.data() as { clubCode?: string }).clubCode || '').trim();
         const clubPatch: Record<string, unknown> = {
           updatedAt: serverTimestamp(),
         };
@@ -378,31 +495,70 @@ export async function syncClubBrandEverywhere(
         if (typeof input.nameEn === 'string' && input.nameEn.trim()) {
           clubPatch.nameEn = input.nameEn.trim().slice(0, 120);
         }
+        if (typeof input.district === 'string' && input.district.trim()) {
+          clubPatch.district = input.district.trim().slice(0, 100);
+        }
+        if (typeof input.memberCount === 'number' && Number.isFinite(input.memberCount)) {
+          clubPatch.memberCount = Math.max(0, Math.round(input.memberCount));
+        }
         if (typeof finalHasLogo === 'boolean' && typeof safeSlugLogo === 'string') {
           clubPatch.hasLogo = finalHasLogo;
           clubPatch.logoDataUrl = finalHasLogo ? safeSlugLogo : '';
         }
         if (Object.keys(clubPatch).length > 1) {
-          await updateDoc(clubRef, clubPatch).catch(() => {});
+          await updateDoc(clubRef, clubPatch).catch((err) => {
+            console.warn('syncClubBrandEverywhere clubs update error:', err);
+          });
         }
       }
     }
 
-    // 4. clubCodes/{code} (code-based join lookup name mirror)
-    const cleanCode = (input.clubCode || '').trim().toUpperCase();
-    if (cleanCode && typeof input.nameBn === 'string' && input.nameBn.trim()) {
+    // 4. clubCodes/{code} (code-based join lookup name/count mirror)
+    const cleanCode = (input.clubCode || clubDataCode || '').trim().toUpperCase();
+    if (cleanCode && ((typeof input.nameBn === 'string' && input.nameBn.trim()) || typeof input.memberCount === 'number')) {
       const codeRef = doc(db, 'clubCodes', cleanCode);
       const codeSnap = await getDoc(codeRef).catch(() => null);
       if (codeSnap?.exists()) {
-        await updateDoc(codeRef, {
-          clubNameBn: input.nameBn.trim().slice(0, 140),
-          ...(typeof input.district === 'string' ? { district: input.district.trim().slice(0, 120) } : {}),
+        const codePatch: Record<string, unknown> = {
           updatedAt: serverTimestamp(),
-        }).catch(() => {});
+        };
+        if (typeof input.nameBn === 'string' && input.nameBn.trim()) {
+          codePatch.clubNameBn = input.nameBn.trim().slice(0, 140);
+        }
+        if (typeof input.district === 'string') {
+          codePatch.district = input.district.trim().slice(0, 120);
+        }
+        if (typeof input.memberCount === 'number' && Number.isFinite(input.memberCount)) {
+          codePatch.memberCount = Math.max(0, Math.round(input.memberCount));
+        }
+        await updateDoc(codeRef, codePatch).catch(() => {});
       }
     }
 
-    // 5. Verify public read path returns the new/removed logo before returning success
+    // 5. publicClubInfo/main (owner club login/apply page mirror)
+    if (input.isOwnerClub || cleanClubId === OWNER_CLUB_ID) {
+      const infoRef = doc(db, 'publicClubInfo', 'main');
+      const infoSnap = await getDoc(infoRef).catch(() => null);
+      if (infoSnap?.exists()) {
+        const infoPatch: Record<string, unknown> = {
+          updatedBy: input.updatedBy,
+          updatedAt: serverTimestamp(),
+        };
+        if (typeof input.nameBn === 'string' && input.nameBn.trim()) {
+          infoPatch.nameBn = input.nameBn.trim().slice(0, 160);
+        }
+        if (typeof input.nameEn === 'string' && input.nameEn.trim()) {
+          infoPatch.nameEn = input.nameEn.trim().slice(0, 120);
+        }
+        if (typeof finalHasLogo === 'boolean' && typeof safeSlugLogo === 'string') {
+          infoPatch.hasLogo = finalHasLogo;
+          infoPatch.logoDataUrl = finalHasLogo ? safeSlugLogo : '';
+        }
+        await updateDoc(infoRef, infoPatch).catch(() => {});
+      }
+    }
+
+    // 6. Verify public read path returns the new/removed logo before returning success
     if (input.verifyPublicRead === false) {
       return {
         verified: true,

@@ -41,6 +41,7 @@ import {
   DEFAULT_PLATFORM_SETTINGS,
   OWNER_CLUB_ID,
   OWNER_CLUB_SLUG,
+  type PlatformAdminRole,
   type PlatformBroadcast,
   type PlatformSettings,
   type SubscriptionPlan,
@@ -92,6 +93,7 @@ export interface PlatformContextValue {
   activeClubStatus: ReturnType<typeof getEffectiveClubStatus> | null;
   activeDaysRemaining: number | null;
   isSuperAdmin: boolean;
+  adminRole: PlatformAdminRole;
   superAdminUnverifiedEmail: boolean;
   superAdminRecord: SuperAdminRecord | null;
   superAdminBootstrap: SuperAdminBootstrapState | null;
@@ -948,6 +950,18 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       (superAdminRecord?.active || (firebaseUser.emailVerified && superAdminEmailEntry?.active)),
   );
 
+  const adminRole: PlatformAdminRole = useMemo(() => {
+    if (superAdminRecord?.active) {
+      if (superAdminRecord.isOwner || !superAdminRecord.role) return 'super_admin';
+      return superAdminRecord.role;
+    }
+    if (firebaseUser?.emailVerified && superAdminEmailEntry?.active) {
+      if (superAdminEmailEntry.isOwner || !superAdminEmailEntry.role) return 'super_admin';
+      return superAdminEmailEntry.role;
+    }
+    return 'support';
+  }, [firebaseUser?.emailVerified, superAdminEmailEntry, superAdminRecord]);
+
   const createClub = useCallback(
     async (input: CreateClubInput): Promise<ClubRecord> => {
       if (!firebaseUser) {
@@ -1294,7 +1308,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
         id: `${profile.uid}_${OWNER_CLUB_ID}`,
         uid: profile.uid,
         clubId: OWNER_CLUB_ID,
-        clubNameBn: OFFICIAL_CLUB_NAME_BN,
+        clubNameBn: activeClub?.nameBn || OFFICIAL_CLUB_NAME_BN,
         clubSlug: OWNER_CLUB_SLUG,
         role: (profile.role || ClubRole.MEMBER) as ClubRole,
         status: 'active',
@@ -1305,7 +1319,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       };
     }
     return null;
-  }, [activeClubId, memberships, hasApprovedOwnerClubProfile, profile]);
+  }, [activeClubId, activeClub?.nameBn, memberships, hasApprovedOwnerClubProfile, profile]);
 
   const isOwnerClubActive = activeClubId === OWNER_CLUB_ID;
   const superAdminInitialized = Boolean(superAdminBootstrap?.initialized);
@@ -1352,6 +1366,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       activeClubStatus,
       activeDaysRemaining,
       isSuperAdmin,
+      adminRole,
       superAdminUnverifiedEmail,
       superAdminRecord,
       superAdminBootstrap,
@@ -1389,6 +1404,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       activeClubStatus,
       activeDaysRemaining,
       isSuperAdmin,
+      adminRole,
       superAdminUnverifiedEmail,
       superAdminRecord,
       superAdminBootstrap,

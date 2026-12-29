@@ -435,6 +435,67 @@ export function maskEmail(email: string): string {
   return `${local.slice(0, keep)}***@${domain}`;
 }
 
+export function maskPhone(phone: string): string {
+  const digits = (phone || '').replace(/\D/g, '');
+  if (digits.length < 6) return '***';
+  return `${digits.slice(0, 3)}****${digits.slice(-3)}`;
+}
+
+export type PlatformAdminRole = 'super_admin' | 'admin' | 'support' | 'finance';
+
+export const PLATFORM_ADMIN_ROLE_ORDER: PlatformAdminRole[] = [
+  'super_admin',
+  'admin',
+  'support',
+  'finance',
+];
+
+export const PLATFORM_ADMIN_ROLE_META: Record<
+  PlatformAdminRole,
+  { label: string; scope: string; badgeCls: string; allowedTabs: string[] }
+> = {
+  super_admin: {
+    label: 'সুপার অ্যাডমিন',
+    scope: 'পূর্ণ নিয়ন্ত্রণ',
+    badgeCls:
+      'bg-emerald-100 text-[#065F46] border-emerald-200 dark:bg-emerald-500/20 dark:text-emerald-200 dark:border-emerald-500/30',
+    allowedTabs: ['*'],
+  },
+  admin: {
+    label: 'অ্যাডমিন',
+    scope: 'ক্লাব, ব্যবহারকারী ও সাপোর্ট',
+    badgeCls:
+      'bg-sky-100 text-sky-800 border-sky-200 dark:bg-sky-500/20 dark:text-sky-200 dark:border-sky-500/30',
+    allowedTabs: [
+      'dashboard',
+      'insights',
+      'clubs',
+      'churn',
+      'moderation',
+      'users',
+      'support',
+      'broadcast',
+      'settings',
+      'cms',
+      'health',
+    ],
+  },
+  support: {
+    label: 'সাপোর্ট',
+    scope: 'সাপোর্ট ও ক্লাব দেখা',
+    badgeCls:
+      'bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-500/20 dark:text-amber-200 dark:border-amber-500/30',
+    allowedTabs: ['dashboard', 'clubs', 'support'],
+  },
+  finance: {
+    label: 'ফাইন্যান্স',
+    scope: 'পেমেন্ট ও প্ল্যান যাচাই',
+    badgeCls:
+      'bg-violet-100 text-violet-800 border-violet-200 dark:bg-violet-500/20 dark:text-violet-200 dark:border-violet-500/30',
+    allowedTabs: ['dashboard', 'clubs', 'plans', 'payments', 'coupons'],
+  },
+};
+
 export const DEFAULT_PLATFORM_SETTINGS: PlatformSettings = {
   appName: 'Club Manager',
   tagline: 'বাংলাদেশের যেকোনো ক্লাব ও সংগঠনের ডিজিটাল ব্যবস্থাপনা',
@@ -506,8 +567,10 @@ export interface SuperAdminRecord {
   uid: string;
   email: string;
   name: string;
+  role?: PlatformAdminRole;
   isOwner?: boolean;
   active: boolean;
+  lastActiveAt?: Timestamp | null;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
 }
@@ -515,9 +578,11 @@ export interface SuperAdminRecord {
 export interface SuperAdminEmailEntry {
   email: string;
   name: string;
+  role?: PlatformAdminRole;
   active: boolean;
   isOwner: boolean;
   addedBy: string;
+  lastActiveAt?: Timestamp | null;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
 }

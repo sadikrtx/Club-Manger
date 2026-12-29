@@ -35,11 +35,10 @@ import {
 } from '../lib/idCardTheme';
 import { deriveClubMonogram } from '../lib/clubBranding';
 import { formatCount, toBanglaDigits } from '../lib/format';
-import { syncClubBrandEverywhere } from '../lib/publicClubSync';
+import { computeActiveMemberCount, syncClubBrandEverywhere } from '../lib/publicClubSync';
 import {
   ClubRole,
   FIELD_LIMITS,
-  MemberStatus,
   OFFICIAL_CLUB_NAME_BN,
   OFFICIAL_CLUB_NAME_EN,
   OperationType,
@@ -63,7 +62,7 @@ export function ClubProfilePage({ onToast }: ClubProfilePageProps) {
   const [savingTheme, setSavingTheme] = useState<IdCardThemeKey | null>(null);
   const [heroCover, setHeroCover] = useState<{ desktop?: string; mobile?: string; fallback?: string }>({});
   const clubAccess = useClubAccess(OWNER_CLUB_ID, effectiveRole, firebaseUser?.uid);
-  const activeMemberCount = members.filter((m) => m.status === MemberStatus.ACTIVE).length;
+  const activeMemberCount = computeActiveMemberCount(members);
   const isPresident = effectiveRole === ClubRole.PRESIDENT;
 
   useEffect(() => {
@@ -230,7 +229,9 @@ export function ClubProfilePage({ onToast }: ClubProfilePageProps) {
         isOwnerClub: clubIdForMeta === OWNER_CLUB_ID,
         nameEn: saved.nameEn || OFFICIAL_CLUB_NAME_EN,
         nameBn: saved.nameBn || OFFICIAL_CLUB_NAME_BN,
+        district: activeClub?.district || '',
         clubCode: activeClub?.clubCode,
+        memberCount: activeMemberCount,
         hasLogo: true,
         logoDataUrl: compressed,
         updatedBy: firebaseUser.uid,
@@ -336,7 +337,9 @@ export function ClubProfilePage({ onToast }: ClubProfilePageProps) {
         isOwnerClub: clubIdForMeta === OWNER_CLUB_ID,
         nameEn: payload.nameEn,
         nameBn: payload.nameBn,
+        district: activeClub?.district || '',
         clubCode: activeClub?.clubCode,
+        memberCount: activeMemberCount,
         hasLogo: finalHasLogo,
         logoDataUrl: syncedLogoUrl,
         updatedBy: firebaseUser.uid,

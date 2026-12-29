@@ -42,7 +42,11 @@ import { resolveEffectiveClubId } from '../lib/clubScope';
 import { deriveClubMonogram } from '../lib/clubBranding';
 import { getSaveErrorMessage } from '../lib/errors';
 import { BANGLA_MONTHS, getLocalTodayIso, toBanglaDigits } from '../lib/format';
-import { syncClubBrandEverywhere, syncPublicClubSnapshot } from '../lib/publicClubSync';
+import {
+  computeActiveMemberCount,
+  syncClubBrandEverywhere,
+  syncPublicClubSnapshot,
+} from '../lib/publicClubSync';
 import { ROLE_META } from '../lib/roles';
 import {
   COMMITTEE_ROLES,
@@ -357,7 +361,7 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
       .map((m) => `${(m.name || '').trim()}|${(m.roleLabel || '').trim()}`)
       .sort()
       .join('||');
-    const currentActiveCount = members.filter((m) => m.status === MemberStatus.ACTIVE).length;
+    const currentActiveCount = computeActiveMemberCount(members);
     const needsSync =
       publishedMeta.committeeCount !== currentCommittee.length ||
       publishedMeta.committeeSig !== currentSig ||
@@ -368,9 +372,11 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
     void syncPublicClubSnapshot({
       slug,
       clubId: effectiveClubId,
-      clubNameBn: clubProfile?.nameBn || OFFICIAL_CLUB_NAME_BN,
-      clubNameEn: clubProfile?.nameEn || OFFICIAL_CLUB_NAME_EN,
+      clubNameBn: clubProfile?.nameBn || activeClub?.nameBn || OFFICIAL_CLUB_NAME_BN,
+      clubNameEn: clubProfile?.nameEn || activeClub?.nameEn || OFFICIAL_CLUB_NAME_EN,
       district: activeClub?.district || '',
+      clubCode: resolvedClubCode || undefined,
+      logoUrl: clubLogoUrl || '',
       members,
       photoMap,
       updatedBy: firebaseUser.uid,
@@ -393,6 +399,10 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
     effectiveClubId,
     clubProfile?.nameBn,
     clubProfile?.nameEn,
+    clubLogoUrl,
+    resolvedClubCode,
+    activeClub?.nameBn,
+    activeClub?.nameEn,
     activeClub?.district,
     members,
     photoMap,
@@ -478,10 +488,10 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
     setBusy(true);
     try {
       const cleanAbout = about.trim().slice(0, 800);
-      const cleanNameBn = clubProfile?.nameBn || OFFICIAL_CLUB_NAME_BN;
-      const cleanNameEn = clubProfile?.nameEn || OFFICIAL_CLUB_NAME_EN;
+      const cleanNameBn = clubProfile?.nameBn || activeClub?.nameBn || OFFICIAL_CLUB_NAME_BN;
+      const cleanNameEn = clubProfile?.nameEn || activeClub?.nameEn || OFFICIAL_CLUB_NAME_EN;
       const fallbackCover = desktopCoverUrl || mobileCoverUrl || '';
-      const activeCount = members.filter((m) => m.status === MemberStatus.ACTIVE).length;
+      const activeCount = computeActiveMemberCount(members);
       const tsVersion = Date.now();
       await setDoc(
         doc(db, 'publicClubPages', slug),
@@ -517,6 +527,7 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
         nameEn: cleanNameEn,
         district: activeClub?.district || '',
         clubCode: resolvedClubCode || undefined,
+        memberCount: activeCount,
         hasLogo: Boolean(clubLogoUrl),
         logoDataUrl: clubLogoUrl || '',
         desktopCoverUrl: desktopCoverUrl || '',
@@ -526,14 +537,6 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
         updatedBy: firebaseUser.uid,
         verifyPublicRead: true,
       });
-      await setDoc(
-        doc(db, 'clubSlugs', slug),
-        {
-          memberCount: activeCount,
-          updatedAt: serverTimestamp(),
-        },
-        { merge: true },
-      ).catch(() => {});
       void logClubAudit({
         action: 'public_page_published',
         category: 'public_page',
@@ -568,9 +571,9 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
     }
   };
 
-  const clubNameBn = clubProfile?.nameBn || OFFICIAL_CLUB_NAME_BN;
-  const monogram = deriveClubMonogram(clubProfile?.nameEn, clubNameBn);
-  const activeMemberCount = members.filter((m) => m.status === MemberStatus.ACTIVE).length;
+  const clubNameBn = clubProfile?.nameBn || activeClub?.nameBn || OFFICIAL_CLUB_NAME_BN;
+  const monogram = deriveClubMonogram(clubProfile?.nameEn || activeClub?.nameEn, clubNameBn);
+  const activeMemberCount = computeActiveMemberCount(members);
   const liveCommitteeSig = publicCommittee
     .map((m) => `${(m.name || '').trim()}|${(m.roleLabel || '').trim()}`)
     .sort()

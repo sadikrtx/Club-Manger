@@ -23,6 +23,7 @@ import { useNoticeMeeting } from '../context/NoticeMeetingContext';
 import { useRoleView } from '../context/RoleViewContext';
 import { toBanglaDigits } from '../lib/format';
 import { isCommitteeRole, isManagerRole } from '../lib/rolePermissions';
+import { HelpSupportTicketsSection } from '../components/HelpSupportTicketsSection';
 import { matchesAllWords } from '../lib/search';
 
 interface SetupStepItem {
@@ -413,6 +414,8 @@ export function HelpSetupPage() {
           </div>
         )}
       </section>
+
+      <HelpSupportTicketsSection />
     </div>
   );
 }

@@ -39,7 +39,7 @@ export function MemberFormSheet({
   initialNote = '',
   onSaved,
 }: MemberFormSheetProps) {
-  const { members, createMember, updateMember, findDuplicateByMobile } = useMembers();
+  const { members, createMember, updateMember, findDuplicateByMobile, findDuplicateByEmail } = useMembers();
   const existingPresident = members.find(
     (m) =>
       m.status === 'active' &&
@@ -261,6 +261,16 @@ export function MemberFormSheet({
       return;
     }
     setFieldErrors({});
+
+    const dupEmail = email.trim() ? findDuplicateByEmail(email, editingMember?.id) : undefined;
+    if (dupEmail) {
+      setFieldErrors((prev) => ({
+        ...prev,
+        email: `এই ইমেইল দিয়ে ইতিমধ্যেই ${dupEmail.name} (${dupEmail.memberNumber}) নিবন্ধিত আছেন।`,
+      }));
+      document.getElementById('member-email')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
 
     const dup = findDuplicateByMobile(mobile, editingMember?.id);
     if (dup && (!duplicateMatch || duplicateMatch.id !== dup.id)) {
