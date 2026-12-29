@@ -124,7 +124,7 @@ function buildInvoiceNumber(p: SubscriptionPayment): string {
   const ms = p.confirmedAt?.toMillis?.() ?? p.createdAt?.toMillis?.() ?? Date.now();
   const d = new Date(ms);
   const ym = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}`;
-  return `INV-${ym}-${p.id.slice(0, 6).toUpperCase()}`;
+  return `INV-${ym}-${(p.id || '000000').slice(0, 6).toUpperCase()}`;
 }
 
 export function AdminPaymentsSection({
@@ -277,8 +277,8 @@ export function AdminPaymentsSection({
         const inv = buildInvoiceNumber(p).toLowerCase();
         const wh = (p.webhookEventId || '').toLowerCase();
         const match =
-          p.clubNameBn.toLowerCase().includes(q) ||
-          p.planName.toLowerCase().includes(q) ||
+          (p.clubNameBn || '').toLowerCase().includes(q) ||
+          (p.planName || '').toLowerCase().includes(q) ||
           trx.includes(q) ||
           inv.includes(q) ||
           wh.includes(q) ||

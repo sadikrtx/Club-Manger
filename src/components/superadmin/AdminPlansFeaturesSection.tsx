@@ -483,9 +483,9 @@ export function AdminPlansFeaturesSection({
     if (!q) return changeLogs;
     return changeLogs.filter(
       (l) =>
-        l.planName.toLowerCase().includes(q) ||
-        l.fieldLabel.toLowerCase().includes(q) ||
-        l.changedByName.toLowerCase().includes(q),
+        (l.planName || '').toLowerCase().includes(q) ||
+        (l.fieldLabel || '').toLowerCase().includes(q) ||
+        (l.changedByName || '').toLowerCase().includes(q),
     );
   }, [changeLogs, logSearch]);
 

@@ -84,7 +84,7 @@ import {
   type SystemHealthAlertItem,
 } from '../components/superadmin/SystemHealthSection';
 import { TestimonialFaqCmsSection } from '../components/superadmin/TestimonialFaqCmsSection';
-import { AdminSettingsTab } from '../components/superadmin/AdminSettingsTab';
+import { AdminSettingsTab, type SettingsSectionId } from '../components/superadmin/AdminSettingsTab';
 import {
   ADMIN_CARD_CLS,
   AdminCard,
@@ -93,6 +93,7 @@ import {
   AdminKpiCard,
   AdminPortalSkeleton,
   AdminRefusalScreen,
+  AdminTabErrorBoundary,
 } from '../components/superadmin/AdminUI';
 import { useAuth } from '../context/AuthContext';
 import { usePlatform } from '../context/PlatformContext';
@@ -168,7 +169,7 @@ type AdminTab =
 const DEVICE_KEY_STORAGE = 'bgsc_sa_device_id';
 
 function formatBnDateTime(ts?: Timestamp | null): string {
-  if (!ts?.toDate) return '—';
+  if (!ts || typeof ts.toDate !== 'function') return '—';
   const d = ts.toDate();
   if (Number.isNaN(d.getTime())) return '—';
   return `${toBanglaDigits(d.getDate())} ${BANGLA_MONTHS[d.getMonth()]} ${toBanglaDigits(d.getFullYear())}, ${formatTimeBnEn(d.getHours(), d.getMinutes())}`;
@@ -266,6 +267,11 @@ export function SuperAdminDashboardPage() {
   }, [authReady, superAdminReady, firebaseUser, isSuperAdmin, intendedAdminPath, profile?.name]);
 
   const [tab, setTab] = useState<AdminTab>('dashboard');
+  const [settingsFocus, setSettingsFocus] = useState<{ section: SettingsSectionId; nonce: number } | null>(null);
+  const openSettingsSection = (section: SettingsSectionId) => {
+    setSettingsFocus({ section, nonce: Date.now() });
+    setTab('platform-settings');
+  };
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
@@ -413,7 +419,7 @@ export function SuperAdminDashboardPage() {
     !securityLoading &&
     (!securityOverview ||
       (securityOverview.ipAllowed !== false &&
-        (!securityOverview.twoFactor.enabled || securityOverview.twoFactor.sessionVerified)));
+        (!securityOverview.twoFactor?.enabled || Boolean(securityOverview.twoFactor?.sessionVerified))));
 
   const notify = useCallback((type: 'success' | 'error', text: string) => {
     setToast({ type, text });
@@ -1553,13 +1559,17 @@ export function SuperAdminDashboardPage() {
     return { clubSeries, activeSeries, userSeries, revSeries };
   }, [enrichedClubs, users, payments, dashboardRange]);
 
-  const allowedTabsForRole = PLATFORM_ADMIN_ROLE_META[adminRole].allowedTabs;
+  const allowedTabsForRole = (
+    PLATFORM_ADMIN_ROLE_META[adminRole] || PLATFORM_ADMIN_ROLE_META.super_admin
+  ).allowedTabs;
   const isTabAllowed = (id: AdminTab) =>
     allowedTabsForRole.includes('*') || allowedTabsForRole.includes(id);
 
   useEffect(() => {
     if (!isSuperAdmin || !superAdminReady) return;
-    const allowed = PLATFORM_ADMIN_ROLE_META[adminRole].allowedTabs;
+    const allowed = (
+      PLATFORM_ADMIN_ROLE_META[adminRole] || PLATFORM_ADMIN_ROLE_META.super_admin
+    ).allowedTabs;
     if (!allowed.includes('*') && !allowed.includes(tab)) {
       const fallback = (allowed[0] as AdminTab) || 'dashboard';
       setTab(fallback);
@@ -1633,7 +1643,7 @@ export function SuperAdminDashboardPage() {
     );
   }
 
-  if (securityOverview?.twoFactor.enabled && !securityOverview.twoFactor.sessionVerified) {
+  if (securityOverview?.twoFactor?.enabled && !securityOverview.twoFactor?.sessionVerified) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#F4F8F6] p-4 dark:bg-[#06111D]">
         <AdminCard className="w-full max-w-md space-y-4 p-6">
@@ -1850,8 +1860,8 @@ export function SuperAdminDashboardPage() {
   // Unified live Health + Security Alerts (synced automatically to top bell & SystemHealthSection)
   const healthAlerts: SystemHealthAlertItem[] = [];
   const failed24hCutoff = Date.now() - 24 * 60 * 60 * 1000;
-  const recentFailedLoginsCount = (securityOverview?.failedLogins || []).filter(
-    (f) => new Date(f.createdAt).getTime() >= failed24hCutoff,
+  const recentFailedLoginsCount = (Array.isArray(securityOverview?.failedLogins) ? securityOverview.failedLogins : []).filter(
+    (f) => (f?.createdAt ? new Date(f.createdAt).getTime() : 0) >= failed24hCutoff,
   ).length;
   if (recentFailedLoginsCount >= 3) {
     healthAlerts.push({
@@ -2451,7 +2461,7 @@ export function SuperAdminDashboardPage() {
                   <button
                     type="button"
                     onClick={() => {
-                      setTab('platform-settings');
+                      openSettingsSection('switches');
                       setAvatarMenuOpen(false);
                     }}
                     className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-[#10231C] hover:bg-[#F3F7F5] dark:text-slate-200 dark:hover:bg-white/[0.06]"
@@ -2596,18 +2606,18 @@ export function SuperAdminDashboardPage() {
           />
         )}
 
+        <AdminTabErrorBoundary
+          key={tab}
+          tabLabel={activeNavItem.label}
+          onRetry={() => void handleManualRefreshAll()}
+        >
         {/* 1. DASHBOARD HOME */}
         {tab === 'dashboard' && (
           <div className="space-y-5">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <h2 className="text-xl font-bold tracking-tight text-[#072B22] dark:text-white">
-                  প্ল্যাটফর্ম ওভারভিউ
-                </h2>
-                <p className="text-xs text-[#47635A] dark:text-slate-300/80">
-                  সরাসরি রিয়েল ডেটা থেকে সংকলিত পরিসংখ্যান ও আজকের করণীয়।
-                </p>
-              </div>
+              <h2 className="text-xl font-bold tracking-tight text-[#072B22] dark:text-white">
+                প্ল্যাটফর্ম ওভারভিউ
+              </h2>
               <div className="flex flex-wrap items-center gap-1 rounded-xl border border-[#10231C]/10 bg-white/95 p-1 shadow-xs dark:border-white/10 dark:bg-[#0B1722]/90">
                 {DASHBOARD_RANGE_OPTIONS.map((opt) => (
                   <button
@@ -2858,7 +2868,7 @@ export function SuperAdminDashboardPage() {
                                   : 'bg-rose-50 text-rose-800 dark:bg-rose-500/15 dark:text-rose-300'
                             }`}
                           >
-                            {SUBSCRIPTION_STATUS_LABELS[st]}
+                            {SUBSCRIPTION_STATUS_LABELS[st] || st}
                           </span>
                         </button>
                       );
@@ -2993,7 +3003,7 @@ export function SuperAdminDashboardPage() {
             sellModeEnabled={Boolean(platformSettings.sellModeEnabled)}
             actorUid={firebaseUser?.uid || ''}
             actorName={profile?.name || firebaseUser?.displayName || firebaseUser?.email || 'সুপার অ্যাডমিন'}
-            onOpenSettings={() => setTab('platform-settings')}
+            onOpenSettings={() => openSettingsSection('switches')}
             onRefetchPlans={refetchPlans}
             onLogAudit={(action, targetType, targetId, targetName, reason) =>
               writeAudit(action, targetType, targetId, targetName, reason)
@@ -3013,7 +3023,7 @@ export function SuperAdminDashboardPage() {
             sellModeEnabled={Boolean(platformSettings.sellModeEnabled)}
             adminUid={firebaseUser?.uid || ''}
             adminEmail={firebaseUser?.email || ''}
-            onOpenSettings={() => setTab('platform-settings')}
+            onOpenSettings={() => openSettingsSection('payments')}
             onLogAudit={(action, targetType, targetId, targetName, reason) =>
               writeAudit(action, targetType, targetId, targetName, reason)
             }
@@ -3068,6 +3078,7 @@ export function SuperAdminDashboardPage() {
             clubs={enrichedClubs}
             usersCount={users.length}
             adminUid={firebaseUser?.uid || ''}
+            focusSection={settingsFocus}
             onUploadLogo={handleLogoUpload}
             onWriteAudit={(action, targetId, targetName, reason) =>
               writeAudit(action, 'settings', targetId, targetName, reason)
@@ -3141,7 +3152,7 @@ export function SuperAdminDashboardPage() {
             initialTicketId={selectedTicketId}
             readOnlyViewAs={Boolean(viewAsUser)}
             onClearInitialTicket={() => setSelectedTicketId(null)}
-            onOpenSettings={isTabAllowed('platform-settings') ? () => setTab('platform-settings') : undefined}
+            onOpenSettings={isTabAllowed('platform-settings') ? () => openSettingsSection('support') : undefined}
             onLogAudit={(action, targetId, targetName, reason) =>
               writeAudit(action, 'club', targetId, targetName, reason)
             }
@@ -3170,7 +3181,7 @@ export function SuperAdminDashboardPage() {
             clubs={enrichedClubs}
             sellModeEnabled={Boolean(platformSettings.sellModeEnabled)}
             adminUid={firebaseUser?.uid || ''}
-            onOpenSettings={() => setTab('platform-settings')}
+            onOpenSettings={() => openSettingsSection('switches')}
             onLogAudit={writeAudit}
             onToast={notify}
           />
@@ -3201,7 +3212,7 @@ export function SuperAdminDashboardPage() {
             securityOverview={securityOverview}
             healthAlerts={healthAlerts}
             onRefreshSecurityOverview={refreshSecurityAndHealth}
-            onOpenSettings={() => setTab('platform-settings')}
+            onOpenSettings={() => openSettingsSection('switches')}
             onOpenSecurity={() => setTab('security')}
             onWriteAudit={writeAudit}
             onRefreshData={handleManualRefreshAll}
@@ -3233,6 +3244,7 @@ export function SuperAdminDashboardPage() {
             onToast={notify}
           />
         )}
+        </AdminTabErrorBoundary>
       </main>
 
       <XadikFooter tone="dark" className="mt-auto px-4 pb-6 pt-4 lg:px-6" />

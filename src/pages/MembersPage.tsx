@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { PortalActionMenu } from '../components/PortalActionMenu';
 import {
   AlertTriangle,
   ArrowUpDown,
@@ -130,26 +131,7 @@ export function MembersPage({ onToast }: MembersPageProps) {
   const [repairMonth, setRepairMonth] = useState(() => new Date().toISOString().slice(0, 7));
   const [repairBusy, setRepairBusy] = useState(false);
   const [repairErr, setRepairErr] = useState<string | null>(null);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (!menuOpen) return;
-    const onPointerDown = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setMenuOpen(false);
-      }
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMenuOpen(false);
-    };
-    document.addEventListener('mousedown', onPointerDown);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onPointerDown);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [menuOpen]);
+  const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
 
   const currentMonth = getCurrentMonth();
   const monthlyFee = chandaSettings?.amount ?? 0;
@@ -382,69 +364,75 @@ export function MembersPage({ onToast }: MembersPageProps) {
                   এই মাসে নতুন: <strong className="tabular-nums text-[#10231C]">{toBanglaDigits(newThisMonthCount)}</strong>
                 </span>
               )}
-              <div ref={menuRef} className="relative">
+              <div>
                 <button
                   type="button"
-                  onClick={() => setMenuOpen((v) => !v)}
+                  onClick={(e) => {
+                    const btn = e.currentTarget;
+                    setMenuAnchor((prev) => (prev ? null : btn));
+                  }}
                   aria-label="সদস্য তালিকা অপশন"
-                  aria-expanded={menuOpen}
+                  aria-expanded={Boolean(menuAnchor)}
                   aria-haspopup="menu"
                   className="tap-scale flex h-10 w-10 items-center justify-center rounded-xl border border-[#10231C]/12 bg-white text-[#47635A] hover:bg-[#F3F6F5] hover:text-[#10231C]"
                 >
                   <MoreHorizontal className="h-5 w-5" />
                 </button>
-                {menuOpen && (
-                  <div
-                    role="menu"
-                    className="absolute right-0 top-12 z-40 w-52 overflow-hidden rounded-2xl border border-[#10231C]/10 bg-white p-1.5 shadow-xl"
+                <PortalActionMenu
+                  open={Boolean(menuAnchor)}
+                  anchorEl={menuAnchor}
+                  onClose={() => setMenuAnchor(null)}
+                  align="right"
+                  widthClass="w-52"
+                  mobileTitle="সদস্য তালিকা অপশন"
+                  ariaLabel="সদস্য তালিকা অপশন"
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuAnchor(null);
+                      setImportOpen(true);
+                    }}
+                    className="flex min-h-[42px] w-full items-center gap-2.5 rounded-xl px-3 text-left text-sm font-medium text-[#10231C] hover:bg-[#F3F6F5] dark:text-slate-100 dark:hover:bg-white/10"
                   >
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMenuOpen(false);
-                        setImportOpen(true);
-                      }}
-                      className="flex min-h-[42px] w-full items-center gap-2.5 rounded-xl px-3 text-left text-sm font-medium text-[#10231C] hover:bg-[#F3F6F5]"
-                    >
-                      <Upload className="h-4 w-4 text-[#059669]" />
-                      <span>CSV ইম্পোর্ট</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMenuOpen(false);
-                        downloadCsv(
-                          `club-members-${getLocalTodayIso()}.csv`,
-                          ['memberNumber', 'name', 'role', 'mobile', 'email', 'bloodGroup', 'address', 'status', 'joinedDate'],
-                          members.map((m) => [
-                            m.memberNumber,
-                            m.name,
-                            (ROLE_META[m.role] || ROLE_META[ClubRole.MEMBER]).label,
-                            m.mobile,
-                            m.email || '',
-                            getBloodGroupLabel(m.bloodGroup),
-                            m.address || '',
-                            m.status,
-                            m.joinedDate || '',
-                          ]),
-                        );
-                        onToast('success', 'সদস্য তালিকা CSV ডাউনলোড হয়েছে।');
-                      }}
-                      className="flex min-h-[42px] w-full items-center gap-2.5 rounded-xl px-3 text-left text-sm font-medium text-[#10231C] hover:bg-[#F3F6F5]"
-                    >
-                      <Download className="h-4 w-4 text-[#059669]" />
-                      <span>CSV এক্সপোর্ট</span>
-                    </button>
-                    <Link
-                      to="/members/directory-print"
-                      onClick={() => setMenuOpen(false)}
-                      className="flex min-h-[42px] w-full items-center gap-2.5 rounded-xl px-3 text-sm font-medium text-[#10231C] hover:bg-[#F3F6F5]"
-                    >
-                      <Printer className="h-4 w-4 text-[#059669]" />
-                      <span>প্রিন্ট / PDF</span>
-                    </Link>
-                  </div>
-                )}
+                    <Upload className="h-4 w-4 text-[#059669]" />
+                    <span>CSV ইম্পোর্ট</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuAnchor(null);
+                      downloadCsv(
+                        `club-members-${getLocalTodayIso()}.csv`,
+                        ['memberNumber', 'name', 'role', 'mobile', 'email', 'bloodGroup', 'address', 'status', 'joinedDate'],
+                        members.map((m) => [
+                          m.memberNumber,
+                          m.name,
+                          (ROLE_META[m.role] || ROLE_META[ClubRole.MEMBER]).label,
+                          m.mobile,
+                          m.email || '',
+                          getBloodGroupLabel(m.bloodGroup),
+                          m.address || '',
+                          m.status,
+                          m.joinedDate || '',
+                        ]),
+                      );
+                      onToast('success', 'সদস্য তালিকা CSV ডাউনলোড হয়েছে।');
+                    }}
+                    className="flex min-h-[42px] w-full items-center gap-2.5 rounded-xl px-3 text-left text-sm font-medium text-[#10231C] hover:bg-[#F3F6F5] dark:text-slate-100 dark:hover:bg-white/10"
+                  >
+                    <Download className="h-4 w-4 text-[#059669]" />
+                    <span>CSV এক্সপোর্ট</span>
+                  </button>
+                  <Link
+                    to="/members/directory-print"
+                    onClick={() => setMenuAnchor(null)}
+                    className="flex min-h-[42px] w-full items-center gap-2.5 rounded-xl px-3 text-sm font-medium text-[#10231C] hover:bg-[#F3F6F5] dark:text-slate-100 dark:hover:bg-white/10"
+                  >
+                    <Printer className="h-4 w-4 text-[#059669]" />
+                    <span>প্রিন্ট / PDF</span>
+                  </Link>
+                </PortalActionMenu>
               </div>
               </>
             )}

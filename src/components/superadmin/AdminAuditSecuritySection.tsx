@@ -77,12 +77,12 @@ const SECURITY_ACTION_KEYWORDS = [
 
 function isSecuritySensitiveLog(log: SuperAdminAuditLog): boolean {
   if (log.isSecurityEvent || log.targetType === 'security' || log.targetType === 'admin') return true;
-  const hay = `${log.action} ${log.reason}`.toLowerCase();
+  const hay = `${log.action || ''} ${log.reason || ''}`.toLowerCase();
   return SECURITY_ACTION_KEYWORDS.some((kw) => hay.includes(kw));
 }
 
 function formatBnTimestamp(ts?: Timestamp | null): string {
-  if (!ts?.toDate) return '—';
+  if (!ts || typeof ts.toDate !== 'function') return '—';
   const d = ts.toDate();
   if (Number.isNaN(d.getTime())) return '—';
   return `${toBanglaDigits(d.getDate())} ${BANGLA_MONTHS[d.getMonth()] || ''} ${toBanglaDigits(d.getFullYear())}, ${formatTimeBnEn(d.getHours(), d.getMinutes())}`;
@@ -182,10 +182,10 @@ export function AdminAuditSecuritySection({
 
   // IP allowlist states
   const [ipEnabled, setIpEnabled] = useState<boolean>(
-    Boolean(securityOverview?.allowlist.enabled),
+    Boolean(securityOverview?.allowlist?.enabled),
   );
   const [ipList, setIpList] = useState<string[]>(
-    securityOverview?.allowlist.ips || [],
+    Array.isArray(securityOverview?.allowlist?.ips) ? securityOverview.allowlist.ips : [],
   );
   const [newIpInput, setNewIpInput] = useState('');
   const [ipSaving, setIpSaving] = useState(false);
@@ -193,10 +193,10 @@ export function AdminAuditSecuritySection({
 
   // Keep IP local editor synced when upstream overview loads first time
   const upstreamSig = JSON.stringify(securityOverview?.allowlist || null);
-  if (securityOverview && upstreamSig !== ipSyncedSig && !ipSaving) {
+  if (securityOverview?.allowlist && upstreamSig !== ipSyncedSig && !ipSaving) {
     setIpSyncedSig(upstreamSig);
     setIpEnabled(Boolean(securityOverview.allowlist.enabled));
-    setIpList(securityOverview.allowlist.ips || []);
+    setIpList(Array.isArray(securityOverview.allowlist.ips) ? securityOverview.allowlist.ips : []);
   }
 
   // Distinct admin options for dropdown filter
@@ -229,11 +229,11 @@ export function AdminAuditSecuritySection({
 
       if (!q) return true;
       return (
-        log.action.toLowerCase().includes(q) ||
-        log.targetName.toLowerCase().includes(q) ||
-        log.targetId.toLowerCase().includes(q) ||
-        log.adminEmail.toLowerCase().includes(q) ||
-        log.adminName.toLowerCase().includes(q) ||
+        (log.action || '').toLowerCase().includes(q) ||
+        (log.targetName || '').toLowerCase().includes(q) ||
+        (log.targetId || '').toLowerCase().includes(q) ||
+        (log.adminEmail || '').toLowerCase().includes(q) ||
+        (log.adminName || '').toLowerCase().includes(q) ||
         (log.reason || '').toLowerCase().includes(q) ||
         (log.beforeValue || '').toLowerCase().includes(q) ||
         (log.afterValue || '').toLowerCase().includes(q)
@@ -249,10 +249,13 @@ export function AdminAuditSecuritySection({
   );
 
   // Recent failed logins (<= 24h spike check)
-  const failedLogins = useMemo(() => securityOverview?.failedLogins || [], [securityOverview?.failedLogins]);
+  const failedLogins = useMemo(
+    () => (Array.isArray(securityOverview?.failedLogins) ? securityOverview.failedLogins : []),
+    [securityOverview?.failedLogins],
+  );
   const recentFailedCount = useMemo(() => {
     const cutoff = Date.now() - 24 * 60 * 60 * 1000;
-    return failedLogins.filter((f) => new Date(f.createdAt).getTime() >= cutoff).length;
+    return failedLogins.filter((f) => (f?.createdAt ? new Date(f.createdAt).getTime() : 0) >= cutoff).length;
   }, [failedLogins]);
 
   // Unified security events feed
@@ -271,13 +274,13 @@ export function AdminAuditSecuritySection({
     const items: SecItem[] = [];
 
     for (const f of failedLogins) {
-      const ms = new Date(f.createdAt).getTime() || 0;
+      const ms = (f?.createdAt ? new Date(f.createdAt).getTime() : 0) || 0;
       items.push({
         id: `fail-${f.id}`,
         kind: 'failed',
         title: f.method === 'totp' ? 'ভুল ২-ধাপ কোড' : 'ব্যর্থ লগইন চেষ্টা',
         actor: f.emailMask || 'অজানা',
-        detail: f.reason,
+        detail: f.reason || '—',
         ip: f.ip || '—',
         timeMs: ms,
         timeLabel: formatBnIso(f.createdAt),
@@ -287,7 +290,7 @@ export function AdminAuditSecuritySection({
 
     for (const log of auditLogs) {
       if (!isSecuritySensitiveLog(log)) continue;
-      const actLower = `${log.action} ${log.reason}`.toLowerCase();
+      const actLower = `${log.action || ''} ${log.reason || ''}`.toLowerCase();
       const isExportOrTwoFa =
         actLower.includes('csv') ||
         actLower.includes('ব্যাকআপ') ||
@@ -448,8 +451,8 @@ export function AdminAuditSecuritySection({
 
   const handleSaveAllowlist = async () => {
     setIpSaving(true);
-    const prevEnabled = Boolean(securityOverview?.allowlist.enabled);
-    const prevIps = securityOverview?.allowlist.ips || [];
+    const prevEnabled = Boolean(securityOverview?.allowlist?.enabled);
+    const prevIps = Array.isArray(securityOverview?.allowlist?.ips) ? securityOverview.allowlist.ips : [];
     try {
       await saveAdminIpAllowlist(ipEnabled, ipList);
       await onWriteAudit(
@@ -849,12 +852,12 @@ export function AdminAuditSecuritySection({
             </h2>
             <span
               className={`rounded-md px-2.5 py-0.5 text-[11px] font-bold ${
-                securityOverview?.twoFactor.enabled
+                securityOverview?.twoFactor?.enabled
                   ? 'bg-emerald-100 text-[#065F46] dark:bg-emerald-500/20 dark:text-emerald-300'
                   : 'bg-slate-100 text-[#47635A] dark:bg-white/10 dark:text-slate-300'
               }`}
             >
-              {securityOverview?.twoFactor.enabled ? 'চালু আছে' : 'বন্ধ'}
+              {securityOverview?.twoFactor?.enabled ? 'চালু আছে' : 'বন্ধ'}
             </span>
           </div>
 
@@ -906,12 +909,12 @@ export function AdminAuditSecuritySection({
             </div>
           )}
 
-          {securityOverview?.twoFactor.enabled ? (
+          {securityOverview?.twoFactor?.enabled ? (
             <div className="space-y-3 text-xs">
               <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-[#065F46] dark:border-emerald-500/30 dark:bg-emerald-500/12 dark:text-emerald-200">
                 <p className="font-bold">অ্যাডমিন অ্যাকাউন্ট Authenticator দ্বারা সুরক্ষিত।</p>
                 <p className="mt-0.5 tabular-nums">
-                  অবশিষ্ট ব্যাকআপ কোড: <strong>{toBanglaDigits(securityOverview.twoFactor.backupRemaining)}টি</strong>
+                  অবশিষ্ট ব্যাকআপ কোড: <strong>{toBanglaDigits(securityOverview.twoFactor?.backupRemaining ?? 0)}টি</strong>
                 </p>
               </div>
               <button

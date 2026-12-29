@@ -46,6 +46,7 @@ import type {
 } from '../../types/features2';
 import type { SuperAdminEmailEntry } from '../../types/platform';
 import { ADMIN_CARD_CLS, ADMIN_INPUT_CLS, AdminConfirmModal, AdminEmptyState } from './AdminUI';
+import { PortalActionMenu } from '../PortalActionMenu';
 
 interface AdminSupportInboxSectionProps {
   currentUid: string;
@@ -176,7 +177,7 @@ export function AdminSupportInboxSection({
 
   // Canned replies
   const [cannedReplies, setCannedReplies] = useState<SupportCannedReply[]>([]);
-  const [cannedPickerOpen, setCannedPickerOpen] = useState(false);
+  const [cannedPickerAnchor, setCannedPickerAnchor] = useState<HTMLElement | null>(null);
   const [cannedManageOpen, setCannedManageOpen] = useState(false);
   const [cannedTitle, setCannedTitle] = useState('');
   const [cannedBody, setCannedBody] = useState('');
@@ -1054,48 +1055,59 @@ export function AdminSupportInboxSection({
                       অভ্যন্তরীণ নোট (শুধু অ্যাডমিন)
                     </span>
                   </label>
-                  <div className="relative flex items-center gap-1.5">
+                  <div className="flex items-center gap-1.5">
                     <button
                       type="button"
                       disabled={readOnlyViewAs}
-                      onClick={() => setCannedPickerOpen((v) => !v)}
+                      onClick={(e) => {
+                        const btn = e.currentTarget;
+                        setCannedPickerAnchor((prev) => (prev ? null : btn));
+                      }}
+                      aria-expanded={Boolean(cannedPickerAnchor)}
+                      aria-haspopup="menu"
                       className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-[#10231C]/12 bg-white px-2.5 text-[11px] font-bold text-[#065F46] hover:bg-emerald-50 disabled:opacity-50 dark:border-white/12 dark:bg-white/[0.05] dark:text-emerald-300"
                     >
                       <MessageSquarePlus className="h-3.5 w-3.5" />
                       <span>প্রস্তুত উত্তর</span>
                     </button>
-                    {cannedPickerOpen && (
-                      <div className="absolute bottom-9 right-0 z-20 w-64 max-w-[calc(100vw-3rem)] overflow-hidden rounded-xl border border-[#10231C]/12 bg-white shadow-xl dark:border-white/15 dark:bg-[#0B1722]">
-                        <div className="flex items-center justify-between border-b border-[#10231C]/8 px-3 py-2 text-[11px] font-bold dark:border-white/10">
-                          <span>প্রস্তুত উত্তর নির্বাচন</span>
-                          <button type="button" onClick={() => setCannedPickerOpen(false)}>
-                            <X className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                        {cannedReplies.length === 0 ? (
-                          <div className="p-3 text-center text-[11px] text-[#47635A] dark:text-slate-400">
-                            কোনো প্রস্তুত উত্তর নেই
-                          </div>
-                        ) : (
-                          <div className="max-h-48 divide-y divide-[#10231C]/6 overflow-y-auto dark:divide-white/8">
-                            {cannedReplies.map((c) => (
-                              <button
-                                key={c.id}
-                                type="button"
-                                onClick={() => {
-                                  setReplyText((prev) => (prev ? `${prev}\n${c.body}` : c.body));
-                                  setCannedPickerOpen(false);
-                                }}
-                                className="block w-full px-3 py-2 text-left text-[11px] hover:bg-emerald-50 dark:hover:bg-white/[0.06]"
-                              >
-                                <p className="font-bold text-[#10231C] dark:text-white">{c.title}</p>
-                                <p className="truncate text-[#47635A] dark:text-slate-400">{c.body}</p>
-                              </button>
-                            ))}
-                          </div>
-                        )}
+                    <PortalActionMenu
+                      open={Boolean(cannedPickerAnchor)}
+                      anchorEl={cannedPickerAnchor}
+                      onClose={() => setCannedPickerAnchor(null)}
+                      align="right"
+                      widthClass="w-64"
+                      mobileTitle="প্রস্তুত উত্তর নির্বাচন"
+                      ariaLabel="প্রস্তুত উত্তর নির্বাচন"
+                    >
+                      <div className="hidden items-center justify-between border-b border-[#10231C]/8 px-2.5 py-1.5 text-[11px] font-bold sm:flex dark:border-white/10">
+                        <span>প্রস্তুত উত্তর নির্বাচন</span>
+                        <button type="button" onClick={() => setCannedPickerAnchor(null)} aria-label="বন্ধ করুন">
+                          <X className="h-3.5 w-3.5" />
+                        </button>
                       </div>
-                    )}
+                      {cannedReplies.length === 0 ? (
+                        <div className="p-3 text-center text-[11px] text-[#47635A] dark:text-slate-400">
+                          কোনো প্রস্তুত উত্তর নেই
+                        </div>
+                      ) : (
+                        <div className="max-h-56 divide-y divide-[#10231C]/6 overflow-y-auto dark:divide-white/8">
+                          {cannedReplies.map((c) => (
+                            <button
+                              key={c.id}
+                              type="button"
+                              onClick={() => {
+                                setReplyText((prev) => (prev ? `${prev}\n${c.body}` : c.body));
+                                setCannedPickerAnchor(null);
+                              }}
+                              className="block w-full rounded-lg px-2.5 py-2 text-left text-[11px] hover:bg-emerald-50 dark:hover:bg-white/[0.06]"
+                            >
+                              <p className="font-bold text-[#10231C] dark:text-white">{c.title}</p>
+                              <p className="truncate text-[#47635A] dark:text-slate-400">{c.body}</p>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </PortalActionMenu>
                     <button
                       type="button"
                       disabled={readOnlyViewAs}

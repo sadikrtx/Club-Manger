@@ -240,7 +240,7 @@ export function CouponManagerSection({
       if (filterTab === 'active' && isArch) return false;
       if (filterTab === 'archived' && !isArch) return false;
       if (!q) return true;
-      return c.code.toLowerCase().includes(q) || c.title.toLowerCase().includes(q);
+      return (c.code || '').toLowerCase().includes(q) || (c.title || '').toLowerCase().includes(q);
     });
   }, [coupons, filterTab, search]);
 
@@ -284,7 +284,7 @@ export function CouponManagerSection({
       return;
     }
     const duplicate = coupons.find(
-      (c) => c.code.toUpperCase() === cleanCode && c.id !== editingCoupon?.id && !c.archived,
+      (c) => (c.code || '').toUpperCase() === cleanCode && c.id !== editingCoupon?.id && !c.archived,
     );
     if (duplicate) {
       onToast('error', `"${cleanCode}" কোডের কুপন ইতিমধ্যে রয়েছে।`);

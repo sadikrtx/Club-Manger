@@ -30,7 +30,7 @@ import {
   AdminToggleSwitch,
 } from './AdminUI';
 
-type SettingsSectionId = 'switches' | 'payments' | 'support' | 'identity' | 'counters' | 'legal';
+export type SettingsSectionId = 'switches' | 'payments' | 'support' | 'identity' | 'counters' | 'legal';
 
 interface SwitchPendingChange {
   key: 'sellModeEnabled' | 'demoEnabled' | 'facebookLoginEnabled' | 'maintenanceMode' | 'newClubsEnabled';
@@ -47,6 +47,7 @@ interface AdminSettingsTabProps {
   clubs: ClubRecord[];
   usersCount: number;
   adminUid: string;
+  focusSection?: { section: SettingsSectionId; nonce: number } | null;
   onUploadLogo: (e: ChangeEvent<HTMLInputElement>) => Promise<void>;
   onWriteAudit: (action: string, targetId: string, targetName: string, reason: string) => Promise<void>;
   onInvalidateSeo: () => Promise<void>;
@@ -115,12 +116,19 @@ export function AdminSettingsTab({
   clubs,
   usersCount,
   adminUid,
+  focusSection,
   onUploadLogo,
   onWriteAudit,
   onInvalidateSeo,
   onToast,
 }: AdminSettingsTabProps) {
-  const [section, setSection] = useState<SettingsSectionId>('switches');
+  const [section, setSection] = useState<SettingsSectionId>(focusSection?.section || 'switches');
+
+  useEffect(() => {
+    if (focusSection?.section) {
+      setSection(focusSection.section);
+    }
+  }, [focusSection?.nonce, focusSection?.section]);
   const [draft, setDraft] = useState<PlatformSettings>(() => ({
     ...DEFAULT_PLATFORM_SETTINGS,
     ...platformSettings,
@@ -480,9 +488,9 @@ export function AdminSettingsTab({
       {section === 'switches' && (
         <div className={`${ADMIN_CARD_CLS} divide-y divide-[#10231C]/8 overflow-hidden dark:divide-white/8`}>
           {masterSwitches.map((sw) => (
-            <div key={sw.key} className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
+            <div key={sw.key} className="space-y-3 px-4 py-4 sm:px-5">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
                   <p className="text-sm font-bold text-[#072B22] dark:text-white">{sw.label}</p>
                   <span
                     className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${
@@ -498,32 +506,32 @@ export function AdminSettingsTab({
                     {sw.active ? sw.onText : sw.offText}
                   </span>
                 </div>
-                {sw.key === 'maintenanceMode' && (
-                  <input
-                    type="text"
-                    maxLength={280}
-                    value={draft.maintenanceMessage}
-                    onChange={(e) => setDraft((p) => ({ ...p, maintenanceMessage: e.target.value }))}
-                    placeholder="রক্ষণাবেক্ষণ বার্তা লিখুন"
-                    className={`${ADMIN_INPUT_CLS} mt-2.5 !min-h-[38px] max-w-xl !text-xs`}
-                  />
-                )}
+                <AdminToggleSwitch
+                  checked={sw.active}
+                  tone={sw.tone}
+                  ariaLabel={sw.label}
+                  disabled={saving}
+                  onChange={(next) =>
+                    setPendingSwitch({
+                      key: sw.key,
+                      label: sw.label,
+                      nextValue: next,
+                      message: next ? sw.confirmOn : sw.confirmOff,
+                      tone: sw.key === 'maintenanceMode' && next ? 'danger' : next ? 'emerald' : 'warning',
+                    })
+                  }
+                />
               </div>
-              <AdminToggleSwitch
-                checked={sw.active}
-                tone={sw.tone}
-                ariaLabel={sw.label}
-                disabled={saving}
-                onChange={(next) =>
-                  setPendingSwitch({
-                    key: sw.key,
-                    label: sw.label,
-                    nextValue: next,
-                    message: next ? sw.confirmOn : sw.confirmOff,
-                    tone: sw.key === 'maintenanceMode' && next ? 'danger' : next ? 'emerald' : 'warning',
-                  })
-                }
-              />
+              {sw.key === 'maintenanceMode' && (
+                <textarea
+                  rows={3}
+                  maxLength={280}
+                  value={draft.maintenanceMessage}
+                  onChange={(e) => setDraft((p) => ({ ...p, maintenanceMessage: e.target.value }))}
+                  placeholder="রক্ষণাবেক্ষণ বার্তা লিখুন"
+                  className={`${ADMIN_INPUT_CLS} !min-h-[82px] w-full py-2.5 !text-xs leading-relaxed`}
+                />
+              )}
             </div>
           ))}
           <div className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">

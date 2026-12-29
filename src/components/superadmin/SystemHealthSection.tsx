@@ -475,7 +475,7 @@ export function SystemHealthSection({
   };
 
   const rulesLimit = serverSnap?.rulesLimitBytes || 256000;
-  const rulesSourceBytes = serverSnap?.rulesSourceBytes || 126633;
+  const rulesSourceBytes = serverSnap?.rulesSourceBytes || 126825;
   const rulesPct = Math.min(100, Math.round((rulesSourceBytes / rulesLimit) * 100));
   const scheduleLabel =
     platformSettings.backupSchedule === 'daily'
@@ -602,8 +602,18 @@ export function SystemHealthSection({
             <Server className="h-4 w-4 text-[#059669] dark:text-emerald-400" aria-hidden="true" />
             <span>সার্ভার সাড়া</span>
           </div>
-          <p className="mt-2 text-xl font-extrabold tabular-nums text-[#072B22] dark:text-white">
-            {serverSnap?.latencyMs ? `${toBanglaDigits(serverSnap.latencyMs)} মি.সে.` : '…'}
+          <p
+            className={`mt-2 tabular-nums ${
+              !probing && !serverSnap?.latencyMs
+                ? 'text-sm font-bold text-[#47635A] dark:text-slate-300'
+                : 'text-xl font-extrabold text-[#072B22] dark:text-white'
+            }`}
+          >
+            {probing
+              ? '…'
+              : serverSnap?.latencyMs
+                ? `${toBanglaDigits(serverSnap.latencyMs)} মি.সে.`
+                : 'সরাসরি অনুপলব্ধ'}
           </p>
         </div>
 

@@ -24,7 +24,7 @@ interface SuperAdminSessionsSectionProps {
 }
 
 function formatBnDateTime(ts?: Timestamp | null): string {
-  if (!ts?.toDate) return '—';
+  if (!ts || typeof ts.toDate !== 'function') return '—';
   const d = ts.toDate();
   if (Number.isNaN(d.getTime())) return '—';
   const day = toBanglaDigits(d.getDate());

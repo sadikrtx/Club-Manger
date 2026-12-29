@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { PortalActionMenu } from '../PortalActionMenu';
 import {
   AlertTriangle,
   ArchiveRestore,
@@ -102,7 +103,7 @@ const ALL_DISTRICTS: string[] = Array.from(
 ).sort((a, b) => a.localeCompare(b, 'bn'));
 
 function formatBnDate(ts?: Timestamp | null): string {
-  if (!ts?.toDate) return '—';
+  if (!ts || typeof ts.toDate !== 'function') return '—';
   const d = ts.toDate();
   if (Number.isNaN(d.getTime())) return '—';
   return `${toBanglaDigits(d.getDate())} ${BANGLA_MONTHS[d.getMonth()]} ${toBanglaDigits(d.getFullYear())}`;
@@ -222,8 +223,7 @@ export function AdminAllClubsSection({
   const [presetName, setPresetName] = useState('');
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
-  const menuRef = useRef<HTMLDivElement | null>(null);
+  const [openMenu, setOpenMenu] = useState<{ id: string; anchor: HTMLElement } | null>(null);
 
   // Quick row modals
   const [extendTarget, setExtendTarget] = useState<ClubRecord | null>(null);
@@ -265,24 +265,7 @@ export function AdminAllClubsSection({
     }
   }, [initialDistrictFilter, onClearInitialDistrict]);
 
-  // Close row action dropdown on outside click / Escape
-  useEffect(() => {
-    if (!openMenuId) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpenMenuId(null);
-    };
-    const onPointer = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setOpenMenuId(null);
-      }
-    };
-    document.addEventListener('keydown', onKey);
-    document.addEventListener('mousedown', onPointer);
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      document.removeEventListener('mousedown', onPointer);
-    };
-  }, [openMenuId]);
+  // PortalActionMenu handles Escape / outside click / scroll dismissal automatically.
 
   // Sync detail panel fields + generate QR when a club is opened
   useEffect(() => {
@@ -1900,114 +1883,23 @@ export function AdminAllClubsSection({
                           {c.archived ? `বিন · ${toBanglaDigits(getRecycleDaysLeft(c))} দিন` : SUBSCRIPTION_STATUS_LABELS[st]}
                         </span>
                       </td>
-                      <td className="relative px-3 py-2.5 text-right">
+                      <td className="px-3 py-2.5 text-right">
                         <button
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
-                            setOpenMenuId((prev) => (prev === c.id ? null : c.id));
+                            const btn = e.currentTarget;
+                            setOpenMenu((prev) =>
+                              prev?.id === c.id ? null : { id: c.id, anchor: btn },
+                            );
                           }}
+                          aria-expanded={openMenu?.id === c.id}
+                          aria-haspopup="menu"
                           className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#10231C]/10 bg-white text-[#334B43] hover:bg-emerald-50 dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
                           aria-label="অ্যাকশন মেনু"
                         >
                           <MoreVertical className="h-4 w-4" />
                         </button>
-                        {openMenuId === c.id && (
-                          <div
-                            ref={menuRef}
-                            className="absolute right-3 top-11 z-30 w-44 rounded-xl border border-[#10231C]/12 bg-white p-1.5 text-left shadow-xl dark:border-white/12 dark:bg-[#0B1722]"
-                          >
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setOpenMenuId(null);
-                                onSelectClub(c);
-                              }}
-                              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold text-[#10231C] hover:bg-emerald-50 dark:text-slate-100 dark:hover:bg-white/10"
-                            >
-                              <Eye className="h-3.5 w-3.5 text-[#059669]" />
-                              বিস্তারিত
-                            </button>
-                            {c.archived ? (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setOpenMenuId(null);
-                                  void handleRestoreClub(c);
-                                }}
-                                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold text-[#065F46] hover:bg-emerald-50 dark:text-emerald-300 dark:hover:bg-white/10"
-                              >
-                                <ArchiveRestore className="h-3.5 w-3.5" />
-                                পুনরুদ্ধার করুন
-                              </button>
-                            ) : (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setOpenMenuId(null);
-                                    setExtendTarget(c);
-                                    setExtendDaysInput('30');
-                                  }}
-                                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold text-[#10231C] hover:bg-emerald-50 dark:text-slate-100 dark:hover:bg-white/10"
-                                >
-                                  <CalendarPlus className="h-3.5 w-3.5 text-[#059669]" />
-                                  মেয়াদ বাড়ান
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setOpenMenuId(null);
-                                    setPlanTarget(c);
-                                    setPlanSelectId(c.planId || 'standard');
-                                  }}
-                                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold text-[#10231C] hover:bg-emerald-50 dark:text-slate-100 dark:hover:bg-white/10"
-                                >
-                                  <Layers className="h-3.5 w-3.5 text-[#059669]" />
-                                  প্ল্যান বদলান
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setOpenMenuId(null);
-                                    setMessageTargets([c]);
-                                    setMessageTitle('');
-                                    setMessageBody('');
-                                  }}
-                                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold text-[#10231C] hover:bg-emerald-50 dark:text-slate-100 dark:hover:bg-white/10"
-                                >
-                                  <MessageSquare className="h-3.5 w-3.5 text-[#059669]" />
-                                  মালিককে বার্তা
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setOpenMenuId(null);
-                                    onImpersonate(c);
-                                  }}
-                                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold text-[#10231C] hover:bg-emerald-50 dark:text-slate-100 dark:hover:bg-white/10"
-                                >
-                                  <CheckCircle2 className="h-3.5 w-3.5 text-[#059669]" />
-                                  ভূমিকা প্রিভিউ
-                                </button>
-                                {!c.isOwnerClub && (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setOpenMenuId(null);
-                                      setSuspendTarget(c);
-                                      setSuspendReason('');
-                                    }}
-                                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 dark:text-rose-300 dark:hover:bg-rose-500/15"
-                                  >
-                                    {c.suspended ? <Unlock className="h-3.5 w-3.5" /> : <Ban className="h-3.5 w-3.5" />}
-                                    {c.suspended ? 'সক্রিয় করুন' : 'স্থগিত করুন'}
-                                  </button>
-                                )}
-                              </>
-                            )}
-                          </div>
-                        )}
                       </td>
                     </tr>
                   );
@@ -2015,6 +1907,117 @@ export function AdminAllClubsSection({
               </tbody>
             </table>
           </div>
+
+          {(() => {
+            const menuClub = openMenu
+              ? paginated.find((item) => item.id === openMenu.id) || null
+              : null;
+            return (
+              <PortalActionMenu
+                open={Boolean(menuClub && openMenu?.anchor)}
+                anchorEl={openMenu?.anchor ?? null}
+                onClose={() => setOpenMenu(null)}
+                align="right"
+                widthClass="w-48"
+                mobileTitle={menuClub?.nameBn || 'অ্যাকশন মেনু'}
+                ariaLabel="ক্লাব অ্যাকশন মেনু"
+              >
+                {menuClub && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpenMenu(null);
+                        onSelectClub(menuClub);
+                      }}
+                      className="flex min-h-[38px] w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold text-[#10231C] hover:bg-emerald-50 dark:text-slate-100 dark:hover:bg-white/10"
+                    >
+                      <Eye className="h-3.5 w-3.5 text-[#059669]" />
+                      বিস্তারিত
+                    </button>
+                    {menuClub.archived ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOpenMenu(null);
+                          void handleRestoreClub(menuClub);
+                        }}
+                        className="flex min-h-[38px] w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold text-[#065F46] hover:bg-emerald-50 dark:text-emerald-300 dark:hover:bg-white/10"
+                      >
+                        <ArchiveRestore className="h-3.5 w-3.5" />
+                        পুনরুদ্ধার করুন
+                      </button>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOpenMenu(null);
+                            setExtendTarget(menuClub);
+                            setExtendDaysInput('30');
+                          }}
+                          className="flex min-h-[38px] w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold text-[#10231C] hover:bg-emerald-50 dark:text-slate-100 dark:hover:bg-white/10"
+                        >
+                          <CalendarPlus className="h-3.5 w-3.5 text-[#059669]" />
+                          মেয়াদ বাড়ান
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOpenMenu(null);
+                            setPlanTarget(menuClub);
+                            setPlanSelectId(menuClub.planId || 'standard');
+                          }}
+                          className="flex min-h-[38px] w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold text-[#10231C] hover:bg-emerald-50 dark:text-slate-100 dark:hover:bg-white/10"
+                        >
+                          <Layers className="h-3.5 w-3.5 text-[#059669]" />
+                          প্ল্যান বদলান
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOpenMenu(null);
+                            setMessageTargets([menuClub]);
+                            setMessageTitle('');
+                            setMessageBody('');
+                          }}
+                          className="flex min-h-[38px] w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold text-[#10231C] hover:bg-emerald-50 dark:text-slate-100 dark:hover:bg-white/10"
+                        >
+                          <MessageSquare className="h-3.5 w-3.5 text-[#059669]" />
+                          মালিককে বার্তা
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOpenMenu(null);
+                            onImpersonate(menuClub);
+                          }}
+                          className="flex min-h-[38px] w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold text-[#10231C] hover:bg-emerald-50 dark:text-slate-100 dark:hover:bg-white/10"
+                        >
+                          <CheckCircle2 className="h-3.5 w-3.5 text-[#059669]" />
+                          ভূমিকা প্রিভিউ
+                        </button>
+                        {!menuClub.isOwnerClub && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOpenMenu(null);
+                              setSuspendTarget(menuClub);
+                              setSuspendReason('');
+                            }}
+                            className="flex min-h-[38px] w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 dark:text-rose-300 dark:hover:bg-rose-500/15"
+                          >
+                            {menuClub.suspended ? <Unlock className="h-3.5 w-3.5" /> : <Ban className="h-3.5 w-3.5" />}
+                            {menuClub.suspended ? 'সক্রিয় করুন' : 'স্থগিত করুন'}
+                          </button>
+                        )}
+                      </>
+                    )}
+                  </>
+                )}
+              </PortalActionMenu>
+            );
+          })()}
 
           {visibleCount < filteredClubs.length && (
             <div className="flex justify-center">

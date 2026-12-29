@@ -91,7 +91,7 @@ const PRIORITY_STYLE: Record<ModerationPriority, string> = {
 };
 
 function formatBnDate(ts?: Timestamp | null): string {
-  if (!ts?.toDate) return '—';
+  if (!ts || typeof ts.toDate !== 'function') return '—';
   const d = ts.toDate();
   if (Number.isNaN(d.getTime())) return '—';
   return `${toBanglaDigits(d.getDate())} ${BANGLA_MONTHS[d.getMonth()]} ${toBanglaDigits(d.getFullYear())}`;

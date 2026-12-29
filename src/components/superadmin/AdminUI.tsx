@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { Component, useEffect, useState, type ErrorInfo, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -7,6 +7,7 @@ import {
   Home,
   LogIn,
   LogOut,
+  RotateCcw,
   Save,
   ShieldOff,
   X,
@@ -487,5 +488,75 @@ export function AdminConfirmModal({
       </div>
     </div>
   );
+}
+
+interface AdminTabErrorBoundaryProps {
+  tabLabel: string;
+  onRetry?: () => void;
+  children: ReactNode;
+}
+
+interface AdminTabErrorBoundaryState {
+  hasError: boolean;
+  errorMessage: string;
+}
+
+/** Isolates unexpected render/runtime errors inside a single admin tab so sidebar & other tabs keep working. */
+export class AdminTabErrorBoundary extends Component<
+  AdminTabErrorBoundaryProps,
+  AdminTabErrorBoundaryState
+> {
+  public state: AdminTabErrorBoundaryState = {
+    hasError: false,
+    errorMessage: '',
+  };
+
+  public static getDerivedStateFromError(error: unknown): AdminTabErrorBoundaryState {
+    const msg = error instanceof Error ? error.message : String(error || '');
+    return { hasError: true, errorMessage: msg };
+  }
+
+  public componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error(`Admin tab error (${this.props.tabLabel}):`, error, info);
+  }
+
+  public componentDidUpdate(prevProps: AdminTabErrorBoundaryProps) {
+    if (prevProps.tabLabel !== this.props.tabLabel && this.state.hasError) {
+      this.setState({ hasError: false, errorMessage: '' });
+    }
+  }
+
+  private handleRetry = () => {
+    this.setState({ hasError: false, errorMessage: '' });
+    this.props.onRetry?.();
+  };
+
+  public render() {
+    if (this.state.hasError) {
+      return (
+        <div className={`${ADMIN_CARD_CLS} flex flex-col items-center justify-center p-6 text-center sm:p-10`}>
+          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-50 text-rose-600 ring-1 ring-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:ring-rose-500/30">
+            <AlertTriangle className="h-6 w-6" aria-hidden="true" />
+          </span>
+          <h2 className="mt-4 text-base font-bold text-[#072B22] dark:text-white">
+            “{this.props.tabLabel}” ট্যাবটি লোড করতে সমস্যা হয়েছে
+          </h2>
+          <p className="mt-1.5 max-w-md text-xs leading-relaxed text-[#47635A] dark:text-slate-300">
+            অন্য সব ট্যাব স্বাভাবিকভাবে চালু আছে। নিচের বাটনে চাপ দিয়ে এই ট্যাবটি পুনরায় চালু করুন।
+          </p>
+          <button
+            type="button"
+            onClick={this.handleRetry}
+            className="mt-4 inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-[#059669] px-4 text-xs font-bold text-white transition hover:bg-[#047857]"
+          >
+            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>পুনরায় চেষ্টা করুন</span>
+          </button>
+        </div>
+      );
+    }
+
+    return this.props.children;
+  }
 }
 

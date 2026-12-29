@@ -50,6 +50,7 @@ export interface PlatformHealthSnapshot {
   smsConfigured?: boolean;
   serverTime: string;
   latencyMs?: number;
+  source?: 'api' | 'hosting';
 }
 
 export function getStoredTwoFactorProof(uid?: string): string {
@@ -236,11 +237,54 @@ export async function fetchPlatformHealthSnapshot(): Promise<PlatformHealthSnaps
   const start = performance.now();
   try {
     const headers = await getAdminAuthHeaders();
-    const res = await fetch('/api/platform/health', {headers});
+    const res = await fetch('/api/platform/health', {headers, cache: 'no-store'});
     const latencyMs = Math.max(1, Math.round(performance.now() - start));
-    if (!res.ok) return null;
-    const data = (await res.json()) as PlatformHealthSnapshot;
-    return {...data, latencyMs};
+    const ct = (res.headers.get('content-type') || '').toLowerCase();
+    if (res.ok && ct.includes('application/json')) {
+      const data = (await res.json()) as PlatformHealthSnapshot;
+      if (data && typeof data.serverTime === 'string') {
+        return {...data, latencyMs, source: 'api'};
+      }
+    }
+  } catch {
+    // Fall back to static hosting edge probe
+  }
+
+  // Fallback for static Firebase Hosting where /api/* rewrites to index.html
+  const hostStart = performance.now();
+  try {
+    const verRes = await fetch(`/version.json?_=${Date.now()}`, {cache: 'no-store'});
+    const hostMs = Math.max(1, Math.round(performance.now() - hostStart));
+    const verCt = (verRes.headers.get('content-type') || '').toLowerCase();
+    if (verRes.ok && verCt.includes('application/json')) {
+      const ver = (await verRes.json()) as {buildId?: string; builtAt?: string};
+      return {
+        ok: true,
+        buildId: ver.buildId || '',
+        builtAt: ver.builtAt || '',
+        serverTime: new Date().toISOString(),
+        latencyMs: hostMs,
+        source: 'hosting',
+      };
+    }
+
+    const headStart = performance.now();
+    const headRes = await fetch(`/manifest.webmanifest?_=${Date.now()}`, {
+      method: 'HEAD',
+      cache: 'no-store',
+    });
+    const headMs = Math.max(1, Math.round(performance.now() - headStart));
+    if (headRes.ok) {
+      return {
+        ok: true,
+        buildId: '',
+        builtAt: '',
+        serverTime: new Date().toISOString(),
+        latencyMs: headMs,
+        source: 'hosting',
+      };
+    }
+    return null;
   } catch {
     return null;
   }
