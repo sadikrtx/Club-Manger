@@ -6,8 +6,10 @@ import {
   Download,
   ExternalLink,
   Eye,
+  Monitor,
   QrCode,
   ShieldAlert,
+  Smartphone,
   Trash2,
   Upload,
   UploadCloud,
@@ -25,6 +27,7 @@ import {
   where,
 } from 'firebase/firestore';
 import { ClubInviteTools } from '../components/ClubInviteTools';
+import { CoverCropModal, type CoverVariant } from '../components/CoverCropModal';
 import { db } from '../lib/firebase';
 import { useAuth } from '../context/AuthContext';
 import { useDemoMode } from '../context/DemoModeContext';
@@ -39,8 +42,7 @@ import { resolveEffectiveClubId } from '../lib/clubScope';
 import { deriveClubMonogram } from '../lib/clubBranding';
 import { getSaveErrorMessage } from '../lib/errors';
 import { BANGLA_MONTHS, getLocalTodayIso, toBanglaDigits } from '../lib/format';
-import { compressImageToDataUrl } from '../lib/image';
-import { syncPublicClubSnapshot } from '../lib/publicClubSync';
+import { syncClubBrandEverywhere, syncPublicClubSnapshot } from '../lib/publicClubSync';
 import { ROLE_META } from '../lib/roles';
 import {
   COMMITTEE_ROLES,
@@ -82,8 +84,16 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
   const initialDefaultAbout = (clubProfile as { description?: string } | null)?.description || '';
   const [about, setAbout] = useState(initialDefaultAbout);
   const [savedAbout, setSavedAbout] = useState(initialDefaultAbout);
-  const [coverUrl, setCoverUrl] = useState('');
-  const [savedCoverUrl, setSavedCoverUrl] = useState('');
+  const [desktopCoverUrl, setDesktopCoverUrl] = useState('');
+  const [savedDesktopCoverUrl, setSavedDesktopCoverUrl] = useState('');
+  const [mobileCoverUrl, setMobileCoverUrl] = useState('');
+  const [savedMobileCoverUrl, setSavedMobileCoverUrl] = useState('');
+  const [cropModal, setCropModal] = useState<{ open: boolean; variant: CoverVariant; imageSrc: string }>({
+    open: false,
+    variant: 'desktop',
+    imageSrc: '',
+  });
+  const [previewDevice, setPreviewDevice] = useState<CoverVariant>('desktop');
   const [publicSponsors, setPublicSponsors] = useState<Array<{ name: string; logoDataUrl?: string }>>([]);
   const [busy, setBusy] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState('');
@@ -136,51 +146,78 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
     if (!qrDataUrl) return;
     const canvas = document.createElement('canvas');
     canvas.width = 720;
-    canvas.height = resolvedClubCode ? 980 : 900;
+    canvas.height = resolvedClubCode ? 990 : 910;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     ctx.fillStyle = '#FFFFFF';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.fillStyle = '#064E3B';
-    ctx.fillRect(0, 0, canvas.width, 190);
+    ctx.fillRect(0, 0, canvas.width, 200);
     ctx.fillStyle = '#D4A843';
-    ctx.fillRect(0, 186, canvas.width, 6);
-    ctx.fillStyle = '#FFFFFF';
-    ctx.textAlign = 'center';
-    ctx.font = 'bold 34px sans-serif';
-    ctx.fillText(clubProfile?.nameBn || OFFICIAL_CLUB_NAME_BN, 360, 96);
-    ctx.font = '20px sans-serif';
-    ctx.fillStyle = '#F5E7BE';
-    ctx.fillText('স্ক্যান করে ক্লাবের পাবলিক পেজ দেখুন ও আবেদন করুন', 360, 142);
+    ctx.fillRect(0, 196, canvas.width, 6);
 
-    const img = new Image();
-    img.onload = () => {
-      ctx.strokeStyle = '#D4A843';
-      ctx.lineWidth = 4;
-      ctx.strokeRect(140, 250, 440, 440);
-      ctx.drawImage(img, 160, 270, 400, 400);
-      let textY = 760;
-      if (resolvedClubCode) {
-        ctx.fillStyle = '#FBF7EC';
-        ctx.fillRect(190, 725, 340, 68);
-        ctx.fillStyle = '#064E3B';
-        ctx.font = 'bold 30px monospace';
-        ctx.fillText(`CODE: ${resolvedClubCode}`, 360, 769);
-        textY = 845;
-      }
-      ctx.fillStyle = '#10231C';
-      ctx.font = 'bold 22px sans-serif';
-      ctx.fillText(publicUrl.replace(/^https?:\/\//, ''), 360, textY);
-      ctx.fillStyle = '#47635A';
+    const drawPosterTextAndQr = () => {
+      const posterName = clubProfile?.nameBn || OFFICIAL_CLUB_NAME_BN;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.textAlign = 'center';
+      ctx.font = 'bold 30px sans-serif';
+      ctx.fillText(posterName, 360, clubLogoUrl ? 142 : 102);
       ctx.font = '18px sans-serif';
-      ctx.fillText('নিরাপদ পাবলিক ক্লাব পেজ', 360, textY + 48);
-      const a = document.createElement('a');
-      a.download = `${slug}-qr-poster.png`;
-      a.href = canvas.toDataURL('image/png');
-      a.click();
-      onToast('success', 'QR পোস্টার ডাউনলোড হয়েছে।');
+      ctx.fillStyle = '#F5E7BE';
+      ctx.fillText('স্ক্যান করে ক্লাবের পাবলিক পেজ দেখুন ও আবেদন করুন', 360, clubLogoUrl ? 174 : 146);
+
+      const qrImg = new Image();
+      qrImg.onload = () => {
+        ctx.strokeStyle = '#D4A843';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(140, 260, 440, 440);
+        ctx.drawImage(qrImg, 160, 280, 400, 400);
+        let textY = 770;
+        if (resolvedClubCode) {
+          ctx.fillStyle = '#FBF7EC';
+          ctx.fillRect(190, 735, 340, 68);
+          ctx.fillStyle = '#064E3B';
+          ctx.font = 'bold 30px monospace';
+          ctx.fillText(`CODE: ${resolvedClubCode}`, 360, 779);
+          textY = 855;
+        }
+        ctx.fillStyle = '#10231C';
+        ctx.font = 'bold 22px sans-serif';
+        ctx.fillText(publicUrl.replace(/^https?:\/\//, ''), 360, textY);
+        ctx.fillStyle = '#47635A';
+        ctx.font = '18px sans-serif';
+        ctx.fillText('নিরাপদ পাবলিক ক্লাব পেজ', 360, textY + 46);
+        const a = document.createElement('a');
+        a.download = `${slug}-qr-poster.png`;
+        a.href = canvas.toDataURL('image/png');
+        a.click();
+        onToast('success', 'QR পোস্টার ডাউনলোড হয়েছে।');
+      };
+      qrImg.src = qrDataUrl;
     };
-    img.src = qrDataUrl;
+
+    if (clubLogoUrl) {
+      const logoImg = new Image();
+      logoImg.crossOrigin = 'anonymous';
+      logoImg.onload = () => {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(360, 64, 42, 0, Math.PI * 2);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#D4A843';
+        ctx.stroke();
+        ctx.clip();
+        ctx.drawImage(logoImg, 318, 22, 84, 84);
+        ctx.restore();
+        drawPosterTextAndQr();
+      };
+      logoImg.onerror = drawPosterTextAndQr;
+      logoImg.src = clubLogoUrl;
+    } else {
+      drawPosterTextAndQr();
+    }
   };
 
   useEffect(() => {
@@ -188,8 +225,10 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
       const desc = demoRichData.clubProfile.about || '';
       setAbout(desc);
       setSavedAbout(desc);
-      setCoverUrl('');
-      setSavedCoverUrl('');
+      setDesktopCoverUrl('');
+      setSavedDesktopCoverUrl('');
+      setMobileCoverUrl('');
+      setSavedMobileCoverUrl('');
       setPublicSponsors(
         demoRichData.sponsors.slice(0, 6).map((s) => ({ name: s.name })),
       );
@@ -210,6 +249,8 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
         const data = snap.data() as {
           about?: string;
           coverUrl?: string;
+          desktopCoverUrl?: string;
+          mobileCoverUrl?: string;
           committee?: Array<{ name: string; roleLabel: string }>;
           memberCount?: number;
         };
@@ -217,10 +258,17 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
           setAbout(data.about);
           setSavedAbout(data.about);
         }
-        if (typeof data.coverUrl === 'string') {
-          setCoverUrl(data.coverUrl);
-          setSavedCoverUrl(data.coverUrl);
-        }
+        const loadedDesktop =
+          typeof data.desktopCoverUrl === 'string' && data.desktopCoverUrl
+            ? data.desktopCoverUrl
+            : typeof data.coverUrl === 'string'
+              ? data.coverUrl
+              : '';
+        const loadedMobile = typeof data.mobileCoverUrl === 'string' ? data.mobileCoverUrl : '';
+        setDesktopCoverUrl(loadedDesktop);
+        setSavedDesktopCoverUrl(loadedDesktop);
+        setMobileCoverUrl(loadedMobile);
+        setSavedMobileCoverUrl(loadedMobile);
         const pubList = Array.isArray(data.committee) ? data.committee : [];
         const sig = pubList
           .map((m) => `${(m.name || '').trim()}|${(m.roleLabel || '').trim()}`)
@@ -400,17 +448,25 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
     awardedDate: aw.awardedDate,
   }));
 
-  const handleCoverPick = async (e: ChangeEvent<HTMLInputElement>) => {
+  const handleCoverPick = (variant: CoverVariant) => (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
-    try {
-      const compressed = await compressImageToDataUrl(file, 140000, 720);
-      setCoverUrl(compressed);
-    } catch (err) {
-      onToast('error', getSaveErrorMessage(err));
-    } finally {
-      e.target.value = '';
+    if (!file.type.startsWith('image/')) {
+      onToast('error', 'শুধু ছবির ফাইল (JPG, PNG, WebP) নির্বাচন করুন।');
+      return;
     }
+    if (file.size > 12 * 1024 * 1024) {
+      onToast('error', 'ছবির সাইজ অনেক বড় (সর্বোচ্চ ১২ MB)।');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setCropModal({ open: true, variant, imageSrc: reader.result });
+      }
+    };
+    reader.readAsDataURL(file);
   };
 
   const handlePublish = async () => {
@@ -422,32 +478,58 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
     setBusy(true);
     try {
       const cleanAbout = about.trim().slice(0, 800);
+      const cleanNameBn = clubProfile?.nameBn || OFFICIAL_CLUB_NAME_BN;
+      const cleanNameEn = clubProfile?.nameEn || OFFICIAL_CLUB_NAME_EN;
+      const fallbackCover = desktopCoverUrl || mobileCoverUrl || '';
+      const activeCount = members.filter((m) => m.status === MemberStatus.ACTIVE).length;
+      const tsVersion = Date.now();
       await setDoc(
         doc(db, 'publicClubPages', slug),
         {
           slug,
           clubId: effectiveClubId,
-          clubNameBn: clubProfile?.nameBn || OFFICIAL_CLUB_NAME_BN,
-          clubNameEn: clubProfile?.nameEn || OFFICIAL_CLUB_NAME_EN,
+          clubNameBn: cleanNameBn,
+          clubNameEn: cleanNameEn,
           district: activeClub?.district || '',
           about: cleanAbout,
           logoUrl: clubLogoUrl || '',
-          coverUrl: coverUrl || '',
+          logoVersion: tsVersion,
+          coverUrl: fallbackCover,
+          desktopCoverUrl: desktopCoverUrl || '',
+          mobileCoverUrl: mobileCoverUrl || '',
+          coverUpdatedAt: tsVersion,
           committee: publicCommittee,
           upcomingEvents,
           gallery: publicGallery,
           achievements: publicAchievements,
           sponsors: publicSponsors,
-          memberCount: members.filter((m) => m.status === MemberStatus.ACTIVE).length,
+          memberCount: activeCount,
           updatedBy: firebaseUser.uid,
           updatedAt: serverTimestamp(),
         },
         { merge: true },
       );
+      const brandRes = await syncClubBrandEverywhere({
+        clubId: effectiveClubId,
+        slug,
+        isOwnerClub: isOwnerClubActive,
+        nameBn: cleanNameBn,
+        nameEn: cleanNameEn,
+        district: activeClub?.district || '',
+        clubCode: resolvedClubCode || undefined,
+        hasLogo: Boolean(clubLogoUrl),
+        logoDataUrl: clubLogoUrl || '',
+        desktopCoverUrl: desktopCoverUrl || '',
+        mobileCoverUrl: mobileCoverUrl || '',
+        coverUrl: fallbackCover,
+        updateClubDoc: effectiveRole === ClubRole.PRESIDENT,
+        updatedBy: firebaseUser.uid,
+        verifyPublicRead: true,
+      });
       await setDoc(
         doc(db, 'clubSlugs', slug),
         {
-          memberCount: members.filter((m) => m.status === MemberStatus.ACTIVE).length,
+          memberCount: activeCount,
           updatedAt: serverTimestamp(),
         },
         { merge: true },
@@ -463,7 +545,8 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
         actorRole: profile.role || '',
       });
       setSavedAbout(about);
-      setSavedCoverUrl(coverUrl);
+      setSavedDesktopCoverUrl(desktopCoverUrl);
+      setSavedMobileCoverUrl(mobileCoverUrl);
       setPublishedMeta({
         loaded: true,
         committeeCount: publicCommittee.length,
@@ -471,8 +554,12 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
           .map((m) => `${(m.name || '').trim()}|${(m.roleLabel || '').trim()}`)
           .sort()
           .join('||'),
-        memberCount: members.filter((m) => m.status === MemberStatus.ACTIVE).length,
+        memberCount: activeCount,
       });
+      if (!brandRes.verified) {
+        onToast('error', brandRes.error || 'পাবলিক পেজে পরিবর্তন যাচাই করা যায়নি।');
+        return;
+      }
       onToast('success', 'পাবলিক ক্লাব পেজ প্রকাশিত হয়েছে।');
     } catch (err) {
       onToast('error', getSaveErrorMessage(err));
@@ -493,8 +580,13 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
     (publishedMeta.committeeCount !== publicCommittee.length ||
       publishedMeta.committeeSig !== liveCommitteeSig ||
       publishedMeta.memberCount !== activeMemberCount);
-  const isDirty = about !== savedAbout || coverUrl !== savedCoverUrl;
+  const isDirty =
+    about !== savedAbout ||
+    desktopCoverUrl !== savedDesktopCoverUrl ||
+    mobileCoverUrl !== savedMobileCoverUrl;
   const showStickySave = isDirty || hasUnpublishedCommitteeDiff;
+  const effectiveDesktopPreview = desktopCoverUrl || mobileCoverUrl || '';
+  const effectiveMobilePreview = mobileCoverUrl || desktopCoverUrl || '';
 
   const presidentLabel = (ROLE_META.president?.label || 'সভাপতি').trim();
   const previewPresident =
@@ -547,34 +639,100 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
               পেজ কনটেন্ট
             </h2>
 
-            <div>
-              <label className="mb-1.5 block text-xs font-semibold text-[#47635A]">
-                কভার ব্যানার ছবি
-              </label>
-              {coverUrl ? (
-                <div className="relative overflow-hidden rounded-xl border border-[#10231C]/10">
-                  <img src={coverUrl} alt="কভার" className="h-36 w-full object-cover" />
-                  <button
-                    type="button"
-                    onClick={() => setCoverUrl('')}
-                    className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-lg bg-white/95 px-2.5 py-1.5 text-xs font-semibold text-rose-700 shadow-xs"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    <span>সরান</span>
-                  </button>
+            <div className="space-y-3.5">
+              {/* Desktop Cover */}
+              <div>
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#10231C]">
+                    <Monitor className="h-3.5 w-3.5 text-[#064E3B]" />
+                    <span>ডেস্কটপ কভার</span>
+                  </label>
+                  <span className="text-[11px] font-medium text-[#47635A]">প্রস্তাবিত: ২৪০০×৬০০</span>
                 </div>
-              ) : (
-                <label className="flex min-h-[76px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[#064E3B]/25 bg-[#F6F8F7] px-4 text-xs font-semibold text-[#064E3B] hover:bg-[#ECF2EF]">
-                  <Upload className="h-4 w-4" />
-                  <span>কভার ছবি আপলোড</span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={(e) => void handleCoverPick(e)}
-                    className="sr-only"
-                  />
-                </label>
-              )}
+                {desktopCoverUrl ? (
+                  <div className="relative overflow-hidden rounded-xl border border-[#10231C]/10 bg-[#064E3B]">
+                    <img src={desktopCoverUrl} alt="ডেস্কটপ কভার" className="aspect-[4/1] w-full object-cover" />
+                    <div className="absolute right-2 top-2 flex items-center gap-1.5">
+                      <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-white/95 px-2.5 py-1 text-[11px] font-semibold text-[#064E3B] shadow-xs">
+                        <Upload className="h-3 w-3" />
+                        <span>বদলান</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={handleCoverPick('desktop')}
+                          className="sr-only"
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setDesktopCoverUrl('')}
+                        className="inline-flex items-center gap-1 rounded-lg bg-white/95 px-2 py-1 text-[11px] font-semibold text-rose-700 shadow-xs"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                        <span>সরান</span>
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <label className="flex min-h-[70px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[#064E3B]/25 bg-[#F6F8F7] px-4 text-xs font-semibold text-[#064E3B] hover:bg-[#ECF2EF]">
+                    <Upload className="h-4 w-4" />
+                    <span>ডেস্কটপ কভার আপলোড</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleCoverPick('desktop')}
+                      className="sr-only"
+                    />
+                  </label>
+                )}
+              </div>
+
+              {/* Mobile Cover */}
+              <div>
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#10231C]">
+                    <Smartphone className="h-3.5 w-3.5 text-[#064E3B]" />
+                    <span>মোবাইল কভার</span>
+                  </label>
+                  <span className="text-[11px] font-medium text-[#47635A]">প্রস্তাবিত: ১২০০×৯০০</span>
+                </div>
+                {mobileCoverUrl ? (
+                  <div className="relative overflow-hidden rounded-xl border border-[#10231C]/10 bg-[#064E3B]">
+                    <img src={mobileCoverUrl} alt="মোবাইল কভার" className="mx-auto aspect-[4/3] max-h-44 w-full object-cover" />
+                    <div className="absolute right-2 top-2 flex items-center gap-1.5">
+                      <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-white/95 px-2.5 py-1 text-[11px] font-semibold text-[#064E3B] shadow-xs">
+                        <Upload className="h-3 w-3" />
+                        <span>বদলান</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={handleCoverPick('mobile')}
+                          className="sr-only"
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setMobileCoverUrl('')}
+                        className="inline-flex items-center gap-1 rounded-lg bg-white/95 px-2 py-1 text-[11px] font-semibold text-rose-700 shadow-xs"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                        <span>সরান</span>
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <label className="flex min-h-[70px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[#064E3B]/25 bg-[#F6F8F7] px-4 text-xs font-semibold text-[#064E3B] hover:bg-[#ECF2EF]">
+                    <Upload className="h-4 w-4" />
+                    <span>মোবাইল কভার আপলোড</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleCoverPick('mobile')}
+                      className="sr-only"
+                    />
+                  </label>
+                )}
+              </div>
             </div>
 
             <div>
@@ -663,25 +821,72 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
 
         {/* Right: Faithful Live Preview matching ClubSlugPublicPage */}
         <section className="rounded-2xl border border-[#10231C]/10 bg-white p-4 lg:col-span-6">
-          <div className="mb-3 flex items-center justify-between border-b border-[#10231C]/8 pb-2">
+          <div className="mb-3 flex items-center justify-between gap-2 border-b border-[#10231C]/8 pb-2">
             <span className="inline-flex items-center gap-1.5 text-sm font-bold text-[#064E3B]">
               <Eye className="h-4 w-4" />
               <span>লাইভ প্রিভিউ</span>
             </span>
-            <span className="text-[11px] font-medium text-[#47635A]">/c/{slug}</span>
+            <div className="inline-flex items-center gap-1 rounded-lg border border-[#10231C]/10 bg-[#F6F8F7] p-0.5">
+              <button
+                type="button"
+                onClick={() => setPreviewDevice('desktop')}
+                className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold transition-colors ${
+                  previewDevice === 'desktop'
+                    ? 'bg-white text-[#064E3B] shadow-2xs'
+                    : 'text-[#47635A] hover:text-[#10231C]'
+                }`}
+              >
+                <Monitor className="h-3 w-3" />
+                <span>ডেস্কটপ</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setPreviewDevice('mobile')}
+                className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold transition-colors ${
+                  previewDevice === 'mobile'
+                    ? 'bg-white text-[#064E3B] shadow-2xs'
+                    : 'text-[#47635A] hover:text-[#10231C]'
+                }`}
+              >
+                <Smartphone className="h-3 w-3" />
+                <span>মোবাইল</span>
+              </button>
+            </div>
           </div>
 
-          <div className="overflow-hidden rounded-xl border border-[#10231C]/10 bg-[#F6F8F7]">
+          <div
+            className={`mx-auto overflow-hidden border bg-[#F6F8F7] transition-all ${
+              previewDevice === 'mobile'
+                ? 'max-w-[290px] rounded-[26px] border-[5px] border-[#10231C] shadow-md'
+                : 'rounded-xl border-[#10231C]/10'
+            }`}
+          >
+            {previewDevice === 'mobile' && (
+              <div className="flex h-5 items-center justify-center bg-[#10231C]">
+                <span className="h-1.5 w-12 rounded-full bg-white/25" />
+              </div>
+            )}
             {/* Matching Hero */}
             <div className="relative overflow-hidden border-b-2 border-[#D4A843]/70 bg-[#064E3B] px-4 py-5 text-white">
-              {coverUrl ? (
+              {(previewDevice === 'desktop' ? effectiveDesktopPreview : effectiveMobilePreview) ? (
                 <>
-                  <img src={coverUrl} alt="প্রিভিউ কভার" className="absolute inset-0 h-full w-full object-cover" />
+                  <img
+                    src={previewDevice === 'desktop' ? effectiveDesktopPreview : effectiveMobilePreview}
+                    alt="প্রিভিউ কভার"
+                    className="absolute inset-0 h-full w-full object-cover"
+                  />
                   <div
                     aria-hidden="true"
-                    className="absolute inset-0 bg-gradient-to-t from-[#042A20]/92 via-[#064E3B]/72 to-[#064E3B]/40"
+                    className="absolute inset-0 bg-gradient-to-t from-[#042A20]/90 via-[#064E3B]/68 to-[#064E3B]/35"
                   />
                 </>
+              ) : clubLogoUrl ? (
+                <img
+                  src={clubLogoUrl}
+                  alt=""
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -right-6 -top-6 h-36 w-36 rounded-full object-cover opacity-[0.09] grayscale"
+                />
               ) : (
                 <span
                   aria-hidden="true"
@@ -691,7 +896,7 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
                 </span>
               )}
 
-              <div className="relative flex items-end gap-3">
+              <div className={`relative flex gap-3 ${previewDevice === 'mobile' ? 'flex-col items-start' : 'items-end'}`}>
                 <div className="h-12 w-12 shrink-0 overflow-hidden rounded-xl border border-[#D4A843]/70 bg-white">
                   {clubLogoUrl ? (
                     <img src={clubLogoUrl} alt={clubNameBn} className="h-full w-full object-cover" />
@@ -720,13 +925,25 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
                 </p>
               )}
 
-              <div className="relative mt-3 flex items-center gap-2">
-                <span className="inline-flex rounded-lg bg-[#D4A843] px-3 py-1.5 text-[11px] font-bold text-[#042A20]">
+              <div className={`relative mt-3 flex gap-2 ${previewDevice === 'mobile' ? 'flex-col' : 'items-center'}`}>
+                <span
+                  className={`inline-flex items-center justify-center rounded-lg bg-[#D4A843] px-3 py-1.5 text-[11px] font-bold text-[#042A20] ${
+                    previewDevice === 'mobile' ? 'w-full' : ''
+                  }`}
+                >
                   সদস্য হতে আবেদন করুন
                 </span>
-                <span className="inline-flex rounded-lg border border-white/25 bg-white/10 px-2.5 py-1.5 text-[10px] font-semibold text-white">
-                  কোড ও QR
-                </span>
+                <div className="flex items-center gap-1.5">
+                  <span className="inline-flex flex-1 items-center justify-center rounded-lg border border-white/25 bg-white/10 px-2.5 py-1.5 text-[10px] font-semibold text-white">
+                    কোড ও QR
+                  </span>
+                  <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-white/25 bg-white/10 text-[10px] text-white">
+                    ↗
+                  </span>
+                  <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-white/25 bg-white/10 text-[10px] text-white">
+                    ✆
+                  </span>
+                </div>
               </div>
             </div>
 
@@ -825,7 +1042,8 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
                   disabled={busy}
                   onClick={() => {
                     setAbout(savedAbout);
-                    setCoverUrl(savedCoverUrl);
+                    setDesktopCoverUrl(savedDesktopCoverUrl);
+                    setMobileCoverUrl(savedMobileCoverUrl);
                   }}
                   className="min-h-[36px] rounded-xl px-3 text-xs font-semibold text-white/85 hover:bg-white/10"
                 >
@@ -844,6 +1062,29 @@ export function PublicPageSettingsPage({ onToast }: PublicPageSettingsPageProps)
           </div>
         </div>
       )}
+
+      <CoverCropModal
+        open={cropModal.open}
+        variant={cropModal.variant}
+        imageSrc={cropModal.imageSrc}
+        clubNameBn={clubNameBn}
+        clubNameEn={clubProfile?.nameEn}
+        clubLogoUrl={clubLogoUrl}
+        otherVariantCoverUrl={
+          cropModal.variant === 'desktop' ? mobileCoverUrl : desktopCoverUrl
+        }
+        onCancel={() => setCropModal((prev) => ({ ...prev, open: false, imageSrc: '' }))}
+        onSave={(croppedDataUrl) => {
+          if (cropModal.variant === 'desktop') {
+            setDesktopCoverUrl(croppedDataUrl);
+            setPreviewDevice('desktop');
+          } else {
+            setMobileCoverUrl(croppedDataUrl);
+            setPreviewDevice('mobile');
+          }
+          setCropModal((prev) => ({ ...prev, open: false, imageSrc: '' }));
+        }}
+      />
     </div>
   );
 }

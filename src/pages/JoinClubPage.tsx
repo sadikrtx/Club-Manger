@@ -175,15 +175,21 @@ export function JoinClubPage({ embedded = false }: { embedded?: boolean }) {
         if (codeSnap?.exists()) {
           const data = codeSnap.data() as ClubCodeRecord;
           if (data.active) {
+            const slugSnap = data.slug
+              ? await getDoc(doc(db, 'clubSlugs', data.slug)).catch(() => null)
+              : null;
+            const slugData = slugSnap?.exists() ? (slugSnap.data() as ClubSlugRecord) : null;
             setMatchedClub({
               clubId: data.clubId,
               slug: data.slug,
-              clubNameBn: data.clubNameBn,
-              clubNameEn: data.clubNameEn,
-              district: data.district,
-              clubType: data.clubType,
-              memberCount: data.memberCount,
+              clubNameBn: slugData?.clubNameBn || data.clubNameBn,
+              clubNameEn: slugData?.clubNameEn || data.clubNameEn,
+              district: slugData?.district || data.district,
+              clubType: slugData?.clubType || data.clubType,
+              memberCount: slugData?.memberCount ?? data.memberCount,
               clubCode: data.code,
+              logoDataUrl: slugData?.hasLogo === false ? undefined : slugData?.logoDataUrl,
+              themeColor: slugData?.themeColor,
               inviteId: inviteId || undefined,
             });
             return;

@@ -26,6 +26,11 @@ import { BANGLA_MONTHS, toBanglaDigits } from '../lib/format';
 import { ROLE_META } from '../lib/roles';
 import { buildWhatsAppShareUrl, copyTextSafe } from '../lib/share';
 import {
+  resolvePublicPageLogo,
+  setDynamicHeadBrand,
+  withCacheBust,
+} from '../lib/publicClubSync';
+import {
   AccountStatus,
   COMMITTEE_ROLES,
   OFFICIAL_CLUB_NAME_BN,
@@ -45,7 +50,11 @@ interface PublicClubSnapshot {
   foundedDate?: string;
   about?: string;
   logoUrl?: string;
+  logoVersion?: number;
   coverUrl?: string;
+  desktopCoverUrl?: string;
+  mobileCoverUrl?: string;
+  coverUpdatedAt?: number;
   memberCount?: number;
   clubCode?: string;
   committee?: Array<{ name: string; roleLabel: string; photoUrl?: string }>;
@@ -136,27 +145,28 @@ export function ClubSlugPublicPage() {
                 logoDataUrl?: string;
               })
             : null;
+          const resolvedLogo = resolvePublicPageLogo({ pubData, infoData, slugData });
           setClubSlugInfo(
             slugData || {
               slug: OWNER_CLUB_SLUG,
               clubId: OWNER_CLUB_ID,
-              clubNameBn: infoData?.nameBn || OFFICIAL_CLUB_NAME_BN,
-              clubNameEn: infoData?.nameEn || OFFICIAL_CLUB_NAME_EN,
-              district: '',
+              clubNameBn: pubData?.clubNameBn || infoData?.nameBn || OFFICIAL_CLUB_NAME_BN,
+              clubNameEn: pubData?.clubNameEn || infoData?.nameEn || OFFICIAL_CLUB_NAME_EN,
+              district: pubData?.district || '',
               clubType: 'student',
-              hasLogo: Boolean(infoData?.hasLogo),
+              hasLogo: Boolean(resolvedLogo),
+              logoDataUrl: resolvedLogo,
               isOwnerClub: true,
               active: true,
             },
           );
-          setSnapshot(
-            pubData || {
-              clubNameBn: infoData?.nameBn || OFFICIAL_CLUB_NAME_BN,
-              clubNameEn: infoData?.nameEn || OFFICIAL_CLUB_NAME_EN,
-              about: infoData?.applicationIntro || '',
-              logoUrl: infoData?.hasLogo ? infoData.logoDataUrl : undefined,
-            },
-          );
+          setSnapshot({
+            ...(pubData || {}),
+            clubNameBn: pubData?.clubNameBn || infoData?.nameBn || slugData?.clubNameBn || OFFICIAL_CLUB_NAME_BN,
+            clubNameEn: pubData?.clubNameEn || infoData?.nameEn || slugData?.clubNameEn || OFFICIAL_CLUB_NAME_EN,
+            about: pubData?.about ?? infoData?.applicationIntro ?? '',
+            logoUrl: resolvedLogo || undefined,
+          });
         })
         .catch(() => {
           if (active) setNotFound(true);
@@ -175,15 +185,25 @@ export function ClubSlugPublicPage() {
     ])
       .then(([slugSnap, pubSnap]) => {
         if (!active) return;
-        if (pubSnap && pubSnap.exists()) {
-          setSnapshot(pubSnap.data() as PublicClubSnapshot);
-        }
+        const pubData = pubSnap && pubSnap.exists() ? (pubSnap.data() as PublicClubSnapshot) : null;
         if (!slugSnap.exists()) {
+          if (pubData) setSnapshot(pubData);
           setNotFound(true);
         } else {
           const data = slugSnap.data() as ClubSlugRecord;
-          if (!data.active) setNotFound(true);
-          else setClubSlugInfo(data);
+          if (!data.active) {
+            setNotFound(true);
+          } else {
+            const resolvedLogo = resolvePublicPageLogo({ pubData, slugData: data });
+            setClubSlugInfo(data);
+            setSnapshot({
+              ...(pubData || {}),
+              clubNameBn: pubData?.clubNameBn || data.clubNameBn,
+              clubNameEn: pubData?.clubNameEn || data.clubNameEn,
+              district: pubData?.district || data.district,
+              logoUrl: resolvedLogo || undefined,
+            });
+          }
         }
       })
       .catch(() => {
@@ -197,6 +217,27 @@ export function ClubSlugPublicPage() {
       active = false;
     };
   }, [cleanSlug]);
+
+  useEffect(() => {
+    if (!snapshot && !clubSlugInfo) return;
+    const brandTitle = snapshot?.clubNameBn || clubSlugInfo?.clubNameBn || '';
+    const brandDesc = snapshot?.about || snapshot?.clubNameEn || clubSlugInfo?.clubNameEn || '';
+    const rawLogo = snapshot?.logoUrl || '';
+    const bustLogo = withCacheBust(rawLogo, snapshot?.logoVersion);
+    setDynamicHeadBrand({
+      title: brandTitle,
+      description: brandDesc,
+      logoUrl: bustLogo || null,
+    });
+  }, [
+    snapshot?.clubNameBn,
+    snapshot?.clubNameEn,
+    snapshot?.about,
+    snapshot?.logoUrl,
+    snapshot?.logoVersion,
+    clubSlugInfo?.clubNameBn,
+    clubSlugInfo?.clubNameEn,
+  ]);
 
   useEffect(() => {
     if (!shareOpen || qrDataUrl) return;
@@ -289,7 +330,17 @@ export function ClubSlugPublicPage() {
   const clubCode = snapshot?.clubCode || clubSlugInfo.clubCode || '';
   const clubTypeLabel = CLUB_TYPE_LABELS[clubSlugInfo.clubType] || 'ক্লাব';
   const monogram = deriveClubMonogram(titleEn, titleBn);
-  const showLogoImg = Boolean(snapshot?.logoUrl && !logoBroken);
+  const logoSrc = withCacheBust(snapshot?.logoUrl, snapshot?.logoVersion);
+  const showLogoImg = Boolean(logoSrc && !logoBroken);
+  const desktopCoverSrc = withCacheBust(
+    snapshot?.desktopCoverUrl || snapshot?.coverUrl || snapshot?.mobileCoverUrl,
+    snapshot?.coverUpdatedAt,
+  );
+  const mobileCoverSrc = withCacheBust(
+    snapshot?.mobileCoverUrl || snapshot?.coverUrl || snapshot?.desktopCoverUrl,
+    snapshot?.coverUpdatedAt,
+  );
+  const hasAnyCover = Boolean(desktopCoverSrc || mobileCoverSrc);
 
   const hasApprovedOwnerClubProfile =
     Boolean(firebaseUser) &&
@@ -386,18 +437,34 @@ export function ClubSlugPublicPage() {
       <section
         className="relative w-full overflow-hidden border-b-2 border-[#D4A843]/70 bg-[#064E3B] text-white"
       >
-        {snapshot?.coverUrl ? (
+        {hasAnyCover ? (
           <>
-            <img
-              src={snapshot.coverUrl}
-              alt={titleBn}
-              className="absolute inset-0 h-full w-full object-cover"
-            />
+            {desktopCoverSrc && (
+              <img
+                src={desktopCoverSrc}
+                alt={titleBn}
+                className="absolute inset-0 hidden h-full w-full object-cover sm:block"
+              />
+            )}
+            {mobileCoverSrc && (
+              <img
+                src={mobileCoverSrc}
+                alt={titleBn}
+                className="absolute inset-0 block h-full w-full object-cover sm:hidden"
+              />
+            )}
             <div
               aria-hidden="true"
-              className="absolute inset-0 bg-gradient-to-t from-[#042A20]/92 via-[#064E3B]/72 to-[#064E3B]/38"
+              className="absolute inset-0 bg-gradient-to-t from-[#042A20]/90 via-[#064E3B]/68 to-[#064E3B]/35"
             />
           </>
+        ) : showLogoImg && logoSrc ? (
+          <img
+            src={logoSrc}
+            alt=""
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-10 -top-10 h-56 w-56 select-none rounded-full object-cover opacity-[0.08] grayscale sm:h-72 sm:w-72"
+          />
         ) : (
           <div
             aria-hidden="true"
@@ -411,9 +478,9 @@ export function ClubSlugPublicPage() {
           <div className="flex flex-col items-start gap-5 sm:flex-row sm:items-end sm:gap-6">
             {/* Real Club Logo (or crisp monogram frame) */}
             <div className="h-20 w-20 shrink-0 overflow-hidden rounded-2xl border-2 border-[#D4A843]/70 bg-white shadow-md sm:h-24 sm:w-24">
-              {showLogoImg && snapshot?.logoUrl ? (
+              {showLogoImg && logoSrc ? (
                 <img
-                  src={snapshot.logoUrl}
+                  src={logoSrc}
                   alt={titleBn}
                   referrerPolicy="no-referrer"
                   onError={() => setLogoBroken(true)}
@@ -453,12 +520,12 @@ export function ClubSlugPublicPage() {
                 </p>
               )}
 
-              <div className="mt-5 flex flex-wrap items-center gap-2.5">
+              <div className="mt-5 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">
                 {isMemberOfThisClub ? (
                   <button
                     type="button"
                     onClick={handleEnterClub}
-                    className="tap-scale inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#D4A843] px-5 text-sm font-bold text-[#042A20] hover:bg-[#E0B95A]"
+                    className="tap-scale inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#D4A843] px-5 text-sm font-bold text-[#042A20] hover:bg-[#E0B95A] sm:w-auto"
                   >
                     <LogIn className="h-4 w-4" />
                     <span>ঢুকুন</span>
@@ -466,44 +533,46 @@ export function ClubSlugPublicPage() {
                 ) : (
                   <Link
                     to={applyPath}
-                    className="tap-scale inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#D4A843] px-5 text-sm font-bold text-[#042A20] hover:bg-[#E0B95A]"
+                    className="tap-scale inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#D4A843] px-5 text-sm font-bold text-[#042A20] hover:bg-[#E0B95A] sm:w-auto"
                   >
                     <UserPlus className="h-4 w-4" />
                     <span>সদস্য হতে আবেদন করুন</span>
                   </Link>
                 )}
 
-                <button
-                  type="button"
-                  onClick={() => setShareOpen(true)}
-                  aria-label="শেয়ার ও QR কোড"
-                  title="শেয়ার ও QR কোড"
-                  className="tap-scale inline-flex h-[44px] items-center justify-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-3.5 text-xs font-semibold text-white hover:bg-white/20"
-                >
-                  <QrCode className="h-4 w-4" />
-                  <span>কোড ও QR</span>
-                </button>
+                <div className="flex items-center gap-2 sm:flex-nowrap">
+                  <button
+                    type="button"
+                    onClick={() => setShareOpen(true)}
+                    aria-label="শেয়ার ও QR কোড"
+                    title="শেয়ার ও QR কোড"
+                    className="tap-scale inline-flex h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-3.5 text-xs font-semibold text-white hover:bg-white/20 sm:flex-none"
+                  >
+                    <QrCode className="h-4 w-4 shrink-0" />
+                    <span>কোড ও QR</span>
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={() => void handleCopyLink()}
-                  aria-label="লিংক কপি"
-                  title="লিংক কপি"
-                  className="tap-scale inline-flex h-[44px] w-[44px] items-center justify-center rounded-xl border border-white/25 bg-white/10 text-white hover:bg-white/20"
-                >
-                  {copiedLink ? <Check className="h-4 w-4 text-[#E8C97A]" /> : <Share2 className="h-4 w-4" />}
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyLink()}
+                    aria-label="লিংক কপি"
+                    title="লিংক কপি"
+                    className="tap-scale inline-flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-xl border border-white/25 bg-white/10 text-white hover:bg-white/20"
+                  >
+                    {copiedLink ? <Check className="h-4 w-4 text-[#E8C97A]" /> : <Share2 className="h-4 w-4" />}
+                  </button>
 
-                <a
-                  href={buildWhatsAppShareUrl(`${titleBn}: ${pageUrl}`)}
-                  target="_blank"
-                  rel="noreferrer"
-                  aria-label="WhatsApp শেয়ার"
-                  title="WhatsApp শেয়ার"
-                  className="tap-scale inline-flex h-[44px] w-[44px] items-center justify-center rounded-xl border border-white/25 bg-white/10 text-white hover:bg-white/20"
-                >
-                  <MessageCircle className="h-4 w-4" />
-                </a>
+                  <a
+                    href={buildWhatsAppShareUrl(`${titleBn}: ${pageUrl}`)}
+                    target="_blank"
+                    rel="noreferrer"
+                    aria-label="WhatsApp শেয়ার"
+                    title="WhatsApp শেয়ার"
+                    className="tap-scale inline-flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-xl border border-white/25 bg-white/10 text-white hover:bg-white/20"
+                  >
+                    <MessageCircle className="h-4 w-4" />
+                  </a>
+                </div>
               </div>
             </div>
           </div>

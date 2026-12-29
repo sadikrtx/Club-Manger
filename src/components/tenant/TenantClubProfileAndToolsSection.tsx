@@ -37,7 +37,7 @@ import {
 import { db } from '../../lib/firebase';
 import { toBanglaDigits } from '../../lib/format';
 import { getTodayIso } from '../../lib/members';
-import { syncPublicClubSnapshot } from '../../lib/publicClubSync';
+import { syncClubBrandEverywhere, syncPublicClubSnapshot } from '../../lib/publicClubSync';
 import { ClubRole } from '../../types/club';
 import { CLUB_TYPE_LABELS, type ClubType } from '../../types/platform';
 import { HelpCircle, ShieldCheck } from 'lucide-react';
@@ -236,16 +236,36 @@ export function TenantClubProfileAndToolsSection({
         );
       }
       await batch.commit();
-      void syncPublicClubSnapshot({
-        slug: club.slug,
-        clubId: club.id,
-        clubNameBn: cleanNameBn,
-        clubNameEn: cleanNameEn,
-        district: cleanDistrict,
-        members,
-        updatedBy: uid,
-        createIfMissing: true,
-      });
+      if (club.slug) {
+        const brandRes = await syncClubBrandEverywhere({
+          clubId: club.id,
+          slug: club.slug,
+          nameBn: cleanNameBn,
+          nameEn: cleanNameEn,
+          district: cleanDistrict,
+          clubCode: club.clubCode,
+          hasLogo: Boolean(logoDataUrl),
+          logoDataUrl: logoDataUrl || '',
+          updateClubDoc: false,
+          updatedBy: uid,
+          verifyPublicRead: true,
+        });
+        await syncPublicClubSnapshot({
+          slug: club.slug,
+          clubId: club.id,
+          clubNameBn: cleanNameBn,
+          clubNameEn: cleanNameEn,
+          district: cleanDistrict,
+          logoUrl: logoDataUrl || '',
+          members,
+          updatedBy: uid,
+          createIfMissing: true,
+        });
+        if (!brandRes.verified) {
+          showNotice('error', brandRes.error || 'পাবলিক পেজে লোগো যাচাই করা যায়নি।');
+          return;
+        }
+      }
       showNotice('success', 'ক্লাব প্রোফাইল ও পাবলিক পেজ আপডেট হয়েছে!');
     } catch {
       showNotice('error', 'প্রোফাইল সংরক্ষণ করা যায়নি।');

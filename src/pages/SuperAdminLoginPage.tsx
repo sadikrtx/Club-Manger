@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link, Navigate } from 'react-router-dom';
+import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   CheckCircle2,
@@ -28,9 +28,16 @@ import { PendingGoogleLinkPrompt } from '../components/PendingGoogleLinkPrompt';
 import { useAuth } from '../context/AuthContext';
 import { usePlatform } from '../context/PlatformContext';
 import { getAuthErrorMessage, getSaveErrorMessage, isValidEmail } from '../lib/errors';
-import { ROLE_META } from '../lib/roles';
+import { ROLE_META, isClubRole } from '../lib/roles';
 import { db } from '../lib/firebase';
 import { isValidBdMobile, normalizeMobile } from '../lib/members';
+import { maskEmail } from '../types/platform';
+import {
+  clearSuperAdminNextPath,
+  readSuperAdminNextPath,
+  rememberSuperAdminAccount,
+  resolveSafeAdminNextPath,
+} from '../lib/tabSession';
 
 type SetupAuthMode = 'signup' | 'login';
 
@@ -70,15 +77,11 @@ export function SuperAdminLoginPage() {
   const [googleSubmitting, setGoogleSubmitting] = useState(false);
   const [verifyBusy, setVerifyBusy] = useState(false);
 
-  useEffect(() => {
-    if (firebaseUser) {
-      setConfirmName((prev) => prev || name.trim() || firebaseUser.displayName || '');
-    }
-  }, [firebaseUser, name]);
-
-  if (firebaseUser && superAdminReady && isSuperAdmin) {
-    return <Navigate to="/admin" replace />;
-  }
+  const [searchParams] = useSearchParams();
+  const nextFromQuery = searchParams.get('next');
+  const safeNextPath = nextFromQuery
+    ? resolveSafeAdminNextPath(nextFromQuery)
+    : readSuperAdminNextPath();
 
   const isFirstSetupOpen = superAdminReady && !superAdminInitialized;
   const refusedNonAdmin = Boolean(
@@ -87,6 +90,33 @@ export function SuperAdminLoginPage() {
   const awaitingSetupConfirm = Boolean(
     isFirstSetupOpen && firebaseUser && !isSuperAdmin,
   );
+
+  useEffect(() => {
+    if (firebaseUser) {
+      setConfirmName((prev) => prev || name.trim() || firebaseUser.displayName || '');
+    }
+  }, [firebaseUser, name]);
+
+  useEffect(() => {
+    if (refusedNonAdmin && loginSuccess) {
+      setLoginSuccess(false);
+    }
+  }, [refusedNonAdmin, loginSuccess]);
+
+  useEffect(() => {
+    if (firebaseUser && superAdminReady && isSuperAdmin) {
+      rememberSuperAdminAccount({
+        uid: firebaseUser.uid,
+        email: firebaseUser.email || '',
+        name: (profile?.name || firebaseUser.displayName || firebaseUser.email || 'সুপার অ্যাডমিন').trim(),
+      });
+      clearSuperAdminNextPath();
+    }
+  }, [firebaseUser, superAdminReady, isSuperAdmin, profile?.name]);
+
+  if (firebaseUser && superAdminReady && isSuperAdmin) {
+    return <Navigate to={safeNextPath} replace />;
+  }
 
   const handleLoginSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -414,7 +444,7 @@ export function SuperAdminLoginPage() {
                       id="admin-login-identifier"
                       label="ইমেইল বা মোবাইল"
                       icon={Mail}
-                      autoComplete="username"
+                      autoComplete="off"
                       value={identifier}
                       onChange={setIdentifier}
                       placeholder="name@example.com বা 017XXXXXXXX"
@@ -422,6 +452,7 @@ export function SuperAdminLoginPage() {
                     <PasswordField
                       id="admin-login-pass"
                       label="পাসওয়ার্ড"
+                      autoComplete="off"
                       value={password}
                       onChange={setPassword}
                       rightAction={
@@ -460,10 +491,17 @@ export function SuperAdminLoginPage() {
                     <div className="flex items-start gap-2.5">
                       <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" />
                       <div className="min-w-0 flex-1">
-                        <p className="text-xs font-bold">সুপার অ্যাডমিন অ্যাকাউন্টে পরিবর্তন করুন</p>
+                        <p className="text-xs font-bold">এই অ্যাকাউন্টটি সুপার অ্যাডমিন নয়</p>
                         <p className="mt-0.5 break-all text-xs opacity-90">
-                          বর্তমান অ্যাকাউন্ট: <span className="font-semibold">{firebaseUser?.email}</span>
-                          {profile?.role ? ` (${ROLE_META[profile.role]?.label || 'সদস্য'})` : ''}
+                          আপনি এখন{' '}
+                          <span className="font-semibold">
+                            {(profile?.name || firebaseUser?.displayName || '').trim() ||
+                              maskEmail(firebaseUser?.email || '')}
+                          </span>
+                          {profile?.role && isClubRole(profile.role)
+                            ? ` (${ROLE_META[profile.role]?.label || 'সদস্য'})`
+                            : ''}{' '}
+                          হিসেবে লগইন আছেন ({maskEmail(firebaseUser?.email || '')})। এই অ্যাকাউন্টটি সুপার অ্যাডমিন তালিকায় নেই।
                         </p>
                       </div>
                     </div>
@@ -524,7 +562,7 @@ export function SuperAdminLoginPage() {
                     id="admin-email"
                     label="ইমেইল বা মোবাইল"
                     icon={Mail}
-                    autoComplete="username"
+                    autoComplete="off"
                     value={identifier}
                     onChange={(val) => {
                       setIdentifier(val);
@@ -537,6 +575,7 @@ export function SuperAdminLoginPage() {
                   <PasswordField
                     id="admin-password"
                     label="পাসওয়ার্ড"
+                    autoComplete="off"
                     value={password}
                     onChange={(val) => {
                       setPassword(val);

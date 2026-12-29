@@ -1,12 +1,4 @@
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
-  type ReactNode,
-} from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, createContext, type ReactNode } from 'react';
 import {
   collection,
   doc,
@@ -20,6 +12,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { db, handleFirestoreError } from '../lib/firebase';
+import { useClubAccess } from '../lib/accessControl';
 import { resolveEffectiveClubId } from '../lib/clubScope';
 import { normalizeEmail } from '../lib/errors';
 import { formatMemberNumber, getTodayIso, normalizeMobile } from '../lib/members';
@@ -27,7 +20,7 @@ import { syncPublicClubSnapshot } from '../lib/publicClubSync';
 import { useAuth } from './AuthContext';
 import { useMembers } from './MembersContext';
 import { usePlatform } from './PlatformContext';
-import { OWNER_CLUB_SLUG } from '../types/platform';
+import { OWNER_CLUB_ID, OWNER_CLUB_SLUG } from '../types/platform';
 import {
   AccountStatus,
   ClubRole,
@@ -64,6 +57,8 @@ export interface CardApplicationContextValue {
   todayBirthdaysCount: number;
   isManager: boolean;
   isCommittee: boolean;
+  canViewApplications: boolean;
+  canApproveApplications: boolean;
   ensureMemberCard: (member: MemberRecord) => Promise<string>;
   regenerateMemberCard: (member: MemberRecord) => Promise<string>;
   saveApplicationIntro: (intro: string) => Promise<void>;
@@ -80,14 +75,14 @@ export interface CardApplicationContextValue {
   ) => Promise<MemberRecord>;
   rejectApplication: (
     app: MemberApplicationRecord,
-    rejectReason: string,
+    rejectReason?: string,
   ) => Promise<void>;
 }
 
 export const CardApplicationContext = createContext<CardApplicationContextValue | null>(null);
 
 export function CardApplicationProvider({ children }: { children: ReactNode }) {
-  const { firebaseUser, profile, clubProfile, clubLogoUrl } = useAuth();
+  const { firebaseUser, profile, allUsers, clubProfile, clubLogoUrl } = useAuth();
   const { members, photoMap } = useMembers();
   const { activeClub } = usePlatform();
 
@@ -95,16 +90,25 @@ export function CardApplicationProvider({ children }: { children: ReactNode }) {
     Boolean(firebaseUser) &&
     profile?.status === AccountStatus.APPROVED &&
     Boolean(profile?.role);
+  const isPresident = isApproved && profile?.role === ClubRole.PRESIDENT;
   const isCommittee = isApproved && profile?.role !== ClubRole.MEMBER;
   const isManager =
     isApproved &&
     (profile?.role === ClubRole.PRESIDENT ||
       profile?.role === ClubRole.GENERAL_SECRETARY);
+  const effectiveClubId = resolveEffectiveClubId(activeClub?.id);
+  const clubAccess = useClubAccess(OWNER_CLUB_ID, profile?.role, firebaseUser?.uid);
+  const canApproveApplications =
+    isManager || (isApproved && clubAccess.can('memberApproval', 'approve'));
+  const canViewApplications =
+    canApproveApplications || (isApproved && clubAccess.can('memberApproval', 'view'));
 
   const [publicClubInfo, setPublicClubInfo] = useState<PublicClubInfo | null>(null);
   const [publicClubInfoLoaded, setPublicClubInfoLoaded] = useState(false);
   const [cardTokenMap, setCardTokenMap] = useState<Record<string, string>>({});
   const [applications, setApplications] = useState<MemberApplicationRecord[]>([]);
+  const [applicationsLoaded, setApplicationsLoaded] = useState(false);
+  const healedAppIdsRef = useRef<Set<string>>(new Set());
 
   const userEmailLower = normalizeEmail(firebaseUser?.email || profile?.email || '');
   const actorName = (profile?.name || 'কমিটি').slice(0, 100);
@@ -189,10 +193,11 @@ export function CardApplicationProvider({ children }: { children: ReactNode }) {
     return unsub;
   }, [isApproved, isCommittee, myMemberRecord]);
 
-  // Applications inbox: STRICTLY president & general secretary ONLY
+  // Applications inbox: president, GS, or roles granted memberApproval view/approve
   useEffect(() => {
-    if (!isManager) {
+    if (!canViewApplications) {
       setApplications([]);
+      setApplicationsLoaded(false);
       return;
     }
     const unsub = onSnapshot(
@@ -210,11 +215,15 @@ export function CardApplicationProvider({ children }: { children: ReactNode }) {
             return (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0);
           });
         setApplications(list);
+        setApplicationsLoaded(true);
       },
-      (err) => handleFirestoreError(err, OperationType.LIST, 'memberApplications'),
+      (err) => {
+        setApplicationsLoaded(true);
+        console.error('memberApplications listen error:', err);
+      },
     );
     return unsub;
-  }, [isManager]);
+  }, [canViewApplications]);
 
   const pendingApplicationsCount = useMemo(
     () => applications.filter((a) => a.status === ApplicationStatus.PENDING).length,
@@ -408,7 +417,9 @@ export function CardApplicationProvider({ children }: { children: ReactNode }) {
       app: MemberApplicationRecord,
       input: ApproveApplicationInput,
     ): Promise<MemberRecord> => {
-      if (!firebaseUser || !isManager) throw new Error('permission-denied');
+      if (!firebaseUser || !canApproveApplications) {
+        throw new Error('এই কাজটি করার অনুমতি আপনার নেই।');
+      }
 
       const appRef = doc(db, 'memberApplications', app.id);
       const counterRef = doc(db, 'system', 'memberCounter');
@@ -417,8 +428,18 @@ export function CardApplicationProvider({ children }: { children: ReactNode }) {
       const newToken = generateVerifyToken();
       const joinedDate = getTodayIso();
       const cleanMobileNorm = normalizeMobile(app.mobile);
+      const appEmailLower = normalizeEmail(app.email || '');
       const hasPhoto = Boolean(app.hasPhoto && app.photoDataUrl);
       const hasClubLogo = Boolean(clubProfile?.hasLogo && clubLogoUrl);
+      const chosenRole =
+        input.role === ClubRole.PRESIDENT && !isManager
+          ? ClubRole.MEMBER
+          : input.role || ClubRole.MEMBER;
+      const matchedUser = appEmailLower
+        ? allUsers.find((u) => normalizeEmail(u.email || '') === appEmailLower)
+        : undefined;
+      const notifRef = doc(collection(db, 'clubNotifications'));
+      const auditRef = doc(collection(db, 'clubAuditLogs'));
 
       let createdMember: MemberRecord | null = null;
 
@@ -437,7 +458,7 @@ export function CardApplicationProvider({ children }: { children: ReactNode }) {
           const nextSeq = counterSnap.exists()
             ? Number((counterSnap.data() as { lastSeq?: number }).lastSeq || 0) + 1
             : 1;
-          const memberNumber = formatMemberNumber(nextSeq);
+          const memberNumber = formatMemberNumber(nextSeq, 'BGSC');
 
           if (counterSnap.exists()) {
             tx.update(counterRef, {
@@ -464,7 +485,7 @@ export function CardApplicationProvider({ children }: { children: ReactNode }) {
             dateOfBirth: '',
             joinedDate,
             chandaStartMonth: input.chandaStartMonth,
-            role: input.role,
+            role: chosenRole,
             status: MemberStatus.ACTIVE,
             hasPhoto,
             createdBy: firebaseUser.uid,
@@ -498,7 +519,7 @@ export function CardApplicationProvider({ children }: { children: ReactNode }) {
             hasClubLogo,
             clubLogoDataUrl: hasClubLogo ? clubLogoUrl || '' : '',
             name: freshApp.name.slice(0, 100),
-            role: input.role,
+            role: chosenRole,
             bloodGroup: freshApp.bloodGroup,
             status: MemberStatus.ACTIVE,
             joinedDate,
@@ -516,9 +537,48 @@ export function CardApplicationProvider({ children }: { children: ReactNode }) {
             reviewedAt: serverTimestamp(),
             createdMemberId: memberId,
             createdMemberNumber: memberNumber,
-            assignedRole: input.role,
+            assignedRole: chosenRole,
             chandaStartMonth: input.chandaStartMonth,
             updatedAt: serverTimestamp(),
+          });
+
+          // Sync applicant user doc if still pending and caller is president
+          if (isPresident && matchedUser && matchedUser.status === AccountStatus.PENDING) {
+            tx.update(doc(db, 'users', matchedUser.uid), {
+              status: AccountStatus.APPROVED,
+              role: chosenRole,
+              updatedAt: serverTimestamp(),
+            });
+          }
+
+          // Notification (to applicant if linked account exists, else committee)
+          tx.set(notifRef, {
+            id: notifRef.id,
+            clubId: effectiveClubId,
+            recipientUid: matchedUser?.uid || '',
+            audience: matchedUser?.uid ? 'user' : 'committee',
+            type: 'approval',
+            title: `${freshApp.name} অনুমোদিত হয়েছে`.slice(0, 160),
+            body: `সদস্য নম্বর: ${memberNumber}`.slice(0, 500),
+            linkTo: matchedUser?.uid ? '/home' : '/members',
+            readByUids: [],
+            createdBy: firebaseUser.uid,
+            createdByName: actorName,
+            createdAt: serverTimestamp(),
+          });
+
+          // Audit entry inside same atomic transaction
+          tx.set(auditRef, {
+            action: 'application_approved',
+            category: 'member',
+            targetId: app.id,
+            targetName: freshApp.name.slice(0, 160),
+            summary: `${freshApp.name}-এর সদস্য আবেদন অনুমোদিত (${memberNumber})`.slice(0, 400),
+            actorUid: firebaseUser.uid,
+            actorName,
+            actorRole: profile?.role || '',
+            clubId: effectiveClubId,
+            createdAt: serverTimestamp(),
           });
 
           createdMember = {
@@ -531,10 +591,18 @@ export function CardApplicationProvider({ children }: { children: ReactNode }) {
         if (err instanceof Error && err.message === 'already_reviewed') {
           throw new Error('এই আবেদনটি ইতিমধ্যেই যাচাই করা হয়েছে।');
         }
-        handleFirestoreError(err, OperationType.UPDATE, `memberApplications/${app.id}`);
+        if (err instanceof Error && err.message === 'application_not_found') {
+          throw new Error('আবেদনটি পাওয়া যায়নি।');
+        }
+        console.error('approveApplication failed:', {
+          appId: app.id,
+          code: (err as { code?: string })?.code,
+          message: err instanceof Error ? err.message : String(err),
+        });
+        throw new Error('অনুমোদন করা যায়নি, আবার চেষ্টা করুন');
       }
 
-      if (!createdMember) throw new Error('approve_failed');
+      if (!createdMember) throw new Error('অনুমোদন করা যায়নি, আবার চেষ্টা করুন');
       const savedMember: MemberRecord = createdMember;
       const nextMembers = [...members, savedMember];
       const nextPhotoMap =
@@ -543,23 +611,138 @@ export function CardApplicationProvider({ children }: { children: ReactNode }) {
           : photoMap;
       void syncPublicClubSnapshot({
         slug: activeClub?.slug || OWNER_CLUB_SLUG,
-        clubId: resolveEffectiveClubId(activeClub?.id),
+        clubId: effectiveClubId,
+        clubNameBn: clubProfile?.nameBn || activeClub?.nameBn,
+        clubNameEn: clubProfile?.nameEn || activeClub?.nameEn,
         members: nextMembers,
         photoMap: nextPhotoMap,
         updatedBy: firebaseUser.uid,
       });
       return savedMember;
     },
-    [firebaseUser, isManager, clubProfile, clubLogoUrl, actorName, members, photoMap, activeClub?.slug, activeClub?.id],
+    [
+      firebaseUser,
+      canApproveApplications,
+      isPresident,
+      isManager,
+      allUsers,
+      clubProfile,
+      clubLogoUrl,
+      actorName,
+      profile?.role,
+      members,
+      photoMap,
+      activeClub?.slug,
+      activeClub?.nameBn,
+      activeClub?.nameEn,
+      effectiveClubId,
+    ],
   );
 
-  const rejectApplication = useCallback(
-    async (app: MemberApplicationRecord, rejectReason: string) => {
-      if (!firebaseUser || !isManager) throw new Error('permission-denied');
-      const cleanReason = rejectReason.trim().slice(0, CARD_APP_LIMITS.REJECT_REASON_MAX);
-      if (!cleanReason) {
-        throw new Error('বাতিলের সংক্ষিপ্ত কারণ লিখুন।');
+  // Idempotent auto-heal: repair any half-approved user whose application is still pending
+  // (e.g. approved from /approvals previously without creating a member record).
+  useEffect(() => {
+    if (
+      !isPresident ||
+      !firebaseUser ||
+      !applicationsLoaded ||
+      applications.length === 0 ||
+      allUsers.length === 0
+    ) {
+      return;
+    }
+    const pendingApps = applications.filter((a) => a.status === ApplicationStatus.PENDING);
+    if (pendingApps.length === 0) return;
+
+    for (const app of pendingApps) {
+      if (healedAppIdsRef.current.has(app.id)) continue;
+      const appEmail = normalizeEmail(app.email || '');
+      if (!appEmail) continue;
+      const matchedApprovedUser = allUsers.find(
+        (u) => u.status === AccountStatus.APPROVED && normalizeEmail(u.email || '') === appEmail,
+      );
+      if (!matchedApprovedUser) continue;
+
+      healedAppIdsRef.current.add(app.id);
+      const appMobileNorm = normalizeMobile(app.mobile);
+      const existingMember = members.find(
+        (m) =>
+          (m.email && normalizeEmail(m.email) === appEmail) ||
+          (appMobileNorm && m.mobileNormalized === appMobileNorm),
+      );
+
+      if (existingMember) {
+        // Link pending application to existing member without duplicating
+        const linkBatch = writeBatch(db);
+        linkBatch.update(doc(db, 'memberApplications', app.id), {
+          status: ApplicationStatus.APPROVED,
+          reviewedBy: firebaseUser.uid,
+          reviewedByName: actorName,
+          reviewedAt: serverTimestamp(),
+          createdMemberId: existingMember.id,
+          createdMemberNumber: existingMember.memberNumber,
+          assignedRole: existingMember.role || ClubRole.MEMBER,
+          chandaStartMonth: existingMember.chandaStartMonth || getTodayIso().slice(0, 7),
+          updatedAt: serverTimestamp(),
+        });
+        const auditRef = doc(collection(db, 'clubAuditLogs'));
+        linkBatch.set(auditRef, {
+          action: 'application_auto_linked',
+          category: 'member',
+          targetId: app.id,
+          targetName: app.name.slice(0, 160),
+          summary: `${app.name}-এর অপেক্ষমাণ আবেদন বিদ্যমান সদস্য (${existingMember.memberNumber})-এর সাথে যুক্ত হয়েছে`.slice(0, 400),
+          actorUid: firebaseUser.uid,
+          actorName,
+          actorRole: profile?.role || '',
+          clubId: effectiveClubId,
+          createdAt: serverTimestamp(),
+        });
+        void linkBatch.commit().catch((err) => {
+          healedAppIdsRef.current.delete(app.id);
+          console.error('auto-link application error:', err);
+        });
+      } else {
+        // Full atomic approval creates member + BGSC ID + card + updates application
+        void approveApplication(app, {
+          role:
+            matchedApprovedUser.role && matchedApprovedUser.role !== ClubRole.PRESIDENT
+              ? (matchedApprovedUser.role as ClubRole)
+              : ClubRole.MEMBER,
+          chandaStartMonth: getTodayIso().slice(0, 7),
+        }).catch((err) => {
+          healedAppIdsRef.current.delete(app.id);
+          console.error('auto-heal half-approved application error:', err);
+        });
       }
+      break; // heal one at a time cleanly to keep counter sequence strictly serialized
+    }
+  }, [
+    isPresident,
+    firebaseUser,
+    applicationsLoaded,
+    applications,
+    allUsers,
+    members,
+    actorName,
+    profile?.role,
+    effectiveClubId,
+    approveApplication,
+  ]);
+
+  const rejectApplication = useCallback(
+    async (app: MemberApplicationRecord, rejectReason = '') => {
+      if (!firebaseUser || !canApproveApplications) {
+        throw new Error('এই কাজটি করার অনুমতি আপনার নেই।');
+      }
+      const cleanReason = rejectReason.trim().slice(0, CARD_APP_LIMITS.REJECT_REASON_MAX);
+      const appEmailLower = normalizeEmail(app.email || '');
+      const matchedUser = appEmailLower
+        ? allUsers.find((u) => normalizeEmail(u.email || '') === appEmailLower)
+        : undefined;
+      const notifRef = doc(collection(db, 'clubNotifications'));
+      const auditRef = doc(collection(db, 'clubAuditLogs'));
+
       const batch = writeBatch(db);
       batch.update(doc(db, 'memberApplications', app.id), {
         status: ApplicationStatus.REJECTED,
@@ -567,17 +750,58 @@ export function CardApplicationProvider({ children }: { children: ReactNode }) {
         reviewedByName: actorName,
         reviewedAt: serverTimestamp(),
         rejectReason: cleanReason,
+        createdMemberId: '',
         updatedAt: serverTimestamp(),
       });
       // Release phone lock so the same phone may apply again later
-      batch.delete(doc(db, 'applicationPhoneLocks', app.mobileNormalized));
+      if (app.mobileNormalized) {
+        batch.delete(doc(db, 'applicationPhoneLocks', app.mobileNormalized));
+      }
+      if (isPresident && matchedUser && matchedUser.status === AccountStatus.PENDING) {
+        batch.update(doc(db, 'users', matchedUser.uid), {
+          status: AccountStatus.REJECTED,
+          role: '',
+          updatedAt: serverTimestamp(),
+        });
+      }
+      batch.set(notifRef, {
+        id: notifRef.id,
+        clubId: effectiveClubId,
+        recipientUid: matchedUser?.uid || '',
+        audience: matchedUser?.uid ? 'user' : 'committee',
+        type: 'approval',
+        title: `${app.name}-এর আবেদন বাতিল হয়েছে`.slice(0, 160),
+        body: (cleanReason || 'প্রয়োজনে পরবর্তীতে আবার আবেদন করতে পারবেন।').slice(0, 500),
+        linkTo: '/applications',
+        readByUids: [],
+        createdBy: firebaseUser.uid,
+        createdByName: actorName,
+        createdAt: serverTimestamp(),
+      });
+      batch.set(auditRef, {
+        action: 'application_rejected',
+        category: 'member',
+        targetId: app.id,
+        targetName: app.name.slice(0, 160),
+        summary: `${app.name}-এর সদস্য আবেদন বাতিল${cleanReason ? `: ${cleanReason}` : ''}`.slice(0, 400),
+        actorUid: firebaseUser.uid,
+        actorName,
+        actorRole: profile?.role || '',
+        clubId: effectiveClubId,
+        createdAt: serverTimestamp(),
+      });
       try {
         await batch.commit();
       } catch (err) {
-        handleFirestoreError(err, OperationType.UPDATE, `memberApplications/${app.id}`);
+        console.error('rejectApplication failed:', {
+          appId: app.id,
+          code: (err as { code?: string })?.code,
+          message: err instanceof Error ? err.message : String(err),
+        });
+        throw new Error('বাতিল করা যায়নি, আবার চেষ্টা করুন');
       }
     },
-    [firebaseUser, isManager, actorName],
+    [firebaseUser, canApproveApplications, isPresident, allUsers, actorName, profile?.role, effectiveClubId],
   );
 
   const value = useMemo<CardApplicationContextValue>(
@@ -591,6 +815,8 @@ export function CardApplicationProvider({ children }: { children: ReactNode }) {
       todayBirthdaysCount,
       isManager,
       isCommittee,
+      canViewApplications,
+      canApproveApplications,
       ensureMemberCard,
       regenerateMemberCard,
       saveApplicationIntro,
@@ -608,6 +834,8 @@ export function CardApplicationProvider({ children }: { children: ReactNode }) {
       todayBirthdaysCount,
       isManager,
       isCommittee,
+      canViewApplications,
+      canApproveApplications,
       ensureMemberCard,
       regenerateMemberCard,
       saveApplicationIntro,

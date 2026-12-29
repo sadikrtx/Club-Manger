@@ -81,6 +81,9 @@ export interface PlatformContextValue {
   refetchPlans: () => Promise<void>;
   memberships: ClubMembership[];
   pendingMemberships: ClubMembership[];
+  membershipsLoaded: boolean;
+  membershipsError: boolean;
+  retryMemberships: () => void;
   activeClubId: string;
   activeClub: ClubRecord | null;
   activeClubLoading: boolean;
@@ -150,24 +153,46 @@ function makeFallbackOwnerClub(presidentEmail = '', presidentName = ''): ClubRec
   };
 }
 
-function readStoredActiveClubId(): string {
+function activeClubKeyForUid(uid?: string | null): string {
+  return uid ? `${ACTIVE_CLUB_KEY}_${uid}` : ACTIVE_CLUB_KEY;
+}
+
+function readStoredActiveClubId(uid?: string | null): string {
+  if (!uid) return '';
   try {
-    return sessionStorage.getItem(ACTIVE_CLUB_KEY) || '';
+    return (
+      sessionStorage.getItem(activeClubKeyForUid(uid)) ||
+      localStorage.getItem(activeClubKeyForUid(uid)) ||
+      ''
+    );
   } catch {
     return '';
   }
 }
 
-function writeStoredActiveClubId(clubId: string): void {
+function writeStoredActiveClubId(clubId: string, uid?: string | null): void {
+  if (!uid) return;
   try {
+    const key = activeClubKeyForUid(uid);
     if (clubId) {
-      sessionStorage.setItem(ACTIVE_CLUB_KEY, clubId);
+      sessionStorage.setItem(key, clubId);
+      localStorage.setItem(key, clubId);
     } else {
-      sessionStorage.removeItem(ACTIVE_CLUB_KEY);
+      sessionStorage.removeItem(key);
+      localStorage.removeItem(key);
     }
   } catch {
     // ignore
   }
+}
+
+interface CachedMembershipsPayload {
+  active: ClubMembership[];
+  pending: ClubMembership[];
+}
+
+function membershipsCacheKey(uid: string): string {
+  return `cm_swr_memberships_v1_${uid}`;
 }
 
 const PLATFORM_SETTINGS_CACHE_KEY = 'cm_swr_platform_settings_v1';
@@ -190,7 +215,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
   );
   const [memberships, setMemberships] = useState<ClubMembership[]>([]);
   const [pendingMemberships, setPendingMemberships] = useState<ClubMembership[]>([]);
-  const [activeClubId, setActiveClubId] = useState<string>(() => readStoredActiveClubId());
+  const [activeClubId, setActiveClubId] = useState<string>('');
   const [activeClubDoc, setActiveClubDoc] = useState<ClubRecord | null>(null);
   const [activeClubLoading, setActiveClubLoading] = useState(false);
   const [superAdminRecord, setSuperAdminRecord] = useState<SuperAdminRecord | null>(null);
@@ -202,6 +227,9 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
   const [broadcasts, setBroadcasts] = useState<PlatformBroadcast[]>([]);
   const [readBroadcastIds, setReadBroadcastIds] = useState<Set<string>>(new Set());
   const [membershipsLoaded, setMembershipsLoaded] = useState(false);
+  const [membershipsLoadedUid, setMembershipsLoadedUid] = useState<string | null>(null);
+  const [membershipsError, setMembershipsError] = useState(false);
+  const [membershipsRetryTick, setMembershipsRetryTick] = useState(0);
   const migratedRef = useRef(false);
   const recentlyCreatedClubRef = useRef<{
     clubId: string;
@@ -509,60 +537,124 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
     return unsub;
   }, [firebaseUser]);
 
-  // User's active club memberships
+  const retryMemberships = useCallback(() => {
+    setMembershipsError(false);
+    setMembershipsLoaded(false);
+    setMembershipsLoadedUid(null);
+    setMembershipsRetryTick((n) => n + 1);
+  }, []);
+
+  // User's active club memberships (uid-scoped SWR cache + authoritative live listener)
   useEffect(() => {
     if (!firebaseUser) {
       setMemberships([]);
       setPendingMemberships([]);
+      setMembershipsError(false);
       setMembershipsLoaded(true);
+      setMembershipsLoadedUid(null);
+      setActiveClubId('');
       return;
     }
-    setMembershipsLoaded(false);
+
+    const uid = firebaseUser.uid;
+    const cached = readSwrCache<CachedMembershipsPayload>(membershipsCacheKey(uid));
+    setMembershipsError(false);
+    let settled = false;
+
+    if (cached && Array.isArray(cached.active) && Array.isArray(cached.pending)) {
+      setMemberships(cached.active);
+      setPendingMemberships(cached.pending);
+      // Only treat cache as immediately usable offline when it actually has clubs;
+      // otherwise wait for the live authoritative query so a stale empty cache never dumps a member onto /portal.
+      const hasOfflineData =
+        typeof navigator !== 'undefined' && navigator.onLine === false && cached.active.length > 0;
+      setMembershipsLoaded(hasOfflineData);
+      setMembershipsLoadedUid(hasOfflineData ? uid : null);
+    } else {
+      setMemberships([]);
+      setPendingMemberships([]);
+      setMembershipsLoaded(false);
+      setMembershipsLoadedUid(null);
+    }
+
+    const handleFailureOrTimeout = (err?: unknown) => {
+      if (settled) return;
+      settled = true;
+      if (err) console.warn('Club membership query failed:', err);
+      // Never wipe to [] and pretend loaded on network/timeout/permission failure —
+      // keep cached clubs if available offline, otherwise expose retry state.
+      if (cached && Array.isArray(cached.active) && cached.active.length > 0) {
+        setMemberships(cached.active);
+        setPendingMemberships(cached.pending || []);
+        setMembershipsError(false);
+        setMembershipsLoaded(true);
+        setMembershipsLoadedUid(uid);
+      } else {
+        setMembershipsError(true);
+        setMembershipsLoaded(false);
+        setMembershipsLoadedUid(uid);
+      }
+    };
+
+    const queryTimeout = window.setTimeout(() => {
+      handleFailureOrTimeout();
+    }, 12000);
+
     const q = query(
       collection(db, 'clubMemberships'),
-      where('uid', '==', firebaseUser.uid),
+      where('uid', '==', uid),
       limit(40),
     );
     const unsub = onSnapshot(
       q,
       (snap) => {
+        settled = true;
+        window.clearTimeout(queryTimeout);
         const all = snap.docs.map((d) => ({
           id: d.id,
           ...(d.data() as Omit<ClubMembership, 'id'>),
         }));
         const liveList = all.filter((m) => m.status === 'active');
+        const pendingList = all.filter((m) => m.status === 'pending' || m.status === 'rejected');
         const recent = recentlyCreatedClubRef.current;
-        if (
+        const nextActive =
           recent &&
           Date.now() < recent.expiresAt &&
           !liveList.some((m) => m.clubId === recent.clubId)
-        ) {
-          setMemberships([recent.membership, ...liveList]);
-        } else {
-          setMemberships(liveList);
-        }
-        setPendingMemberships(all.filter((m) => m.status === 'pending' || m.status === 'rejected'));
+            ? [recent.membership, ...liveList]
+            : liveList;
+        setMemberships(nextActive);
+        setPendingMemberships(pendingList);
+        writeSwrCache<CachedMembershipsPayload>(membershipsCacheKey(uid), {
+          active: nextActive,
+          pending: pendingList,
+        });
+        setMembershipsError(false);
         setMembershipsLoaded(true);
+        setMembershipsLoadedUid(uid);
       },
-      () => {
-        setMemberships([]);
-        setPendingMemberships([]);
-        setMembershipsLoaded(true);
+      (err) => {
+        window.clearTimeout(queryTimeout);
+        handleFailureOrTimeout(err);
       },
     );
-    return unsub;
-  }, [firebaseUser]);
+    return () => {
+      window.clearTimeout(queryTimeout);
+      unsub();
+    };
+  }, [firebaseUser, membershipsRetryTick]);
 
-  // Pick default active club cleanly without wiping a freshly created club
+  // Pick default active club cleanly per-uid without wiping a freshly created club
   useEffect(() => {
     if (!firebaseUser) {
       setActiveClubId('');
       return;
     }
+    const uid = firebaseUser.uid;
     const recent = recentlyCreatedClubRef.current;
     const recentActive =
       recent && Date.now() < recent.expiresAt ? recent.clubId : '';
-    const stored = readStoredActiveClubId();
+    const stored = readStoredActiveClubId(uid);
     const validStored =
       (stored === OWNER_CLUB_ID && hasApprovedOwnerClubProfile) ||
       memberships.some((m) => m.clubId === stored) ||
@@ -575,25 +667,25 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
 
     if (recentActive) {
       if (activeClubId !== recentActive) setActiveClubId(recentActive);
-      writeStoredActiveClubId(recentActive);
+      writeStoredActiveClubId(recentActive, uid);
       return;
     }
 
-    if (!membershipsLoaded) {
+    if (!membershipsLoaded || membershipsLoadedUid !== uid) {
       return;
     }
 
     if (hasApprovedOwnerClubProfile) {
       setActiveClubId(OWNER_CLUB_ID);
-      writeStoredActiveClubId(OWNER_CLUB_ID);
+      writeStoredActiveClubId(OWNER_CLUB_ID, uid);
     } else if (memberships.length > 0) {
       const next = memberships[0].clubId;
       setActiveClubId(next);
-      writeStoredActiveClubId(next);
+      writeStoredActiveClubId(next, uid);
     } else {
       setActiveClubId('');
     }
-  }, [firebaseUser, hasApprovedOwnerClubProfile, memberships, membershipsLoaded, activeClubId, activeClubDoc?.id]);
+  }, [firebaseUser, hasApprovedOwnerClubProfile, memberships, membershipsLoaded, membershipsLoadedUid, activeClubId, activeClubDoc?.id]);
 
   // Listen to active club document
   useEffect(() => {
@@ -761,8 +853,8 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
 
   const switchClub = useCallback((clubId: string) => {
     setActiveClubId(clubId);
-    writeStoredActiveClubId(clubId);
-  }, []);
+    writeStoredActiveClubId(clubId, firebaseUser?.uid);
+  }, [firebaseUser?.uid]);
 
   // Additive migration ONLY for Banbaria Genius Student Club (never deletes/alters Banbaria data)
   const ensureOwnerClubMigrated = useCallback(async () => {
@@ -1059,7 +1151,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
         membership: optimisticMembership,
         expiresAt: Date.now() + 15000,
       };
-      writeStoredActiveClubId(clubId);
+      writeStoredActiveClubId(clubId, firebaseUser?.uid);
       setActiveClubDoc(createdRecord);
       setActiveClubLoading(false);
       setMemberships((prev) => [
@@ -1222,15 +1314,20 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
   const superAdminUnverifiedEmail = Boolean(
     firebaseUser && !firebaseUser.emailVerified && !superAdminRecord?.active,
   );
-  const [platformReadyTimeout, setPlatformReadyTimeout] = useState(false);
-  useEffect(() => {
-    const id = window.setTimeout(() => setPlatformReadyTimeout(true), 2500);
-    return () => window.clearTimeout(id);
-  }, []);
-
+  // Authoritative uid-scoped readiness — never falsely resolve from a mount-time timer
+  // or a stale signed-out / previous-account render frame.
+  const isMembershipsForCurrentUser =
+    !firebaseUser || membershipsLoadedUid === firebaseUser.uid;
+  const effectiveMembershipsLoaded =
+    !firebaseUser || (membershipsLoaded && isMembershipsForCurrentUser);
+  const effectiveMembershipsError =
+    Boolean(firebaseUser) && membershipsError && isMembershipsForCurrentUser;
+  const effectiveMemberships =
+    firebaseUser && isMembershipsForCurrentUser ? memberships : [];
+  const effectivePendingMemberships =
+    firebaseUser && isMembershipsForCurrentUser ? pendingMemberships : [];
   const platformReady =
-    platformReadyTimeout ||
-    (superAdminBootstrapReady && (!firebaseUser || (membershipsLoaded && superAdminReady)));
+    !firebaseUser || (effectiveMembershipsLoaded && !effectiveMembershipsError && superAdminReady);
 
   const value = useMemo<PlatformContextValue>(
     () => ({
@@ -1242,8 +1339,11 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       plans,
       plansReady,
       refetchPlans,
-      memberships,
-      pendingMemberships,
+      memberships: effectiveMemberships,
+      pendingMemberships: effectivePendingMemberships,
+      membershipsLoaded: effectiveMembershipsLoaded,
+      membershipsError: effectiveMembershipsError,
+      retryMemberships,
       activeClubId,
       activeClub,
       activeClubLoading,
@@ -1276,8 +1376,11 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       plans,
       plansReady,
       refetchPlans,
-      memberships,
-      pendingMemberships,
+      effectiveMemberships,
+      effectivePendingMemberships,
+      effectiveMembershipsLoaded,
+      effectiveMembershipsError,
+      retryMemberships,
       activeClubId,
       activeClub,
       activeClubLoading,

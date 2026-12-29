@@ -34,7 +34,6 @@ import {
   Vote,
   type LucideIcon,
 } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
 import { useRoleView } from '../context/RoleViewContext';
 import { useCardApplication } from '../context/CardApplicationContext';
 import { useElection } from '../context/ElectionContext';
@@ -64,7 +63,6 @@ interface ToolGroup {
 }
 
 export function MorePage() {
-  const { pendingCount } = useAuth();
   const { effectiveRole } = useRoleView();
   const { unreadNoticeCount } = useNoticeMeeting();
   const {
@@ -244,10 +242,8 @@ export function MorePage() {
                     {
                       to: '/approvals',
                       title: 'অনুমোদন',
-                      subtitle: 'প্রবেশ অনুরোধ, ভূমিকা পরিবর্তন ও পূর্ব-যুক্ত ইমেইল',
+                      subtitle: 'ভূমিকা পরিবর্তন ও পূর্ব-যুক্ত ইমেইল',
                       icon: ShieldCheck,
-                      badge: pendingCount,
-                      badgeTone: 'amber' as const,
                     },
                   ]
                 : []),

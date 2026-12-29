@@ -1,4 +1,4 @@
-import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { doc, getDoc, serverTimestamp, writeBatch } from 'firebase/firestore';
 import {
@@ -6,6 +6,7 @@ import {
   Camera,
   Check,
   CheckCircle2,
+  ExternalLink,
   FileText,
   MapPin,
   Palette,
@@ -34,6 +35,7 @@ import {
 } from '../lib/idCardTheme';
 import { deriveClubMonogram } from '../lib/clubBranding';
 import { formatCount, toBanglaDigits } from '../lib/format';
+import { syncClubBrandEverywhere } from '../lib/publicClubSync';
 import {
   ClubRole,
   FIELD_LIMITS,
@@ -59,9 +61,36 @@ export function ClubProfilePage({ onToast }: ClubProfilePageProps) {
   const clubIdForMeta = activeClub?.id || OWNER_CLUB_ID;
   const cardTheme = useClubIdCardTheme(clubSlug, isDemo);
   const [savingTheme, setSavingTheme] = useState<IdCardThemeKey | null>(null);
+  const [heroCover, setHeroCover] = useState<{ desktop?: string; mobile?: string; fallback?: string }>({});
   const clubAccess = useClubAccess(OWNER_CLUB_ID, effectiveRole, firebaseUser?.uid);
   const activeMemberCount = members.filter((m) => m.status === MemberStatus.ACTIVE).length;
   const isPresident = effectiveRole === ClubRole.PRESIDENT;
+
+  useEffect(() => {
+    if (isDemo || !clubSlug) {
+      setHeroCover({});
+      return;
+    }
+    let alive = true;
+    getDoc(doc(db, 'publicClubPages', clubSlug))
+      .then((snap) => {
+        if (!alive || !snap.exists()) return;
+        const data = snap.data() as {
+          desktopCoverUrl?: string;
+          mobileCoverUrl?: string;
+          coverUrl?: string;
+        };
+        setHeroCover({
+          desktop: data.desktopCoverUrl || '',
+          mobile: data.mobileCoverUrl || '',
+          fallback: data.coverUrl || '',
+        });
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [clubSlug, isDemo]);
   const canEditQuickLinks = isPresident || clubAccess.can('settings', 'edit');
 
   const handleSelectCardTheme = async (nextKey: IdCardThemeKey) => {
@@ -131,7 +160,7 @@ export function ClubProfilePage({ onToast }: ClubProfilePageProps) {
     try {
       const compressed = await compressImageToDataUrl(
         file,
-        FIELD_LIMITS.LOGO_DATA_URL_MAX,
+        200000,
         320,
       );
       setDraftLogoUrl(compressed);
@@ -157,7 +186,7 @@ export function ClubProfilePage({ onToast }: ClubProfilePageProps) {
     try {
       const compressed = await compressImageToDataUrl(
         file,
-        FIELD_LIMITS.LOGO_DATA_URL_MAX,
+        200000,
         320,
       );
       const clubRef = doc(db, 'club', 'profile');
@@ -191,11 +220,27 @@ export function ClubProfilePage({ onToast }: ClubProfilePageProps) {
       }
 
       await batch.commit();
-      void syncPublicClubInfo({
+      await syncPublicClubInfo({
         hasLogo: true,
         logoDataUrl: compressed,
       });
-      onToast('success', 'ক্লাবের লোগো সংরক্ষণ করা হয়েছে।');
+      const brandRes = await syncClubBrandEverywhere({
+        clubId: clubIdForMeta,
+        slug: clubSlug,
+        isOwnerClub: clubIdForMeta === OWNER_CLUB_ID,
+        nameEn: saved.nameEn || OFFICIAL_CLUB_NAME_EN,
+        nameBn: saved.nameBn || OFFICIAL_CLUB_NAME_BN,
+        clubCode: activeClub?.clubCode,
+        hasLogo: true,
+        logoDataUrl: compressed,
+        updatedBy: firebaseUser.uid,
+        verifyPublicRead: true,
+      });
+      if (!brandRes.verified) {
+        onToast('error', brandRes.error || 'পাবলিক পেজে নতুন লোগো নিশ্চিত হয়নি।');
+        return;
+      }
+      onToast('success', 'ক্লাবের লোগো সব জায়গায় সংরক্ষিত হয়েছে।');
     } catch (err) {
       if (err instanceof Error && !err.message.includes('permission')) {
         onToast('error', err.message);
@@ -273,19 +318,36 @@ export function ClubProfilePage({ onToast }: ClubProfilePageProps) {
         batch.delete(logoRef);
       }
 
+      const syncedLogoUrl = finalHasLogo
+        ? logoChanged
+          ? draftLogoUrl || ''
+          : clubLogoUrl || ''
+        : '';
       await batch.commit();
-      void syncPublicClubInfo({
+      await syncPublicClubInfo({
         nameEn: payload.nameEn,
         nameBn: payload.nameBn,
         hasLogo: finalHasLogo,
-        logoDataUrl: finalHasLogo
-          ? logoChanged
-            ? draftLogoUrl
-            : clubLogoUrl
-          : '',
+        logoDataUrl: syncedLogoUrl,
       });
+      const brandRes = await syncClubBrandEverywhere({
+        clubId: clubIdForMeta,
+        slug: clubSlug,
+        isOwnerClub: clubIdForMeta === OWNER_CLUB_ID,
+        nameEn: payload.nameEn,
+        nameBn: payload.nameBn,
+        clubCode: activeClub?.clubCode,
+        hasLogo: finalHasLogo,
+        logoDataUrl: syncedLogoUrl,
+        updatedBy: firebaseUser.uid,
+        verifyPublicRead: true,
+      });
+      if (!brandRes.verified) {
+        setFormError(brandRes.error || 'পাবলিক পেজে পরিবর্তন নিশ্চিত হয়নি।');
+        return;
+      }
       setEditOpen(false);
-      onToast('success', 'ক্লাব প্রোফাইল সংরক্ষণ করা হয়েছে।');
+      onToast('success', 'ক্লাব প্রোফাইল ও পাবলিক পেজ সংরক্ষিত হয়েছে।');
     } catch (err) {
       setFormError(getSaveErrorMessage(err));
       try {
@@ -304,13 +366,34 @@ export function ClubProfilePage({ onToast }: ClubProfilePageProps) {
     <div className="space-y-5 lg:grid lg:grid-cols-[360px_1fr] lg:items-start lg:gap-5 lg:space-y-0">
       {/* Hero Club Card */}
       <section className="overflow-hidden rounded-2xl border border-[#10231C]/10 bg-white lg:sticky lg:top-20">
-        <div className="relative h-14 overflow-hidden border-b-2 border-[#D4A843]/60 bg-[#064E3B]">
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute -right-2 -top-3 select-none text-6xl font-black tracking-tighter text-white/[0.08]"
-          >
-            {deriveClubMonogram(saved.nameEn, saved.nameBn)}
-          </span>
+        <div className="relative h-20 overflow-hidden border-b-2 border-[#D4A843]/60 bg-[#064E3B]">
+          {(heroCover.desktop || heroCover.fallback || heroCover.mobile) ? (
+            <>
+              <img
+                src={heroCover.desktop || heroCover.fallback || heroCover.mobile}
+                alt=""
+                aria-hidden="true"
+                className="hidden h-full w-full object-cover sm:block"
+              />
+              <img
+                src={heroCover.mobile || heroCover.fallback || heroCover.desktop}
+                alt=""
+                aria-hidden="true"
+                className="block h-full w-full object-cover sm:hidden"
+              />
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 bg-gradient-to-t from-[#042A20]/75 via-[#064E3B]/35 to-transparent"
+              />
+            </>
+          ) : (
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute -right-2 -top-3 select-none text-6xl font-black tracking-tighter text-white/[0.08]"
+            >
+              {deriveClubMonogram(saved.nameEn, saved.nameBn)}
+            </span>
+          )}
         </div>
         <div className="-mt-10 px-5 pb-6 text-center sm:px-6">
           <div className="relative flex flex-col items-center">
@@ -370,11 +453,26 @@ export function ClubProfilePage({ onToast }: ClubProfilePageProps) {
               </div>
             )}
 
-            {isPresident && hasSavedLogo && (
-              <p className="mt-2.5 inline-flex items-center gap-1 text-xs font-medium text-[#065F46]">
-                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                <span>লোগো সংরক্ষিত</span>
-              </p>
+            {isPresident && (
+              <div className="mt-2.5 flex flex-wrap items-center justify-center gap-3 text-xs font-medium">
+                {hasSavedLogo && (
+                  <span className="inline-flex items-center gap-1 text-[#065F46]">
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                    <span>লোগো সংরক্ষিত</span>
+                  </span>
+                )}
+                {!isDemo && clubSlug && (
+                  <Link
+                    to={`/c/${clubSlug}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 font-semibold text-[#064E3B] hover:underline"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+                    <span>পাবলিক পেজ দেখুন</span>
+                  </Link>
+                )}
+              </div>
             )}
           </div>
         </div>

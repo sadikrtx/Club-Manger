@@ -141,6 +141,26 @@ export interface ClubRecord {
   about?: string;
   foundedDate?: string;
   archived?: boolean;
+  deletedAt?: Timestamp | null;
+  deletedBy?: string;
+  deleteReason?: string;
+  reminderHistory?: Array<{
+    sentAt: string;
+    channel: 'in_app' | 'whatsapp' | 'sms' | 'email';
+    by: string;
+    note?: string;
+    windowDays?: number;
+  }>;
+  warnings?: Array<{
+    id: string;
+    sentAt: string;
+    by: string;
+    message: string;
+    reportId?: string;
+  }>;
+  churnReason?: string;
+  suspendedAt?: Timestamp | null;
+  suspendedBy?: string;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
 }
@@ -331,6 +351,23 @@ export interface CouponRecord {
   updatedAt?: Timestamp;
 }
 
+export interface PlatformPaymentMethod {
+  id: 'bkash' | 'nagad' | 'rocket' | 'bank';
+  label: string;
+  enabled: boolean;
+  number: string;
+  accountName: string;
+  accountType: string;
+  branchName?: string;
+}
+
+export const DEFAULT_PAYMENT_METHODS: PlatformPaymentMethod[] = [
+  { id: 'bkash', label: 'বিকাশ', enabled: false, number: '', accountName: '', accountType: 'ব্যক্তিগত' },
+  { id: 'nagad', label: 'নগদ', enabled: false, number: '', accountName: '', accountType: 'ব্যক্তিগত' },
+  { id: 'rocket', label: 'রকেট', enabled: false, number: '', accountName: '', accountType: 'ব্যক্তিগত' },
+  { id: 'bank', label: 'ব্যাংক ট্রান্সফার', enabled: false, number: '', accountName: '', accountType: 'সঞ্চয়ী', branchName: '' },
+];
+
 export interface PlatformSettings {
   appName: string;
   tagline: string;
@@ -344,6 +381,7 @@ export interface PlatformSettings {
   sellModeEnabled: boolean;
   pricingVisible: boolean;
   facebookLoginEnabled: boolean;
+  newClubsEnabled?: boolean;
   maxClubsPerOwner: number;
   landingHeroEyebrow: string;
   landingHeroCtaLabel: string;
@@ -353,8 +391,12 @@ export interface PlatformSettings {
   landingUpdateNote: string;
   landingStatClubs?: number;
   landingStatMembers?: number;
+  landingStatDistricts?: number;
   landingStatTransactions?: number;
   landingStatEvents?: number;
+  landingStatClubsAuto?: boolean;
+  landingStatMembersAuto?: boolean;
+  landingStatDistrictsAuto?: boolean;
   landingOffTitle: string;
   landingOffMessage: string;
   seoTitle: string;
@@ -363,7 +405,12 @@ export interface PlatformSettings {
   canonicalUrl: string;
   supportMobile: string;
   supportWhatsapp: string;
+  supportEmail?: string;
   supportFacebook: string;
+  paymentMethods?: PlatformPaymentMethod[];
+  privacyText?: string;
+  termsText?: string;
+  legalUpdatedAt?: string;
   maintenanceMode: boolean;
   maintenanceMessage: string;
   crossPromoEnabled: boolean;
@@ -402,6 +449,7 @@ export const DEFAULT_PLATFORM_SETTINGS: PlatformSettings = {
   sellModeEnabled: false,
   pricingVisible: false,
   facebookLoginEnabled: false,
+  newClubsEnabled: true,
   maxClubsPerOwner: 1,
   landingHeroEyebrow: 'এখন সবার জন্য সম্পূর্ণ ফ্রি ও উন্মুক্ত',
   landingHeroCtaLabel: 'শুরু করুন',
@@ -413,8 +461,12 @@ export const DEFAULT_PLATFORM_SETTINGS: PlatformSettings = {
   landingUpdateNote: '',
   landingStatClubs: 0,
   landingStatMembers: 0,
+  landingStatDistricts: 0,
   landingStatTransactions: 0,
   landingStatEvents: 0,
+  landingStatClubsAuto: true,
+  landingStatMembersAuto: true,
+  landingStatDistrictsAuto: true,
   landingOffTitle: 'শীঘ্রই আসছে নতুন রূপে',
   landingOffMessage:
     'প্ল্যাটফর্মের পাবলিক ল্যান্ডিং পেজটি এখন আপডেটের অধীনে আছে। তবে নিবন্ধিত সকল ক্লাবের সদস্য ও কমিটির লগইন সম্পূর্ণ চালু রয়েছে।',
@@ -426,7 +478,12 @@ export const DEFAULT_PLATFORM_SETTINGS: PlatformSettings = {
   canonicalUrl: '',
   supportMobile: '',
   supportWhatsapp: '',
+  supportEmail: '',
   supportFacebook: '',
+  paymentMethods: DEFAULT_PAYMENT_METHODS,
+  privacyText: '',
+  termsText: '',
+  legalUpdatedAt: '',
   maintenanceMode: false,
   maintenanceMessage: 'সাময়িক রক্ষণাবেক্ষণের কাজ চলছে। কিছুক্ষণ পর আবার চেষ্টা করুন।',
   crossPromoEnabled: false,

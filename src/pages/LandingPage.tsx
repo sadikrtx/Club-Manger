@@ -332,12 +332,51 @@ export function LandingPage({ initialSection }: LandingPageProps) {
     (platformSettings.landingMemberFreeNote || '').trim() ||
     DEFAULT_PLATFORM_SETTINGS.landingMemberFreeNote;
 
+  const [liveClubCountFallback, setLiveClubCountFallback] = useState<number>(0);
+
+  useEffect(() => {
+    const savedClubs = Number(platformSettings.landingStatClubs || 0);
+    if (platformSettings.landingStatClubsAuto === false || savedClubs > 0) return;
+    let active = true;
+    const timer = window.setTimeout(() => {
+      void getDocs(query(collection(db, 'clubSlugs'), where('active', '==', true), limit(100)))
+        .then((snap) => {
+          if (!active) return;
+          setLiveClubCountFallback(snap.size);
+        })
+        .catch(() => {
+          /* ignore */
+        });
+    }, 350);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [platformSettings.landingStatClubs, platformSettings.landingStatClubsAuto]);
+
+  const savedClubsCount = Number(platformSettings.landingStatClubs || 0);
+  const savedMembersCount = Number(platformSettings.landingStatMembers || 0);
+  const savedDistrictsCount = Number(platformSettings.landingStatDistricts || 0);
+  const savedTxCount = Number(platformSettings.landingStatTransactions || 0);
+  const savedEventsCount = Number(platformSettings.landingStatEvents || 0);
+
   const statItems = [
-    { label: 'ক্লাব', value: Number(platformSettings.landingStatClubs || 0), icon: Building2 },
-    { label: 'সদস্য', value: Number(platformSettings.landingStatMembers || 0), icon: Users },
-    { label: 'লেনদেন', value: Number(platformSettings.landingStatTransactions || 0), icon: Wallet },
-    { label: 'অনুষ্ঠান', value: Number(platformSettings.landingStatEvents || 0), icon: CalendarDays },
-  ];
+    {
+      label: 'ক্লাব',
+      value: savedClubsCount > 0 ? savedClubsCount : liveClubCountFallback,
+      icon: Building2,
+    },
+    { label: 'সদস্য', value: savedMembersCount, icon: Users },
+    ...(savedDistrictsCount > 0
+      ? [{ label: 'জেলা', value: savedDistrictsCount, icon: Layers }]
+      : []),
+    ...(savedTxCount > 0
+      ? [{ label: 'লেনদেন', value: savedTxCount, icon: Wallet }]
+      : []),
+    ...(savedEventsCount > 0
+      ? [{ label: 'অনুষ্ঠান', value: savedEventsCount, icon: CalendarDays }]
+      : []),
+  ].slice(0, 4);
 
   useEffect(() => {
     let active = true;
@@ -656,7 +695,15 @@ export function LandingPage({ initialSection }: LandingPageProps) {
 
       {/* 4-STAT ADMIN-EDITABLE COUNTER STRIP */}
       <section aria-label="প্ল্যাটফর্ম পরিসংখ্যান" className="mx-auto max-w-[1200px] px-4 py-4 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-2 divide-y divide-[#10231C]/8 rounded-2xl border border-[#10231C]/8 bg-white sm:grid-cols-4 sm:divide-x sm:divide-y-0 dark:border-white/10 dark:divide-white/10 dark:bg-[#0D1E18]">
+        <div
+          className={`grid grid-cols-2 divide-y divide-[#10231C]/8 rounded-2xl border border-[#10231C]/8 bg-white sm:divide-x sm:divide-y-0 dark:border-white/10 dark:divide-white/10 dark:bg-[#0D1E18] ${
+            statItems.length <= 2
+              ? 'sm:grid-cols-2'
+              : statItems.length === 3
+                ? 'sm:grid-cols-3'
+                : 'sm:grid-cols-4'
+          }`}
+        >
           {statItems.map((stat, idx) => {
             const Icon = stat.icon;
             return (

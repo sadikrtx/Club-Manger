@@ -135,3 +135,99 @@ export function buildLoginSwitchUrl(email?: string): string {
   const params = new URLSearchParams({ switch: '1', email: clean });
   return `/login?${params.toString()}`;
 }
+
+/* ── Super Admin isolated metadata (never mixed with club accounts) ── */
+const SA_SAVED_ACCOUNTS_KEY = 'cm_sa_saved_accounts_v1';
+const SA_NEXT_PATH_KEY = 'cm_sa_next_path';
+
+export function resolveSafeAdminNextPath(raw?: string | null): string {
+  const clean = (raw || '').trim();
+  if (!clean) return '/admin';
+  if (!clean.startsWith('/admin')) return '/admin';
+  if (clean.startsWith('/admin-login')) return '/admin';
+  if (clean.startsWith('//')) return '/admin';
+  return clean;
+}
+
+export function saveSuperAdminNextPath(fullPath: string): void {
+  try {
+    const safe = resolveSafeAdminNextPath(fullPath);
+    if (safe === '/admin') {
+      sessionStorage.removeItem(SA_NEXT_PATH_KEY);
+    } else {
+      sessionStorage.setItem(SA_NEXT_PATH_KEY, safe);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function readSuperAdminNextPath(): string {
+  try {
+    return resolveSafeAdminNextPath(sessionStorage.getItem(SA_NEXT_PATH_KEY));
+  } catch {
+    return '/admin';
+  }
+}
+
+export function clearSuperAdminNextPath(): void {
+  try {
+    sessionStorage.removeItem(SA_NEXT_PATH_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function buildAdminLoginUrl(intendedPath?: string | null): string {
+  const safe = resolveSafeAdminNextPath(intendedPath);
+  if (safe === '/admin') return '/admin-login';
+  const params = new URLSearchParams({ next: safe });
+  return `/admin-login?${params.toString()}`;
+}
+
+export function getSavedSuperAdminAccounts(): SavedAccountSummary[] {
+  try {
+    const raw = localStorage.getItem(SA_SAVED_ACCOUNTS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((x): x is SavedAccountSummary => Boolean(x && typeof x.uid === 'string'))
+      .map((x) => ({
+        uid: x.uid,
+        email: String(x.email || '').trim().toLowerCase(),
+        name: String(x.name || x.email || 'সুপার অ্যাডমিন').trim().slice(0, 100),
+        roleLabel: 'সুপার অ্যাডমিন',
+        lastUsedAt: typeof x.lastUsedAt === 'number' ? x.lastUsedAt : 0,
+      }))
+      .sort((a, b) => b.lastUsedAt - a.lastUsedAt)
+      .slice(0, MAX_SAVED_ACCOUNTS);
+  } catch {
+    return [];
+  }
+}
+
+export function rememberSuperAdminAccount(account: {
+  uid: string;
+  email: string;
+  name: string;
+}): void {
+  if (!account.uid) return;
+  try {
+    const current = getSavedSuperAdminAccounts().filter((a) => a.uid !== account.uid);
+    const next: SavedAccountSummary[] = [
+      {
+        uid: account.uid,
+        email: (account.email || '').trim().toLowerCase(),
+        name: (account.name || account.email || 'সুপার অ্যাডমিন').trim().slice(0, 100),
+        roleLabel: 'সুপার অ্যাডমিন',
+        lastUsedAt: Date.now(),
+      },
+      ...current,
+    ].slice(0, MAX_SAVED_ACCOUNTS);
+    localStorage.setItem(SA_SAVED_ACCOUNTS_KEY, JSON.stringify(next));
+  } catch {
+    // ignore storage errors
+  }
+}
+

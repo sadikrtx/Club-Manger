@@ -1,13 +1,15 @@
 import { useState } from 'react';
-import { CheckCircle2, CreditCard, ShieldCheck, X, XCircle } from 'lucide-react';
+import { CheckCircle2, CreditCard, Settings, ShieldCheck, X, XCircle } from 'lucide-react';
 import { doc, serverTimestamp, Timestamp, updateDoc } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { formatMoneyBn, formatPhoneBn, getPlanNameBn, toBanglaDigits } from '../../lib/format';
-import type { ClubRecord, SubscriptionPayment } from '../../types/platform';
+import type { ClubRecord, PlatformPaymentMethod, SubscriptionPayment } from '../../types/platform';
 
 interface Props {
   payments: SubscriptionPayment[];
   clubs: ClubRecord[];
+  paymentMethods?: PlatformPaymentMethod[];
+  onOpenSettings?: () => void;
   adminUid: string;
   onLogAudit: (action: string, targetId: string, targetName: string, reason: string) => Promise<void>;
   onRefresh: () => void;
@@ -23,11 +25,16 @@ type PaymentWithProof = SubscriptionPayment & {
 export function PaymentVerifyQueueSection({
   payments,
   clubs,
+  paymentMethods,
+  onOpenSettings,
   adminUid,
   onLogAudit,
   onRefresh,
   onToast,
 }: Props) {
+  const configuredMethods = (paymentMethods || []).filter(
+    (m) => m.enabled && m.number.trim().length > 0,
+  );
   const [busyId, setBusyId] = useState<string | null>(null);
   const [previewImg, setPreviewImg] = useState<string | null>(null);
 
@@ -105,25 +112,35 @@ export function PaymentVerifyQueueSection({
         </span>
       </div>
 
+      {/* Read-only configured receiving numbers (edit in Settings only) */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#10231C]/10 bg-[#F6FAF8] px-3.5 py-2.5 text-xs dark:border-white/10 dark:bg-white/[0.03]">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[#334B43] dark:text-slate-300">
+          {configuredMethods.length > 0 ? (
+            configuredMethods.map((m) => (
+              <span key={m.id} className="tabular-nums">
+                <strong className="text-[#064E3B] dark:text-emerald-300">{m.label}:</strong>{' '}
+                <span className="font-mono">{m.number}</span>
+              </span>
+            ))
+          ) : (
+            <span className="text-[#47635A] dark:text-slate-400">কোনো পেমেন্ট মাধ্যম চালু নেই</span>
+          )}
+        </div>
+        {onOpenSettings && (
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            className="inline-flex shrink-0 items-center gap-1 font-bold text-[#059669] hover:underline dark:text-emerald-300"
+          >
+            <Settings className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>সেটিংসে সম্পাদনা করুন</span>
+          </button>
+        )}
+      </div>
+
       {pending.length === 0 ? (
-        <div className="space-y-3 rounded-2xl border border-dashed border-[#065F46]/20 bg-[#F8FAF9] p-4 dark:border-emerald-500/25 dark:bg-white/[0.03]">
-          <p className="text-sm font-semibold text-[#10231C] dark:text-white">
-            যাচাইয়ের অপেক্ষায় কোনো ম্যানুয়াল পেমেন্ট নেই।
-          </p>
-          <div className="grid grid-cols-1 gap-2 text-xs text-[#47635A] sm:grid-cols-3 dark:text-slate-400">
-            <div className="rounded-xl bg-white p-3 border border-[#10231C]/8 dark:border-white/10 dark:bg-[#0D1C29]">
-              <p className="font-bold text-[#064E3B] dark:text-emerald-300">১. লেনদেন মিলান</p>
-              <p className="mt-0.5">ক্লাব বিকাশ বা নগদ প্রমাণ জমা দিলে প্রেরক নম্বর ও লেনদেন আইডি দেখাবে।</p>
-            </div>
-            <div className="rounded-xl bg-white p-3 border border-[#10231C]/8 dark:border-white/10 dark:bg-[#0D1C29]">
-              <p className="font-bold text-[#064E3B] dark:text-emerald-300">২. স্ক্রিনশট দেখুন</p>
-              <p className="mt-0.5">প্রতিটি আবেদনের স্ক্রিনশট যাচাই করে নিশ্চিত হলে অনুমোদন চাপুন।</p>
-            </div>
-            <div className="rounded-xl bg-white p-3 border border-[#10231C]/8 dark:border-white/10 dark:bg-[#0D1C29]">
-              <p className="font-bold text-[#064E3B] dark:text-emerald-300">৩. স্বয়ংক্রিয় নবায়ন</p>
-              <p className="mt-0.5">অনুমোদন করলে ক্লাবের প্ল্যান ও মেয়াদ স্বয়ংক্রিয়ভাবে ৩০ বা ৩৬৫ দিন বাড়বে।</p>
-            </div>
-          </div>
+        <div className="rounded-xl border border-dashed border-[#065F46]/20 bg-[#F8FAF9] px-4 py-6 text-center text-sm font-semibold text-[#47635A] dark:border-emerald-500/25 dark:bg-white/[0.03] dark:text-slate-300">
+          যাচাইয়ের অপেক্ষায় কোনো পেমেন্ট নেই
         </div>
       ) : (
         <div className="space-y-2.5">

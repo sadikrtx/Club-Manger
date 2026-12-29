@@ -98,13 +98,7 @@ export function SystemHealthSection({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 className="text-lg font-bold text-[#10231C] dark:text-white">সিস্টেম হেলথ ও ডায়াগনস্টিক</h2>
-          <p className="text-xs text-[#47635A] dark:text-slate-400">
-            ডেটাবেস সাড়ার সময়, নিরাপত্তা রুলস বাজেট ও রিয়েল-টাইম ত্রুটি পর্যবেক্ষণ
-          </p>
-        </div>
+      <div className="flex items-center justify-end">
         <button
           type="button"
           onClick={() => void checkLatency()}

@@ -1,6 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { LogOut, ShieldOff } from 'lucide-react';
+import { LogOut, ShieldOff, Wrench } from 'lucide-react';
 import { AppLoading } from './components/AppLoading';
 import { AuthGateSkeleton, type AuthShellVariant } from './components/AuthDesktopShell';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -268,7 +268,18 @@ function AppRoutes() {
   const location = useLocation();
   const navigate = useNavigate();
   const { firebaseUser, profile, authReady, needsFirstSetup, gateNotice, clearGateNotice, logout } = useAuth();
-  const { memberships, pendingMemberships, activeClubId, isOwnerClubActive, platformReady } = usePlatform();
+  const {
+    memberships,
+    pendingMemberships,
+    membershipsLoaded,
+    membershipsError,
+    retryMemberships,
+    activeClubId,
+    isOwnerClubActive,
+    isSuperAdmin,
+    platformReady,
+    platformSettings,
+  } = usePlatform();
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [clearedMustChangeIds, setClearedMustChangeIds] = useState<string[]>([]);
 
@@ -277,11 +288,48 @@ function AppRoutes() {
   }, []);
 
   const path = location.pathname;
-  const allowInstantPublicRender = isNonBlockingPublicRenderPath(path);
+  const isPortalBrowse =
+    path === '/portal' && new URLSearchParams(location.search).get('browse') === '1';
+  const allowInstantPublicRender =
+    isNonBlockingPublicRenderPath(path) && !(path === '/' && Boolean(firebaseUser));
 
-  if (!allowInstantPublicRender && (!authReady || (firebaseUser && !platformReady))) {
+  if (!allowInstantPublicRender && (!authReady || (firebaseUser && !platformReady && !membershipsError))) {
     const gateSkeleton = getAuthGateSkeletonVariant(path);
     return gateSkeleton ? <AuthGateSkeleton variant={gateSkeleton} /> : <AppLoading />;
+  }
+
+  // Never dump an active member onto /portal when the membership query failed or timed out
+  if (
+    firebaseUser &&
+    membershipsError &&
+    !allowInstantPublicRender &&
+    path !== '/admin-login' &&
+    path !== '/admin' &&
+    !path.startsWith('/admin/') &&
+    path !== '/login' &&
+    path !== '/signup' &&
+    path !== '/forgot-password'
+  ) {
+    return (
+      <div className="flex min-h-[100dvh] items-center justify-center bg-[#F3F7F5] p-4 dark:bg-[#06130F]">
+        <div className="glass-surface w-full max-w-md space-y-4 rounded-[28px] p-6 text-center shadow-xl">
+          <h1 className="text-xl font-bold text-[#10231C] dark:text-white">
+            ক্লাব তথ্য লোড করা যায়নি
+          </h1>
+          <p className="text-sm leading-relaxed text-[#47635A] dark:text-emerald-100/75">
+            নেটওয়ার্ক সমস্যার কারণে আপনার ক্লাব সদস্যপদ যাচাই করা যায়নি। অনুগ্রহ করে পুনরায় চেষ্টা করুন।
+          </p>
+          <button
+            type="button"
+            onClick={() => retryMemberships()}
+            className="tap-scale inline-flex min-h-[48px] w-full items-center justify-center rounded-2xl bg-[#059669] px-5 text-sm font-bold text-white hover:bg-[#065F46]"
+          >
+            পুনরায় চেষ্টা করুন
+          </button>
+        </div>
+        <Toast toast={toast} onDismiss={() => setToast(null)} />
+      </div>
+    );
   }
 
   // Public & Super Admin routes accessible in any auth state
@@ -293,12 +341,40 @@ function AppRoutes() {
       </>
     );
   }
-  if (path === '/admin') {
+  if (path === '/admin' || path.startsWith('/admin/')) {
     return (
       <>
         <SuperAdminDashboardPage />
         <Toast toast={toast} onDismiss={() => setToast(null)} />
       </>
+    );
+  }
+  if (platformSettings.maintenanceMode && !isSuperAdmin) {
+    return (
+      <div className="flex min-h-[100dvh] items-center justify-center bg-[#F3F7F5] p-4 dark:bg-[#06130F]">
+        <div className="glass-surface w-full max-w-md space-y-4 rounded-[28px] p-6 text-center shadow-xl">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300">
+            <Wrench className="h-7 w-7" />
+          </div>
+          <div className="space-y-1.5">
+            <h1 className="text-xl font-bold text-[#10231C] dark:text-white">
+              সাময়িক রক্ষণাবেক্ষণ চলছে
+            </h1>
+            <p className="text-sm leading-relaxed text-[#47635A] dark:text-emerald-100/75">
+              {platformSettings.maintenanceMessage || 'সিস্টেম উন্নত করার কাজ চলছে। অনুগ্রহ করে কিছুক্ষণ পর আবার চেষ্টা করুন।'}
+            </p>
+          </div>
+          <div className="pt-1">
+            <a
+              href="/admin-login"
+              className="text-xs font-semibold text-[#059669] hover:underline dark:text-emerald-400"
+            >
+              অ্যাডমিন লগইন
+            </a>
+          </div>
+        </div>
+        <Toast toast={toast} onDismiss={() => setToast(null)} />
+      </div>
     );
   }
   if (path === '/pricing') {
@@ -487,8 +563,11 @@ function AppRoutes() {
   const isApproved =
     profile?.status === AccountStatus.APPROVED && Boolean(profile.role);
 
-  // Tenant-only users
+  // Tenant-only users (active membership in one or more clubs, no Banbaria owner profile)
   if (!isApproved && memberships.length > 0) {
+    if (path === '/portal' && !isPortalBrowse) {
+      return <Navigate to="/club-app" replace />;
+    }
     return (
       <>
         <Routes>
@@ -508,14 +587,24 @@ function AppRoutes() {
     );
   }
 
-  // New or pending/rejected users with zero active clubs
+  // New or pending/rejected users with zero active clubs (only after authoritative membership query resolves)
   if (!isApproved) {
-    const defaultEntry =
+    if (!membershipsLoaded) {
+      return <AppLoading />;
+    }
+    const hasPendingOrRejected =
       pendingMemberships.length > 0 ||
       profile?.status === AccountStatus.REJECTED ||
-      (profile?.status === AccountStatus.PENDING && Boolean(profile?.requestedRole))
-        ? '/pending'
-        : '/portal';
+      (profile?.status === AccountStatus.PENDING && Boolean(profile?.requestedRole));
+
+    if (isSuperAdmin && !hasPendingOrRejected && path === '/') {
+      return <Navigate to="/admin" replace />;
+    }
+
+    const defaultEntry = hasPendingOrRejected ? '/pending' : '/portal';
+    if (path === '/portal' && hasPendingOrRejected && !isPortalBrowse) {
+      return <Navigate to="/pending" replace />;
+    }
     return (
       <>
         <Routes>
@@ -534,7 +623,12 @@ function AppRoutes() {
     );
   }
 
+  // Approved member sitting on /portal without deliberately browsing → self-correct back to own club
   if (path === '/portal') {
+    if (!isPortalBrowse) {
+      const targetHome = activeClubId && !isOwnerClubActive ? '/club-app' : '/home';
+      return <Navigate to={targetHome} replace />;
+    }
     return (
       <>
         <PortalHomePage />
@@ -544,12 +638,8 @@ function AppRoutes() {
   }
 
   if (path === '/pending') {
-    return (
-      <>
-        <PendingApprovalPage />
-        <Toast toast={toast} onDismiss={() => setToast(null)} />
-      </>
-    );
+    const targetHome = activeClubId && !isOwnerClubActive ? '/club-app' : '/home';
+    return <Navigate to={targetHome} replace />;
   }
 
   // Switched tenant club workspace

@@ -257,7 +257,25 @@ export function CreateClubPage() {
           </p>
         </div>
 
-        {!firebaseUser ? (
+        {platformSettings.newClubsEnabled === false && !isSuperAdmin ? (
+          <div className="mx-auto mt-8 max-w-md rounded-[26px] border border-amber-200 bg-white p-6 text-center shadow-sm dark:border-amber-500/30 dark:bg-[#0B1F17]">
+            <Building2 className="mx-auto h-10 w-10 text-amber-600" />
+            <h2 className="mt-3 text-lg font-bold text-[#10231C] dark:text-white">
+              নতুন ক্লাব খোলা সাময়িকভাবে বন্ধ
+            </h2>
+            <p className="mt-1.5 text-sm text-[#47635A] dark:text-emerald-100/75">
+              প্রশাসনিক সিদ্ধান্তে এখন নতুন ক্লাব নিবন্ধন বন্ধ আছে। অনুগ্রহ করে পরে আবার চেষ্টা করুন।
+            </p>
+            <div className="mt-5">
+              <Link
+                to={firebaseUser ? '/portal' : '/'}
+                className="flex min-h-[48px] w-full items-center justify-center rounded-2xl bg-[#059669] px-5 text-sm font-bold text-white"
+              >
+                ফিরে যান
+              </Link>
+            </div>
+          </div>
+        ) : !firebaseUser ? (
           <div className="mx-auto mt-8 max-w-md rounded-[26px] border border-[#10231C]/10 bg-white p-6 text-center shadow-sm dark:border-emerald-200/12 dark:bg-[#0B1F17]">
             <Building2 className="mx-auto h-10 w-10 text-[#059669]" />
             <p className="mt-3 text-sm font-semibold text-[#10231C] dark:text-white">

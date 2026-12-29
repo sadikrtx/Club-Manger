@@ -5,20 +5,17 @@ import {
   deleteDoc,
   doc,
   getDoc,
-  increment,
   limit,
   onSnapshot,
   query,
   serverTimestamp,
   setDoc,
-  updateDoc,
   where,
   writeBatch,
 } from 'firebase/firestore';
 import {
   AlertTriangle,
   Check,
-  Clock,
   Lock,
   MailPlus,
   RotateCcw,
@@ -26,11 +23,11 @@ import {
   Trash2,
   UserCheck,
   UserX,
-  X,
 } from 'lucide-react';
 import { BanglaDateInput } from '../components/BanglaDateInput';
 import { BottomSheet } from '../components/BottomSheet';
 import { useAuth } from '../context/AuthContext';
+import { useCardApplication } from '../context/CardApplicationContext';
 import { useDemoMode } from '../context/DemoModeContext';
 import { useRoleView } from '../context/RoleViewContext';
 import { useMembers } from '../context/MembersContext';
@@ -64,7 +61,7 @@ interface ApprovalsPageProps {
   onToast: (type: 'success' | 'error', text: string) => void;
 }
 
-type TabKey = 'pending' | 'approved' | 'history' | 'matrix' | 'invites' | 'rejected';
+type TabKey = 'approved' | 'history' | 'matrix' | 'invites' | 'rejected';
 
 const ROLE_GUIDE: Array<{ role: ClubRole; perms: string }> = [
   { role: ClubRole.PRESIDENT, perms: 'সব নিয়ন্ত্রণ, অনুমোদন, ভূমিকা পরিবর্তন, বড় খরচ অনুমোদন (৳500+) ও সভাপতি হস্তান্তর।' },
@@ -77,12 +74,13 @@ const ROLE_GUIDE: Array<{ role: ClubRole; perms: string }> = [
 
 export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
   const { firebaseUser, profile, allUsers, preApprovedList, bootstrapState } = useAuth();
+  const { pendingApplicationsCount } = useCardApplication();
   const { isDemo, triggerReadOnly } = useDemoMode();
   const demoRichData = useDemoRichData();
   const { effectiveRole } = useRoleView();
   const { members, photoMap } = useMembers();
   const { activeClub } = usePlatform();
-  const [activeTab, setActiveTab] = useState<TabKey>('pending');
+  const [activeTab, setActiveTab] = useState<TabKey>('approved');
   const [roleSelections, setRoleSelections] = useState<Record<string, ClubRole>>({});
   const [busyUid, setBusyUid] = useState<string | null>(null);
   const [transferTarget, setTransferTarget] = useState<UserProfile | null>(null);
@@ -176,115 +174,11 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
     return null;
   }
 
-  const getRequestedRoleFallback = (_user: UserProfile): ClubRole => ClubRole.MEMBER;
-
   const getSelectedRole = (uid: string, fallback: ClubRole = ClubRole.MEMBER): ClubRole =>
     roleSelections[uid] || fallback;
 
   const setSelectedRole = (uid: string, role: ClubRole) => {
     setRoleSelections((prev) => ({ ...prev, [uid]: role }));
-  };
-
-  const handleApprove = async (target: UserProfile) => {
-    if (isDemo) {
-      triggerReadOnly();
-      return;
-    }
-    const chosenRole = ClubRole.MEMBER;
-    setBusyUid(target.uid);
-    try {
-      const targetEmail = normalizeEmail(target.email || '');
-      const matchedMember = targetEmail
-        ? members.find((m) => m.email && normalizeEmail(m.email) === targetEmail)
-        : undefined;
-      const batch = writeBatch(db);
-      batch.update(doc(db, 'users', target.uid), {
-        status: AccountStatus.APPROVED,
-        role: chosenRole,
-        updatedAt: serverTimestamp(),
-      });
-      if (matchedMember && matchedMember.role !== chosenRole) {
-        batch.update(doc(db, 'members', matchedMember.id), {
-          role: chosenRole,
-          updatedBy: firebaseUser.uid,
-          updatedAt: serverTimestamp(),
-        });
-      }
-      await batch.commit();
-
-      const updatedMembers = matchedMember
-        ? members.map((m) => (m.id === matchedMember.id ? { ...m, role: chosenRole } : m))
-        : members;
-      void syncPublicClubSnapshot({
-        slug: activeClub?.slug || OWNER_CLUB_SLUG,
-        clubId: resolveEffectiveClubId(activeClub?.id),
-        members: updatedMembers,
-        photoMap,
-        updatedBy: firebaseUser.uid,
-        createIfMissing: true,
-      });
-
-      onToast('success', `${target.name}-কে ${ROLE_META[chosenRole].label} হিসেবে অনুমোদন করা হয়েছে।`);
-    } catch (err) {
-      onToast('error', getSaveErrorMessage(err));
-      try {
-        handleFirestoreError(err, OperationType.UPDATE, `users/${target.uid}`);
-      } catch {
-        // Logged structured context
-      }
-    } finally {
-      setBusyUid(null);
-    }
-  };
-
-  const handleReject = async (target: UserProfile) => {
-    if (isDemo) {
-      triggerReadOnly();
-      return;
-    }
-    if (target.uid === firebaseUser.uid) {
-      onToast('error', 'নিজের অ্যাকাউন্ট প্রত্যাখ্যান করা যাবে না।');
-      return;
-    }
-    const wasPresident =
-      target.status === AccountStatus.APPROVED && target.role === ClubRole.PRESIDENT;
-    if (wasPresident && approvedPresidentCount <= 1) {
-      onToast('error', 'সর্বশেষ সভাপতিকে সরানো যাবে না।');
-      return;
-    }
-
-    setBusyUid(target.uid);
-    try {
-      if (wasPresident) {
-        const batch = writeBatch(db);
-        batch.update(doc(db, 'users', target.uid), {
-          status: AccountStatus.REJECTED,
-          role: '',
-          updatedAt: serverTimestamp(),
-        });
-        batch.update(doc(db, 'system', 'bootstrap'), {
-          presidentCount: increment(-1),
-          updatedAt: serverTimestamp(),
-        });
-        await batch.commit();
-      } else {
-        await updateDoc(doc(db, 'users', target.uid), {
-          status: AccountStatus.REJECTED,
-          role: '',
-          updatedAt: serverTimestamp(),
-        });
-      }
-      onToast('success', `${target.name}-এর অনুরোধ প্রত্যাখ্যান করা হয়েছে।`);
-    } catch (err) {
-      onToast('error', getSaveErrorMessage(err));
-      try {
-        handleFirestoreError(err, OperationType.UPDATE, `users/${target.uid}`);
-      } catch {
-        // Logged structured context
-      }
-    } finally {
-      setBusyUid(null);
-    }
   };
 
   const openRoleChangeSheet = (target: UserProfile) => {
@@ -615,7 +509,6 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
   };
 
   const tabs: Array<{ key: TabKey; label: string; count?: number }> = [
-    { key: 'pending', label: 'অপেক্ষমাণ', count: pendingUsers.length },
     { key: 'approved', label: 'ভূমিকা', count: approvedUsers.length },
     { key: 'history', label: 'ইতিহাস', count: roleHistory.length },
     { key: 'matrix', label: 'অনুমতি' },
@@ -623,12 +516,28 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
     { key: 'rejected', label: 'প্রত্যাখ্যাত', count: rejectedUsers.length },
   ];
 
+  const totalPendingForLink = Math.max(pendingApplicationsCount, pendingUsers.length);
+
   return (
     <div className="space-y-4">
+      {totalPendingForLink > 0 && (
+        <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3">
+          <p className="text-sm font-bold text-amber-900">
+            অপেক্ষমাণ আবেদন: <span className="tabular-nums">{toBanglaDigits(totalPendingForLink)}</span>
+          </p>
+          <Link
+            to="/applications"
+            className="tap-scale inline-flex min-h-[40px] items-center justify-center rounded-xl bg-[#059669] px-4 text-xs font-bold text-white hover:bg-[#065F46]"
+          >
+            সদস্য আবেদন পাতায় যান
+          </Link>
+        </section>
+      )}
+
       {/* Compact toolbar + segmented tab bar */}
       <section className="rounded-2xl border border-[#10231C]/10 bg-white p-3.5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-1 gap-1 overflow-x-auto no-scrollbar rounded-xl bg-[#F3F6F5] p-1 sm:grid sm:grid-cols-6">
+          <div className="flex flex-1 gap-1 overflow-x-auto no-scrollbar rounded-xl bg-[#F3F6F5] p-1 sm:grid sm:grid-cols-5">
             {tabs.map((tab) => (
               <button
                 key={tab.key}
@@ -657,68 +566,6 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
           </button>
         </div>
       </section>
-
-      {/* Pending Requests */}
-      {activeTab === 'pending' && (
-        <section className="space-y-3">
-          {pendingUsers.length === 0 ? (
-            <div className="rounded-2xl border border-[#10231C]/10 bg-white px-4 py-4 text-sm font-medium text-[#47635A]">
-              কোনো অপেক্ষমাণ অনুরোধ নেই
-            </div>
-          ) : (
-            <div className="space-y-3 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0">
-            {pendingUsers.map((user) => {
-              const requestedDefault = getRequestedRoleFallback(user);
-              const busy = busyUid === user.uid;
-              return (
-                <article key={user.uid} className="list-card card-hover flex h-full flex-col justify-between rounded-[22px] p-4 space-y-3">
-                  <div className="flex items-start gap-3">
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#F3F6F5] text-[#065F46]">
-                      <Clock className="h-5 w-5" />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <h2 className="break-words text-base font-bold text-[#10231C]">
-                          {user.name}
-                        </h2>
-                        <span className="rounded-md bg-[#F3F6F5] px-2 py-0.5 text-[11px] font-bold text-[#10231C]">
-                          আবেদিত পদ: {ROLE_META[requestedDefault].label}
-                        </span>
-                      </div>
-                      <p className="break-all text-sm text-[#47635A]">{user.email}</p>
-                      {user.phone && (
-                        <p className="mt-0.5 text-sm text-[#47635A]">{user.phone}</p>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => void handleReject(user)}
-                      disabled={busy}
-                      className="tap-scale flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl border border-rose-200 bg-rose-50 px-3 text-sm font-bold text-rose-700 hover:bg-rose-100 disabled:opacity-60"
-                    >
-                      <X className="h-4 w-4 shrink-0" />
-                      <span>প্রত্যাখ্যান</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void handleApprove(user)}
-                      disabled={busy}
-                      className="tap-scale flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl bg-[#059669] px-3 text-sm font-bold text-white hover:bg-[#065F46] disabled:opacity-60"
-                    >
-                      <Check className="h-4 w-4 shrink-0" />
-                      <span>{busy ? 'হচ্ছে…' : 'অনুমোদন করুন'}</span>
-                    </button>
-                  </div>
-                </article>
-              );
-            })}
-            </div>
-          )}
-        </section>
-      )}
 
       {/* Approved Users — Role Management */}
       {activeTab === 'approved' && (
@@ -1019,57 +866,27 @@ export function ApprovalsPage({ onToast }: ApprovalsPageProps) {
             </div>
           ) : (
             <div className="space-y-3 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0">
-            {rejectedUsers.map((user) => {
-              const selected = getSelectedRole(user.uid, getRequestedRoleFallback(user));
-              const busy = busyUid === user.uid;
-              return (
-                <article key={user.uid} className="list-card card-hover rounded-[22px] p-4 space-y-3">
-                  <div className="flex items-start gap-3">
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-rose-100 text-rose-700">
-                      <UserX className="h-5 w-5" />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <h2 className="break-words text-base font-bold text-[#10231C]">
-                        {user.name}
-                      </h2>
-                      <p className="break-all text-sm text-[#47635A]">{user.email}</p>
-                    </div>
+            {rejectedUsers.map((user) => (
+              <article key={user.uid} className="list-card card-hover flex items-center justify-between gap-3 rounded-[22px] p-4">
+                <div className="flex min-w-0 items-start gap-3">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-rose-100 text-rose-700">
+                    <UserX className="h-5 w-5" />
                   </div>
-                  <div className="flex flex-col gap-2.5 sm:flex-row sm:items-end">
-                    <div className="flex-1">
-                      <label
-                        htmlFor={`reapprove-${user.uid}`}
-                        className="mb-1 block text-xs font-semibold text-[#47635A]"
-                      >
-                        পুনরায় অনুমোদনের ভূমিকা
-                      </label>
-                      <select
-                        id={`reapprove-${user.uid}`}
-                        value={selected}
-                        onChange={(e) => setSelectedRole(user.uid, e.target.value as ClubRole)}
-                        disabled={busy}
-                        className="min-h-[48px] w-full rounded-2xl border border-[#065F46]/15 bg-white px-4 text-base text-[#10231C] focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
-                      >
-                        {ROLE_ORDER.filter((r) => r !== ClubRole.PRESIDENT).map((r) => (
-                          <option key={r} value={r}>
-                            {ROLE_META[r].label}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => void handleApprove(user)}
-                      disabled={busy}
-                      className="tap-scale flex min-h-[48px] shrink-0 items-center justify-center gap-1.5 rounded-2xl bg-[#059669] px-5 text-sm font-bold text-white hover:bg-[#065F46] disabled:opacity-60"
-                    >
-                      <Check className="h-4 w-4" />
-                      <span>অনুমোদন দিন</span>
-                    </button>
+                  <div className="min-w-0 flex-1">
+                    <h2 className="break-words text-base font-bold text-[#10231C]">
+                      {user.name}
+                    </h2>
+                    <p className="break-all text-sm text-[#47635A]">{user.email}</p>
                   </div>
-                </article>
-              );
-            })}
+                </div>
+                <Link
+                  to="/applications"
+                  className="shrink-0 rounded-xl border border-[#10231C]/12 bg-white px-3 py-2 text-xs font-bold text-[#065F46] hover:bg-emerald-50"
+                >
+                  সদস্য আবেদন
+                </Link>
+              </article>
+            ))}
             </div>
           )}
         </section>

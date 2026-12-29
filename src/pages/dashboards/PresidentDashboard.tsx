@@ -52,7 +52,7 @@ import { MeetingStatus } from '../../types/noticeMeeting';
 export function PresidentDashboard({
   profile,
   clubProfile,
-  pendingCount,
+  pendingCount: _pendingCount,
   effectiveRole,
 }: {
   profile: UserProfile;
@@ -167,17 +167,6 @@ export function PresidentDashboard({
   // 'আজ আমার কাজ' real items
   const workItems = useMemo<TodayActionItem[]>(() => {
     const items: TodayActionItem[] = [];
-    if (canPresidentApprove && pendingCount > 0) {
-      items.push({
-        id: 'approvals',
-        title: 'অ্যাকাউন্ট প্রবেশ অনুমোদন',
-        subtitle: 'নতুন লগইন অনুরোধ যাচাইয়ের অপেক্ষায়',
-        to: '/approvals',
-        icon: ShieldCheck,
-        tone: 'amber',
-        count: pendingCount,
-      });
-    }
     if (canPresidentApprove && pendingApplicationsCount > 0) {
       items.push({
         id: 'applications',
@@ -235,7 +224,6 @@ export function PresidentDashboard({
     return items;
   }, [
     canPresidentApprove,
-    pendingCount,
     pendingApplicationsCount,
     pendingRequestCount,
     live.overdueTasks.length,
@@ -245,7 +233,7 @@ export function PresidentDashboard({
   ]);
 
   const totalPendingQueues =
-    (canPresidentApprove ? pendingCount + pendingApplicationsCount + pendingRequestCount : 0) +
+    (canPresidentApprove ? pendingApplicationsCount + pendingRequestCount : 0) +
     pendingDecisions.length;
 
   const performanceBars = [

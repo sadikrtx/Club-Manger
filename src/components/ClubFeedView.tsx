@@ -10,6 +10,7 @@ import {
   Coins,
   Copy,
   Download,
+  Flag,
   Globe2,
   HandHelping,
   HeartHandshake,
@@ -44,6 +45,7 @@ import {
 } from 'firebase/firestore';
 import { BanglaDateInput } from './BanglaDateInput';
 import { BottomSheet } from './BottomSheet';
+import { ModerationReportSheet } from './ModerationReportSheet';
 import { ReportChartCard, ReportFullViewerModal } from './ReportChartCard';
 import { printUniversalReport } from './ReportPrintPortal';
 import { SearchHighlightText } from './SearchHighlightText';
@@ -197,6 +199,7 @@ export function ClubFeedView({
   const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
   const [commentBusyId, setCommentBusyId] = useState<string | null>(null);
   const [shareMenuId, setShareMenuId] = useState<string | null>(null);
+  const [reportPost, setReportPost] = useState<ClubPost | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [confirmArchiveId, setConfirmArchiveId] = useState<string | null>(null);
   const [archiveBusyId, setArchiveBusyId] = useState<string | null>(null);
@@ -1215,6 +1218,20 @@ export function ClubFeedView({
                               <span>শুধু নিজ ক্লাব</span>
                             </div>
                           )}
+
+                          {firebaseUser?.uid && post.authorUid !== firebaseUser.uid && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setShareMenuId(null);
+                                setReportPost(post);
+                              }}
+                              className="flex min-h-[38px] w-full items-center gap-2 rounded-xl px-3 text-xs font-semibold text-rose-700 hover:bg-rose-50 dark:text-rose-300 dark:hover:bg-rose-500/15"
+                            >
+                              <Flag className="h-3.5 w-3.5" />
+                              <span>রিপোর্ট করুন</span>
+                            </button>
+                          )}
                         </div>
                       </>
                     )}
@@ -1522,6 +1539,23 @@ export function ClubFeedView({
         brand={{
           clubNameBn: viewerModal?.clubNameBn || clubNameBn,
           clubLogoUrl: viewerModal?.clubLogoUrl || clubLogoUrl,
+        }}
+      />
+
+      <ModerationReportSheet
+        open={Boolean(reportPost)}
+        onClose={() => setReportPost(null)}
+        clubId={reportPost?.clubId || clubId || 'unknown'}
+        clubNameBn={reportPost?.clubNameBn || clubNameBn || 'ক্লাব'}
+        targetType="notice"
+        targetTitle={reportPost?.title || (reportPost?.text || 'ক্লাব পোস্ট').slice(0, 80)}
+        evidence={(reportPost?.text || '').slice(0, 260)}
+        reportedByUid={firebaseUser?.uid || ''}
+        reportedByName={profile?.name || firebaseUser?.displayName || 'সদস্য'}
+        isDemo={isDemo}
+        onToast={(type, text) => {
+          setFeedback({ type: type === 'success' ? 'ok' : 'err', text });
+          window.setTimeout(() => setFeedback(null), 3500);
         }}
       />
     </div>

@@ -67,7 +67,7 @@ interface NotificationsPageProps {
 }
 
 export function NotificationsPage({ onToast }: NotificationsPageProps) {
-  const { firebaseUser, profile, clubProfile, pendingCount } = useAuth();
+  const { firebaseUser, profile, clubProfile } = useAuth();
   const { isDemo, triggerReadOnly } = useDemoMode();
   const demoRichData = useDemoRichData();
   const { effectiveRole } = useRoleView();
@@ -76,12 +76,17 @@ export function NotificationsPage({ onToast }: NotificationsPageProps) {
   const { members } = useMembers();
   const { notices, meetings, unreadNoticeCount, readNoticeIds, markNoticeRead } =
     useNoticeMeeting();
-  const { pendingApplicationsCount, isManager: isActualManager } = useCardApplication();
+  const {
+    pendingApplicationsCount,
+    isManager: isActualManager,
+    canViewApplications,
+  } = useCardApplication();
   const { notifPrefs } = useSettings();
 
   const role = effectiveRole;
   const isPresident = isPresidentOnly(role);
   const isManager = checkManagerRole(role) && isActualManager;
+  const canSeeApps = isManager || canViewApplications;
   const isCommittee = COMMITTEE_ROLES.includes(role);
   const uid = firebaseUser?.uid || '';
 
@@ -221,23 +226,13 @@ export function NotificationsPage({ onToast }: NotificationsPageProps) {
       shareText?: string;
     }> = [];
 
-    if (notifPrefs.approvals && isManager && pendingApplicationsCount > 0) {
+    if (notifPrefs.approvals && canSeeApps && pendingApplicationsCount > 0) {
       items.push({
         id: 'pending-apps',
         kind: 'approval',
         title: `${toBanglaDigits(pendingApplicationsCount)}টি নতুন সদস্য আবেদন অপেক্ষমাণ`,
         subtitle: 'যাচাই ও অনুমোদনের জন্য ক্লিক করুন',
         to: '/applications',
-        unread: true,
-      });
-    }
-    if (notifPrefs.approvals && isPresident && pendingCount > 0) {
-      items.push({
-        id: 'pending-join',
-        kind: 'approval',
-        title: `${toBanglaDigits(pendingCount)}টি অ্যাকাউন্ট প্রবেশ অনুরোধ অপেক্ষমাণ`,
-        subtitle: 'অনুমোদন প্যানেলে দেখুন',
-        to: '/approvals',
         unread: true,
       });
     }
@@ -283,10 +278,8 @@ export function NotificationsPage({ onToast }: NotificationsPageProps) {
     return items;
   }, [
     notifPrefs,
-    isPresident,
-    isManager,
+    canSeeApps,
     pendingApplicationsCount,
-    pendingCount,
     mergedClubNotifs,
     notices,
     meetings,
@@ -353,8 +346,7 @@ export function NotificationsPage({ onToast }: NotificationsPageProps) {
   const effectiveUnreadNotices = notifPrefs.notices ? unreadNoticeCount : 0;
   const totalUnread = effectiveUnreadNotices + unreadClubNotifs.length;
   const pendingApprovalCount =
-    (notifPrefs.approvals && isPresident ? pendingCount : 0) +
-    (notifPrefs.approvals && isManager ? pendingApplicationsCount : 0);
+    notifPrefs.approvals && canSeeApps ? pendingApplicationsCount : 0;
 
   return (
     <div className="space-y-4 pb-8">

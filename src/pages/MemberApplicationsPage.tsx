@@ -21,7 +21,6 @@ import { BottomSheet } from '../components/BottomSheet';
 import { Toast, type ToastMessage } from '../components/Toast';
 import { useCardApplication } from '../context/CardApplicationContext';
 import { usePlatform } from '../context/PlatformContext';
-import { getSaveErrorMessage } from '../lib/errors';
 import {
   formatDateBnEn,
   formatTimestampBnEn,
@@ -53,9 +52,24 @@ function getDefaultApplicationRole(_app: MemberApplicationRecord): ClubRole {
   return ClubRole.MEMBER;
 }
 
+function toCleanActionError(err: unknown, fallback: string): string {
+  const raw = err instanceof Error ? err.message : '';
+  const trimmed = raw.trim();
+  if (
+    trimmed &&
+    !trimmed.startsWith('{') &&
+    !trimmed.includes('Missing or insufficient permissions') &&
+    /[\u0980-\u09FF]/.test(trimmed)
+  ) {
+    return trimmed;
+  }
+  return fallback;
+}
+
 export function MemberApplicationsPage() {
   const {
-    isManager,
+    canViewApplications,
+    canApproveApplications,
     applications,
     pendingApplicationsCount,
     publicClubInfo,
@@ -74,6 +88,8 @@ export function MemberApplicationsPage() {
   const [chandaStartMonth, setChandaStartMonth] = useState(getCurrentMonth());
   const [rejectReason, setRejectReason] = useState('');
   const [busy, setBusy] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [bulkBusy, setBulkBusy] = useState(false);
 
   const [introOpen, setIntroOpen] = useState(false);
   const [introDraft, setIntroDraft] = useState('');
@@ -117,12 +133,12 @@ export function MemberApplicationsPage() {
     setToast({ id: Date.now(), type, text });
   };
 
-  if (!isManager) {
+  if (!canViewApplications) {
     return (
       <div className="rounded-[24px] border border-rose-200 bg-rose-50 p-6 text-center shadow-sm">
         <ShieldAlert className="mx-auto h-10 w-10 text-rose-600" />
         <h2 className="mt-3 text-lg font-bold text-rose-900">
-          শুধু সভাপতি ও সাধারণ সম্পাদক দেখতে পারবেন
+          এই পাতাটি দেখার অনুমতি নেই
         </h2>
         <Link
           to="/home"
@@ -137,6 +153,29 @@ export function MemberApplicationsPage() {
   const filtered = applications.filter((a) =>
     filter === 'all' ? true : a.status === filter,
   );
+  const pendingFiltered = filtered.filter(
+    (a) => a.status === ApplicationStatus.PENDING,
+  );
+  const activeSelectedIds = selectedIds.filter((id) =>
+    pendingFiltered.some((a) => a.id === id),
+  );
+  const allPendingSelected =
+    pendingFiltered.length > 0 &&
+    pendingFiltered.every((a) => activeSelectedIds.includes(a.id));
+
+  const toggleSelectId = (id: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
+    );
+  };
+
+  const toggleSelectAllPending = () => {
+    if (allPendingSelected) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(pendingFiltered.map((a) => a.id));
+    }
+  };
 
   const openDetail = (app: MemberApplicationRecord) => {
     setSelected(app);
@@ -164,14 +203,14 @@ export function MemberApplicationsPage() {
       setIntroOpen(false);
       showToast('success', 'আবেদন পেজের পরিচিতি লেখা আপডেট হয়েছে।');
     } catch (err) {
-      showToast('error', getSaveErrorMessage(err));
+      showToast('error', toCleanActionError(err, 'সংরক্ষণ করা যায়নি, আবার চেষ্টা করুন'));
     } finally {
       setIntroBusy(false);
     }
   };
 
   const handleApprove = async () => {
-    if (!selected || busy) return;
+    if (!selected || busy || !canApproveApplications) return;
     if (!/^\d{4}-\d{2}$/.test(chandaStartMonth)) {
       showToast('error', 'চাঁদা শুরুর সঠিক মাস নির্বাচন করুন।');
       return;
@@ -182,33 +221,84 @@ export function MemberApplicationsPage() {
         role: assignedRole,
         chandaStartMonth,
       });
+      setSelectedIds((prev) => prev.filter((id) => id !== selected.id));
       setSelected(null);
       showToast(
         'success',
         `${created.name} অনুমোদিত হয়েছে! সদস্য নম্বর: ${created.memberNumber}`,
       );
     } catch (err) {
-      showToast('error', err instanceof Error ? err.message : getSaveErrorMessage(err));
+      showToast('error', toCleanActionError(err, 'অনুমোদন করা যায়নি, আবার চেষ্টা করুন'));
     } finally {
       setBusy(false);
     }
   };
 
   const handleReject = async () => {
-    if (!selected || busy) return;
-    if (!rejectReason.trim()) {
-      showToast('error', 'বাতিলের সংক্ষিপ্ত কারণ লিখুন।');
-      return;
-    }
+    if (!selected || busy || !canApproveApplications) return;
     setBusy(true);
     try {
-      await rejectApplication(selected, rejectReason);
+      await rejectApplication(selected, rejectReason.trim() || undefined);
+      setSelectedIds((prev) => prev.filter((id) => id !== selected.id));
       setSelected(null);
       showToast('success', 'আবেদনটি বাতিল করা হয়েছে।');
     } catch (err) {
-      showToast('error', err instanceof Error ? err.message : getSaveErrorMessage(err));
+      showToast('error', toCleanActionError(err, 'বাতিল করা যায়নি, আবার চেষ্টা করুন'));
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleBulkApprove = async () => {
+    if (!canApproveApplications || bulkBusy || activeSelectedIds.length === 0) return;
+    const targets = pendingFiltered.filter((a) => activeSelectedIds.includes(a.id));
+    setBulkBusy(true);
+    let ok = 0;
+    let fail = 0;
+    for (const app of targets) {
+      try {
+        await approveApplication(app, {
+          role: ClubRole.MEMBER,
+          chandaStartMonth: getCurrentMonth(),
+        });
+        ok += 1;
+      } catch {
+        fail += 1;
+      }
+    }
+    setSelectedIds([]);
+    setBulkBusy(false);
+    if (fail === 0) {
+      showToast('success', `${ok}টি আবেদন অনুমোদিত হয়েছে।`);
+    } else if (ok > 0) {
+      showToast('error', `${ok}টি অনুমোদিত, ${fail}টি অনুমোদন করা যায়নি।`);
+    } else {
+      showToast('error', 'অনুমোদন করা যায়নি, আবার চেষ্টা করুন');
+    }
+  };
+
+  const handleBulkReject = async () => {
+    if (!canApproveApplications || bulkBusy || activeSelectedIds.length === 0) return;
+    const targets = pendingFiltered.filter((a) => activeSelectedIds.includes(a.id));
+    setBulkBusy(true);
+    let ok = 0;
+    let fail = 0;
+    for (const app of targets) {
+      try {
+        await rejectApplication(app);
+        ok += 1;
+      } catch {
+        fail += 1;
+      }
+    }
+    setSelectedIds([]);
+    setBulkBusy(false);
+    if (fail === 0) {
+      showToast('success', `${ok}টি আবেদন বাতিল করা হয়েছে।`);
+    } else if (ok > 0) {
+      showToast('error', `${ok}টি বাতিল, ${fail}টি বাতিল করা যায়নি।`);
+    } else {
+      showToast('error', 'বাতিল করা যায়নি, আবার চেষ্টা করুন');
     }
   };
 
@@ -268,26 +358,67 @@ export function MemberApplicationsPage() {
       </div>
 
       {/* Filter bar */}
-      <div className="inline-flex max-w-full gap-1 overflow-x-auto no-scrollbar rounded-xl border border-[#10231C]/10 bg-[#F3F6F5] p-1">
-        {[
-          { key: ApplicationStatus.PENDING, label: `অপেক্ষমাণ (${pendingApplicationsCount})` },
-          { key: ApplicationStatus.APPROVED, label: 'অনুমোদিত' },
-          { key: ApplicationStatus.REJECTED, label: 'বাতিল' },
-          { key: 'all', label: 'সব' },
-        ].map((item) => (
-          <button
-            key={item.key}
-            type="button"
-            onClick={() => setFilter(item.key as 'all' | ApplicationStatus)}
-            className={`min-h-[34px] shrink-0 whitespace-nowrap rounded-lg px-3 text-xs font-bold transition ${
-              filter === item.key
-                ? 'bg-white text-[#065F46] shadow-xs'
-                : 'text-[#47635A] hover:text-[#10231C]'
-            }`}
-          >
-            {item.label}
-          </button>
-        ))}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="inline-flex max-w-full gap-1 overflow-x-auto no-scrollbar rounded-xl border border-[#10231C]/10 bg-[#F3F6F5] p-1">
+          {[
+            { key: ApplicationStatus.PENDING, label: `অপেক্ষমাণ (${pendingApplicationsCount})` },
+            { key: ApplicationStatus.APPROVED, label: 'অনুমোদিত' },
+            { key: ApplicationStatus.REJECTED, label: 'বাতিল' },
+            { key: 'all', label: 'সব' },
+          ].map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              onClick={() => {
+                setFilter(item.key as 'all' | ApplicationStatus);
+                setSelectedIds([]);
+              }}
+              className={`min-h-[34px] shrink-0 whitespace-nowrap rounded-lg px-3 text-xs font-bold transition ${
+                filter === item.key
+                  ? 'bg-white text-[#065F46] shadow-xs'
+                  : 'text-[#47635A] hover:text-[#10231C]'
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+
+        {canApproveApplications && pendingFiltered.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-lg border border-[#10231C]/12 bg-white px-2.5 text-xs font-bold text-[#47635A]">
+              <input
+                type="checkbox"
+                checked={allPendingSelected}
+                onChange={toggleSelectAllPending}
+                className="h-4 w-4 accent-[#059669]"
+              />
+              <span>সব নির্বাচন</span>
+            </label>
+            {activeSelectedIds.length > 0 && (
+              <>
+                <button
+                  type="button"
+                  disabled={bulkBusy}
+                  onClick={() => void handleBulkApprove()}
+                  className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-emerald-600 px-3 text-xs font-bold text-white disabled:opacity-60"
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  <span>{bulkBusy ? 'হচ্ছে…' : `অনুমোদন (${activeSelectedIds.length})`}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={bulkBusy}
+                  onClick={() => void handleBulkReject()}
+                  className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-rose-600 px-3 text-xs font-bold text-white disabled:opacity-60"
+                >
+                  <XCircle className="h-3.5 w-3.5" />
+                  <span>{bulkBusy ? 'হচ্ছে…' : `বাতিল (${activeSelectedIds.length})`}</span>
+                </button>
+              </>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Applications List */}
@@ -315,6 +446,15 @@ export function MemberApplicationsPage() {
                 className="card-hover flex h-full flex-col justify-between rounded-2xl border border-[#10231C]/8 bg-white p-4"
               >
                 <div className="flex items-start gap-3">
+                  {canApproveApplications && app.status === ApplicationStatus.PENDING && (
+                    <input
+                      type="checkbox"
+                      checked={activeSelectedIds.includes(app.id)}
+                      onChange={() => toggleSelectId(app.id)}
+                      aria-label={`${app.name} নির্বাচন করুন`}
+                      className="mt-1 h-4 w-4 shrink-0 accent-[#059669]"
+                    />
+                  )}
                   <div className="h-12 w-12 shrink-0 overflow-hidden rounded-full bg-[#ECFDF5]">
                     {app.hasPhoto && app.photoDataUrl ? (
                       <img
@@ -461,7 +601,7 @@ export function MemberApplicationsPage() {
               )}
             </div>
 
-            {selected.status === ApplicationStatus.PENDING && !approveMode && !rejectMode && (
+            {canApproveApplications && selected.status === ApplicationStatus.PENDING && !approveMode && !rejectMode && (
               <div className="grid grid-cols-2 gap-2.5">
                 <button
                   type="button"
@@ -488,7 +628,7 @@ export function MemberApplicationsPage() {
               </div>
             )}
 
-            {selected.status === ApplicationStatus.PENDING && approveMode && (
+            {canApproveApplications && selected.status === ApplicationStatus.PENDING && approveMode && (
               <div className="space-y-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4">
                 <p className="text-sm font-bold text-emerald-900">
                   অনুমোদন ও সদস্য তৈরি করুন
@@ -541,14 +681,14 @@ export function MemberApplicationsPage() {
               </div>
             )}
 
-            {selected.status === ApplicationStatus.PENDING && rejectMode && (
+            {canApproveApplications && selected.status === ApplicationStatus.PENDING && rejectMode && (
               <div className="space-y-3 rounded-2xl border border-rose-200 bg-rose-50/80 p-4">
                 <p className="text-sm font-bold text-rose-900">আবেদন বাতিল করুন</p>
                 <textarea
                   rows={2}
                   value={rejectReason}
                   onChange={(e) => setRejectReason(e.target.value)}
-                  placeholder="যেমন: অসম্পূর্ণ তথ্য দেওয়া হয়েছে"
+                  placeholder="কারণ (ঐচ্ছিক)"
                   className="min-h-[76px] w-full rounded-xl border border-rose-200 bg-white px-3 py-2 text-sm"
                   maxLength={CARD_APP_LIMITS.REJECT_REASON_MAX}
                 />

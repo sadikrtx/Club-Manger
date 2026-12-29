@@ -454,6 +454,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           clearClubAndAdminState();
           setAuthReady(true);
         } else {
+          setProfile((prev) => (prev?.uid === user.uid ? prev : null));
           const cachedProfile = readSwrCache<UserProfile>(`cm_swr_profile_v1_${user.uid}`);
           if (cachedProfile && cachedProfile.uid === user.uid) {
             setProfile(cachedProfile);
@@ -1049,7 +1050,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             }
             tx.set(memberRef, {
               id: memberRef.id,
-              memberNumber: formatMemberNumber(nextSeq),
+              memberNumber: formatMemberNumber(nextSeq, 'BGSC'),
               seqNumber: nextSeq,
               name: cleanName.slice(0, 100),
               mobile: cleanPhone.slice(0, 30),

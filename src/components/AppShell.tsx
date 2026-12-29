@@ -204,7 +204,7 @@ function getBadgeToneClasses(tone: NavItem['badgeTone'], active: boolean): strin
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { profile, avatarUrl, clubProfile, clubLogoUrl, pendingCount, logout, firebaseUser } = useAuth();
+  const { profile, avatarUrl, clubProfile, clubLogoUrl, logout, firebaseUser } = useAuth();
   const { effectiveRole } = useRoleView();
   const { visibleBroadcasts, dismissBroadcast, memberships, activeClubId } = usePlatform();
   const { members, photoMap: memberPhotoMap } = useMembers();
@@ -215,6 +215,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const {
     myMemberRecord,
     pendingApplicationsCount,
+    canViewApplications,
   } = useCardApplication();
   const { openVotingElections, openPolls } = useElection();
   const { pendingPhotos, complaints } = useGallery();
@@ -407,7 +408,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             return false;
           }
           if (
-            !isManager &&
+            !(isManager || canViewApplications) &&
             (d.type === 'approval' ||
               link === '/applications' ||
               link.startsWith('/applications/'))
@@ -546,8 +547,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   // Bell badge includes unread notifications + role-gated pending approvals (aligned with NotificationsPage & notifPrefs)
   const pendingApprovalCount =
-    (notifPrefs.approvals && isPresident ? pendingCount : 0) +
-    (notifPrefs.approvals && isManager ? pendingApplicationsCount : 0);
+    notifPrefs.approvals && (isManager || canViewApplications) ? pendingApplicationsCount : 0;
   const effectiveUnreadNoticeCount = notifPrefs.notices ? unreadNoticeCount : 0;
   const totalUnreadNotifCount = effectiveUnreadNoticeCount + unreadClubNotifCount;
   const totalNotificationCount = totalUnreadNotifCount + pendingApprovalCount;
@@ -752,8 +752,6 @@ export function AppShell({ children }: { children: ReactNode }) {
           label: t('অনুমোদন', 'Approvals'),
           icon: ShieldCheck,
           matchPrefixes: ['/approvals'],
-          badge: pendingCount,
-          badgeTone: 'amber' as const,
         },
         {
           to: '/permissions',
@@ -807,8 +805,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       galleryBadgeCount,
       openVotingElections.length,
       openPolls.length,
-      pendingCount,
       pendingApplicationsCount,
+      canViewApplications,
       language,
     ],
   );
@@ -1757,8 +1755,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                       )}
                     </div>
                     {totalNotificationCount === 0 &&
-                    !(isPresident && pendingCount > 0) &&
-                    !(isManager && pendingApplicationsCount > 0) ? (
+                    !((isManager || canViewApplications) && pendingApplicationsCount > 0) ? (
                       <p className="px-3 py-5 text-center text-sm text-[#47635A]">
                         নতুন কোনো অপঠিত বিজ্ঞপ্তি নেই
                       </p>
@@ -1790,20 +1787,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                             </span>
                           </Link>
                         )}
-                        {isPresident && pendingCount > 0 && (
-                          <Link
-                            to="/approvals"
-                            className="flex min-h-[48px] items-center justify-between rounded-xl px-3 py-2 text-sm hover:bg-emerald-50"
-                          >
-                            <span className="font-semibold text-[#10231C]">
-                              অপেক্ষমাণ প্রবেশ অনুরোধ
-                            </span>
-                            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-bold tabular-nums text-slate-700">
-                              {toBanglaDigits(pendingCount)}
-                            </span>
-                          </Link>
-                        )}
-                        {isManager && pendingApplicationsCount > 0 && (
+                        {(isManager || canViewApplications) && pendingApplicationsCount > 0 && (
                           <Link
                             to="/applications"
                             className="flex min-h-[48px] items-center justify-between rounded-xl px-3 py-2 text-sm hover:bg-emerald-50"

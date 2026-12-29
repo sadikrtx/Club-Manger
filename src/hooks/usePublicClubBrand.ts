@@ -9,6 +9,11 @@ import {
   OWNER_CLUB_SLUG,
   type ClubSlugRecord,
 } from '../types/platform';
+import {
+  resolvePublicPageLogo,
+  setDynamicHeadBrand,
+  withCacheBust,
+} from '../lib/publicClubSync';
 
 export interface ResolvedPublicBrand {
   slug: string | null;
@@ -75,11 +80,15 @@ export function usePublicClubBrand(rawSlug?: string): ResolvedPublicBrand {
     setState((prev) => ({ ...prev, slug: cleanSlug, loading: true, notFound: false }));
 
     if (cleanSlug === OWNER_CLUB_SLUG) {
-      getDoc(doc(db, 'publicClubInfo', 'main'))
-        .then((snap) => {
+      Promise.all([
+        getDoc(doc(db, 'publicClubInfo', 'main')).catch(() => null),
+        getDoc(doc(db, 'publicClubPages', OWNER_CLUB_SLUG)).catch(() => null),
+        getDoc(doc(db, 'clubSlugs', OWNER_CLUB_SLUG)).catch(() => null),
+      ])
+        .then(([infoSnap, pubSnap, slugSnap]) => {
           if (!active) return;
-          const data = snap.exists()
-            ? (snap.data() as {
+          const infoData = infoSnap?.exists()
+            ? (infoSnap.data() as {
                 nameBn?: string;
                 nameEn?: string;
                 applicationIntro?: string;
@@ -87,13 +96,29 @@ export function usePublicClubBrand(rawSlug?: string): ResolvedPublicBrand {
                 logoDataUrl?: string;
               })
             : null;
+          const pubData = pubSnap?.exists()
+            ? (pubSnap.data() as {
+                clubNameBn?: string;
+                clubNameEn?: string;
+                about?: string;
+                logoUrl?: string;
+                logoVersion?: number;
+              })
+            : null;
+          const slugData = slugSnap?.exists()
+            ? (slugSnap.data() as ClubSlugRecord)
+            : null;
+          const resolvedLogo = withCacheBust(
+            resolvePublicPageLogo({ pubData, infoData, slugData }),
+            pubData?.logoVersion,
+          );
           setState({
             slug: OWNER_CLUB_SLUG,
             clubId: OWNER_CLUB_ID,
-            nameBn: data?.nameBn || OFFICIAL_CLUB_NAME_BN,
-            nameEn: data?.nameEn || OFFICIAL_CLUB_NAME_EN,
-            tagline: data?.applicationIntro || platformTagline,
-            logoUrl: data?.hasLogo && data.logoDataUrl ? data.logoDataUrl : null,
+            nameBn: pubData?.clubNameBn || infoData?.nameBn || slugData?.clubNameBn || OFFICIAL_CLUB_NAME_BN,
+            nameEn: pubData?.clubNameEn || infoData?.nameEn || slugData?.clubNameEn || OFFICIAL_CLUB_NAME_EN,
+            tagline: pubData?.about || infoData?.applicationIntro || platformTagline,
+            logoUrl: resolvedLogo || null,
             loading: false,
             notFound: false,
           });
@@ -129,6 +154,7 @@ export function usePublicClubBrand(rawSlug?: string): ResolvedPublicBrand {
                 clubNameEn?: string;
                 about?: string;
                 logoUrl?: string;
+                logoVersion?: number;
               })
             : null;
 
@@ -161,13 +187,18 @@ export function usePublicClubBrand(rawSlug?: string): ResolvedPublicBrand {
           return;
         }
 
+        const resolvedLogo = withCacheBust(
+          resolvePublicPageLogo({ pubData, slugData: data }),
+          pubData?.logoVersion,
+        );
+
         setState({
           slug: cleanSlug,
           clubId: data.clubId,
           nameBn: pubData?.clubNameBn || data.clubNameBn || platformName,
           nameEn: pubData?.clubNameEn || data.clubNameEn || platformName,
           tagline: pubData?.about || `${data.district || ''} · ${platformTagline}`.replace(/^\s*·\s*/, ''),
-          logoUrl: pubData?.logoUrl || null,
+          logoUrl: resolvedLogo || null,
           loading: false,
           notFound: false,
         });
@@ -192,9 +223,12 @@ export function usePublicClubBrand(rawSlug?: string): ResolvedPublicBrand {
   }, [cleanSlug, platformName, platformTagline]);
 
   useEffect(() => {
-    if (typeof document === 'undefined') return;
-    document.title = state.nameBn ? `${state.nameBn}` : platformName;
-  }, [state.nameBn, platformName]);
+    setDynamicHeadBrand({
+      title: state.nameBn || platformName,
+      description: state.tagline || platformTagline,
+      logoUrl: cleanSlug ? state.logoUrl : null,
+    });
+  }, [state.nameBn, state.tagline, state.logoUrl, cleanSlug, platformName, platformTagline]);
 
   return {
     slug: cleanSlug || null,

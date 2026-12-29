@@ -106,7 +106,7 @@ export interface MembersContextValue {
 export const MembersContext = createContext<MembersContextValue | null>(null);
 
 export function MembersProvider({ children }: { children: ReactNode }) {
-  const { firebaseUser, profile } = useAuth();
+  const { firebaseUser, profile, clubProfile, clubLogoUrl } = useAuth();
   const { activeClub } = usePlatform();
   const { setMyMemberId } = usePresence();
 
@@ -261,7 +261,7 @@ export function MembersProvider({ children }: { children: ReactNode }) {
         }
         tx.set(memberRef, {
           id: memberRef.id,
-          memberNumber: formatMemberNumber(nextSeq),
+          memberNumber: formatMemberNumber(nextSeq, 'BGSC'),
           seqNumber: nextSeq,
           name: (profile.name || 'সভাপতি').trim().slice(0, 100),
           mobile: cleanMobile.slice(0, 30),
@@ -297,38 +297,65 @@ export function MembersProvider({ children }: { children: ReactNode }) {
     });
   }, [firebaseUser, presidentMemberMissing, profile, repairPresidentMember]);
 
-  // Automatic zero-click sync of public club committee & count whenever a manager opens the club
+  // Automatic zero-click sync & drift-heal of public club page + /join clubSlugs index
   useEffect(() => {
     if (!canManage || !firebaseUser || !membersLoadedOnce || loading || members.length === 0) return;
     const slug = (activeClub?.slug || OWNER_CLUB_SLUG).trim().toLowerCase();
     const clubId = resolveEffectiveClubId(activeClub?.id);
+    const desiredNameBn = (clubProfile?.nameBn || activeClub?.nameBn || '').trim();
+    const desiredNameEn = (clubProfile?.nameEn || activeClub?.nameEn || '').trim();
+    const desiredLogo = clubProfile?.hasLogo && clubLogoUrl ? clubLogoUrl : '';
     const desiredCommittee = buildPublicCommitteeList(members, photoMap);
     const desiredCount = members.filter((m) => m.status === MemberStatus.ACTIVE).length;
-    const syncSignature = `${slug}:${desiredCount}:${desiredCommittee.map((c) => `${c.name}|${c.roleLabel}`).join(';')}`;
+    const syncSignature = `${slug}:${desiredCount}:${desiredNameBn}:${desiredNameEn}:${desiredLogo.length}:${desiredCommittee.map((c) => `${c.name}|${c.roleLabel}`).join(';')}`;
     if (publicAutoSyncRef.current === syncSignature) return;
     publicAutoSyncRef.current = syncSignature;
 
     let cancelled = false;
-    void getDoc(doc(db, 'publicClubPages', slug))
-      .then((snap) => {
+    void Promise.all([
+      getDoc(doc(db, 'publicClubPages', slug)).catch(() => null),
+      getDoc(doc(db, 'clubSlugs', slug)).catch(() => null),
+    ])
+      .then(([pubSnap, slugSnap]) => {
         if (cancelled) return;
-        const data = snap.exists()
-          ? (snap.data() as {
+        const pubData = pubSnap?.exists()
+          ? (pubSnap.data() as {
               memberCount?: number;
+              clubNameBn?: string;
+              clubNameEn?: string;
+              logoUrl?: string;
               committee?: Array<{ name?: string; roleLabel?: string }>;
             })
           : null;
-        const existingCommitteeSig = Array.isArray(data?.committee)
-          ? data.committee.map((c) => `${c.name || ''}|${c.roleLabel || ''}`).join(';')
+        const slugData = slugSnap?.exists()
+          ? (slugSnap.data() as {
+              memberCount?: number;
+              clubNameBn?: string;
+              clubNameEn?: string;
+              logoDataUrl?: string;
+              hasLogo?: boolean;
+            })
+          : null;
+        const existingCommitteeSig = Array.isArray(pubData?.committee)
+          ? pubData.committee.map((c) => `${c.name || ''}|${c.roleLabel || ''}`).join(';')
           : '';
         const desiredCommitteeSig = desiredCommittee.map((c) => `${c.name}|${c.roleLabel}`).join(';');
-        if (!snap.exists() || data?.memberCount !== desiredCount || existingCommitteeSig !== desiredCommitteeSig) {
+        const nameMismatch =
+          (desiredNameBn && (pubData?.clubNameBn !== desiredNameBn || slugData?.clubNameBn !== desiredNameBn)) ||
+          (desiredNameEn && (pubData?.clubNameEn !== desiredNameEn || slugData?.clubNameEn !== desiredNameEn));
+        const logoMismatch =
+          Boolean(clubProfile) &&
+          ((pubData?.logoUrl || '') !== desiredLogo || (slugData?.logoDataUrl || '') !== desiredLogo);
+        const countMismatch =
+          pubData?.memberCount !== desiredCount || slugData?.memberCount !== desiredCount;
+        if (!pubSnap?.exists() || countMismatch || nameMismatch || logoMismatch || existingCommitteeSig !== desiredCommitteeSig) {
           void syncPublicClubSnapshot({
             slug,
             clubId,
-            clubNameBn: activeClub?.nameBn,
-            clubNameEn: activeClub?.nameEn,
+            clubNameBn: desiredNameBn || undefined,
+            clubNameEn: desiredNameEn || undefined,
             district: activeClub?.district,
+            logoUrl: clubProfile ? desiredLogo : undefined,
             members,
             photoMap,
             updatedBy: firebaseUser.uid,
@@ -341,7 +368,7 @@ export function MembersProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [canManage, firebaseUser, membersLoadedOnce, loading, members, photoMap, activeClub]);
+  }, [canManage, firebaseUser, membersLoadedOnce, loading, members, photoMap, activeClub, clubProfile, clubLogoUrl]);
 
   // Subscribe to member photos (approved users only)
   useEffect(() => {
@@ -437,7 +464,7 @@ export function MembersProvider({ children }: { children: ReactNode }) {
           const nextSeq = counterSnap.exists()
             ? Number((counterSnap.data() as { lastSeq?: number }).lastSeq || 0) + 1
             : 1;
-          const memberNumber = formatMemberNumber(nextSeq);
+          const memberNumber = formatMemberNumber(nextSeq, 'BGSC');
 
           if (counterSnap.exists()) {
             tx.update(counterRef, {

@@ -25,6 +25,7 @@ import {
   BellOff,
   CornerUpLeft,
   Eye,
+  Flag,
   ImagePlus,
   Loader2,
   Lock,
@@ -46,6 +47,7 @@ import { ChatPinnedBar } from '../components/ChatPinnedBar';
 import { ChatSeenBySheet } from '../components/ChatSeenBySheet';
 import { DesktopChatSidebar } from '../components/DesktopChatSidebar';
 import { ReasonConfirmSheet } from '../components/ElectionFormSheets';
+import { ModerationReportSheet } from '../components/ModerationReportSheet';
 import { ReportFullViewerModal } from '../components/ReportChartCard';
 import { SkeletonCards } from '../components/SkeletonCards';
 import { useAuth } from '../context/AuthContext';
@@ -185,6 +187,7 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
   const [olderByRoom, setOlderByRoom] = useState<Partial<Record<ChatRoomId, ChatMessageRecord[]>>>(
     {},
   );
+  const [reportMessageTarget, setReportMessageTarget] = useState<ChatMessageRecord | null>(null);
   const [oldestDocByRoom, setOldestDocByRoom] = useState<
     Partial<Record<ChatRoomId, QueryDocumentSnapshot | null>>
   >({});
@@ -1643,6 +1646,21 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
                   </span>
                 </button>
               )}
+
+              {actionMessage.senderUid !== uid && !actionMessage.deleted && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = actionMessage;
+                    setActionMessage(null);
+                    setReportMessageTarget(target);
+                  }}
+                  className="tap-scale flex min-h-[48px] w-full items-center gap-3 rounded-2xl px-3.5 text-sm font-semibold text-rose-700 hover:bg-rose-50"
+                >
+                  <Flag className="h-4.5 w-4.5" />
+                  <span>রিপোর্ট করুন</span>
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -1824,6 +1842,20 @@ export function ChatRoomPage({ onToast }: ChatRoomPageProps) {
           await closePoll(closingPoll, reason || 'চ্যাট থেকে আগেই বন্ধ করা হয়েছে');
           onToast('success', 'পোল বন্ধ করা হয়েছে — ফলাফল চূড়ান্ত।');
         }}
+      />
+
+      <ModerationReportSheet
+        open={Boolean(reportMessageTarget)}
+        onClose={() => setReportMessageTarget(null)}
+        clubId={activeClubId || OWNER_CLUB_ID}
+        clubNameBn={clubProfile?.nameBn || 'ক্লাব'}
+        targetType="chat"
+        targetTitle={`চ্যাট বার্তা (${reportMessageTarget?.senderName || 'সদস্য'})`}
+        evidence={(reportMessageTarget?.text || '').slice(0, 260)}
+        reportedByUid={uid}
+        reportedByName={profile?.name || firebaseUser?.displayName || 'সদস্য'}
+        isDemo={isDemo}
+        onToast={onToast}
       />
       </div>
     </div>
