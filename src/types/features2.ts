@@ -231,6 +231,8 @@ export interface ModerationReport {
   updatedAt?: Timestamp;
 }
 
+export type ReviewModerationStatus = 'pending' | 'approved' | 'rejected';
+
 export interface PlatformCmsItem {
   id: string;
   kind: 'testimonial' | 'faq';
@@ -239,6 +241,11 @@ export interface PlatformCmsItem {
   subtitle: string;
   order: number;
   active: boolean;
+  rating?: number;
+  moderationStatus?: ReviewModerationStatus;
+  featured?: boolean;
+  clubId?: string;
+  category?: string;
   updatedBy: string;
   updatedAt?: Timestamp;
 }

@@ -359,6 +359,7 @@ export function AdminConfirmModal({
   requireTypedText,
   typedLabel,
   busy = false,
+  children,
   onConfirm,
   onCancel,
 }: {
@@ -371,6 +372,7 @@ export function AdminConfirmModal({
   requireTypedText?: string;
   typedLabel?: string;
   busy?: boolean;
+  children?: ReactNode;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
@@ -461,6 +463,8 @@ export function AdminConfirmModal({
             />
           </div>
         )}
+
+        {children}
 
         <div className="flex flex-wrap justify-end gap-2 pt-1">
           <button

@@ -1642,6 +1642,22 @@
     "/platformCmsItems/{itemId}": {
       "schema": { "type": "object" },
       "description": "Testimonials and FAQ CMS entries shown on the public landing page."
+    },
+    "/plans/{planId}": {
+      "schema": { "type": "object" },
+      "description": "SaaS subscription plans with pricing, limits, trial days, sell toggle, archive flag, and feature flags."
+    },
+    "/planChangeLogs/{logId}": {
+      "schema": { "type": "object" },
+      "description": "Immutable audit history of plan price, limit, and feature flag edits."
+    },
+    "/platformCoupons/{couponId}": {
+      "schema": { "type": "object" },
+      "description": "Discount coupons with plan restriction, minimum amount, first-purchase, per-user, and expiry rules."
+    },
+    "/couponUsages/{usageId}": {
+      "schema": { "type": "object" },
+      "description": "Immutable per-payment coupon redemption records for analytics and per-club limit enforcement."
     }
   }
 }

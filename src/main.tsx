@@ -2,6 +2,7 @@ import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
 import {initAutoUpdateAndVersionCheck} from './lib/appVersion.ts';
+import {initErrorTracker} from './lib/errorTracker.ts';
 
 window.addEventListener('vite:preloadError', (event) => {
   event.preventDefault();
@@ -23,6 +24,7 @@ window.addEventListener('vite:preloadError', (event) => {
   }
 });
 
+initErrorTracker();
 initAutoUpdateAndVersionCheck();
 
 createRoot(document.getElementById('root')!).render(<App />);

@@ -744,7 +744,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       setBroadcasts([]);
       return;
     }
-    const q = query(collection(db, 'broadcasts'), limit(30));
+    const q = query(collection(db, 'broadcasts'), limit(50));
     const unsub = onSnapshot(
       q,
       (snap) => {
@@ -753,7 +753,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
             id: d.id,
             ...(d.data() as Omit<PlatformBroadcast, 'id'>),
           }))
-          .filter((b) => b.active)
+          .filter((b) => b.active && b.status !== 'draft')
           .sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0));
         setBroadcasts(list);
       },
@@ -788,6 +788,28 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
     return null;
   }, [activeClubId, activeClubDoc]);
 
+  const activeMembership = useMemo<ClubMembership | null>(() => {
+    if (!activeClubId) return null;
+    const found = memberships.find((m) => m.clubId === activeClubId);
+    if (found) return found;
+    if (activeClubId === OWNER_CLUB_ID && hasApprovedOwnerClubProfile && profile) {
+      return {
+        id: `${profile.uid}_${OWNER_CLUB_ID}`,
+        uid: profile.uid,
+        clubId: OWNER_CLUB_ID,
+        clubNameBn: activeClub?.nameBn || OFFICIAL_CLUB_NAME_BN,
+        clubSlug: OWNER_CLUB_SLUG,
+        role: (profile.role || ClubRole.MEMBER) as ClubRole,
+        status: 'active',
+        memberId: '',
+        memberNumber: '',
+        userName: profile.name,
+        userEmail: profile.email,
+      };
+    }
+    return null;
+  }, [activeClubId, activeClub?.nameBn, memberships, hasApprovedOwnerClubProfile, profile]);
+
   const sellModeEnabled = Boolean(platformSettings.sellModeEnabled);
 
   const activeClubStatus = useMemo(() => {
@@ -805,9 +827,19 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
 
   const visibleBroadcasts = useMemo(() => {
     if (!activeClub || !activeClubStatus) return [];
+    const nowMs = Date.now();
+    const isPresident =
+      activeMembership?.role === 'president' ||
+      activeClub.presidentUid === firebaseUser?.uid ||
+      profile?.role === 'president';
     return broadcasts.filter((b) => {
       if (readBroadcastIds.has(b.id)) return false;
-      if (b.segment === 'all') return true;
+      if (b.scheduledFor?.toMillis && b.scheduledFor.toMillis() > nowMs) return false;
+      if ((b.presidentsOnly || b.segment === 'presidents') && !isPresident) return false;
+      if (b.segment === 'all' || b.segment === 'presidents') return true;
+      if (b.segment === 'specific') {
+        return Array.isArray(b.targetClubIds) && b.targetClubIds.includes(activeClub.id);
+      }
       if (!sellModeEnabled) return false;
       if (b.segment === 'trial') return activeClubStatus === 'trial';
       if (b.segment === 'expiring') {
@@ -819,7 +851,17 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       if (b.segment === 'plan') return b.targetPlanId === activeClub.planId;
       return false;
     });
-  }, [broadcasts, readBroadcastIds, activeClub, activeClubStatus, activeDaysRemaining, sellModeEnabled]);
+  }, [
+    broadcasts,
+    readBroadcastIds,
+    activeClub,
+    activeClubStatus,
+    activeDaysRemaining,
+    sellModeEnabled,
+    activeMembership?.role,
+    firebaseUser?.uid,
+    profile?.role,
+  ]);
 
   const dismissBroadcast = useCallback(
     async (broadcastId: string) => {
@@ -838,7 +880,9 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
           {
             broadcastId,
             clubId: activeClubId,
+            clubNameBn: activeClub?.nameBn || activeClubId,
             uid: firebaseUser?.uid || '',
+            role: activeMembership?.role || profile?.role || '',
             readAt: serverTimestamp(),
           },
           { merge: true },
@@ -850,7 +894,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
         // Non-blocking if rules not yet deployed
       }
     },
-    [activeClubId, readBroadcastIds, firebaseUser?.uid],
+    [activeClubId, activeClub?.nameBn, readBroadcastIds, firebaseUser?.uid, activeMembership?.role, profile?.role],
   );
 
   const switchClub = useCallback((clubId: string) => {
@@ -1299,27 +1343,6 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
     }
   }, [hasApprovedOwnerClubProfile, profile?.role, ensureOwnerClubMigrated]);
 
-  const activeMembership = useMemo<ClubMembership | null>(() => {
-    if (!activeClubId) return null;
-    const found = memberships.find((m) => m.clubId === activeClubId);
-    if (found) return found;
-    if (activeClubId === OWNER_CLUB_ID && hasApprovedOwnerClubProfile && profile) {
-      return {
-        id: `${profile.uid}_${OWNER_CLUB_ID}`,
-        uid: profile.uid,
-        clubId: OWNER_CLUB_ID,
-        clubNameBn: activeClub?.nameBn || OFFICIAL_CLUB_NAME_BN,
-        clubSlug: OWNER_CLUB_SLUG,
-        role: (profile.role || ClubRole.MEMBER) as ClubRole,
-        status: 'active',
-        memberId: '',
-        memberNumber: '',
-        userName: profile.name,
-        userEmail: profile.email,
-      };
-    }
-    return null;
-  }, [activeClubId, activeClub?.nameBn, memberships, hasApprovedOwnerClubProfile, profile]);
 
   const isOwnerClubActive = activeClubId === OWNER_CLUB_ID;
   const superAdminInitialized = Boolean(superAdminBootstrap?.initialized);

@@ -44,11 +44,30 @@ export interface SubscriptionPlan {
   monthlyPrice: number;
   yearlyPrice: number;
   memberLimit: number;
+  adminLimit?: number;
+  trialDays?: number;
+  popular?: boolean;
+  sellEnabled?: boolean;
+  archived?: boolean;
+  archivedAt?: Timestamp | null;
   features: PlanFeatureFlags;
   isActive: boolean;
   sortOrder: number;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
+}
+
+export interface PlanChangeLog {
+  id: string;
+  planId: string;
+  planName: string;
+  changeType: 'create' | 'edit' | 'price' | 'feature' | 'archive' | 'restore';
+  fieldLabel: string;
+  oldValue: string;
+  newValue: string;
+  changedByUid: string;
+  changedByName: string;
+  createdAt?: Timestamp;
 }
 
 export const DEFAULT_PLANS: Array<Omit<SubscriptionPlan, 'createdAt' | 'updatedAt'>> = [
@@ -59,6 +78,11 @@ export const DEFAULT_PLANS: Array<Omit<SubscriptionPlan, 'createdAt' | 'updatedA
     monthlyPrice: 199,
     yearlyPrice: 1990, // 2 months free
     memberLimit: 50,
+    adminLimit: 2,
+    trialDays: 7,
+    popular: false,
+    sellEnabled: true,
+    archived: false,
     features: {
       sms: false,
       onlinePayment: false,
@@ -76,6 +100,11 @@ export const DEFAULT_PLANS: Array<Omit<SubscriptionPlan, 'createdAt' | 'updatedA
     monthlyPrice: 399,
     yearlyPrice: 3990, // 2 months free
     memberLimit: 150,
+    adminLimit: 5,
+    trialDays: 7,
+    popular: true,
+    sellEnabled: true,
+    archived: false,
     features: {
       sms: true,
       onlinePayment: false,
@@ -93,6 +122,11 @@ export const DEFAULT_PLANS: Array<Omit<SubscriptionPlan, 'createdAt' | 'updatedA
     monthlyPrice: 699,
     yearlyPrice: 6990, // 2 months free
     memberLimit: 1000,
+    adminLimit: 15,
+    trialDays: 7,
+    popular: false,
+    sellEnabled: true,
+    archived: false,
     features: {
       sms: true,
       onlinePayment: true,
@@ -123,6 +157,7 @@ export interface ClubRecord {
   planId: string;
   planName: string;
   memberLimit: number;
+  adminLimit?: number;
   features: PlanFeatureFlags;
   subscriptionStatus: ClubSubscriptionStatus;
   trialEndsAt?: Timestamp | null;
@@ -303,13 +338,25 @@ export interface SubscriptionPayment {
   planName: string;
   billingCycle: 'monthly' | 'yearly';
   amount: number;
+  originalAmount?: number;
+  discountAmount?: number;
+  couponId?: string;
+  couponCode?: string;
   currency: 'BDT';
   provider: 'payverify' | 'manual';
+  methodLabel?: string;
   status: PaymentStatus;
   providerSessionId?: string;
   providerRef?: string;
+  trxId?: string;
+  senderPhone?: string;
+  screenshotDataUrl?: string;
+  webhookEventId?: string;
+  invoiceNumber?: string;
   manualReason?: string;
   refundNote?: string;
+  refundedBy?: string;
+  refundedAt?: Timestamp;
   activatedBy?: string;
   idempotencyKey: string;
   createdAt?: Timestamp;
@@ -317,7 +364,9 @@ export interface SubscriptionPayment {
   updatedAt?: Timestamp;
 }
 
-export type BroadcastSegment = 'all' | 'trial' | 'expiring' | 'plan';
+export type BroadcastSegment = 'all' | 'trial' | 'expiring' | 'plan' | 'specific' | 'presidents';
+export type BroadcastChannel = 'in_app' | 'email';
+export type BroadcastStatus = 'sent' | 'scheduled' | 'draft';
 
 export interface PlatformBroadcast {
   id: string;
@@ -325,14 +374,61 @@ export interface PlatformBroadcast {
   message: string;
   segment: BroadcastSegment;
   targetPlanId: string;
+  targetClubIds?: string[];
+  targetClubNames?: string[];
+  presidentsOnly?: boolean;
+  channels?: BroadcastChannel[];
+  status?: BroadcastStatus;
+  templateKey?: string;
   active: boolean;
   scheduledFor?: Timestamp | null;
+  resentCount?: number;
+  lastResentAt?: Timestamp | null;
   createdBy: string;
   createdByName: string;
   deliveredCount: number;
   readCount: number;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
+}
+
+export interface BroadcastReadRecord {
+  id: string;
+  broadcastId: string;
+  clubId: string;
+  clubNameBn?: string;
+  uid: string;
+  role?: string;
+  readAt?: Timestamp;
+}
+
+export type LandingSectionKey =
+  | 'hero'
+  | 'features'
+  | 'howItWorks'
+  | 'demoCta'
+  | 'pricing'
+  | 'testimonials'
+  | 'faq'
+  | 'footer';
+
+export type AnnouncementBarColor = 'emerald' | 'amber' | 'sky' | 'rose';
+
+export interface AnnouncementBarConfig {
+  enabled: boolean;
+  text: string;
+  linkUrl: string;
+  color: AnnouncementBarColor;
+  startDate: string; // YYYY-MM-DD or ''
+  endDate: string; // YYYY-MM-DD or ''
+}
+
+export interface LandingVersionSnapshot {
+  id: string;
+  savedAt: string;
+  savedByName: string;
+  summary: string;
+  data: Partial<PlatformSettings>;
 }
 
 export interface CouponRecord {
@@ -342,13 +438,38 @@ export interface CouponRecord {
   discountType: 'percent' | 'flat';
   discountValue: number;
   planId: string; // '' = all plans
+  minAmount?: number;
+  firstPurchaseOnly?: boolean;
+  perUserLimit?: number; // 0 = unlimited per club/user
   maxUses: number; // 0 = unlimited
   usedCount: number;
   expiresAt: string; // YYYY-MM-DD or ''
   active: boolean;
+  archived?: boolean;
   createdBy: string;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
+}
+
+export interface CouponUsageRecord {
+  id: string;
+  couponId: string;
+  couponCode: string;
+  clubId: string;
+  clubNameBn: string;
+  userUid: string;
+  paymentId: string;
+  originalAmount: number;
+  discountAmount: number;
+  finalAmount: number;
+  usedAt?: Timestamp;
+}
+
+export interface PayVerifyGatewayStatus {
+  configured: boolean;
+  webhookConfigured: boolean;
+  lastWebhookAt: string | null;
+  lastEventId: string | null;
 }
 
 export interface PlatformPaymentMethod {
@@ -367,6 +488,26 @@ export const DEFAULT_PAYMENT_METHODS: PlatformPaymentMethod[] = [
   { id: 'rocket', label: 'রকেট', enabled: false, number: '', accountName: '', accountType: 'ব্যক্তিগত' },
   { id: 'bank', label: 'ব্যাংক ট্রান্সফার', enabled: false, number: '', accountName: '', accountType: 'সঞ্চয়ী', branchName: '' },
 ];
+
+export const DEFAULT_LANDING_SECTIONS: Record<LandingSectionKey, boolean> = {
+  hero: true,
+  features: true,
+  howItWorks: true,
+  demoCta: true,
+  pricing: true,
+  testimonials: true,
+  faq: true,
+  footer: true,
+};
+
+export const DEFAULT_ANNOUNCEMENT_BAR: AnnouncementBarConfig = {
+  enabled: false,
+  text: '',
+  linkUrl: '',
+  color: 'emerald',
+  startDate: '',
+  endDate: '',
+};
 
 export interface PlatformSettings {
   appName: string;
@@ -389,6 +530,9 @@ export interface PlatformSettings {
   landingAboutTitle: string;
   landingAboutBody: string;
   landingUpdateNote: string;
+  landingSections?: Partial<Record<LandingSectionKey, boolean>>;
+  announcementBar?: AnnouncementBarConfig;
+  landingChecklistDismissed?: boolean;
   landingStatClubs?: number;
   landingStatMembers?: number;
   landingStatDistricts?: number;
@@ -403,6 +547,9 @@ export interface PlatformSettings {
   seoDescription: string;
   seoKeywords: string;
   canonicalUrl: string;
+  ogTitle?: string;
+  ogDescription?: string;
+  seoLastGeneratedAt?: string;
   supportMobile: string;
   supportWhatsapp: string;
   supportEmail?: string;
@@ -420,6 +567,9 @@ export interface PlatformSettings {
   demoEnabled: boolean;
   demoClubName: string;
   demoResetAt: string;
+  backupSchedule?: 'off' | 'daily' | 'weekly';
+  lastBackupAt?: string;
+  lastBackupSizeBytes?: number;
   updatedBy: string;
   updatedAt?: Timestamp;
 }
@@ -520,6 +670,9 @@ export const DEFAULT_PLATFORM_SETTINGS: PlatformSettings = {
   landingAboutBody:
     'ছাত্র সংগঠন, ক্রীড়া ক্লাব, সামাজিক ও মানবিক সংগঠন কিংবা এলাকার যেকোনো কমিটি — সবার দৈনন্দিন কার্যক্রম এক ছাদের নিচে সাজিয়ে রাখার জন্য তৈরি। প্রতিটি ক্লাবের সদস্য তালিকা, হিসাব, নোটিশ, চ্যাট ও পাবলিক পেজ সম্পূর্ণ আলাদাভাবে সংরক্ষিত থাকে।',
   landingUpdateNote: '',
+  landingSections: { ...DEFAULT_LANDING_SECTIONS },
+  announcementBar: { ...DEFAULT_ANNOUNCEMENT_BAR },
+  landingChecklistDismissed: false,
   landingStatClubs: 0,
   landingStatMembers: 0,
   landingStatDistricts: 0,
@@ -537,6 +690,9 @@ export const DEFAULT_PLATFORM_SETTINGS: PlatformSettings = {
   seoKeywords:
     'club manager bangladesh, ক্লাব ম্যানেজার, ক্লাব হিসাব অ্যাপ, সদস্য তালিকা, চাঁদা ব্যবস্থাপনা, টুর্নামেন্ট ম্যানেজার',
   canonicalUrl: '',
+  ogTitle: '',
+  ogDescription: '',
+  seoLastGeneratedAt: '',
   supportMobile: '',
   supportWhatsapp: '',
   supportEmail: '',
@@ -554,6 +710,9 @@ export const DEFAULT_PLATFORM_SETTINGS: PlatformSettings = {
   demoEnabled: true,
   demoClubName: 'ডেমো ক্লাব',
   demoResetAt: '',
+  backupSchedule: 'off',
+  lastBackupAt: '',
+  lastBackupSizeBytes: 0,
   updatedBy: '',
 };
 
@@ -597,6 +756,11 @@ export interface SuperAdminAuditLog {
   targetId: string;
   targetName: string;
   reason: string;
+  beforeValue?: string;
+  afterValue?: string;
+  ipAddress?: string;
+  deviceLabel?: string;
+  isSecurityEvent?: boolean;
   createdAt?: Timestamp;
 }
 
@@ -607,6 +771,7 @@ export interface SuperAdminSession {
   adminName: string;
   deviceLabel: string;
   userAgent: string;
+  ipAddress?: string;
   authMethod: 'google' | 'password';
   status: 'active' | 'revoked';
   loginAt?: Timestamp;

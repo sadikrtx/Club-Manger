@@ -61,15 +61,10 @@ export function SuperAdminSessionsSection({
       {/* Active Sessions */}
       <section className="space-y-3 rounded-2xl border border-[#10231C]/10 bg-white/95 p-4 shadow-[0_6px_24px_-12px_rgba(6,78,59,0.12)] sm:p-5 dark:border-white/10 dark:bg-[#0B1722]/92">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="flex items-center gap-2 text-base font-bold text-[#072B22] dark:text-white">
-              <ShieldCheck className="h-4.5 w-4.5 text-[#059669] dark:text-emerald-400" />
-              <span>সক্রিয় সেশন ({toBanglaDigits(activeSessions.length)})</span>
-            </h2>
-            <p className="text-xs text-[#47635A] dark:text-slate-300/80">
-              অন্য কোনো ডিভাইস বা ব্রাউজারে চালু সেশন এখান থেকে বন্ধ করতে পারবেন।
-            </p>
-          </div>
+          <h2 className="flex items-center gap-2 text-base font-bold text-[#072B22] dark:text-white">
+            <ShieldCheck className="h-4.5 w-4.5 text-[#059669] dark:text-emerald-400" />
+            <span>সক্রিয় সেশন ({toBanglaDigits(activeSessions.length)})</span>
+          </h2>
           <button
             type="button"
             onClick={onRefreshSessions}
@@ -125,6 +120,7 @@ export function SuperAdminSessionsSection({
                       </p>
                       <p className="mt-0.5 text-[11px] text-[#47635A] tabular-nums dark:text-slate-400">
                         সর্বশেষ সক্রিয়: {formatBnDateTime(s.lastSeenAt)}
+                        {s.ipAddress ? ` · IP: ${s.ipAddress}` : ''}
                       </p>
                     </div>
                   </div>
@@ -167,15 +163,10 @@ export function SuperAdminSessionsSection({
 
       {/* Login History */}
       <section className="space-y-3 rounded-2xl border border-[#10231C]/10 bg-white/95 p-4 shadow-[0_6px_24px_-12px_rgba(6,78,59,0.12)] sm:p-5 dark:border-white/10 dark:bg-[#0B1722]/92">
-        <div>
-          <h2 className="flex items-center gap-2 text-base font-bold text-[#072B22] dark:text-white">
-            <History className="h-4.5 w-4.5 text-[#059669] dark:text-emerald-400" />
-            <span>লগইন ইতিহাস ({toBanglaDigits(loginLogs.length)})</span>
-          </h2>
-          <p className="text-xs text-[#47635A] dark:text-slate-300/80">
-            সুপার অ্যাডমিন প্যানেলে প্রতিটি প্রবেশের স্থায়ী সময় ও ডিভাইস রেকর্ড।
-          </p>
-        </div>
+        <h2 className="flex items-center gap-2 text-base font-bold text-[#072B22] dark:text-white">
+          <History className="h-4.5 w-4.5 text-[#059669] dark:text-emerald-400" />
+          <span>লগইন ইতিহাস ({toBanglaDigits(loginLogs.length)})</span>
+        </h2>
 
         {loadingLogs ? (
           <div className="space-y-2.5" role="status" aria-label="লগইন ইতিহাস আসছে">

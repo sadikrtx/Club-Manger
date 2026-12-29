@@ -27,6 +27,7 @@ import {
   Shield,
   ShieldCheck,
   Sparkles,
+  Star,
   Trophy,
   UserCheck,
   UserPlus,
@@ -44,7 +45,7 @@ import {
 import { XadikFooter } from '../components/XadikFooter';
 import { usePlatform } from '../context/PlatformContext';
 import { formatMemberLimitBn, getPlanNameBn, toBanglaDigits } from '../lib/format';
-import { DEFAULT_PLATFORM_SETTINGS } from '../types/platform';
+import { DEFAULT_LANDING_SECTIONS, DEFAULT_PLATFORM_SETTINGS } from '../types/platform';
 import type { PlatformCmsItem } from '../types/features2';
 import clubMeetingImg from '../assets/images/club_hero_community_1798129671060.webp';
 import sportsMatchImg from '../assets/images/club_sports_match_1798129674118.webp';
@@ -332,27 +333,51 @@ export function LandingPage({ initialSection }: LandingPageProps) {
     (platformSettings.landingMemberFreeNote || '').trim() ||
     DEFAULT_PLATFORM_SETTINGS.landingMemberFreeNote;
 
-  const [liveClubCountFallback, setLiveClubCountFallback] = useState<number>(0);
+  const [liveStats, setLiveStats] = useState<{ clubs: number; members: number; districts: number }>({
+    clubs: 0,
+    members: 0,
+    districts: 0,
+  });
 
   useEffect(() => {
-    const savedClubs = Number(platformSettings.landingStatClubs || 0);
-    if (platformSettings.landingStatClubsAuto === false || savedClubs > 0) return;
+    const needAuto =
+      platformSettings.landingStatClubsAuto !== false ||
+      platformSettings.landingStatMembersAuto !== false ||
+      platformSettings.landingStatDistrictsAuto !== false;
+    if (!needAuto) return;
     let active = true;
     const timer = window.setTimeout(() => {
-      void getDocs(query(collection(db, 'clubSlugs'), where('active', '==', true), limit(100)))
+      void getDocs(query(collection(db, 'clubSlugs'), where('active', '==', true), limit(200)))
         .then((snap) => {
           if (!active) return;
-          setLiveClubCountFallback(snap.size);
+          let membersSum = 0;
+          const districtSet = new Set<string>();
+          snap.docs.forEach((d) => {
+            const data = d.data() as { memberCount?: number; district?: string };
+            const mc = Number(data.memberCount || 0);
+            if (Number.isFinite(mc) && mc > 0) membersSum += mc;
+            const dist = (data.district || '').trim();
+            if (dist) districtSet.add(dist);
+          });
+          setLiveStats({
+            clubs: snap.size,
+            members: membersSum,
+            districts: districtSet.size,
+          });
         })
         .catch(() => {
           /* ignore */
         });
-    }, 350);
+    }, 250);
     return () => {
       active = false;
       window.clearTimeout(timer);
     };
-  }, [platformSettings.landingStatClubs, platformSettings.landingStatClubsAuto]);
+  }, [
+    platformSettings.landingStatClubsAuto,
+    platformSettings.landingStatMembersAuto,
+    platformSettings.landingStatDistrictsAuto,
+  ]);
 
   const savedClubsCount = Number(platformSettings.landingStatClubs || 0);
   const savedMembersCount = Number(platformSettings.landingStatMembers || 0);
@@ -360,15 +385,34 @@ export function LandingPage({ initialSection }: LandingPageProps) {
   const savedTxCount = Number(platformSettings.landingStatTransactions || 0);
   const savedEventsCount = Number(platformSettings.landingStatEvents || 0);
 
+  const effectiveClubsCount =
+    platformSettings.landingStatClubsAuto === false
+      ? savedClubsCount
+      : liveStats.clubs > 0
+        ? liveStats.clubs
+        : savedClubsCount;
+  const effectiveMembersCount =
+    platformSettings.landingStatMembersAuto === false
+      ? savedMembersCount
+      : liveStats.members > 0
+        ? liveStats.members
+        : savedMembersCount;
+  const effectiveDistrictsCount =
+    platformSettings.landingStatDistrictsAuto === false
+      ? savedDistrictsCount
+      : liveStats.districts > 0
+        ? liveStats.districts
+        : savedDistrictsCount;
+
   const statItems = [
     {
       label: 'ক্লাব',
-      value: savedClubsCount > 0 ? savedClubsCount : liveClubCountFallback,
+      value: effectiveClubsCount,
       icon: Building2,
     },
-    { label: 'সদস্য', value: savedMembersCount, icon: Users },
-    ...(savedDistrictsCount > 0
-      ? [{ label: 'জেলা', value: savedDistrictsCount, icon: Layers }]
+    { label: 'সদস্য', value: effectiveMembersCount, icon: Users },
+    ...(effectiveDistrictsCount > 0
+      ? [{ label: 'জেলা', value: effectiveDistrictsCount, icon: Layers }]
       : []),
     ...(savedTxCount > 0
       ? [{ label: 'লেনদেন', value: savedTxCount, icon: Wallet }]
@@ -381,7 +425,7 @@ export function LandingPage({ initialSection }: LandingPageProps) {
   useEffect(() => {
     let active = true;
     const timer = window.setTimeout(() => {
-      void getDocs(query(collection(db, 'platformCmsItems'), where('active', '==', true), limit(50)))
+      void getDocs(query(collection(db, 'platformCmsItems'), where('active', '==', true), limit(100)))
         .then((snap) => {
           if (!active) return;
           const list = snap.docs.map((d) => d.data() as PlatformCmsItem);
@@ -391,27 +435,35 @@ export function LandingPage({ initialSection }: LandingPageProps) {
         .catch(() => {
           /* fallback cleanly to DEFAULT_FAQS */
         });
-    }, 300);
+    }, 250);
     return () => {
       active = false;
       window.clearTimeout(timer);
     };
   }, []);
 
+  const sections = {
+    ...DEFAULT_LANDING_SECTIONS,
+    ...(platformSettings.landingSections || {}),
+  };
+  const showPricingEffective = Boolean(showPricing && sections.pricing !== false);
+
   useEffect(() => {
-    if (initialSection === 'pricing' && showPricing) {
+    if (initialSection === 'pricing' && showPricingEffective) {
       const el = document.getElementById('pricing');
       if (el) {
         requestAnimationFrame(() => el.scrollIntoView({ behavior: 'smooth' }));
       }
     }
-  }, [initialSection, showPricing]);
+  }, [initialSection, showPricingEffective]);
 
-  const activePlans = plans.filter((p) => p.isActive);
+  const activePlans = plans.filter((p) => p.isActive && !p.archived && p.sellEnabled !== false);
   const cmsFaqs = cmsItems.filter((i) => i.kind === 'faq');
   const displayFaqs =
     cmsFaqs.length > 0 ? cmsFaqs.map((f) => ({ q: f.title, a: f.body })) : DEFAULT_FAQS;
-  const testimonials = cmsItems.filter((i) => i.kind === 'testimonial');
+  const testimonials = cmsItems
+    .filter((i) => i.kind === 'testimonial' && i.moderationStatus === 'approved')
+    .sort((a, b) => Number(Boolean(b.featured)) - Number(Boolean(a.featured)) || (a.order || 0) - (b.order || 0));
 
   // If landing page is temporarily switched OFF from Super Admin
   if (platformSettings.landingEnabled === false) {
@@ -497,13 +549,30 @@ export function LandingPage({ initialSection }: LandingPageProps) {
   }
 
   const navLinks = [
-    { href: '#features', label: 'সুবিধাসমূহ' },
-    { href: '#roles', label: 'পদবী' },
-    { href: '#how-it-works', label: 'কীভাবে চলে' },
-    { href: '#club-types', label: 'ক্লাবের ধরন' },
-    ...(showPricing ? [{ href: '#pricing', label: 'প্যাকেজ' }] : []),
-    { href: '#faq', label: 'প্রশ্নোত্তর' },
+    ...(sections.features !== false ? [{ href: '#features', label: 'সুবিধাসমূহ' }] : []),
+    ...(sections.features !== false ? [{ href: '#roles', label: 'পদবী' }] : []),
+    ...(sections.howItWorks !== false ? [{ href: '#how-it-works', label: 'কীভাবে চলে' }] : []),
+    ...(sections.howItWorks !== false ? [{ href: '#club-types', label: 'ক্লাবের ধরন' }] : []),
+    ...(showPricingEffective ? [{ href: '#pricing', label: 'প্যাকেজ' }] : []),
+    ...(sections.faq !== false ? [{ href: '#faq', label: 'প্রশ্নোত্তর' }] : []),
   ];
+
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const bar = platformSettings.announcementBar;
+  const barInWindow = Boolean(
+    bar?.enabled &&
+      bar.text?.trim() &&
+      (!bar.startDate || todayStr >= bar.startDate) &&
+      (!bar.endDate || todayStr <= bar.endDate),
+  );
+  const announcementToneCls =
+    bar?.color === 'amber'
+      ? 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-500/25 dark:bg-amber-950/60 dark:text-amber-200'
+      : bar?.color === 'sky'
+        ? 'border-sky-200 bg-sky-50 text-sky-900 dark:border-sky-500/25 dark:bg-sky-950/60 dark:text-sky-200'
+        : bar?.color === 'rose'
+          ? 'border-rose-200 bg-rose-50 text-rose-900 dark:border-rose-500/25 dark:bg-rose-950/60 dark:text-rose-200'
+          : 'border-[#10231C]/8 bg-[#ECFDF5] text-[#065F46] dark:border-white/10 dark:bg-emerald-950/60 dark:text-emerald-200';
 
   const activeGroup = FEATURE_GROUPS.find((g) => g.id === activeFeatureTab) || FEATURE_GROUPS[0];
 
@@ -614,16 +683,42 @@ export function LandingPage({ initialSection }: LandingPageProps) {
         )}
       </header>
 
-      {/* Optional Admin Maintenance or Update Announcement */}
-      {(platformSettings.maintenanceMode || (platformSettings.landingUpdateNote || '').trim()) && (
-        <div className="border-b border-[#10231C]/8 bg-[#ECFDF5] px-4 py-2 text-center text-xs font-medium text-[#065F46] sm:text-sm dark:border-white/10 dark:bg-emerald-950/60 dark:text-emerald-200">
-          {platformSettings.maintenanceMode
-            ? platformSettings.maintenanceMessage
-            : platformSettings.landingUpdateNote}
+      {/* Optional Admin Maintenance or Scheduled Announcement Bar */}
+      {platformSettings.maintenanceMode ? (
+        <div className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-center text-xs font-medium text-amber-950 sm:text-sm dark:border-amber-500/25 dark:bg-amber-950/60 dark:text-amber-200">
+          {platformSettings.maintenanceMessage}
         </div>
-      )}
+      ) : barInWindow && bar ? (
+        <div className={`border-b px-4 py-2 text-center text-xs font-semibold sm:text-sm ${announcementToneCls}`}>
+          <span>{bar.text.trim()}</span>
+          {bar.linkUrl?.trim() && (
+            bar.linkUrl.trim().startsWith('/') ? (
+              <Link
+                to={bar.linkUrl.trim()}
+                className="ml-2 inline-flex items-center gap-1 font-bold underline underline-offset-2"
+              >
+                বিস্তারিত <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
+            ) : (
+              <a
+                href={bar.linkUrl.trim()}
+                target="_blank"
+                rel="noreferrer"
+                className="ml-2 inline-flex items-center gap-1 font-bold underline underline-offset-2"
+              >
+                বিস্তারিত <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </a>
+            )
+          )}
+        </div>
+      ) : (platformSettings.landingUpdateNote || '').trim() ? (
+        <div className="border-b border-[#10231C]/8 bg-[#ECFDF5] px-4 py-2 text-center text-xs font-medium text-[#065F46] sm:text-sm dark:border-white/10 dark:bg-emerald-950/60 dark:text-emerald-200">
+          {platformSettings.landingUpdateNote}
+        </div>
+      ) : null}
 
       {/* HERO SECTION: 2-Column Editorial Copy + Coded Layered App Showcase */}
+      {sections.hero !== false && (
       <section className="mx-auto max-w-[1200px] px-4 pb-8 pt-8 sm:px-6 sm:pt-10 lg:grid lg:grid-cols-12 lg:items-center lg:gap-10 lg:px-8 lg:py-12">
         <div className="lg:col-span-6">
           <div className="inline-flex items-center gap-2 rounded-full border border-[#D97706]/25 bg-[#FFFBEB] px-3 py-1 text-xs font-semibold text-[#92400E] dark:border-amber-400/25 dark:bg-amber-500/10 dark:text-amber-300">
@@ -692,6 +787,7 @@ export function LandingPage({ initialSection }: LandingPageProps) {
           <HeroProductShowcase />
         </div>
       </section>
+      )}
 
       {/* 4-STAT ADMIN-EDITABLE COUNTER STRIP */}
       <section aria-label="প্ল্যাটফর্ম পরিসংখ্যান" className="mx-auto max-w-[1200px] px-4 py-4 sm:px-6 lg:px-8">
@@ -731,6 +827,8 @@ export function LandingPage({ initialSection }: LandingPageProps) {
       </section>
 
       {/* INTERACTIVE GROUPED FEATURES (#features) */}
+      {sections.features !== false && (
+      <>
       <section id="features" className="mx-auto max-w-[1200px] px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
         <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-end">
           <h2 className="text-2xl font-bold leading-snug text-[#10231C] [text-wrap:balance] sm:text-3xl dark:text-white">
@@ -842,8 +940,12 @@ export function LandingPage({ initialSection }: LandingPageProps) {
           })}
         </div>
       </section>
+      </>
+      )}
 
       {/* HOW IT WORKS (#how-it-works): 3 Horizontal Steps with Connecting Line */}
+      {sections.howItWorks !== false && (
+      <>
       <section id="how-it-works" className="mx-auto max-w-[1200px] px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
         <h2 className="text-2xl font-bold leading-snug text-[#10231C] sm:text-3xl dark:text-white">
           তিন ধাপেই ক্লাব চালু
@@ -922,9 +1024,11 @@ export function LandingPage({ initialSection }: LandingPageProps) {
           })}
         </div>
       </section>
+      </>
+      )}
 
       {/* COMPACT DEMO BANNER */}
-      {demoEnabled && (
+      {demoEnabled && sections.demoCta !== false && (
         <section className="mx-auto max-w-[1200px] px-4 py-6 sm:px-6 lg:px-8">
           <div className="flex flex-col items-start justify-between gap-4 rounded-2xl bg-[#064E3B] px-6 py-6 text-white sm:flex-row sm:items-center sm:px-8">
             <div>
@@ -945,7 +1049,7 @@ export function LandingPage({ initialSection }: LandingPageProps) {
       )}
 
       {/* CONDITIONAL SELL MODE PRICING (Hidden unless sellModeEnabled && pricingVisible) */}
-      {showPricing && (
+      {showPricingEffective && (
         <section id="pricing" className="mx-auto max-w-[1200px] px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
           <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-end">
             <div className="max-w-xl">
@@ -983,7 +1087,7 @@ export function LandingPage({ initialSection }: LandingPageProps) {
 
           <div className="mt-7 grid grid-cols-1 gap-4 md:grid-cols-3">
             {activePlans.map((plan, idx) => {
-              const isPopular = plan.id === 'standard' || (activePlans.length === 3 && idx === 1);
+              const isPopular = plan.popular ?? (plan.id === 'standard' || (activePlans.length === 3 && idx === 1));
               const price = billingCycle === 'yearly' ? plan.yearlyPrice : plan.monthlyPrice;
               const featureRows = [
                 { label: 'নিজস্ব ক্লাব পেজ ও আবেদন লিংক', enabled: plan.features.customSlug },
@@ -1073,32 +1177,46 @@ export function LandingPage({ initialSection }: LandingPageProps) {
         </section>
       )}
 
-      {/* REAL CMS TESTIMONIALS ONLY */}
-      {testimonials.length > 0 && (
+      {/* REAL APPROVED CMS TESTIMONIALS ONLY */}
+      {sections.testimonials !== false && testimonials.length > 0 && (
         <section className="mx-auto max-w-[1200px] px-4 py-10 sm:px-6 lg:px-8">
           <h2 className="text-2xl font-bold text-[#10231C] sm:text-3xl dark:text-white">
             ক্লাবগুলোর বাস্তব অভিজ্ঞতা
           </h2>
           <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-3">
-            {testimonials.map((t) => (
-              <article
-                key={t.id}
-                className="flex flex-col justify-between rounded-2xl border border-[#10231C]/8 bg-white p-6 dark:border-white/10 dark:bg-[#0D1E18]"
-              >
-                <p className="text-sm leading-relaxed text-[#10231C] dark:text-emerald-50">“{t.body}”</p>
-                <div className="mt-4 border-t border-[#10231C]/8 pt-3 dark:border-white/10">
-                  <p className="text-sm font-bold text-[#065F46] dark:text-emerald-400">{t.title}</p>
-                  {t.subtitle && (
-                    <p className="text-xs text-[#47635A] dark:text-emerald-100/65">{t.subtitle}</p>
-                  )}
-                </div>
-              </article>
-            ))}
+            {testimonials.map((t) => {
+              const stars = Math.max(1, Math.min(5, Number(t.rating || 5)));
+              return (
+                <article
+                  key={t.id}
+                  className="flex flex-col justify-between rounded-2xl border border-[#10231C]/8 bg-white p-6 dark:border-white/10 dark:bg-[#0D1E18]"
+                >
+                  <div>
+                    <div className="mb-3 flex items-center gap-0.5 text-amber-500" aria-label={`${toBanglaDigits(stars)} তারকা`}>
+                      {Array.from({ length: 5 }).map((_, i) => (
+                        <Star
+                          key={i}
+                          className={`h-4 w-4 ${i < stars ? 'fill-amber-400 text-amber-500' : 'text-slate-200 dark:text-white/15'}`}
+                        />
+                      ))}
+                    </div>
+                    <p className="text-sm leading-relaxed text-[#10231C] dark:text-emerald-50">“{t.body}”</p>
+                  </div>
+                  <div className="mt-4 border-t border-[#10231C]/8 pt-3 dark:border-white/10">
+                    <p className="text-sm font-bold text-[#065F46] dark:text-emerald-400">{t.title}</p>
+                    {t.subtitle && (
+                      <p className="text-xs text-[#47635A] dark:text-emerald-100/65">{t.subtitle}</p>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
           </div>
         </section>
       )}
 
       {/* FAQ SECTION (#faq): Balanced 2-Column Accordion Grid */}
+      {sections.faq !== false && (
       <section id="faq" className="mx-auto max-w-[1200px] px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
         <div className="max-w-xl">
           <h2 className="text-2xl font-bold text-[#10231C] sm:text-3xl dark:text-white">
@@ -1138,8 +1256,10 @@ export function LandingPage({ initialSection }: LandingPageProps) {
           })}
         </div>
       </section>
+      )}
 
       {/* COMPACT FINAL CTA */}
+      {sections.demoCta !== false && (
       <section className="mx-auto max-w-[1200px] px-4 pb-12 pt-4 sm:px-6 lg:px-8">
         <div className="flex flex-col items-start justify-between gap-5 rounded-2xl border border-[#059669]/20 bg-[#ECFDF5]/80 p-6 sm:flex-row sm:items-center sm:p-8 dark:border-emerald-400/20 dark:bg-[#0D211A]">
           <div>
@@ -1170,8 +1290,10 @@ export function LandingPage({ initialSection }: LandingPageProps) {
           </div>
         </div>
       </section>
+      )}
 
       {/* ORGANIZED 4-COLUMN DARK GREEN FOOTER */}
+      {sections.footer !== false && (
       <footer className="border-t border-[#064E3B] bg-[#042F24] text-emerald-50">
         <div className="mx-auto max-w-[1200px] px-4 py-10 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-12">
@@ -1313,6 +1435,12 @@ export function LandingPage({ initialSection }: LandingPageProps) {
           </div>
         </div>
       </footer>
+      )}
+      {sections.footer === false && (
+        <div className="border-t border-[#10231C]/10 py-4 text-center">
+          <XadikFooter className="py-0" />
+        </div>
+      )}
     </div>
   );
 }

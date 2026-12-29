@@ -91,6 +91,7 @@ function buildSnapshot(s: PlatformSettings) {
     maintenanceMode: Boolean(s.maintenanceMode),
     maintenanceMessage: (s.maintenanceMessage || '').trim(),
     newClubsEnabled: s.newClubsEnabled !== false,
+    backupSchedule: s.backupSchedule || 'off',
     supportEmail: (s.supportEmail || '').trim(),
     supportMobile: (s.supportMobile || '').trim(),
     supportWhatsapp: (s.supportWhatsapp || '').trim(),
@@ -128,6 +129,7 @@ export function AdminSettingsTab({
     landingStatClubsAuto: platformSettings.landingStatClubsAuto !== false,
     landingStatMembersAuto: platformSettings.landingStatMembersAuto !== false,
     landingStatDistrictsAuto: platformSettings.landingStatDistrictsAuto !== false,
+    backupSchedule: platformSettings.backupSchedule || 'off',
   }));
   const [saving, setSaving] = useState(false);
   const [lastSavedAt, setLastSavedAt] = useState<string>('');
@@ -165,6 +167,7 @@ export function AdminSettingsTab({
         landingStatClubsAuto: platformSettings.landingStatClubsAuto !== false,
         landingStatMembersAuto: platformSettings.landingStatMembersAuto !== false,
         landingStatDistrictsAuto: platformSettings.landingStatDistrictsAuto !== false,
+        backupSchedule: platformSettings.backupSchedule || 'off',
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -257,6 +260,7 @@ export function AdminSettingsTab({
         maintenanceMessage:
           (draft.maintenanceMessage || '').trim().slice(0, 280) ||
           DEFAULT_PLATFORM_SETTINGS.maintenanceMessage,
+        backupSchedule: draft.backupSchedule || 'off',
         paymentMethods: cleanMethods,
         privacyText: (draft.privacyText || '').trim().slice(0, 12000),
         termsText: (draft.termsText || '').trim().slice(0, 12000),
@@ -309,6 +313,9 @@ export function AdminSettingsTab({
       if (payload.maintenanceMessage !== (platformSettings.maintenanceMessage || '')) {
         changedParts.push('রক্ষণাবেক্ষণ বার্তা');
       }
+      if (payload.backupSchedule !== (platformSettings.backupSchedule || 'off')) {
+        changedParts.push('ব্যাকআপ সময়সূচি');
+      }
 
       await setDoc(doc(db, 'platformSettings', 'public'), payload, { merge: true });
       await onWriteAudit(
@@ -344,6 +351,7 @@ export function AdminSettingsTab({
       landingStatClubsAuto: platformSettings.landingStatClubsAuto !== false,
       landingStatMembersAuto: platformSettings.landingStatMembersAuto !== false,
       landingStatDistrictsAuto: platformSettings.landingStatDistrictsAuto !== false,
+      backupSchedule: platformSettings.backupSchedule || 'off',
     });
   };
 
@@ -518,6 +526,36 @@ export function AdminSettingsTab({
               />
             </div>
           ))}
+          <div className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+            <div className="min-w-0">
+              <p className="text-sm font-bold text-[#072B22] dark:text-white">নির্ধারিত ব্যাকআপ</p>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {(
+                [
+                  {id: 'off', label: 'বন্ধ'},
+                  {id: 'daily', label: 'দৈনিক'},
+                  {id: 'weekly', label: 'সাপ্তাহিক'},
+                ] as const
+              ).map((opt) => {
+                const selected = (draft.backupSchedule || 'off') === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setDraft((p) => ({...p, backupSchedule: opt.id}))}
+                    className={`min-h-[36px] rounded-lg border px-3 text-xs font-bold transition ${
+                      selected
+                        ? 'border-[#059669] bg-[#064E3B] text-white dark:border-emerald-500 dark:bg-emerald-600'
+                        : 'border-[#10231C]/12 bg-white text-[#47635A] hover:text-[#10231C] dark:border-white/12 dark:bg-white/[0.04] dark:text-slate-300'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
       )}
 

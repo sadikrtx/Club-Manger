@@ -45,6 +45,7 @@ function createFirestoreInstance(): Firestore {
   }
 }
 
+export const firebaseProjectId = firebaseConfig.projectId || '';
 export const db = createFirestoreInstance();
 export const auth = getAuth(app);
 // Session persistence isolates each browser tab's Firebase Auth session inside sessionStorage

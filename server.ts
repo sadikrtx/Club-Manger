@@ -4,11 +4,15 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import express, { type Request, type Response } from 'express';
+import QRCode from 'qrcode';
 import { createServer as createViteServer } from 'vite';
 
 const PORT = Number(process.env.PORT || 3000);
 const SENDX_BASE_URL = 'https://sendxbd.sadikulislam45974.workers.dev';
 const VAULT_FILE = path.resolve(process.cwd(), '.sms-vault.json');
+const ADMIN_SEC_VAULT_FILE = path.resolve(process.cwd(), '.admin-security-vault.json');
+const ADMIN_SEC_EVENTS_FILE = path.resolve(process.cwd(), '.admin-security-events.json');
+const SERVER_STARTED_AT = new Date().toISOString();
 
 interface FirebaseConfig {
   projectId: string;
@@ -1029,17 +1033,35 @@ async function startServer() {
       clubId: string;
       planId: string;
       billingCycle: 'monthly' | 'yearly';
+      originalAmount: number;
+      discountAmount: number;
       amount: number;
+      couponId?: string;
+      couponCode?: string;
       status: 'pending' | 'confirmed' | 'cancelled';
       createdAt: number;
     }
   >();
   const processedPayVerifyEvents = new Set<string>();
+  let lastPayVerifyWebhook: { at: string; eventId: string } | null = null;
+
+  app.get('/api/billing/payverify-status', (_req: Request, res: Response) => {
+    const payverifyBase = (process.env.PAYVERIFY_API_BASE || '').trim();
+    const payverifyKey = (process.env.PAYVERIFY_STORE_KEY || '').trim();
+    const webhookSecret = (process.env.PAYVERIFY_WEBHOOK_SECRET || '').trim();
+    res.json({
+      configured: Boolean(payverifyBase && payverifyKey),
+      webhookConfigured: Boolean(webhookSecret),
+      lastWebhookAt: lastPayVerifyWebhook?.at || null,
+      lastEventId: lastPayVerifyWebhook?.eventId || null,
+    });
+  });
 
   app.post('/api/billing/checkout', async (req: Request, res: Response) => {
     const clubId = typeof req.body?.clubId === 'string' ? req.body.clubId.trim() : '';
     const planId = typeof req.body?.planId === 'string' ? req.body.planId.trim().toLowerCase() : '';
     const billingCycle = req.body?.billingCycle === 'yearly' ? 'yearly' : 'monthly';
+    const rawCouponCode = typeof req.body?.couponCode === 'string' ? req.body.couponCode.trim().toUpperCase() : '';
     if (!isValidClubIdParam(clubId)) {
       res.status(400).json({ error: 'অবৈধ ক্লাব আইডি।' });
       return;
@@ -1054,6 +1076,23 @@ async function startServer() {
       return;
     }
 
+    // Master Sell Switch check: block checkout while platform selling is OFF
+    try {
+      const sUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+        fbConfig.projectId,
+      )}/databases/${encodeURIComponent(fbConfig.firestoreDatabaseId)}/documents/platformSettings/public`;
+      const sRes = await fetch(sUrl);
+      if (sRes.ok) {
+        const sData = (await sRes.json()) as { fields?: Record<string, unknown> };
+        if (!fsBool(sData.fields?.sellModeEnabled, false)) {
+          res.status(400).json({ error: 'বর্তমানে বিক্রি বন্ধ আছে — অ্যাপ এখন সবার জন্য ফ্রি ও উন্মুক্ত।' });
+          return;
+        }
+      }
+    } catch {
+      // non-blocking fallback if settings unavailable
+    }
+
     // Recompute authoritative price from plan catalog (never trust client amount!)
     let planInfo = PLAN_PRICE_MAP[planId];
     try {
@@ -1062,8 +1101,12 @@ async function startServer() {
       )}/databases/${encodeURIComponent(fbConfig.firestoreDatabaseId)}/documents/plans/${encodeURIComponent(planId)}`;
       const pRes = await fetch(pUrl);
       if (pRes.ok) {
-        const pData = (await pRes.json()) as { fields?: Record<string, { integerValue?: string; doubleValue?: number; stringValue?: string }> };
+        const pData = (await pRes.json()) as { fields?: Record<string, { integerValue?: string; doubleValue?: number; stringValue?: string; booleanValue?: boolean }> };
         const fields = pData.fields || {};
+        if (fsBool(fields.archived, false) || !fsBool(fields.sellEnabled, fsBool(fields.isActive, true))) {
+          res.status(400).json({ error: 'নির্বাচিত প্ল্যানটি বর্তমানে বিক্রির জন্য চালু নেই।' });
+          return;
+        }
         const monthly = Number(fields.monthlyPrice?.integerValue ?? fields.monthlyPrice?.doubleValue ?? 0);
         const yearly = Number(fields.yearlyPrice?.integerValue ?? fields.yearlyPrice?.doubleValue ?? 0);
         const name = fields.name?.stringValue || planInfo?.name || planId;
@@ -1078,7 +1121,77 @@ async function startServer() {
       res.status(400).json({ error: 'নির্বাচিত প্ল্যানটি সঠিক নয়।' });
       return;
     }
-    const amount = billingCycle === 'yearly' ? planInfo.yearly : planInfo.monthly;
+
+    const originalAmount = billingCycle === 'yearly' ? planInfo.yearly : planInfo.monthly;
+    let discountAmount = 0;
+    let finalAmount = originalAmount;
+    let appliedCouponId = '';
+    let appliedCouponCode = '';
+
+    if (rawCouponCode) {
+      try {
+        const cUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+          fbConfig.projectId,
+        )}/databases/${encodeURIComponent(fbConfig.firestoreDatabaseId)}/documents/platformCoupons?pageSize=200`;
+        const cRes = await fetch(cUrl, {
+          headers: { Authorization: `Bearer ${caller.idToken}` },
+        });
+        if (cRes.ok) {
+          const cJson = (await cRes.json()) as {
+            documents?: Array<{ fields?: Record<string, { stringValue?: string; integerValue?: string; doubleValue?: number; booleanValue?: boolean }> }>;
+          };
+          const matched = (cJson.documents || []).find(
+            (docItem) =>
+              fsString(docItem.fields?.code).toUpperCase() === rawCouponCode &&
+              !fsBool(docItem.fields?.archived, false),
+          );
+          if (!matched?.fields) {
+            res.status(400).json({ error: 'কুপন কোডটি সঠিক নয়।' });
+            return;
+          }
+          const cf = matched.fields;
+          const active = fsBool(cf.active, false);
+          const expiresAt = fsString(cf.expiresAt);
+          const maxUses = Number(cf.maxUses?.integerValue ?? cf.maxUses?.doubleValue ?? 0);
+          const usedCount = Number(cf.usedCount?.integerValue ?? cf.usedCount?.doubleValue ?? 0);
+          const cPlanId = fsString(cf.planId);
+          const minAmt = Number(cf.minAmount?.integerValue ?? cf.minAmount?.doubleValue ?? 0);
+          const dType = fsString(cf.discountType) || 'percent';
+          const dVal = Number(cf.discountValue?.integerValue ?? cf.discountValue?.doubleValue ?? 0);
+          const todayIso = new Date(Date.now() + 6 * 3600000).toISOString().slice(0, 10);
+
+          if (!active) {
+            res.status(400).json({ error: 'এই কুপন কোডটি বর্তমানে বন্ধ আছে।' });
+            return;
+          }
+          if (expiresAt && expiresAt < todayIso) {
+            res.status(400).json({ error: 'এই কুপন কোডটির মেয়াদ শেষ হয়ে গেছে।' });
+            return;
+          }
+          if (maxUses > 0 && usedCount >= maxUses) {
+            res.status(400).json({ error: 'এই কুপনের ব্যবহার সীমা পূর্ণ হয়েছে।' });
+            return;
+          }
+          if (cPlanId && cPlanId !== planId) {
+            res.status(400).json({ error: 'এই কুপনটি নির্বাচিত প্ল্যানের জন্য প্রযোজ্য নয়।' });
+            return;
+          }
+          if (minAmt > 0 && originalAmount < minAmt) {
+            res.status(400).json({ error: `ন্যূনতম ৳${minAmt} মূল্যের প্যাকেজে কুপনটি প্রযোজ্য।` });
+            return;
+          }
+
+          const rawDisc = dType === 'percent' ? Math.round((originalAmount * dVal) / 100) : Math.round(dVal);
+          discountAmount = Math.max(0, Math.min(originalAmount, rawDisc));
+          finalAmount = Math.max(0, originalAmount - discountAmount);
+          appliedCouponId = fsString(cf.id);
+          appliedCouponCode = rawCouponCode;
+        }
+      } catch {
+        // non-blocking fallback if coupon fetch fails
+      }
+    }
+
     const payverifyBase = (process.env.PAYVERIFY_API_BASE || '').trim().replace(/\/+$/, '');
     const payverifyKey = (process.env.PAYVERIFY_STORE_KEY || '').trim();
     const sessionId = `pv_${crypto.randomBytes(12).toString('hex')}`;
@@ -1088,7 +1201,11 @@ async function startServer() {
       clubId,
       planId,
       billingCycle,
-      amount,
+      originalAmount,
+      discountAmount,
+      amount: finalAmount,
+      couponId: appliedCouponId || undefined,
+      couponCode: appliedCouponCode || undefined,
       status: 'pending',
       createdAt: Date.now(),
     });
@@ -1099,12 +1216,15 @@ async function startServer() {
         ok: true,
         configured: false,
         sessionId,
-        amount,
+        amount: finalAmount,
+        originalAmount,
+        discountAmount,
+        couponCode: appliedCouponCode || undefined,
         currency: 'BDT',
         planName: planInfo.name,
         billingCycle,
         message:
-          'PayVerify পেমেন্ট গেটওয়ে এখনো সার্ভারে যুক্ত করা হয়নি। আপাতত সুপার অ্যাডমিনের মাধ্যমে ম্যানুয়াল অ্যাক্টিভেশন অথবা সার্ভারে PAYVERIFY_STORE_KEY যুক্ত করে অনলাইন পেমেন্ট চালু করুন।',
+          'PayVerify অনলাইন পেমেন্ট গেটওয়ে এখনো সার্ভারে যুক্ত করা হয়নি। নিচের ম্যানুয়াল TrxID ফর্ম থেকে পেমেন্ট পাঠান এবং অ্যাডমিন যাচাই করলে প্ল্যান সক্রিয় হবে।',
       });
       return;
     }
@@ -1120,10 +1240,18 @@ async function startServer() {
         },
         body: JSON.stringify({
           reference_id: sessionId,
-          amount,
+          amount: finalAmount,
           currency: 'BDT',
           description: `${planInfo.name} (${billingCycle === 'yearly' ? 'বার্ষিক' : 'মাসিক'})`,
-          metadata: { clubId, planId, billingCycle, presidentUid: caller.uid },
+          metadata: {
+            clubId,
+            planId,
+            billingCycle,
+            presidentUid: caller.uid,
+            originalAmount,
+            discountAmount,
+            couponCode: appliedCouponCode,
+          },
           success_url: origin ? `${origin}/club-app?billing=return&session=${sessionId}` : undefined,
           cancel_url: origin ? `${origin}/club-app?billing=cancel&session=${sessionId}` : undefined,
           webhook_url: origin ? `${origin}/api/webhooks/payverify` : undefined,
@@ -1148,7 +1276,10 @@ async function startServer() {
         configured: true,
         sessionId,
         checkoutUrl,
-        amount,
+        amount: finalAmount,
+        originalAmount,
+        discountAmount,
+        couponCode: appliedCouponCode || undefined,
         currency: 'BDT',
         planName: planInfo.name,
         billingCycle,
@@ -1370,6 +1501,7 @@ async function startServer() {
       return;
     }
     processedPayVerifyEvents.add(eventId);
+    lastPayVerifyWebhook = { at: new Date().toISOString(), eventId };
 
     const refId = String(req.body?.reference_id || req.body?.data?.reference_id || '').trim();
     const billingSession = pendingBillingSessions.get(refId);
@@ -1401,6 +1533,8 @@ async function startServer() {
     seoDescription: string;
     seoKeywords: string;
     canonicalUrl: string;
+    ogTitle: string;
+    ogDescription: string;
     hasOgImage: boolean;
     hasFavicon: boolean;
     landingEnabled: boolean;
@@ -1447,6 +1581,8 @@ async function startServer() {
       seoKeywords:
         'club manager bangladesh, ক্লাব ম্যানেজার, ক্লাব হিসাব অ্যাপ, সদস্য তালিকা, চাঁদা ব্যবস্থাপনা',
       canonicalUrl: '',
+      ogTitle: '',
+      ogDescription: '',
       hasOgImage: false,
       hasFavicon: false,
       landingEnabled: true,
@@ -1463,13 +1599,17 @@ async function startServer() {
       const data = (await res.json()) as { fields?: Record<string, unknown> };
       const f = data.fields || {};
       const appName = fsString(f.appName) || defaults.appName;
+      const seoTitle = fsString(f.seoTitle) || `${appName} — বাংলাদেশের ক্লাব ও সংগঠন ব্যবস্থাপনা অ্যাপ`;
+      const seoDescription = fsString(f.seoDescription) || fsString(f.tagline) || defaults.seoDescription;
       seoCache = {
         fetchedAt: Date.now(),
         appName,
-        seoTitle: fsString(f.seoTitle) || `${appName} — বাংলাদেশের ক্লাব ও সংগঠন ব্যবস্থাপনা অ্যাপ`,
-        seoDescription: fsString(f.seoDescription) || fsString(f.tagline) || defaults.seoDescription,
+        seoTitle,
+        seoDescription,
         seoKeywords: fsString(f.seoKeywords) || defaults.seoKeywords,
         canonicalUrl: fsString(f.canonicalUrl),
+        ogTitle: fsString(f.ogTitle) || seoTitle,
+        ogDescription: fsString(f.ogDescription) || seoDescription,
         hasOgImage: fsBool(f.hasOgImage, false),
         hasFavicon: fsBool(f.hasFavicon, false),
         landingEnabled: fsBool(f.landingEnabled, true),
@@ -1553,9 +1693,11 @@ async function startServer() {
     const canonical = `${canonicalBase}${safePath === '/' ? '/' : safePath}`;
     const title = escapeHtmlAttr(seo.seoTitle);
     const desc = escapeHtmlAttr(seo.seoDescription);
+    const ogTitle = escapeHtmlAttr(seo.ogTitle || seo.seoTitle);
+    const ogDesc = escapeHtmlAttr(seo.ogDescription || seo.seoDescription);
     const keywords = escapeHtmlAttr(seo.seoKeywords);
     const siteName = escapeHtmlAttr(seo.appName);
-    const ogImageUrl = seo.hasOgImage ? `${origin}/og-image.jpg` : '';
+    const ogImageUrl = `${origin}/og-image.jpg`;
     const faviconUrl = seo.hasFavicon ? `${origin}/favicon.png` : '';
 
     let out = html
@@ -1564,12 +1706,12 @@ async function startServer() {
       .replace(/<script[^>]*id=["']club-manager-jsonld["'][^>]*>[\s\S]*?<\/script>\s*/gi, '');
     out = replaceMetaTag(out, 'name', 'description', desc);
     out = replaceMetaTag(out, 'name', 'keywords', keywords);
-    out = replaceMetaTag(out, 'property', 'og:title', title);
-    out = replaceMetaTag(out, 'property', 'og:description', desc);
+    out = replaceMetaTag(out, 'property', 'og:title', ogTitle);
+    out = replaceMetaTag(out, 'property', 'og:description', ogDesc);
     out = replaceMetaTag(out, 'property', 'og:site_name', siteName);
     out = replaceMetaTag(out, 'property', 'og:url', escapeHtmlAttr(canonical));
-    out = replaceMetaTag(out, 'name', 'twitter:title', title);
-    out = replaceMetaTag(out, 'name', 'twitter:description', desc);
+    out = replaceMetaTag(out, 'name', 'twitter:title', ogTitle);
+    out = replaceMetaTag(out, 'name', 'twitter:description', ogDesc);
 
     const extraTags: string[] = [
       `<link rel="canonical" href="${escapeHtmlAttr(canonical)}" />`,
@@ -1717,6 +1859,858 @@ async function startServer() {
     seoCache = null;
     seoSlugsCache = null;
     imageBlobCache.clear();
+    res.json({ ok: true, invalidatedAt: new Date().toISOString() });
+  });
+
+  app.get('/api/platform/channel-status', (_req: Request, res: Response) => {
+    const emailConfigured = Boolean(
+      (process.env.RESEND_API_KEY || '').trim() ||
+        (process.env.SMTP_HOST || '').trim() ||
+        (process.env.MAIL_API_KEY || '').trim(),
+    );
+    res.json({
+      emailConfigured,
+      inAppAvailable: true,
+    });
+  });
+
+  // ---------------------------------------------------------------------------
+  // Platform Health, Error Tracking & Super Admin Security (2FA TOTP + IP Allowlist)
+  // ---------------------------------------------------------------------------
+
+  interface AdminTwoFactorEntry {
+    enabled: boolean;
+    enabledAt?: string;
+    secretBase32?: string;
+    pendingSecretBase32?: string;
+    backupCodeHashes: string[];
+  }
+
+  interface AdminSecurityVaultPayload {
+    admins: Record<string, AdminTwoFactorEntry>;
+    allowlist: {
+      enabled: boolean;
+      ips: string[];
+      updatedAt?: string;
+      updatedByEmail?: string;
+    };
+  }
+
+  interface FailedLoginRecord {
+    id: string;
+    emailMask: string;
+    method: string;
+    reason: string;
+    ip: string;
+    deviceLabel: string;
+    createdAt: string;
+  }
+
+  interface ServerGroupedError {
+    key: string;
+    message: string;
+    page: string;
+    count: number;
+    lastAtIso: string;
+  }
+
+  interface AdminSecurityEventsPayload {
+    failedLogins: FailedLoginRecord[];
+    serverErrors: ServerGroupedError[];
+  }
+
+  const DEFAULT_SEC_VAULT: AdminSecurityVaultPayload = {
+    admins: {},
+    allowlist: { enabled: false, ips: [] },
+  };
+  const DEFAULT_SEC_EVENTS: AdminSecurityEventsPayload = {
+    failedLogins: [],
+    serverErrors: [],
+  };
+
+  function readEncryptedJsonFile<T>(filePath: string, fallback: T): T {
+    try {
+      if (!fs.existsSync(filePath)) return fallback;
+      const raw = JSON.parse(fs.readFileSync(filePath, 'utf8')) as {
+        iv?: string;
+        tag?: string;
+        data?: string;
+      };
+      if (!raw?.iv || !raw?.tag || !raw?.data) return fallback;
+      const decipher = crypto.createDecipheriv(
+        'aes-256-gcm',
+        getVaultCipherKey(),
+        Buffer.from(raw.iv, 'base64'),
+      );
+      decipher.setAuthTag(Buffer.from(raw.tag, 'base64'));
+      const plain = Buffer.concat([
+        decipher.update(Buffer.from(raw.data, 'base64')),
+        decipher.final(),
+      ]).toString('utf8');
+      return JSON.parse(plain) as T;
+    } catch {
+      return fallback;
+    }
+  }
+
+  function writeEncryptedJsonFile<T>(filePath: string, value: T): void {
+    const iv = crypto.randomBytes(12);
+    const cipher = crypto.createCipheriv('aes-256-gcm', getVaultCipherKey(), iv);
+    const encrypted = Buffer.concat([
+      cipher.update(JSON.stringify(value), 'utf8'),
+      cipher.final(),
+    ]);
+    const tag = cipher.getAuthTag();
+    const payload = {
+      iv: iv.toString('base64'),
+      tag: tag.toString('base64'),
+      data: encrypted.toString('base64'),
+      updatedAt: new Date().toISOString(),
+    };
+    fs.writeFileSync(filePath, JSON.stringify(payload), { encoding: 'utf8', mode: 0o600 });
+  }
+
+  function loadAdminSecurityVault(): AdminSecurityVaultPayload {
+    const loaded = readEncryptedJsonFile<AdminSecurityVaultPayload>(
+      ADMIN_SEC_VAULT_FILE,
+      DEFAULT_SEC_VAULT,
+    );
+    return {
+      admins: loaded?.admins && typeof loaded.admins === 'object' ? loaded.admins : {},
+      allowlist: {
+        enabled: Boolean(loaded?.allowlist?.enabled),
+        ips: Array.isArray(loaded?.allowlist?.ips) ? loaded.allowlist.ips : [],
+        updatedAt: loaded?.allowlist?.updatedAt,
+        updatedByEmail: loaded?.allowlist?.updatedByEmail,
+      },
+    };
+  }
+
+  function saveAdminSecurityVault(vault: AdminSecurityVaultPayload): void {
+    writeEncryptedJsonFile(ADMIN_SEC_VAULT_FILE, vault);
+  }
+
+  function loadAdminSecurityEvents(): AdminSecurityEventsPayload {
+    const loaded = readEncryptedJsonFile<AdminSecurityEventsPayload>(
+      ADMIN_SEC_EVENTS_FILE,
+      DEFAULT_SEC_EVENTS,
+    );
+    return {
+      failedLogins: Array.isArray(loaded?.failedLogins) ? loaded.failedLogins : [],
+      serverErrors: Array.isArray(loaded?.serverErrors) ? loaded.serverErrors : [],
+    };
+  }
+
+  function saveAdminSecurityEvents(events: AdminSecurityEventsPayload): void {
+    writeEncryptedJsonFile(ADMIN_SEC_EVENTS_FILE, {
+      failedLogins: events.failedLogins.slice(0, 200),
+      serverErrors: events.serverErrors.slice(0, 60),
+    });
+  }
+
+  function normalizeIpAddress(raw: string): string {
+    let ip = String(raw || '').trim();
+    if (!ip) return '';
+    if (ip.startsWith('::ffff:')) ip = ip.slice(7);
+    if (ip === '::1') return '127.0.0.1';
+    const ipv4PortMatch = ip.match(/^(\d{1,3}(?:\.\d{1,3}){3}):\d+$/);
+    if (ipv4PortMatch) ip = ipv4PortMatch[1];
+    return ip.slice(0, 64);
+  }
+
+  function getClientIp(req: Request): string {
+    const xff = req.headers['x-forwarded-for'];
+    const firstXff = Array.isArray(xff)
+      ? xff[0]
+      : typeof xff === 'string'
+        ? xff.split(',')[0]
+        : '';
+    const raw =
+      firstXff || String(req.headers['x-real-ip'] || '') || req.socket.remoteAddress || '';
+    return normalizeIpAddress(raw);
+  }
+
+  function ipv4ToInt(ip: string): number | null {
+    const parts = ip.split('.');
+    if (parts.length !== 4) return null;
+    let out = 0;
+    for (const part of parts) {
+      if (!/^\d{1,3}$/.test(part)) return null;
+      const n = Number(part);
+      if (n < 0 || n > 255) return null;
+      out = (out << 8) | n;
+    }
+    return out >>> 0;
+  }
+
+  function isValidIpOrCidr(entry: string): boolean {
+    const trimmed = entry.trim();
+    if (!trimmed || trimmed.length > 64) return false;
+    if (trimmed.includes('/')) {
+      const [base, maskStr] = trimmed.split('/');
+      if (!base || maskStr === undefined || !/^\d{1,2}$/.test(maskStr)) return false;
+      const mask = Number(maskStr);
+      return ipv4ToInt(base) !== null && mask >= 0 && mask <= 32;
+    }
+    if (ipv4ToInt(trimmed) !== null) return true;
+    // Basic IPv6 sanity check
+    return /^[0-9a-fA-F:]{2,45}$/.test(trimmed) && trimmed.includes(':');
+  }
+
+  function ipMatchesRule(ip: string, rule: string): boolean {
+    const cleanIp = normalizeIpAddress(ip);
+    const cleanRule = rule.trim();
+    if (!cleanIp || !cleanRule) return false;
+    if (cleanRule.includes('/')) {
+      const [base, maskStr] = cleanRule.split('/');
+      const ipInt = ipv4ToInt(cleanIp);
+      const baseInt = ipv4ToInt(base || '');
+      const prefix = Number(maskStr);
+      if (ipInt === null || baseInt === null || !Number.isInteger(prefix) || prefix < 0 || prefix > 32) {
+        return false;
+      }
+      if (prefix === 0) return true;
+      const mask = (~0 << (32 - prefix)) >>> 0;
+      return (ipInt & mask) === (baseInt & mask);
+    }
+    return cleanIp.toLowerCase() === cleanRule.toLowerCase();
+  }
+
+  function ipMatchesAllowlist(ip: string, allowlistIps: string[]): boolean {
+    if (allowlistIps.length === 0) return false;
+    return allowlistIps.some((rule) => ipMatchesRule(ip, rule));
+  }
+
+  const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+
+  function base32Encode(buf: Buffer): string {
+    let bits = 0;
+    let value = 0;
+    let output = '';
+    for (const byte of buf) {
+      value = (value << 8) | byte;
+      bits += 8;
+      while (bits >= 5) {
+        output += BASE32_ALPHABET[(value >>> (bits - 5)) & 31];
+        bits -= 5;
+      }
+    }
+    if (bits > 0) {
+      output += BASE32_ALPHABET[(value << (5 - bits)) & 31];
+    }
+    return output;
+  }
+
+  function base32Decode(str: string): Buffer {
+    const clean = str.toUpperCase().replace(/[^A-Z2-7]/g, '');
+    let bits = 0;
+    let value = 0;
+    const out: number[] = [];
+    for (const ch of clean) {
+      const idx = BASE32_ALPHABET.indexOf(ch);
+      if (idx === -1) continue;
+      value = (value << 5) | idx;
+      bits += 5;
+      if (bits >= 8) {
+        out.push((value >>> (bits - 8)) & 0xff);
+        bits -= 8;
+      }
+    }
+    return Buffer.from(out);
+  }
+
+  function generateTotpSecret(): string {
+    return base32Encode(crypto.randomBytes(20));
+  }
+
+  function computeTotpAt(secretBase32: string, counter: number): string {
+    const key = base32Decode(secretBase32);
+    const msg = Buffer.alloc(8);
+    msg.writeBigUInt64BE(BigInt(counter), 0);
+    const hmac = crypto.createHmac('sha1', key).update(msg).digest();
+    const offset = hmac[hmac.length - 1] & 0x0f;
+    const code =
+      ((hmac[offset] & 0x7f) << 24) |
+      ((hmac[offset + 1] & 0xff) << 16) |
+      ((hmac[offset + 2] & 0xff) << 8) |
+      (hmac[offset + 3] & 0xff);
+    return String(code % 1_000_000).padStart(6, '0');
+  }
+
+  function verifyTotpCode(secretBase32: string, rawCode: string, window = 1): boolean {
+    const code = rawCode.replace(/\s+/g, '');
+    if (!/^\d{6}$/.test(code) || !secretBase32) return false;
+    const currentStep = Math.floor(Date.now() / 1000 / 30);
+    const targetBuf = Buffer.from(code, 'utf8');
+    for (let offset = -window; offset <= window; offset++) {
+      const candidate = computeTotpAt(secretBase32, currentStep + offset);
+      const candBuf = Buffer.from(candidate, 'utf8');
+      if (candBuf.length === targetBuf.length && crypto.timingSafeEqual(candBuf, targetBuf)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function generateRecoveryBackupCodes(count = 8): string[] {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    const codes: string[] = [];
+    for (let i = 0; i < count; i++) {
+      const bytes = crypto.randomBytes(8);
+      let partA = '';
+      let partB = '';
+      for (let j = 0; j < 4; j++) {
+        partA += chars[bytes[j] % chars.length];
+        partB += chars[bytes[j + 4] % chars.length];
+      }
+      codes.push(`${partA}-${partB}`);
+    }
+    return codes;
+  }
+
+  function normalizeBackupCode(raw: string): string {
+    return raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  }
+
+  function hashBackupCode(raw: string): string {
+    return crypto.createHash('sha256').update(normalizeBackupCode(raw)).digest('hex');
+  }
+
+  function signTwoFactorProof(uid: string, lastLoginAtMs: number): string {
+    const issuedAt = Date.now();
+    const body = `${uid}|${lastLoginAtMs}|${issuedAt}`;
+    const sig = crypto
+      .createHmac('sha256', getVaultCipherKey())
+      .update(`2fa:${body}`)
+      .digest('hex');
+    return `${body}|${sig}`;
+  }
+
+  function verifyTwoFactorProof(proof: string, uid: string, lastLoginAtMs: number): boolean {
+    if (!proof || typeof proof !== 'string') return false;
+    const parts = proof.split('|');
+    if (parts.length !== 4) return false;
+    const [pUid, pLoginMs, pIssuedAt, pSig] = parts;
+    if (pUid !== uid || Number(pLoginMs) !== Number(lastLoginAtMs)) return false;
+    const issued = Number(pIssuedAt);
+    if (!Number.isFinite(issued) || Date.now() - issued > 12 * 60 * 60 * 1000) return false;
+    const expectedSig = crypto
+      .createHmac('sha256', getVaultCipherKey())
+      .update(`2fa:${pUid}|${pLoginMs}|${pIssuedAt}`)
+      .digest('hex');
+    const a = Buffer.from(pSig, 'utf8');
+    const b = Buffer.from(expectedSig, 'utf8');
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+  }
+
+  function maskAdminEmail(email: string): string {
+    const clean = String(email || '').trim().toLowerCase();
+    const atIdx = clean.indexOf('@');
+    if (atIdx <= 0) return clean ? '***' : 'অজানা';
+    const local = clean.slice(0, atIdx);
+    const domain = clean.slice(atIdx);
+    if (local.length <= 2) return `${local[0] || '*'}*${domain}`;
+    return `${local.slice(0, 2)}***${domain}`;
+  }
+
+  function recordServerErrorSummary(rawMessage: unknown, page: string): void {
+    const message = String(
+      rawMessage instanceof Error ? rawMessage.message : rawMessage || 'অজানা সার্ভার ত্রুটি',
+    )
+      .split(/\r?\n/)[0]
+      .replace(/Bearer\s+[A-Za-z0-9\-_.]+/gi, 'Bearer ***')
+      .trim()
+      .slice(0, 180);
+    if (!message) return;
+    const cleanPage = String(page || '/api').slice(0, 90);
+    const key = `${cleanPage}::${message}`;
+    const events = loadAdminSecurityEvents();
+    const idx = events.serverErrors.findIndex((e) => e.key === key);
+    const nowIso = new Date().toISOString();
+    if (idx >= 0) {
+      const existing = events.serverErrors[idx];
+      events.serverErrors = [
+        { ...existing, count: existing.count + 1, lastAtIso: nowIso },
+        ...events.serverErrors.filter((_, i) => i !== idx),
+      ];
+    } else {
+      events.serverErrors = [
+        { key, message, page: cleanPage, count: 1, lastAtIso: nowIso },
+        ...events.serverErrors,
+      ];
+    }
+    saveAdminSecurityEvents(events);
+  }
+
+  interface VerifiedSuperAdmin {
+    uid: string;
+    email: string;
+    emailVerified: boolean;
+    name: string;
+    role: 'super_admin' | 'admin' | 'support' | 'finance';
+    isOwner: boolean;
+    lastLoginAtMs: number;
+    ip: string;
+    idToken: string;
+  }
+
+  async function verifySuperAdminCaller(req: Request): Promise<VerifiedSuperAdmin | null> {
+    const authHeader = String(req.headers.authorization || '');
+    if (!authHeader.startsWith('Bearer ')) return null;
+    const idToken = authHeader.slice(7).trim();
+    if (!idToken || idToken.length < 20) return null;
+
+    try {
+      const lookupRes = await fetch(
+        `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(fbConfig.apiKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ idToken }),
+        },
+      );
+      if (!lookupRes.ok) return null;
+      const lookupData = (await lookupRes.json()) as {
+        users?: Array<{
+          localId?: string;
+          email?: string;
+          emailVerified?: boolean;
+          displayName?: string;
+          lastLoginAt?: string;
+        }>;
+      };
+      const user = lookupData.users?.[0];
+      if (!user?.localId) return null;
+
+      const baseDocUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+        fbConfig.projectId,
+      )}/databases/${encodeURIComponent(fbConfig.firestoreDatabaseId)}/documents`;
+
+      const adminDocRes = await fetch(
+        `${baseDocUrl}/superAdmins/${encodeURIComponent(user.localId)}`,
+        { headers: { Authorization: `Bearer ${idToken}` } },
+      );
+
+      let resolvedRole: 'super_admin' | 'admin' | 'support' | 'finance' | null = null;
+      let isOwner = false;
+      let adminName = user.displayName || '';
+
+      if (adminDocRes.ok) {
+        const docData = (await adminDocRes.json()) as { fields?: Record<string, unknown> };
+        const fields = docData.fields || {};
+        const active = fsBool(fields.active, true);
+        if (active) {
+          isOwner = fsBool(fields.owner, false);
+          const rawRole = fsString(fields.role);
+          if (isOwner || rawRole === 'super_admin') resolvedRole = 'super_admin';
+          else if (rawRole === 'finance' || rawRole === 'support' || rawRole === 'admin') {
+            resolvedRole = rawRole;
+          } else {
+            resolvedRole = 'super_admin';
+          }
+          adminName = fsString(fields.name) || adminName;
+        }
+      }
+
+      const emailLower = String(user.email || '').trim().toLowerCase();
+      if (!resolvedRole && user.emailVerified && emailLower) {
+        const emailDocRes = await fetch(
+          `${baseDocUrl}/superAdminEmails/${encodeURIComponent(emailLower)}`,
+          { headers: { Authorization: `Bearer ${idToken}` } },
+        );
+        if (emailDocRes.ok) {
+          const docData = (await emailDocRes.json()) as { fields?: Record<string, unknown> };
+          const fields = docData.fields || {};
+          if (fsBool(fields.active, false)) {
+            const rawRole = fsString(fields.role);
+            if (rawRole === 'finance' || rawRole === 'support' || rawRole === 'admin') {
+              resolvedRole = rawRole;
+            } else {
+              resolvedRole = 'super_admin';
+            }
+            adminName = fsString(fields.name) || adminName;
+          }
+        }
+      }
+
+      if (!resolvedRole) return null;
+
+      return {
+        uid: user.localId,
+        email: emailLower,
+        emailVerified: Boolean(user.emailVerified),
+        name: adminName || emailLower || 'সুপার অ্যাডমিন',
+        role: resolvedRole,
+        isOwner: isOwner || resolvedRole === 'super_admin',
+        lastLoginAtMs: Number(user.lastLoginAt || 0) || 0,
+        ip: getClientIp(req),
+        idToken,
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  // Lightweight per-IP rate limiter for telemetry/auth event endpoints
+  const ipRateMap = new Map<string, { count: number; resetAt: number }>();
+  function allowRateLimit(key: string, maxPerMinute: number): boolean {
+    const now = Date.now();
+    const cur = ipRateMap.get(key);
+    if (!cur || now > cur.resetAt) {
+      ipRateMap.set(key, { count: 1, resetAt: now + 60_000 });
+      return true;
+    }
+    if (cur.count >= maxPerMinute) return false;
+    cur.count += 1;
+    return true;
+  }
+
+  app.get('/api/platform/health', async (req: Request, res: Response) => {
+    let buildId = '';
+    let builtAt = '';
+    try {
+      const distVersionPath = path.resolve(process.cwd(), 'dist', 'version.json');
+      if (fs.existsSync(distVersionPath)) {
+        const parsed = JSON.parse(fs.readFileSync(distVersionPath, 'utf8')) as {
+          buildId?: string;
+          builtAt?: string;
+        };
+        buildId = parsed.buildId || '';
+        builtAt = parsed.builtAt || '';
+      }
+    } catch {
+      // ignore missing dist version
+    }
+
+    const admin = req.headers.authorization ? await verifySuperAdminCaller(req) : null;
+    if (!admin) {
+      res.json({
+        ok: true,
+        buildId,
+        builtAt,
+        serverTime: new Date().toISOString(),
+      });
+      return;
+    }
+
+    let rulesSourceBytes = 0;
+    try {
+      const rulesPath = path.resolve(process.cwd(), 'firestore.rules');
+      if (fs.existsSync(rulesPath)) {
+        rulesSourceBytes = fs.statSync(rulesPath).size;
+      }
+    } catch {
+      // ignore
+    }
+
+    const emailConfigured = Boolean(
+      (process.env.RESEND_API_KEY || '').trim() ||
+        (process.env.SMTP_HOST || '').trim() ||
+        (process.env.MAIL_API_KEY || '').trim(),
+    );
+    const keyInfo = getEffectiveApiKey();
+
+    res.json({
+      ok: true,
+      buildId,
+      builtAt,
+      startedAt: SERVER_STARTED_AT,
+      uptimeSec: Math.floor(process.uptime()),
+      rulesSourceBytes,
+      rulesLimitBytes: 256000,
+      emailConfigured,
+      smsConfigured: keyInfo.source !== 'none',
+      serverTime: new Date().toISOString(),
+    });
+  });
+
+  app.post('/api/platform/errors', (req: Request, res: Response) => {
+    const ip = getClientIp(req) || 'unknown';
+    if (!allowRateLimit(`err:${ip}`, 30)) {
+      res.status(429).json({ ok: false });
+      return;
+    }
+    const msg = typeof req.body?.message === 'string' ? req.body.message.trim() : '';
+    const page = typeof req.body?.page === 'string' ? req.body.page.trim() : '/';
+    if (!msg) {
+      res.status(400).json({ ok: false });
+      return;
+    }
+    recordServerErrorSummary(msg, page);
+    res.json({ ok: true });
+  });
+
+  app.post('/api/admin/auth/failed-login', (req: Request, res: Response) => {
+    const ip = getClientIp(req) || 'unknown';
+    if (!allowRateLimit(`fail:${ip}`, 20)) {
+      res.status(429).json({ ok: false });
+      return;
+    }
+    const emailRaw = typeof req.body?.email === 'string' ? req.body.email : '';
+    const method = typeof req.body?.method === 'string' ? req.body.method.slice(0, 32) : 'password';
+    const reason = typeof req.body?.reason === 'string' ? req.body.reason.slice(0, 140) : 'প্রবেশ ব্যর্থ';
+    const deviceLabel =
+      typeof req.body?.deviceLabel === 'string' ? req.body.deviceLabel.slice(0, 80) : '';
+
+    const events = loadAdminSecurityEvents();
+    const record: FailedLoginRecord = {
+      id: crypto.randomBytes(6).toString('hex'),
+      emailMask: maskAdminEmail(emailRaw),
+      method,
+      reason,
+      ip,
+      deviceLabel,
+      createdAt: new Date().toISOString(),
+    };
+    events.failedLogins = [record, ...events.failedLogins].slice(0, 200);
+    saveAdminSecurityEvents(events);
+    res.json({ ok: true });
+  });
+
+  app.get('/api/admin/security/overview', async (req: Request, res: Response) => {
+    const caller = await verifySuperAdminCaller(req);
+    if (!caller) {
+      res.status(403).json({ error: 'অ্যাডমিন যাচাই করা যায়নি।' });
+      return;
+    }
+    const vault = loadAdminSecurityVault();
+    const entry = vault.admins[caller.uid] || { enabled: false, backupCodeHashes: [] };
+    const ipAllowed =
+      !vault.allowlist.enabled || ipMatchesAllowlist(caller.ip, vault.allowlist.ips);
+    const proof = String(req.headers['x-admin-2fa-proof'] || '');
+    const sessionVerified = entry.enabled
+      ? verifyTwoFactorProof(proof, caller.uid, caller.lastLoginAtMs)
+      : true;
+
+    const events = loadAdminSecurityEvents();
+    const isSuper = caller.role === 'super_admin';
+
+    res.json({
+      callerIp: caller.ip,
+      ipAllowed,
+      allowlist: {
+        enabled: vault.allowlist.enabled,
+        ips: isSuper ? vault.allowlist.ips : [],
+        updatedAt: vault.allowlist.updatedAt || null,
+      },
+      twoFactor: {
+        enabled: Boolean(entry.enabled),
+        enabledAt: entry.enabledAt || null,
+        backupRemaining: Array.isArray(entry.backupCodeHashes) ? entry.backupCodeHashes.length : 0,
+        sessionVerified,
+      },
+      failedLogins: isSuper ? events.failedLogins : [],
+      serverErrors:
+        isSuper || caller.role === 'admin' ? events.serverErrors : [],
+    });
+  });
+
+  app.post('/api/admin/security/2fa/setup', async (req: Request, res: Response) => {
+    const caller = await verifySuperAdminCaller(req);
+    if (!caller) {
+      res.status(403).json({ error: 'অ্যাডমিন যাচাই করা যায়নি।' });
+      return;
+    }
+    const vault = loadAdminSecurityVault();
+    const existing = vault.admins[caller.uid] || { enabled: false, backupCodeHashes: [] };
+    const pendingSecret = generateTotpSecret();
+    vault.admins[caller.uid] = {
+      ...existing,
+      pendingSecretBase32: pendingSecret,
+    };
+    saveAdminSecurityVault(vault);
+
+    const accountLabel = encodeURIComponent(caller.email || caller.uid);
+    const issuer = encodeURIComponent('Club Manager Admin');
+    const otpauthUrl = `otpauth://totp/${issuer}:${accountLabel}?secret=${pendingSecret}&issuer=${issuer}&algorithm=SHA1&digits=6&period=30`;
+    const qrDataUrl = await QRCode.toDataURL(otpauthUrl, {
+      width: 220,
+      margin: 1,
+      errorCorrectionLevel: 'M',
+    });
+
+    res.json({
+      qrDataUrl,
+      manualSecret: pendingSecret,
+      otpauthUrl,
+    });
+  });
+
+  app.post('/api/admin/security/2fa/enable', async (req: Request, res: Response) => {
+    const caller = await verifySuperAdminCaller(req);
+    if (!caller) {
+      res.status(403).json({ error: 'অ্যাডমিন যাচাই করা যায়নি।' });
+      return;
+    }
+    const code = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
+    const vault = loadAdminSecurityVault();
+    const existing = vault.admins[caller.uid];
+    if (!existing?.pendingSecretBase32) {
+      res.status(400).json({ error: 'আগে নতুন QR কোড তৈরি করুন।' });
+      return;
+    }
+    if (!verifyTotpCode(existing.pendingSecretBase32, code, 1)) {
+      res.status(400).json({ error: '৬-অঙ্কের কোডটি মেলেনি। আবার চেষ্টা করুন।' });
+      return;
+    }
+    const backupCodes = generateRecoveryBackupCodes(8);
+    vault.admins[caller.uid] = {
+      enabled: true,
+      enabledAt: new Date().toISOString(),
+      secretBase32: existing.pendingSecretBase32,
+      backupCodeHashes: backupCodes.map(hashBackupCode),
+    };
+    saveAdminSecurityVault(vault);
+
+    const proof = signTwoFactorProof(caller.uid, caller.lastLoginAtMs);
+    res.json({
+      ok: true,
+      backupCodes,
+      proof,
+    });
+  });
+
+  app.post('/api/admin/security/2fa/verify', async (req: Request, res: Response) => {
+    const caller = await verifySuperAdminCaller(req);
+    if (!caller) {
+      res.status(403).json({ error: 'অ্যাডমিন যাচাই করা যায়নি।' });
+      return;
+    }
+    if (!allowRateLimit(`totp:${caller.uid}:${caller.ip}`, 15)) {
+      res.status(429).json({ error: 'অনেকবার ভুল চেষ্টা হয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন।' });
+      return;
+    }
+    const rawCode = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
+    const vault = loadAdminSecurityVault();
+    const entry = vault.admins[caller.uid];
+    if (!entry?.enabled || !entry.secretBase32) {
+      const proof = signTwoFactorProof(caller.uid, caller.lastLoginAtMs);
+      res.json({ ok: true, usedBackupCode: false, backupRemaining: 0, proof });
+      return;
+    }
+
+    const isTotpValid = verifyTotpCode(entry.secretBase32, rawCode, 1);
+    let usedBackupCode = false;
+    if (!isTotpValid) {
+      const normalized = normalizeBackupCode(rawCode);
+      if (normalized.length >= 6 && Array.isArray(entry.backupCodeHashes)) {
+        const candidateHash = hashBackupCode(normalized);
+        const matchIdx = entry.backupCodeHashes.indexOf(candidateHash);
+        if (matchIdx >= 0) {
+          usedBackupCode = true;
+          entry.backupCodeHashes = entry.backupCodeHashes.filter((_, idx) => idx !== matchIdx);
+          vault.admins[caller.uid] = entry;
+          saveAdminSecurityVault(vault);
+        }
+      }
+    }
+
+    if (!isTotpValid && !usedBackupCode) {
+      const events = loadAdminSecurityEvents();
+      events.failedLogins = [
+        {
+          id: crypto.randomBytes(6).toString('hex'),
+          emailMask: maskAdminEmail(caller.email),
+          method: 'totp',
+          reason: 'ভুল ২-ধাপ কোড',
+          ip: caller.ip || 'unknown',
+          deviceLabel: '',
+          createdAt: new Date().toISOString(),
+        },
+        ...events.failedLogins,
+      ].slice(0, 200);
+      saveAdminSecurityEvents(events);
+      res.status(401).json({ error: 'কোডটি সঠিক নয়। Authenticator বা অব্যবহৃত ব্যাকআপ কোড দিন।' });
+      return;
+    }
+
+    const proof = signTwoFactorProof(caller.uid, caller.lastLoginAtMs);
+    res.json({
+      ok: true,
+      usedBackupCode,
+      backupRemaining: Array.isArray(entry.backupCodeHashes) ? entry.backupCodeHashes.length : 0,
+      proof,
+    });
+  });
+
+  app.post('/api/admin/security/2fa/disable', async (req: Request, res: Response) => {
+    const caller = await verifySuperAdminCaller(req);
+    if (!caller) {
+      res.status(403).json({ error: 'অ্যাডমিন যাচাই করা যায়নি।' });
+      return;
+    }
+    const rawCode = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
+    const vault = loadAdminSecurityVault();
+    const entry = vault.admins[caller.uid];
+    if (!entry?.enabled || !entry.secretBase32) {
+      res.json({ ok: true });
+      return;
+    }
+    const totpOk = verifyTotpCode(entry.secretBase32, rawCode, 1);
+    const backupHash = hashBackupCode(rawCode);
+    const backupOk = Array.isArray(entry.backupCodeHashes) && entry.backupCodeHashes.includes(backupHash);
+    if (!totpOk && !backupOk) {
+      res.status(401).json({ error: 'বন্ধ করতে বর্তমান Authenticator বা ব্যাকআপ কোড দিন।' });
+      return;
+    }
+    vault.admins[caller.uid] = {
+      enabled: false,
+      backupCodeHashes: [],
+    };
+    saveAdminSecurityVault(vault);
+    res.json({ ok: true });
+  });
+
+  app.post('/api/admin/security/allowlist', async (req: Request, res: Response) => {
+    const caller = await verifySuperAdminCaller(req);
+    if (!caller || caller.role !== 'super_admin') {
+      res.status(403).json({ error: 'শুধু সুপার অ্যাডমিন IP তালিকা পরিবর্তন করতে পারবেন।' });
+      return;
+    }
+    const enabled = Boolean(req.body?.enabled);
+    const rawIps = Array.isArray(req.body?.ips) ? req.body.ips : [];
+    const cleanedIps: string[] = [];
+    for (const item of rawIps) {
+      if (typeof item !== 'string') continue;
+      const clean = item.trim();
+      if (!clean) continue;
+      if (!isValidIpOrCidr(clean)) {
+        res.status(400).json({ error: `অবৈধ IP বা CIDR বিন্যাস: ${clean}` });
+        return;
+      }
+      if (!cleanedIps.includes(clean)) cleanedIps.push(clean);
+    }
+    if (cleanedIps.length > 50) {
+      res.status(400).json({ error: 'সর্বোচ্চ ৫০টি IP বা CIDR যোগ করা যাবে।' });
+      return;
+    }
+    if (enabled && !ipMatchesAllowlist(caller.ip, cleanedIps)) {
+      res.status(400).json({
+        error: `লকআউট এড়াতে অনুমোদিত তালিকায় আপনার বর্তমান IP (${caller.ip || 'অজানা'}) অবশ্যই থাকতে হবে।`,
+      });
+      return;
+    }
+
+    const vault = loadAdminSecurityVault();
+    vault.allowlist = {
+      enabled,
+      ips: cleanedIps,
+      updatedAt: new Date().toISOString(),
+      updatedByEmail: caller.email,
+    };
+    saveAdminSecurityVault(vault);
+    res.json({ ok: true, allowlist: vault.allowlist });
+  });
+
+  app.post('/api/admin/security/clear-errors', async (req: Request, res: Response) => {
+    const caller = await verifySuperAdminCaller(req);
+    if (!caller || (caller.role !== 'super_admin' && caller.role !== 'admin')) {
+      res.status(403).json({ error: 'অনুমতি নেই।' });
+      return;
+    }
+    const events = loadAdminSecurityEvents();
+    events.serverErrors = [];
+    saveAdminSecurityEvents(events);
     res.json({ ok: true });
   });
 

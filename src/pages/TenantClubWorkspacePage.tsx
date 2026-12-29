@@ -47,7 +47,9 @@ import {
   Share2,
   ShieldCheck,
   Sparkles,
+  Tag,
   Trophy,
+  Upload,
   UserCheck,
   Users,
   Vote,
@@ -188,9 +190,11 @@ import type { ChatReaderCursorRecord } from '../types/chat';
 import { buildTenantMonthlyReport } from '../lib/clubFeed';
 import { loadClubReportDataset, normalizeMonthlyReportToUniversal } from '../lib/allReports';
 import { deriveClubMonogram, deriveMemberPrefix } from '../lib/clubBranding';
+import { validateAndComputeCoupon } from '../lib/couponValidation';
 import { getSaveErrorMessage, normalizeEmail } from '../lib/errors';
 import { getCurrentMonth } from '../lib/finance';
-import { toBanglaDigits } from '../lib/format';
+import { formatDateTimeUnified, formatMoneyBn, getPlanNameBn, toBanglaDigits } from '../lib/format';
+import { compressImageToDataUrl } from '../lib/image';
 import { getTodayIso } from '../lib/members';
 import { computeActiveMemberCount, syncPublicClubSnapshot } from '../lib/publicClubSync';
 import { isCommitteeRole } from '../lib/rolePermissions';
@@ -207,6 +211,9 @@ import {
   CLUB_TYPE_LABELS,
   SUBSCRIPTION_STATUS_LABELS,
   type ClubMembership,
+  type CouponRecord,
+  type CouponUsageRecord,
+  type SubscriptionPayment,
   type TenantApplication,
   type TenantChatMessage,
   type TenantEntry,
@@ -341,6 +348,18 @@ export function TenantClubWorkspacePage() {
   const [billingBusy, setBillingBusy] = useState(false);
   const [lastSessionId, setLastSessionId] = useState('');
   const [billingMessage, setBillingMessage] = useState<string | null>(null);
+  const [billingCoupons, setBillingCoupons] = useState<CouponRecord[]>([]);
+  const [clubCouponUsages, setClubCouponUsages] = useState<CouponUsageRecord[]>([]);
+  const [clubPayments, setClubPayments] = useState<SubscriptionPayment[]>([]);
+  const [couponInput, setCouponInput] = useState('');
+  const [appliedCoupon, setAppliedCoupon] = useState<CouponRecord | null>(null);
+  const [couponError, setCouponError] = useState<string | null>(null);
+  const [manualPlanId, setManualPlanId] = useState('standard');
+  const [manualMethod, setManualMethod] = useState('bkash');
+  const [manualTrxId, setManualTrxId] = useState('');
+  const [manualSenderPhone, setManualSenderPhone] = useState('');
+  const [manualScreenshot, setManualScreenshot] = useState('');
+  const [manualSubmitBusy, setManualSubmitBusy] = useState(false);
 
   const showNotice = (type: 'success' | 'error', text: string) => {
     setNoticeBanner({ type, text });
@@ -1039,6 +1058,44 @@ export function TenantClubWorkspacePage() {
     };
   }, [firebaseUser, activeClubId, isPresident]);
 
+  // Lazy billing coupons & payments listener (president only, when sellModeEnabled & settings visited)
+  useEffect(() => {
+    if (!firebaseUser || !activeClubId || !sellModeEnabled || !isPresident) {
+      setBillingCoupons([]);
+      setClubCouponUsages([]);
+      setClubPayments([]);
+      return;
+    }
+    if (tab !== 'settings' && !visitedTabs.settings) return;
+
+    const uCoupons = onSnapshot(
+      query(collection(db, 'platformCoupons'), limit(100)),
+      (snap) => setBillingCoupons(snap.docs.map((d) => d.data() as CouponRecord)),
+      () => setBillingCoupons([]),
+    );
+    const uUsages = onSnapshot(
+      query(collection(db, 'couponUsages'), where('clubId', '==', activeClubId), limit(50)),
+      (snap) => setClubCouponUsages(snap.docs.map((d) => d.data() as CouponUsageRecord)),
+      () => setClubCouponUsages([]),
+    );
+    const uPays = onSnapshot(
+      query(collection(db, 'subscriptionPayments'), where('clubId', '==', activeClubId), limit(30)),
+      (snap) => {
+        const list = snap.docs
+          .map((d) => d.data() as SubscriptionPayment)
+          .sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0));
+        setClubPayments(list);
+      },
+      () => setClubPayments([]),
+    );
+
+    return () => {
+      uCoupons();
+      uUsages();
+      uPays();
+    };
+  }, [firebaseUser, activeClubId, sellModeEnabled, isPresident, tab, visitedTabs.settings]);
+
   const myTenantMember = useMemo(() => {
     const uid = firebaseUser?.uid || '';
     const emailLower = (firebaseUser?.email || profile?.email || '').trim().toLowerCase();
@@ -1161,6 +1218,9 @@ export function TenantClubWorkspacePage() {
   const activeMembersCount = members.filter((m) => m.status === 'active').length;
   const memberLimit = activeClub.memberLimit || 50;
   const limitReached = sellModeEnabled && !activeClub.lifetimeFree && activeMembersCount >= memberLimit;
+  const adminLimit = activeClub.adminLimit || (activeClub.planId === 'vip' ? 15 : activeClub.planId === 'standard' ? 5 : 2);
+  const committeeMembersCount = members.filter((m) => m.status === 'active' && isCommitteeRole(m.role)).length;
+  const adminLimitReached = sellModeEnabled && !activeClub.lifetimeFree && committeeMembersCount >= adminLimit;
   const pendingExpenseCount = expenseRequests.filter((r) => r.status === 'pending').length;
   const pendingApps = applications.filter((a) => a.status === 'pending');
   const pendingApprovalsTotal = pendingApps.length + pendingJoins.length;
@@ -1409,6 +1469,17 @@ export function TenantClubWorkspacePage() {
         (appPhoneDigits.length >= 10 &&
           (m.mobile || '').replace(/[^0-9]/g, '').endsWith(appPhoneDigits.slice(-10))),
     );
+    if (
+      isCommitteeRole(chosenRole) &&
+      adminLimitReached &&
+      (!existingMember || !isCommitteeRole(existingMember.role))
+    ) {
+      showNotice(
+        'error',
+        `কমিটি/অ্যাডমিন সীমা (${toBanglaDigits(adminLimit)} জন) পূর্ণ হয়েছে। নতুন অ্যাডমিন যুক্ত করতে প্ল্যান আপগ্রেড করুন।`,
+      );
+      return;
+    }
     try {
       const batch = writeBatch(db);
       let nextMembers = members.map((m) => ({
@@ -1495,6 +1566,24 @@ export function TenantClubWorkspacePage() {
       return;
     }
     const chosenRole = joinRoleSelections[req.id] || getJoinDefaultRole(req);
+    const reqEmailLower = normalizeEmail(req.userEmail || '');
+    const existingMember = members.find(
+      (m) =>
+        (req.uid && m.uid === req.uid) ||
+        (reqEmailLower && normalizeEmail(m.email || '') === reqEmailLower),
+    );
+    if (
+      decision === 'active' &&
+      isCommitteeRole(chosenRole) &&
+      adminLimitReached &&
+      (!existingMember || !isCommitteeRole(existingMember.role))
+    ) {
+      showNotice(
+        'error',
+        `কমিটি/অ্যাডমিন সীমা (${toBanglaDigits(adminLimit)} জন) পূর্ণ হয়েছে। নতুন অ্যাডমিন যুক্ত করতে প্ল্যান আপগ্রেড করুন।`,
+      );
+      return;
+    }
     try {
       if (decision === 'rejected') {
         await updateDoc(doc(db, 'clubMemberships', req.id), {
@@ -1504,13 +1593,6 @@ export function TenantClubWorkspacePage() {
         showNotice('success', 'যোগদানের অনুরোধ প্রত্যাখ্যান করা হয়েছে।');
         return;
       }
-
-      const reqEmailLower = normalizeEmail(req.userEmail || '');
-      const existingMember = members.find(
-        (m) =>
-          (req.uid && m.uid === req.uid) ||
-          (reqEmailLower && normalizeEmail(m.email || '') === reqEmailLower),
-      );
       const batch = writeBatch(db);
       let finalMemberId = existingMember?.id || '';
       let finalMemberNumber = existingMember?.memberNumber || '';
@@ -1700,12 +1782,71 @@ export function TenantClubWorkspacePage() {
     }
   };
 
+  const computePlanBillingPrice = (planId: string) => {
+    const plan = plans.find((p) => p.id === planId);
+    const baseAmount = plan ? (billingCycle === 'yearly' ? plan.yearlyPrice : plan.monthlyPrice) : 0;
+    if (!appliedCoupon || !plan) {
+      return { baseAmount, discountAmount: 0, finalAmount: baseAmount, couponValid: false };
+    }
+    const res = validateAndComputeCoupon({
+      code: appliedCoupon.code,
+      coupons: billingCoupons,
+      planId: plan.id,
+      amount: baseAmount,
+      clubId: activeClub.id,
+      userUid: firebaseUser.uid,
+      priorConfirmedPayments: clubPayments,
+      usagesForCoupon: clubCouponUsages,
+    });
+    return {
+      baseAmount,
+      discountAmount: res.valid ? res.discountAmount : 0,
+      finalAmount: res.valid ? res.finalAmount : baseAmount,
+      couponValid: res.valid,
+    };
+  };
+
+  const handleApplyCoupon = () => {
+    setCouponError(null);
+    const codeClean = couponInput.trim().toUpperCase();
+    if (!codeClean) {
+      setAppliedCoupon(null);
+      setCouponError('কুপন কোড লিখুন।');
+      return;
+    }
+    const selectedPlan = plans.find((p) => p.id === manualPlanId) || plans.find((p) => p.isActive && !p.archived);
+    const sampleAmount = selectedPlan
+      ? billingCycle === 'yearly'
+        ? selectedPlan.yearlyPrice
+        : selectedPlan.monthlyPrice
+      : 0;
+    const result = validateAndComputeCoupon({
+      code: codeClean,
+      coupons: billingCoupons,
+      planId: selectedPlan?.id || '',
+      amount: sampleAmount,
+      clubId: activeClub.id,
+      userUid: firebaseUser.uid,
+      priorConfirmedPayments: clubPayments,
+      usagesForCoupon: clubCouponUsages,
+    });
+    if (!result.valid || !result.coupon) {
+      setAppliedCoupon(null);
+      setCouponError(result.error || 'কুপন কোডটি সঠিক নয়।');
+      return;
+    }
+    setAppliedCoupon(result.coupon);
+    setCouponInput(result.coupon.code);
+    showNotice('success', `কুপন "${result.coupon.code}" প্রয়োগ হয়েছে।`);
+  };
+
   const handleStartCheckout = async (planId: string) => {
     if (!sellModeEnabled) return;
     setBillingBusy(true);
     setBillingMessage(null);
     try {
       const token = await firebaseUser.getIdToken();
+      const pricing = computePlanBillingPrice(planId);
       const res = await fetch('/api/billing/checkout', {
         method: 'POST',
         headers: {
@@ -1716,6 +1857,7 @@ export function TenantClubWorkspacePage() {
           clubId: activeClub.id,
           planId,
           billingCycle,
+          couponCode: pricing.couponValid ? appliedCoupon?.code : undefined,
         }),
       });
       const data = (await res.json()) as {
@@ -1734,14 +1876,69 @@ export function TenantClubWorkspacePage() {
         window.location.href = data.checkoutUrl;
         return;
       }
+      setManualPlanId(planId);
       setBillingMessage(
         data.message ||
-          'অনলাইন পেমেন্ট গেটওয়ে এখনো কনফিগার করা হয়নি। সুপার অ্যাডমিনের মাধ্যমে প্ল্যান সক্রিয় করুন।',
+          'অনলাইন পেমেন্ট গেটওয়ে এখনো কনফিগার করা হয়নি। নিচের ম্যানুয়াল TrxID ফর্ম থেকে পেমেন্ট পাঠান এবং অ্যাডমিন যাচাই করলে প্ল্যান সক্রিয় হবে।',
       );
     } catch {
       showNotice('error', 'পেমেন্ট সার্ভারের সাথে সংযোগ করা যায়নি।');
     } finally {
       setBillingBusy(false);
+    }
+  };
+
+  const handleSubmitManualPayment = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!sellModeEnabled || !isPresident || activeClub.lifetimeFree) return;
+    const plan = plans.find((p) => p.id === manualPlanId && p.isActive && !p.archived && p.sellEnabled !== false);
+    if (!plan) {
+      showNotice('error', 'সঠিক প্ল্যান নির্বাচন করুন।');
+      return;
+    }
+    const cleanTrx = manualTrxId.trim();
+    if (cleanTrx.length < 4) {
+      showNotice('error', 'সঠিক TrxID বা লেনদেন রেফারেন্স লিখুন।');
+      return;
+    }
+    const pricing = computePlanBillingPrice(plan.id);
+    setManualSubmitBusy(true);
+    try {
+      const payRef = doc(collection(db, 'subscriptionPayments'));
+      await setDoc(payRef, {
+        id: payRef.id,
+        clubId: activeClub.id,
+        clubNameBn: activeClub.nameBn,
+        presidentUid: firebaseUser.uid,
+        planId: plan.id,
+        planName: plan.name,
+        billingCycle,
+        amount: pricing.finalAmount,
+        originalAmount: pricing.baseAmount,
+        discountAmount: pricing.discountAmount,
+        ...(pricing.couponValid && appliedCoupon
+          ? { couponId: appliedCoupon.id, couponCode: appliedCoupon.code }
+          : {}),
+        currency: 'BDT',
+        provider: 'manual',
+        methodLabel: manualMethod,
+        trxId: cleanTrx.slice(0, 80),
+        providerRef: cleanTrx.slice(0, 80),
+        senderPhone: manualSenderPhone.trim().slice(0, 30),
+        ...(manualScreenshot ? { screenshotDataUrl: manualScreenshot } : {}),
+        status: 'pending',
+        idempotencyKey: `req_${payRef.id}`,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      setManualTrxId('');
+      setManualSenderPhone('');
+      setManualScreenshot('');
+      showNotice('success', 'পেমেন্ট আবেদন জমা হয়েছে — যাচাই চলছে। অ্যাডমিন অনুমোদন করলে প্ল্যান সক্রিয় হবে।');
+    } catch {
+      showNotice('error', 'পেমেন্ট আবেদন জমা করা যায়নি।');
+    } finally {
+      setManualSubmitBusy(false);
     }
   };
 
@@ -3937,7 +4134,7 @@ export function TenantClubWorkspacePage() {
           <div className="space-y-4">
             {/* Club Billing & Upgrade — President Only AND ONLY when sellModeEnabled */}
             {isPresident && sellModeEnabled && (
-              <section className="glass-surface rounded-[24px] p-5">
+              <section className="glass-surface space-y-5 rounded-[24px] p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h2 className="flex items-center gap-2 text-base font-bold text-[#10231C]">
@@ -3945,7 +4142,7 @@ export function TenantClubWorkspacePage() {
                       <span>প্ল্যান ও সাবস্ক্রিপশন</span>
                     </h2>
                     <p className="mt-0.5 text-xs text-[#47635A]">
-                      বর্তমান প্ল্যান: <strong>{activeClub.planName}</strong> ({statusLabel})
+                      বর্তমান প্ল্যান: <strong>{getPlanNameBn(activeClub.planName || activeClub.planId)}</strong> ({statusLabel})
                     </p>
                   </div>
                   <div className="inline-flex rounded-xl border border-[#065F46]/15 bg-white p-1">
@@ -3970,8 +4167,58 @@ export function TenantClubWorkspacePage() {
                   </div>
                 </div>
 
+                {/* Coupon Box */}
+                {!activeClub.lifetimeFree && (
+                  <div className="rounded-2xl border border-[#065F46]/12 bg-white/90 p-3.5">
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                      <div className="relative flex-1">
+                        <Tag className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#47635A]" />
+                        <input
+                          type="text"
+                          value={couponInput}
+                          onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                          placeholder="কুপন কোড থাকলে লিখুন (যেমন: EID20)"
+                          className="min-h-[40px] w-full rounded-xl border border-[#065F46]/15 bg-[#F8FAF9] pl-8 pr-3 font-mono text-xs uppercase text-[#10231C]"
+                        />
+                      </div>
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={handleApplyCoupon}
+                          className="min-h-[40px] rounded-xl bg-[#064E3B] px-4 text-xs font-bold text-white hover:bg-[#059669]"
+                        >
+                          প্রয়োগ করুন
+                        </button>
+                        {appliedCoupon && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAppliedCoupon(null);
+                              setCouponInput('');
+                              setCouponError(null);
+                            }}
+                            className="min-h-[40px] rounded-xl border border-rose-200 bg-rose-50 px-3 text-xs font-bold text-rose-700"
+                          >
+                            বাতিল
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    {couponError && <p className="mt-1.5 text-xs font-semibold text-rose-600">{couponError}</p>}
+                    {appliedCoupon && (
+                      <p className="mt-1.5 text-xs font-semibold text-[#065F46]">
+                        সক্রিয় কুপন: <span className="font-mono font-bold">{appliedCoupon.code}</span> (
+                        {appliedCoupon.discountType === 'percent'
+                          ? `${toBanglaDigits(appliedCoupon.discountValue)}% ছাড়`
+                          : `${formatMoneyBn(appliedCoupon.discountValue)} ছাড়`}
+                        )
+                      </p>
+                    )}
+                  </div>
+                )}
+
                 {billingMessage && (
-                  <div className="mt-3 flex flex-col gap-2 rounded-2xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-950 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex flex-col gap-2 rounded-2xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-950 sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex items-start gap-2">
                       <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
                       <span>{billingMessage}</span>
@@ -3988,35 +4235,54 @@ export function TenantClubWorkspacePage() {
                   </div>
                 )}
 
-                <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-3">
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
                   {plans
-                    .filter((p) => p.isActive)
+                    .filter((p) => p.isActive && !p.archived && p.sellEnabled !== false)
                     .map((plan) => {
-                      const price = billingCycle === 'yearly' ? plan.yearlyPrice : plan.monthlyPrice;
+                      const pricing = computePlanBillingPrice(plan.id);
                       const isCurrent = activeClub.planId === plan.id;
+                      const isPop = Boolean(plan.popular ?? plan.id === 'standard');
                       return (
                         <article
                           key={plan.id}
                           className={`rounded-2xl border p-4 ${
-                            isCurrent ? 'border-[#059669] bg-emerald-50/70' : 'border-[#065F46]/12 bg-white'
+                            isCurrent
+                              ? 'border-[#059669] bg-emerald-50/70'
+                              : isPop
+                                ? 'border-amber-300 bg-white shadow-xs'
+                                : 'border-[#065F46]/12 bg-white'
                           }`}
                         >
-                          <div className="flex items-center justify-between">
-                            <h3 className="text-base font-bold text-[#10231C]">{plan.name}</h3>
-                            {isCurrent && (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-[#065F46]">
-                                <Check className="h-3 w-3" /> বর্তমান
-                              </span>
-                            )}
+                          <div className="flex items-center justify-between gap-2">
+                            <h3 className="text-base font-bold text-[#10231C]">{getPlanNameBn(plan.name)}</h3>
+                            <div className="flex items-center gap-1">
+                              {isPop && (
+                                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
+                                  জনপ্রিয়
+                                </span>
+                              )}
+                              {isCurrent && (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-[#065F46]">
+                                  <Check className="h-3 w-3" /> বর্তমান
+                                </span>
+                              )}
+                            </div>
                           </div>
-                          <p className="mt-2 text-2xl font-extrabold text-[#064E3B]">
-                            ৳{toBanglaDigits(price)}
-                            <span className="ml-1 text-xs font-medium text-[#47635A]">
-                              /{billingCycle === 'yearly' ? 'বছর' : 'মাস'}
-                            </span>
-                          </p>
-                          <p className="mt-1 text-xs text-[#47635A]">
-                            সর্বোচ্চ {toBanglaDigits(plan.memberLimit)} সদস্য
+                          <div className="mt-2 tabular-nums">
+                            {pricing.discountAmount > 0 && (
+                              <p className="text-xs text-[#47635A] line-through">
+                                {formatMoneyBn(pricing.baseAmount)}
+                              </p>
+                            )}
+                            <p className="text-2xl font-extrabold text-[#064E3B]">
+                              {formatMoneyBn(pricing.finalAmount)}
+                              <span className="ml-1 text-xs font-medium text-[#47635A]">
+                                /{billingCycle === 'yearly' ? 'বছর' : 'মাস'}
+                              </span>
+                            </p>
+                          </div>
+                          <p className="mt-1 text-xs text-[#47635A] tabular-nums">
+                            সর্বোচ্চ {toBanglaDigits(plan.memberLimit)} সদস্য · {toBanglaDigits(plan.adminLimit ?? 2)} অ্যাডমিন
                           </p>
                           {!activeClub.lifetimeFree && (
                             <button
@@ -4033,6 +4299,155 @@ export function TenantClubWorkspacePage() {
                       );
                     })}
                 </div>
+
+                {/* Manual TrxID Verification Submission (never auto-activates; status = pending) */}
+                {!activeClub.lifetimeFree && (
+                  <form
+                    onSubmit={handleSubmitManualPayment}
+                    className="space-y-3 rounded-2xl border border-[#065F46]/15 bg-white p-4"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="text-sm font-bold text-[#10231C]">বিকাশ / নগদ / ব্যাংক ম্যানুয়াল TrxID জমা</h3>
+                      <span className="rounded-lg bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800">
+                        অ্যাডমিন যাচাই করার পর সক্রিয় হবে
+                      </span>
+                    </div>
+
+                    {(platformSettings.paymentMethods || []).filter((m) => m.enabled && m.number.trim()).length > 0 && (
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        {(platformSettings.paymentMethods || [])
+                          .filter((m) => m.enabled && m.number.trim())
+                          .map((m) => (
+                            <div key={m.id} className="rounded-xl border border-[#065F46]/12 bg-[#F8FAF9] px-3 py-2 text-xs">
+                              <p className="font-bold text-[#064E3B]">
+                                {m.label} ({m.accountType})
+                              </p>
+                              <p className="font-mono font-semibold text-[#10231C]">{m.number}</p>
+                              {(m.accountName || m.branchName) && (
+                                <p className="text-[11px] text-[#47635A]">
+                                  {[m.accountName, m.branchName].filter(Boolean).join(' • ')}
+                                </p>
+                              )}
+                            </div>
+                          ))}
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-4">
+                      <select
+                        value={manualPlanId}
+                        onChange={(e) => setManualPlanId(e.target.value)}
+                        className="min-h-[40px] rounded-xl border border-[#065F46]/15 bg-[#F8FAF9] px-3 text-xs font-semibold text-[#10231C]"
+                      >
+                        {plans
+                          .filter((p) => p.isActive && !p.archived && p.sellEnabled !== false)
+                          .map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {getPlanNameBn(p.name)} ({formatMoneyBn(computePlanBillingPrice(p.id).finalAmount)})
+                            </option>
+                          ))}
+                      </select>
+
+                      <select
+                        value={manualMethod}
+                        onChange={(e) => setManualMethod(e.target.value)}
+                        className="min-h-[40px] rounded-xl border border-[#065F46]/15 bg-[#F8FAF9] px-3 text-xs font-semibold text-[#10231C]"
+                      >
+                        <option value="bkash">বিকাশ</option>
+                        <option value="nagad">নগদ</option>
+                        <option value="rocket">রকেট</option>
+                        <option value="bank">ব্যাংক ট্রান্সফার</option>
+                      </select>
+
+                      <input
+                        type="text"
+                        required
+                        value={manualTrxId}
+                        onChange={(e) => setManualTrxId(e.target.value)}
+                        placeholder="TrxID / রেফারেন্স নম্বর *"
+                        className="min-h-[40px] rounded-xl border border-[#065F46]/15 bg-[#F8FAF9] px-3 font-mono text-xs text-[#10231C]"
+                      />
+
+                      <input
+                        type="text"
+                        value={manualSenderPhone}
+                        onChange={(e) => setManualSenderPhone(e.target.value)}
+                        placeholder="প্রেরকের নম্বর (ঐচ্ছিক)"
+                        className="min-h-[40px] rounded-xl border border-[#065F46]/15 bg-[#F8FAF9] px-3 text-xs text-[#10231C]"
+                      />
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#065F46]/15 bg-[#F8FAF9] px-3 py-2 text-xs font-semibold text-[#064E3B]">
+                        <Upload className="h-3.5 w-3.5" />
+                        <span>{manualScreenshot ? 'স্ক্রিনশট যুক্ত হয়েছে' : 'স্ক্রিনশট যোগ (ঐচ্ছিক)'}</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (!file) return;
+                            void compressImageToDataUrl(file, 180000, 900)
+                              .then((url) => setManualScreenshot(url))
+                              .catch(() => showNotice('error', 'ছবি সংকুচিত করা যায়নি।'));
+                          }}
+                        />
+                      </label>
+                      <button
+                        type="submit"
+                        disabled={manualSubmitBusy}
+                        className="min-h-[40px] rounded-xl bg-[#064E3B] px-5 text-xs font-bold text-white hover:bg-[#059669] disabled:opacity-50"
+                      >
+                        {manualSubmitBusy ? 'জমা হচ্ছে…' : 'যাচাইয়ের জন্য জমা দিন'}
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+                {/* Club Recent Subscription Payments */}
+                {clubPayments.length > 0 && (
+                  <div className="space-y-2">
+                    <h3 className="text-xs font-bold text-[#47635A]">সাম্প্রতিক পেমেন্ট ও আবেদনের অবস্থা</h3>
+                    <div className="divide-y divide-[#065F46]/10 rounded-2xl border border-[#065F46]/12 bg-white">
+                      {clubPayments.slice(0, 6).map((p) => (
+                        <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs">
+                          <div>
+                            <p className="font-bold text-[#10231C]">
+                              {getPlanNameBn(p.planName || p.planId)} ({p.billingCycle === 'yearly' ? 'বার্ষিক' : 'মাসিক'})
+                            </p>
+                            <p className="text-[11px] text-[#47635A]">
+                              {p.trxId ? `TrxID: ${p.trxId} · ` : ''}
+                              {p.createdAt?.toDate ? formatDateTimeUnified(p.createdAt.toDate(), 'bn') : 'এইমাত্র'}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-2 tabular-nums">
+                            <span className="font-bold text-[#064E3B]">{formatMoneyBn(p.amount)}</span>
+                            <span
+                              className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                                p.status === 'confirmed'
+                                  ? 'bg-emerald-100 text-[#065F46]'
+                                  : p.status === 'pending'
+                                    ? 'bg-amber-100 text-amber-900'
+                                    : p.status === 'refunded'
+                                      ? 'bg-violet-100 text-violet-900'
+                                      : 'bg-rose-100 text-rose-800'
+                              }`}
+                            >
+                              {p.status === 'confirmed'
+                                ? 'সফল'
+                                : p.status === 'pending'
+                                  ? 'যাচাই চলছে'
+                                  : p.status === 'refunded'
+                                    ? 'ফেরত'
+                                    : 'ব্যর্থ'}
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </section>
             )}
 

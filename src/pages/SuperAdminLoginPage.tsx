@@ -38,6 +38,12 @@ import {
   rememberSuperAdminAccount,
   resolveSafeAdminNextPath,
 } from '../lib/tabSession';
+import {
+  fetchAdminSecurityOverview,
+  reportAdminFailedLogin,
+  verifyAdminTwoFactor,
+  type AdminSecurityOverview,
+} from '../lib/adminSecurityClient';
 
 type SetupAuthMode = 'signup' | 'login';
 
@@ -76,6 +82,10 @@ export function SuperAdminLoginPage() {
   const [loginSuccess, setLoginSuccess] = useState(false);
   const [googleSubmitting, setGoogleSubmitting] = useState(false);
   const [verifyBusy, setVerifyBusy] = useState(false);
+  const [secOverview, setSecOverview] = useState<AdminSecurityOverview | null>(null);
+  const [secChecking, setSecChecking] = useState(false);
+  const [twoFactorCode, setTwoFactorCode] = useState('');
+  const [twoFactorBusy, setTwoFactorBusy] = useState(false);
 
   const [searchParams] = useSearchParams();
   const nextFromQuery = searchParams.get('next');
@@ -100,11 +110,42 @@ export function SuperAdminLoginPage() {
   useEffect(() => {
     if (refusedNonAdmin && loginSuccess) {
       setLoginSuccess(false);
+      if (firebaseUser?.email) {
+        void reportAdminFailedLogin({
+          email: firebaseUser.email,
+          method: 'unauthorized_admin',
+          reason: 'অ্যাডমিন তালিকায় নয় এমন অ্যাকাউন্ট দিয়ে চেষ্টা',
+        });
+      }
     }
-  }, [refusedNonAdmin, loginSuccess]);
+  }, [refusedNonAdmin, loginSuccess, firebaseUser?.email]);
 
   useEffect(() => {
-    if (firebaseUser && superAdminReady && isSuperAdmin) {
+    let active = true;
+    if (!firebaseUser || !superAdminReady || !isSuperAdmin) {
+      setSecOverview(null);
+      setSecChecking(false);
+      return;
+    }
+    setSecChecking(true);
+    void fetchAdminSecurityOverview().then((ov) => {
+      if (!active) return;
+      setSecOverview(ov);
+      setSecChecking(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [firebaseUser, superAdminReady, isSuperAdmin]);
+
+  const twoFactorPassed =
+    !secChecking &&
+    (!secOverview ||
+      (secOverview.ipAllowed !== false &&
+        (!secOverview.twoFactor.enabled || secOverview.twoFactor.sessionVerified)));
+
+  useEffect(() => {
+    if (firebaseUser && superAdminReady && isSuperAdmin && twoFactorPassed) {
       rememberSuperAdminAccount({
         uid: firebaseUser.uid,
         email: firebaseUser.email || '',
@@ -112,9 +153,9 @@ export function SuperAdminLoginPage() {
       });
       clearSuperAdminNextPath();
     }
-  }, [firebaseUser, superAdminReady, isSuperAdmin, profile?.name]);
+  }, [firebaseUser, superAdminReady, isSuperAdmin, twoFactorPassed, profile?.name]);
 
-  if (firebaseUser && superAdminReady && isSuperAdmin) {
+  if (firebaseUser && superAdminReady && isSuperAdmin && twoFactorPassed) {
     return <Navigate to={safeNextPath} replace />;
   }
 
@@ -155,7 +196,13 @@ export function SuperAdminLoginPage() {
       await loginWithEmail(resolvedEmail, password, 'committee');
       setLoginSuccess(true);
     } catch (err) {
-      setError(getAuthErrorMessage(err));
+      const msg = getAuthErrorMessage(err);
+      setError(msg);
+      void reportAdminFailedLogin({
+        email: clean,
+        method: 'password',
+        reason: msg,
+      });
     } finally {
       setSubmitting(false);
     }
@@ -264,6 +311,25 @@ export function SuperAdminLoginPage() {
     }
   };
 
+  const handleTwoFactorVerify = async (e: FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    if (!twoFactorCode.trim()) {
+      setError('Authenticator কোড বা ব্যাকআপ কোড লিখুন।');
+      return;
+    }
+    setTwoFactorBusy(true);
+    try {
+      await verifyAdminTwoFactor(twoFactorCode.trim());
+      const updated = await fetchAdminSecurityOverview();
+      setSecOverview(updated);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'কোডটি সঠিক নয়।');
+    } finally {
+      setTwoFactorBusy(false);
+    }
+  };
+
   const title = isFirstSetupOpen ? 'প্রথম সুপার অ্যাডমিন সেটআপ' : 'সুপার অ্যাডমিন লগইন';
   const subtitle = isFirstSetupOpen
     ? 'এককালীন মালিকানা সেটআপ সম্পন্ন করুন'
@@ -277,8 +343,75 @@ export function SuperAdminLoginPage() {
       tagline="প্ল্যাটফর্মের সকল ক্লাব ও সিস্টেম নিয়ন্ত্রণের সংরক্ষিত প্যানেল।"
     >
       <AuthGateCard variant="admin">
-        {!superAdminReady ? (
+        {!superAdminReady || (firebaseUser && isSuperAdmin && secChecking) ? (
           <AuthCardSkeletonBody />
+        ) : firebaseUser && isSuperAdmin && secOverview?.ipAllowed === false ? (
+          <div className="space-y-4">
+            <AuthGateHeader role="admin" title="IP অনুমোদিত নয়" subtitle="নিরাপত্তা নীতিমালা অনুযায়ী প্রবেশ সীমাবদ্ধ" />
+            <div className="rounded-2xl border border-rose-200 bg-rose-50/90 p-4 text-xs leading-relaxed text-rose-900 dark:border-rose-500/30 dark:bg-rose-950/40 dark:text-rose-100">
+              <p className="font-bold">আপনার বর্তমান IP ঠিকানা অনুমোদিত তালিকায় নেই।</p>
+              <p className="mt-1 font-mono tabular-nums opacity-90">{secOverview.callerIp || 'অজানা IP'}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void logout()}
+              className="tap-scale flex min-h-[46px] w-full items-center justify-center gap-1.5 rounded-2xl border border-[#10231C]/15 bg-white text-xs font-semibold text-[#47635A] hover:bg-slate-50 dark:border-white/15 dark:bg-white/6 dark:text-slate-200"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              <span>সাইন আউট</span>
+            </button>
+          </div>
+        ) : firebaseUser && isSuperAdmin && secOverview?.twoFactor.enabled && !secOverview.twoFactor.sessionVerified ? (
+          <div className="space-y-4">
+            <AuthGateHeader
+              role="admin"
+              title="২-ধাপ যাচাই"
+              subtitle="Authenticator অ্যাপের ৬-অঙ্কের কোড বা ব্যাকআপ কোড দিন"
+            />
+            <form onSubmit={handleTwoFactorVerify} className="space-y-3.5" noValidate>
+              {error && <AuthErrorAlert message={error} />}
+              <div>
+                <label
+                  htmlFor="admin-2fa-code"
+                  className="mb-1.5 block text-xs font-bold text-[#10231C] dark:text-slate-200"
+                >
+                  যাচাই কোড
+                </label>
+                <input
+                  id="admin-2fa-code"
+                  type="text"
+                  autoComplete="one-time-code"
+                  value={twoFactorCode}
+                  onChange={(e) => {
+                    setTwoFactorCode(e.target.value);
+                    if (error) setError(null);
+                  }}
+                  placeholder="১২৩৪৫৬ বা ABCD-1234"
+                  className="min-h-[48px] w-full rounded-2xl border border-[#10231C]/15 bg-white px-4 text-center font-mono text-base font-bold tracking-widest text-[#072B22] outline-none focus:border-[#059669] dark:border-white/15 dark:bg-[#0D1E19] dark:text-white"
+                />
+              </div>
+              <AuthPrimaryButton
+                type="submit"
+                loading={twoFactorBusy}
+                icon={ShieldCheck}
+                label="যাচাই করে প্রবেশ করুন"
+                loadingLabel="যাচাই হচ্ছে…"
+              />
+              <button
+                type="button"
+                disabled={twoFactorBusy}
+                onClick={() => {
+                  setTwoFactorCode('');
+                  setError(null);
+                  void logout();
+                }}
+                className="tap-scale flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-2xl border border-[#10231C]/15 bg-white text-xs font-semibold text-[#47635A] hover:bg-slate-50 dark:border-white/15 dark:bg-white/6 dark:text-slate-200"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                <span>অন্য অ্যাকাউন্ট ব্যবহার করুন</span>
+              </button>
+            </form>
+          </div>
         ) : (
           <>
             <AuthGateHeader role="admin" title={title} subtitle={subtitle} />

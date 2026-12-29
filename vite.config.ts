@@ -7,9 +7,11 @@ import {VitePWA} from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
   const buildId = process.env.BUILD_ID || Date.now().toString(36);
+  const buildTime = new Date().toISOString();
   return {
     define: {
       __APP_BUILD_ID__: JSON.stringify(buildId),
+      __APP_BUILD_TIME__: JSON.stringify(buildTime),
     },
     plugins: [
       react(),
@@ -97,7 +99,7 @@ export default defineConfig(() => {
           const distDir = path.resolve(__dirname, 'dist');
           const publicDir = path.resolve(__dirname, 'public');
           if (fs.existsSync(distDir)) {
-            fs.writeFileSync(path.resolve(distDir, 'version.json'), JSON.stringify({buildId}), 'utf8');
+            fs.writeFileSync(path.resolve(distDir, 'version.json'), JSON.stringify({buildId, builtAt: buildTime}), 'utf8');
           }
           for (const staticName of ['robots.txt', 'sitemap.xml']) {
             const srcFile = path.resolve(publicDir, staticName);

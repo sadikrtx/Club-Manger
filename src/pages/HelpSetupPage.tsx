@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { collection, getDocs, limit, query, where } from 'firebase/firestore';
 import {
   CalendarDays,
   Check,
@@ -21,10 +22,12 @@ import { useFinance } from '../context/FinanceContext';
 import { useMembers } from '../context/MembersContext';
 import { useNoticeMeeting } from '../context/NoticeMeetingContext';
 import { useRoleView } from '../context/RoleViewContext';
+import { db } from '../lib/firebase';
 import { toBanglaDigits } from '../lib/format';
 import { isCommitteeRole, isManagerRole } from '../lib/rolePermissions';
 import { HelpSupportTicketsSection } from '../components/HelpSupportTicketsSection';
 import { matchesAllWords } from '../lib/search';
+import type { PlatformCmsItem } from '../types/features2';
 
 interface SetupStepItem {
   id: string;
@@ -151,6 +154,38 @@ export function HelpSetupPage() {
 
   const [faqQuery, setFaqQuery] = useState('');
   const [openFaqId, setOpenFaqId] = useState<string | null>(null);
+  const [cmsFaqs, setCmsFaqs] = useState<FaqItem[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    void getDocs(query(collection(db, 'platformCmsItems'), where('active', '==', true), limit(100)))
+      .then((snap) => {
+        if (!active) return;
+        const list = snap.docs
+          .map((d) => d.data() as PlatformCmsItem)
+          .filter((item) => item.kind === 'faq')
+          .sort((a, b) => (a.order || 0) - (b.order || 0))
+          .map((item) => {
+            const cat = (item.category || '').trim();
+            const audience: 'all' | 'committee' | 'member' =
+              cat === 'committee' || cat === 'member' ? cat : 'all';
+            return {
+              id: item.id,
+              question: item.title,
+              answer: item.body,
+              audience,
+              keywords: `${item.title} ${item.body} ${item.subtitle || ''}`,
+            };
+          });
+        setCmsFaqs(list);
+      })
+      .catch(() => {
+        // fallback cleanly to default FAQ_ITEMS
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const checklistSteps: SetupStepItem[] = useMemo(
     () => [
@@ -223,7 +258,8 @@ export function HelpSetupPage() {
   );
 
   const visibleFaqs = useMemo(() => {
-    const scoped = FAQ_ITEMS.filter((f) => {
+    const source = cmsFaqs.length > 0 ? cmsFaqs : FAQ_ITEMS;
+    const scoped = source.filter((f) => {
       if (f.audience === 'committee' && !isCommittee) return false;
       if (f.audience === 'member' && isCommittee) return false;
       return true;
@@ -231,7 +267,7 @@ export function HelpSetupPage() {
     const q = faqQuery.trim();
     if (!q) return scoped;
     return scoped.filter((f) => matchesAllWords([f.question, f.answer, f.keywords], q));
-  }, [isCommittee, faqQuery]);
+  }, [cmsFaqs, isCommittee, faqQuery]);
 
   return (
     <div className="space-y-4 pb-10">

@@ -28,6 +28,7 @@ interface Props {
   plans: SubscriptionPlan[];
   onSelectDistrict: (district: string) => void;
   onOpenClub: (club: ClubRecord) => void;
+  onOpenHealth?: () => void;
 }
 
 const DISTRICT_ALIAS_MAP: Record<string, string> = {
@@ -178,6 +179,7 @@ export function SuperAdminInsightsSection({
   plans,
   onSelectDistrict,
   onOpenClub,
+  onOpenHealth,
 }: Props) {
   const [range, setRange] = useState<InsightsRange>('30d');
   const [customFrom, setCustomFrom] = useState(() => {
@@ -582,13 +584,22 @@ export function SuperAdminInsightsSection({
             </div>
           )}
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex flex-wrap shrink-0 items-center gap-2">
+          {onOpenHealth && (
+            <button
+              type="button"
+              onClick={onOpenHealth}
+              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border border-[#10231C]/12 bg-white px-3 text-xs font-bold text-[#072B22] hover:bg-[#F3F7F5] dark:border-white/12 dark:bg-white/[0.05] dark:text-slate-200"
+            >
+              সিস্টেম হেলথ
+            </button>
+          )}
           <button
             type="button"
             onClick={handleExportCsv}
             className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border border-[#10231C]/12 bg-white px-3 text-xs font-bold text-[#065F46] hover:bg-emerald-50 dark:border-white/12 dark:bg-white/[0.05] dark:text-emerald-300"
           >
-            <Download className="h-3.5 w-3.5" /> CSV
+            <Download className="h-3.5 w-3.5" /> CSV ডাউনলোড
           </button>
           <button
             type="button"

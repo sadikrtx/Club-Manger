@@ -812,10 +812,23 @@ async function startServer() {
   };
   const pendingBillingSessions = /* @__PURE__ */ new Map();
   const processedPayVerifyEvents = /* @__PURE__ */ new Set();
+  let lastPayVerifyWebhook = null;
+  app.get("/api/billing/payverify-status", (_req, res) => {
+    const payverifyBase = (process.env.PAYVERIFY_API_BASE || "").trim();
+    const payverifyKey = (process.env.PAYVERIFY_STORE_KEY || "").trim();
+    const webhookSecret = (process.env.PAYVERIFY_WEBHOOK_SECRET || "").trim();
+    res.json({
+      configured: Boolean(payverifyBase && payverifyKey),
+      webhookConfigured: Boolean(webhookSecret),
+      lastWebhookAt: lastPayVerifyWebhook?.at || null,
+      lastEventId: lastPayVerifyWebhook?.eventId || null
+    });
+  });
   app.post("/api/billing/checkout", async (req, res) => {
     const clubId = typeof req.body?.clubId === "string" ? req.body.clubId.trim() : "";
     const planId = typeof req.body?.planId === "string" ? req.body.planId.trim().toLowerCase() : "";
     const billingCycle = req.body?.billingCycle === "yearly" ? "yearly" : "monthly";
+    const rawCouponCode = typeof req.body?.couponCode === "string" ? req.body.couponCode.trim().toUpperCase() : "";
     if (!isValidClubIdParam(clubId)) {
       res.status(400).json({ error: "\u0985\u09AC\u09C8\u09A7 \u0995\u09CD\u09B2\u09BE\u09AC \u0986\u0987\u09A1\u09BF\u0964" });
       return;
@@ -829,6 +842,20 @@ async function startServer() {
       res.status(403).json({ error: "\u09B6\u09C1\u09A7\u09C1 \u0995\u09CD\u09B2\u09BE\u09AC\u09C7\u09B0 \u09B8\u09AD\u09BE\u09AA\u09A4\u09BF \u09B8\u09BE\u09AC\u09B8\u09CD\u0995\u09CD\u09B0\u09BF\u09AA\u09B6\u09A8 \u09AA\u09C7\u09AE\u09C7\u09A8\u09CD\u099F \u09B6\u09C1\u09B0\u09C1 \u0995\u09B0\u09A4\u09C7 \u09AA\u09BE\u09B0\u09AC\u09C7\u09A8\u0964" });
       return;
     }
+    try {
+      const sUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+        fbConfig.projectId
+      )}/databases/${encodeURIComponent(fbConfig.firestoreDatabaseId)}/documents/platformSettings/public`;
+      const sRes = await fetch(sUrl);
+      if (sRes.ok) {
+        const sData = await sRes.json();
+        if (!fsBool(sData.fields?.sellModeEnabled, false)) {
+          res.status(400).json({ error: "\u09AC\u09B0\u09CD\u09A4\u09AE\u09BE\u09A8\u09C7 \u09AC\u09BF\u0995\u09CD\u09B0\u09BF \u09AC\u09A8\u09CD\u09A7 \u0986\u099B\u09C7 \u2014 \u0985\u09CD\u09AF\u09BE\u09AA \u098F\u0996\u09A8 \u09B8\u09AC\u09BE\u09B0 \u099C\u09A8\u09CD\u09AF \u09AB\u09CD\u09B0\u09BF \u0993 \u0989\u09A8\u09CD\u09AE\u09C1\u0995\u09CD\u09A4\u0964" });
+          return;
+        }
+      }
+    } catch {
+    }
     let planInfo = PLAN_PRICE_MAP[planId];
     try {
       const pUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
@@ -838,6 +865,10 @@ async function startServer() {
       if (pRes.ok) {
         const pData = await pRes.json();
         const fields = pData.fields || {};
+        if (fsBool(fields.archived, false) || !fsBool(fields.sellEnabled, fsBool(fields.isActive, true))) {
+          res.status(400).json({ error: "\u09A8\u09BF\u09B0\u09CD\u09AC\u09BE\u099A\u09BF\u09A4 \u09AA\u09CD\u09B2\u09CD\u09AF\u09BE\u09A8\u099F\u09BF \u09AC\u09B0\u09CD\u09A4\u09AE\u09BE\u09A8\u09C7 \u09AC\u09BF\u0995\u09CD\u09B0\u09BF\u09B0 \u099C\u09A8\u09CD\u09AF \u099A\u09BE\u09B2\u09C1 \u09A8\u09C7\u0987\u0964" });
+          return;
+        }
         const monthly = Number(fields.monthlyPrice?.integerValue ?? fields.monthlyPrice?.doubleValue ?? 0);
         const yearly = Number(fields.yearlyPrice?.integerValue ?? fields.yearlyPrice?.doubleValue ?? 0);
         const name = fields.name?.stringValue || planInfo?.name || planId;
@@ -851,7 +882,67 @@ async function startServer() {
       res.status(400).json({ error: "\u09A8\u09BF\u09B0\u09CD\u09AC\u09BE\u099A\u09BF\u09A4 \u09AA\u09CD\u09B2\u09CD\u09AF\u09BE\u09A8\u099F\u09BF \u09B8\u09A0\u09BF\u0995 \u09A8\u09AF\u09BC\u0964" });
       return;
     }
-    const amount = billingCycle === "yearly" ? planInfo.yearly : planInfo.monthly;
+    const originalAmount = billingCycle === "yearly" ? planInfo.yearly : planInfo.monthly;
+    let discountAmount = 0;
+    let finalAmount = originalAmount;
+    let appliedCouponId = "";
+    let appliedCouponCode = "";
+    if (rawCouponCode) {
+      try {
+        const cUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+          fbConfig.projectId
+        )}/databases/${encodeURIComponent(fbConfig.firestoreDatabaseId)}/documents/platformCoupons?pageSize=200`;
+        const cRes = await fetch(cUrl, {
+          headers: { Authorization: `Bearer ${caller.idToken}` }
+        });
+        if (cRes.ok) {
+          const cJson = await cRes.json();
+          const matched = (cJson.documents || []).find(
+            (docItem) => fsString(docItem.fields?.code).toUpperCase() === rawCouponCode && !fsBool(docItem.fields?.archived, false)
+          );
+          if (!matched?.fields) {
+            res.status(400).json({ error: "\u0995\u09C1\u09AA\u09A8 \u0995\u09CB\u09A1\u099F\u09BF \u09B8\u09A0\u09BF\u0995 \u09A8\u09AF\u09BC\u0964" });
+            return;
+          }
+          const cf = matched.fields;
+          const active = fsBool(cf.active, false);
+          const expiresAt = fsString(cf.expiresAt);
+          const maxUses = Number(cf.maxUses?.integerValue ?? cf.maxUses?.doubleValue ?? 0);
+          const usedCount = Number(cf.usedCount?.integerValue ?? cf.usedCount?.doubleValue ?? 0);
+          const cPlanId = fsString(cf.planId);
+          const minAmt = Number(cf.minAmount?.integerValue ?? cf.minAmount?.doubleValue ?? 0);
+          const dType = fsString(cf.discountType) || "percent";
+          const dVal = Number(cf.discountValue?.integerValue ?? cf.discountValue?.doubleValue ?? 0);
+          const todayIso = new Date(Date.now() + 6 * 36e5).toISOString().slice(0, 10);
+          if (!active) {
+            res.status(400).json({ error: "\u098F\u0987 \u0995\u09C1\u09AA\u09A8 \u0995\u09CB\u09A1\u099F\u09BF \u09AC\u09B0\u09CD\u09A4\u09AE\u09BE\u09A8\u09C7 \u09AC\u09A8\u09CD\u09A7 \u0986\u099B\u09C7\u0964" });
+            return;
+          }
+          if (expiresAt && expiresAt < todayIso) {
+            res.status(400).json({ error: "\u098F\u0987 \u0995\u09C1\u09AA\u09A8 \u0995\u09CB\u09A1\u099F\u09BF\u09B0 \u09AE\u09C7\u09AF\u09BC\u09BE\u09A6 \u09B6\u09C7\u09B7 \u09B9\u09AF\u09BC\u09C7 \u0997\u09C7\u099B\u09C7\u0964" });
+            return;
+          }
+          if (maxUses > 0 && usedCount >= maxUses) {
+            res.status(400).json({ error: "\u098F\u0987 \u0995\u09C1\u09AA\u09A8\u09C7\u09B0 \u09AC\u09CD\u09AF\u09AC\u09B9\u09BE\u09B0 \u09B8\u09C0\u09AE\u09BE \u09AA\u09C2\u09B0\u09CD\u09A3 \u09B9\u09AF\u09BC\u09C7\u099B\u09C7\u0964" });
+            return;
+          }
+          if (cPlanId && cPlanId !== planId) {
+            res.status(400).json({ error: "\u098F\u0987 \u0995\u09C1\u09AA\u09A8\u099F\u09BF \u09A8\u09BF\u09B0\u09CD\u09AC\u09BE\u099A\u09BF\u09A4 \u09AA\u09CD\u09B2\u09CD\u09AF\u09BE\u09A8\u09C7\u09B0 \u099C\u09A8\u09CD\u09AF \u09AA\u09CD\u09B0\u09AF\u09CB\u099C\u09CD\u09AF \u09A8\u09AF\u09BC\u0964" });
+            return;
+          }
+          if (minAmt > 0 && originalAmount < minAmt) {
+            res.status(400).json({ error: `\u09A8\u09CD\u09AF\u09C2\u09A8\u09A4\u09AE \u09F3${minAmt} \u09AE\u09C2\u09B2\u09CD\u09AF\u09C7\u09B0 \u09AA\u09CD\u09AF\u09BE\u0995\u09C7\u099C\u09C7 \u0995\u09C1\u09AA\u09A8\u099F\u09BF \u09AA\u09CD\u09B0\u09AF\u09CB\u099C\u09CD\u09AF\u0964` });
+            return;
+          }
+          const rawDisc = dType === "percent" ? Math.round(originalAmount * dVal / 100) : Math.round(dVal);
+          discountAmount = Math.max(0, Math.min(originalAmount, rawDisc));
+          finalAmount = Math.max(0, originalAmount - discountAmount);
+          appliedCouponId = fsString(cf.id);
+          appliedCouponCode = rawCouponCode;
+        }
+      } catch {
+      }
+    }
     const payverifyBase = (process.env.PAYVERIFY_API_BASE || "").trim().replace(/\/+$/, "");
     const payverifyKey = (process.env.PAYVERIFY_STORE_KEY || "").trim();
     const sessionId = `pv_${crypto.randomBytes(12).toString("hex")}`;
@@ -860,7 +951,11 @@ async function startServer() {
       clubId,
       planId,
       billingCycle,
-      amount,
+      originalAmount,
+      discountAmount,
+      amount: finalAmount,
+      couponId: appliedCouponId || void 0,
+      couponCode: appliedCouponCode || void 0,
       status: "pending",
       createdAt: Date.now()
     });
@@ -869,11 +964,14 @@ async function startServer() {
         ok: true,
         configured: false,
         sessionId,
-        amount,
+        amount: finalAmount,
+        originalAmount,
+        discountAmount,
+        couponCode: appliedCouponCode || void 0,
         currency: "BDT",
         planName: planInfo.name,
         billingCycle,
-        message: "PayVerify \u09AA\u09C7\u09AE\u09C7\u09A8\u09CD\u099F \u0997\u09C7\u099F\u0993\u09AF\u09BC\u09C7 \u098F\u0996\u09A8\u09CB \u09B8\u09BE\u09B0\u09CD\u09AD\u09BE\u09B0\u09C7 \u09AF\u09C1\u0995\u09CD\u09A4 \u0995\u09B0\u09BE \u09B9\u09AF\u09BC\u09A8\u09BF\u0964 \u0986\u09AA\u09BE\u09A4\u09A4 \u09B8\u09C1\u09AA\u09BE\u09B0 \u0985\u09CD\u09AF\u09BE\u09A1\u09AE\u09BF\u09A8\u09C7\u09B0 \u09AE\u09BE\u09A7\u09CD\u09AF\u09AE\u09C7 \u09AE\u09CD\u09AF\u09BE\u09A8\u09C1\u09AF\u09BC\u09BE\u09B2 \u0985\u09CD\u09AF\u09BE\u0995\u09CD\u099F\u09BF\u09AD\u09C7\u09B6\u09A8 \u0985\u09A5\u09AC\u09BE \u09B8\u09BE\u09B0\u09CD\u09AD\u09BE\u09B0\u09C7 PAYVERIFY_STORE_KEY \u09AF\u09C1\u0995\u09CD\u09A4 \u0995\u09B0\u09C7 \u0985\u09A8\u09B2\u09BE\u0987\u09A8 \u09AA\u09C7\u09AE\u09C7\u09A8\u09CD\u099F \u099A\u09BE\u09B2\u09C1 \u0995\u09B0\u09C1\u09A8\u0964"
+        message: "PayVerify \u0985\u09A8\u09B2\u09BE\u0987\u09A8 \u09AA\u09C7\u09AE\u09C7\u09A8\u09CD\u099F \u0997\u09C7\u099F\u0993\u09AF\u09BC\u09C7 \u098F\u0996\u09A8\u09CB \u09B8\u09BE\u09B0\u09CD\u09AD\u09BE\u09B0\u09C7 \u09AF\u09C1\u0995\u09CD\u09A4 \u0995\u09B0\u09BE \u09B9\u09AF\u09BC\u09A8\u09BF\u0964 \u09A8\u09BF\u099A\u09C7\u09B0 \u09AE\u09CD\u09AF\u09BE\u09A8\u09C1\u09AF\u09BC\u09BE\u09B2 TrxID \u09AB\u09B0\u09CD\u09AE \u09A5\u09C7\u0995\u09C7 \u09AA\u09C7\u09AE\u09C7\u09A8\u09CD\u099F \u09AA\u09BE\u09A0\u09BE\u09A8 \u098F\u09AC\u0982 \u0985\u09CD\u09AF\u09BE\u09A1\u09AE\u09BF\u09A8 \u09AF\u09BE\u099A\u09BE\u0987 \u0995\u09B0\u09B2\u09C7 \u09AA\u09CD\u09B2\u09CD\u09AF\u09BE\u09A8 \u09B8\u0995\u09CD\u09B0\u09BF\u09AF\u09BC \u09B9\u09AC\u09C7\u0964"
       });
       return;
     }
@@ -888,10 +986,18 @@ async function startServer() {
         },
         body: JSON.stringify({
           reference_id: sessionId,
-          amount,
+          amount: finalAmount,
           currency: "BDT",
           description: `${planInfo.name} (${billingCycle === "yearly" ? "\u09AC\u09BE\u09B0\u09CD\u09B7\u09BF\u0995" : "\u09AE\u09BE\u09B8\u09BF\u0995"})`,
-          metadata: { clubId, planId, billingCycle, presidentUid: caller.uid },
+          metadata: {
+            clubId,
+            planId,
+            billingCycle,
+            presidentUid: caller.uid,
+            originalAmount,
+            discountAmount,
+            couponCode: appliedCouponCode
+          },
           success_url: origin ? `${origin}/club-app?billing=return&session=${sessionId}` : void 0,
           cancel_url: origin ? `${origin}/club-app?billing=cancel&session=${sessionId}` : void 0,
           webhook_url: origin ? `${origin}/api/webhooks/payverify` : void 0
@@ -911,7 +1017,10 @@ async function startServer() {
         configured: true,
         sessionId,
         checkoutUrl,
-        amount,
+        amount: finalAmount,
+        originalAmount,
+        discountAmount,
+        couponCode: appliedCouponCode || void 0,
         currency: "BDT",
         planName: planInfo.name,
         billingCycle
@@ -1092,6 +1201,7 @@ async function startServer() {
       return;
     }
     processedPayVerifyEvents.add(eventId);
+    lastPayVerifyWebhook = { at: (/* @__PURE__ */ new Date()).toISOString(), eventId };
     const refId = String(req.body?.reference_id || req.body?.data?.reference_id || "").trim();
     const billingSession = pendingBillingSessions.get(refId);
     if (billingSession && billingSession.status === "pending") {
@@ -1137,6 +1247,8 @@ async function startServer() {
       seoDescription: "\u09AF\u09C7\u0995\u09CB\u09A8\u09CB \u0995\u09CD\u09B2\u09BE\u09AC \u09AC\u09BE \u09B8\u0982\u0997\u09A0\u09A8\u09C7\u09B0 \u09B8\u09A6\u09B8\u09CD\u09AF \u09A4\u09BE\u09B2\u09BF\u0995\u09BE, \u09AE\u09BE\u09B8\u09BF\u0995 \u099A\u09BE\u0981\u09A6\u09BE, \u09A4\u09B9\u09AC\u09BF\u09B2 \u09B9\u09BF\u09B8\u09BE\u09AC, \u09A8\u09CB\u099F\u09BF\u09B6, \u0996\u09C7\u09B2\u09BE\u09A7\u09C1\u09B2\u09BE, \u099F\u09C1\u09B0\u09CD\u09A8\u09BE\u09AE\u09C7\u09A8\u09CD\u099F \u0993 \u099A\u09CD\u09AF\u09BE\u099F \u09AA\u09B0\u09BF\u099A\u09BE\u09B2\u09A8\u09BE \u0995\u09B0\u09C1\u09A8 \u098F\u0995 \u09A8\u09BF\u09B0\u09BE\u09AA\u09A6 \u0985\u09CD\u09AF\u09BE\u09AA\u09C7\u0964",
       seoKeywords: "club manager bangladesh, \u0995\u09CD\u09B2\u09BE\u09AC \u09AE\u09CD\u09AF\u09BE\u09A8\u09C7\u099C\u09BE\u09B0, \u0995\u09CD\u09B2\u09BE\u09AC \u09B9\u09BF\u09B8\u09BE\u09AC \u0985\u09CD\u09AF\u09BE\u09AA, \u09B8\u09A6\u09B8\u09CD\u09AF \u09A4\u09BE\u09B2\u09BF\u0995\u09BE, \u099A\u09BE\u0981\u09A6\u09BE \u09AC\u09CD\u09AF\u09AC\u09B8\u09CD\u09A5\u09BE\u09AA\u09A8\u09BE",
       canonicalUrl: "",
+      ogTitle: "",
+      ogDescription: "",
       hasOgImage: false,
       hasFavicon: false,
       landingEnabled: true
@@ -1153,13 +1265,17 @@ async function startServer() {
       const data = await res.json();
       const f = data.fields || {};
       const appName = fsString(f.appName) || defaults.appName;
+      const seoTitle = fsString(f.seoTitle) || `${appName} \u2014 \u09AC\u09BE\u0982\u09B2\u09BE\u09A6\u09C7\u09B6\u09C7\u09B0 \u0995\u09CD\u09B2\u09BE\u09AC \u0993 \u09B8\u0982\u0997\u09A0\u09A8 \u09AC\u09CD\u09AF\u09AC\u09B8\u09CD\u09A5\u09BE\u09AA\u09A8\u09BE \u0985\u09CD\u09AF\u09BE\u09AA`;
+      const seoDescription = fsString(f.seoDescription) || fsString(f.tagline) || defaults.seoDescription;
       seoCache = {
         fetchedAt: Date.now(),
         appName,
-        seoTitle: fsString(f.seoTitle) || `${appName} \u2014 \u09AC\u09BE\u0982\u09B2\u09BE\u09A6\u09C7\u09B6\u09C7\u09B0 \u0995\u09CD\u09B2\u09BE\u09AC \u0993 \u09B8\u0982\u0997\u09A0\u09A8 \u09AC\u09CD\u09AF\u09AC\u09B8\u09CD\u09A5\u09BE\u09AA\u09A8\u09BE \u0985\u09CD\u09AF\u09BE\u09AA`,
-        seoDescription: fsString(f.seoDescription) || fsString(f.tagline) || defaults.seoDescription,
+        seoTitle,
+        seoDescription,
         seoKeywords: fsString(f.seoKeywords) || defaults.seoKeywords,
         canonicalUrl: fsString(f.canonicalUrl),
+        ogTitle: fsString(f.ogTitle) || seoTitle,
+        ogDescription: fsString(f.ogDescription) || seoDescription,
         hasOgImage: fsBool(f.hasOgImage, false),
         hasFavicon: fsBool(f.hasFavicon, false),
         landingEnabled: fsBool(f.landingEnabled, true)
@@ -1237,19 +1353,21 @@ async function startServer() {
     const canonical = `${canonicalBase}${safePath === "/" ? "/" : safePath}`;
     const title = escapeHtmlAttr(seo.seoTitle);
     const desc = escapeHtmlAttr(seo.seoDescription);
+    const ogTitle = escapeHtmlAttr(seo.ogTitle || seo.seoTitle);
+    const ogDesc = escapeHtmlAttr(seo.ogDescription || seo.seoDescription);
     const keywords = escapeHtmlAttr(seo.seoKeywords);
     const siteName = escapeHtmlAttr(seo.appName);
-    const ogImageUrl = seo.hasOgImage ? `${origin}/og-image.jpg` : "";
+    const ogImageUrl = `${origin}/og-image.jpg`;
     const faviconUrl = seo.hasFavicon ? `${origin}/favicon.png` : "";
     let out = html.replace(/<title>[\s\S]*?<\/title>/i, `<title>${title}</title>`).replace(/<link[^>]*rel=["']canonical["'][^>]*>\s*/gi, "").replace(/<script[^>]*id=["']club-manager-jsonld["'][^>]*>[\s\S]*?<\/script>\s*/gi, "");
     out = replaceMetaTag(out, "name", "description", desc);
     out = replaceMetaTag(out, "name", "keywords", keywords);
-    out = replaceMetaTag(out, "property", "og:title", title);
-    out = replaceMetaTag(out, "property", "og:description", desc);
+    out = replaceMetaTag(out, "property", "og:title", ogTitle);
+    out = replaceMetaTag(out, "property", "og:description", ogDesc);
     out = replaceMetaTag(out, "property", "og:site_name", siteName);
     out = replaceMetaTag(out, "property", "og:url", escapeHtmlAttr(canonical));
-    out = replaceMetaTag(out, "name", "twitter:title", title);
-    out = replaceMetaTag(out, "name", "twitter:description", desc);
+    out = replaceMetaTag(out, "name", "twitter:title", ogTitle);
+    out = replaceMetaTag(out, "name", "twitter:description", ogDesc);
     const extraTags = [
       `<link rel="canonical" href="${escapeHtmlAttr(canonical)}" />`
     ];
@@ -1396,7 +1514,16 @@ ${urls.map(
     seoCache = null;
     seoSlugsCache = null;
     imageBlobCache.clear();
-    res.json({ ok: true });
+    res.json({ ok: true, invalidatedAt: (/* @__PURE__ */ new Date()).toISOString() });
+  });
+  app.get("/api/platform/channel-status", (_req, res) => {
+    const emailConfigured = Boolean(
+      (process.env.RESEND_API_KEY || "").trim() || (process.env.SMTP_HOST || "").trim() || (process.env.MAIL_API_KEY || "").trim()
+    );
+    res.json({
+      emailConfigured,
+      inAppAvailable: true
+    });
   });
   if (process.env.NODE_ENV !== "production") {
     const disableHmr = process.env.DISABLE_HMR === "true" || Boolean(process.env.K_SERVICE) || (process.env.APP_URL || "").toLowerCase().includes("ais-dev-");
