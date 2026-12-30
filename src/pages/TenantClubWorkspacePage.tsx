@@ -95,6 +95,8 @@ import { ReportChartCard, ReportFullViewerModal } from '../components/ReportChar
 import { XadikFooter } from '../components/XadikFooter';
 import { TenantDashboardHomeExtras } from '../components/tenant/TenantDashboardHomeExtras';
 import { usePresence } from '../context/PresenceContext';
+import { resolveActivePaymentMode } from '../lib/paymentMethodRule';
+import type { PayVerifyGatewayStatus } from '../types/platform';
 
 // Lazy-loaded heavy workspace tabs (split off initial mobile dashboard bundle)
 const ClubFeedView = lazy(() =>
@@ -360,6 +362,43 @@ export function TenantClubWorkspacePage() {
   const [manualSenderPhone, setManualSenderPhone] = useState('');
   const [manualScreenshot, setManualScreenshot] = useState('');
   const [manualSubmitBusy, setManualSubmitBusy] = useState(false);
+  const [platformPvStatus, setPlatformPvStatus] = useState<PayVerifyGatewayStatus | null>(null);
+
+  useEffect(() => {
+    if (!sellModeEnabled) {
+      setPlatformPvStatus(null);
+      return;
+    }
+    let active = true;
+    void fetch('/api/billing/payverify-status', { cache: 'no-store' })
+      .then((res) => (res.ok ? (res.json() as Promise<PayVerifyGatewayStatus>) : null))
+      .then((data) => {
+        if (active && data) setPlatformPvStatus(data);
+      })
+      .catch(() => {
+        // Fallback to non-secret platformSettings flags
+      });
+    return () => {
+      active = false;
+    };
+  }, [sellModeEnabled, platformSettings.payverifyConnected, platformSettings.payverifyAutoVerify]);
+
+  const activePaymentRule = useMemo(
+    () =>
+      resolveActivePaymentMode({
+        gatewayStatus: platformPvStatus,
+        platformSettings,
+      }),
+    [platformPvStatus, platformSettings],
+  );
+
+  useEffect(() => {
+    if (activePaymentRule.manualMethods.length === 0) return;
+    const stillValid = activePaymentRule.manualMethods.some((m) => m.id === manualMethod);
+    if (!stillValid) {
+      setManualMethod(activePaymentRule.manualMethods[0].id);
+    }
+  }, [activePaymentRule.manualMethods, manualMethod]);
 
   const showNotice = (type: 'success' | 'error', text: string) => {
     setNoticeBanner({ type, text });
@@ -4284,7 +4323,7 @@ export function TenantClubWorkspacePage() {
                           <p className="mt-1 text-xs text-[#47635A] tabular-nums">
                             সর্বোচ্চ {toBanglaDigits(plan.memberLimit)} সদস্য · {toBanglaDigits(plan.adminLimit ?? 2)} অ্যাডমিন
                           </p>
-                          {!activeClub.lifetimeFree && (
+                          {!activeClub.lifetimeFree && activePaymentRule.mode === 'payverify' && (
                             <button
                               type="button"
                               disabled={billingBusy}
@@ -4295,43 +4334,62 @@ export function TenantClubWorkspacePage() {
                               <span>PayVerify দিয়ে পরিশোধ</span>
                             </button>
                           )}
+                          {!activeClub.lifetimeFree && activePaymentRule.mode === 'manual' && (
+                            <button
+                              type="button"
+                              onClick={() => setManualPlanId(plan.id)}
+                              className={`tap-scale mt-3 flex min-h-[42px] w-full items-center justify-center rounded-xl text-xs font-bold transition ${
+                                manualPlanId === plan.id
+                                  ? 'bg-[#064E3B] text-white'
+                                  : 'border border-[#065F46]/20 bg-emerald-50/70 text-[#065F46] hover:bg-emerald-100/70'
+                              }`}
+                            >
+                              <span>{manualPlanId === plan.id ? 'নির্বাচিত প্ল্যান' : 'এই প্ল্যান নির্বাচন করুন'}</span>
+                            </button>
+                          )}
                         </article>
                       );
                     })}
                 </div>
 
-                {/* Manual TrxID Verification Submission (never auto-activates; status = pending) */}
-                {!activeClub.lifetimeFree && (
+                {/* State 3: Neither gateway nor manual numbers configured */}
+                {!activeClub.lifetimeFree && activePaymentRule.mode === 'none' && (
+                  <div className="flex items-start gap-2.5 rounded-2xl border border-amber-200 bg-amber-50/90 p-4 text-xs text-amber-950">
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+                    <p className="font-semibold">
+                      বর্তমানে কোনো পেমেন্ট মাধ্যম চালু নেই। অনুগ্রহ করে পরে চেষ্টা করুন বা অ্যাডমিনের সাথে যোগাযোগ করুন।
+                    </p>
+                  </div>
+                )}
+
+                {/* State 2: Manual payment numbers ONLY (when PayVerify not connected or auto-verify OFF) */}
+                {!activeClub.lifetimeFree && activePaymentRule.mode === 'manual' && (
                   <form
                     onSubmit={handleSubmitManualPayment}
                     className="space-y-3 rounded-2xl border border-[#065F46]/15 bg-white p-4"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h3 className="text-sm font-bold text-[#10231C]">বিকাশ / নগদ / ব্যাংক ম্যানুয়াল TrxID জমা</h3>
+                      <h3 className="text-sm font-bold text-[#10231C]">ম্যানুয়াল পেমেন্ট ও TrxID জমা</h3>
                       <span className="rounded-lg bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800">
                         অ্যাডমিন যাচাই করার পর সক্রিয় হবে
                       </span>
                     </div>
 
-                    {(platformSettings.paymentMethods || []).filter((m) => m.enabled && m.number.trim()).length > 0 && (
-                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                        {(platformSettings.paymentMethods || [])
-                          .filter((m) => m.enabled && m.number.trim())
-                          .map((m) => (
-                            <div key={m.id} className="rounded-xl border border-[#065F46]/12 bg-[#F8FAF9] px-3 py-2 text-xs">
-                              <p className="font-bold text-[#064E3B]">
-                                {m.label} ({m.accountType})
-                              </p>
-                              <p className="font-mono font-semibold text-[#10231C]">{m.number}</p>
-                              {(m.accountName || m.branchName) && (
-                                <p className="text-[11px] text-[#47635A]">
-                                  {[m.accountName, m.branchName].filter(Boolean).join(' • ')}
-                                </p>
-                              )}
-                            </div>
-                          ))}
-                      </div>
-                    )}
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      {activePaymentRule.manualMethods.map((m) => (
+                        <div key={m.id} className="rounded-xl border border-[#065F46]/12 bg-[#F8FAF9] px-3 py-2 text-xs">
+                          <p className="font-bold text-[#064E3B]">
+                            {m.label} ({m.accountType})
+                          </p>
+                          <p className="font-mono font-semibold text-[#10231C]">{m.number}</p>
+                          {(m.accountName || m.branchName) && (
+                            <p className="text-[11px] text-[#47635A]">
+                              {[m.accountName, m.branchName].filter(Boolean).join(' • ')}
+                            </p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
 
                     <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-4">
                       <select
@@ -4353,10 +4411,11 @@ export function TenantClubWorkspacePage() {
                         onChange={(e) => setManualMethod(e.target.value)}
                         className="min-h-[40px] rounded-xl border border-[#065F46]/15 bg-[#F8FAF9] px-3 text-xs font-semibold text-[#10231C]"
                       >
-                        <option value="bkash">বিকাশ</option>
-                        <option value="nagad">নগদ</option>
-                        <option value="rocket">রকেট</option>
-                        <option value="bank">ব্যাংক ট্রান্সফার</option>
+                        {activePaymentRule.manualMethods.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.label}
+                          </option>
+                        ))}
                       </select>
 
                       <input

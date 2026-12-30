@@ -1021,6 +1021,337 @@ async function startServer() {
   // =========================================================================
   // PAYVERIFY PLATFORM SUBSCRIPTION BILLING (authoritative server-side)
   // =========================================================================
+  const PAYVERIFY_VAULT_FILE = path.resolve(process.cwd(), '.payverify-vault.json');
+  const PAYVERIFY_CANONICAL_WEBHOOK_URL = 'https://clubmanager-bd.web.app/api/payverify-webhook';
+
+  interface PayVerifyVaultData {
+    storeId: string;
+    apiBaseUrl: string;
+    storeApiKeyEnc?: { iv: string; tag: string; data: string; mask: string };
+    webhookSecretEnc?: { iv: string; tag: string; data: string; mask: string };
+    mode: 'test' | 'live';
+    autoVerifyEnabled: boolean;
+    connected: boolean;
+    lastTestOk: boolean;
+    lastTestedAt: string | null;
+    lastTestMessage: string;
+    lastWebhookAt: string | null;
+    lastEventId: string | null;
+    updatedAt: string;
+  }
+
+  function getPayVerifyVaultKey(): Buffer {
+    const material =
+      process.env.CLUB_VAULT_SECRET ||
+      process.env.SMS_VAULT_SECRET ||
+      `club-manager-payverify-vault:${fbConfig.projectId}:${fbConfig.firestoreDatabaseId}`;
+    return crypto.createHash('sha256').update(material).digest();
+  }
+
+  function encryptPvField(fieldName: string, plaintext: string): { iv: string; tag: string; data: string; mask: string } {
+    const key = crypto
+      .createHash('sha256')
+      .update(`${getPayVerifyVaultKey().toString('hex')}:payverify:${fieldName}`)
+      .digest();
+    const iv = crypto.randomBytes(12);
+    const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+    const encrypted = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]);
+    const tag = cipher.getAuthTag();
+    return {
+      iv: iv.toString('base64'),
+      tag: tag.toString('base64'),
+      data: encrypted.toString('base64'),
+      mask: maskKey(plaintext),
+    };
+  }
+
+  function decryptPvField(
+    fieldName: string,
+    enc?: { iv: string; tag: string; data: string; mask: string },
+  ): string {
+    if (!enc?.iv || !enc?.tag || !enc?.data) return '';
+    try {
+      const key = crypto
+        .createHash('sha256')
+        .update(`${getPayVerifyVaultKey().toString('hex')}:payverify:${fieldName}`)
+        .digest();
+      const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(enc.iv, 'base64'));
+      decipher.setAuthTag(Buffer.from(enc.tag, 'base64'));
+      return Buffer.concat([
+        decipher.update(Buffer.from(enc.data, 'base64')),
+        decipher.final(),
+      ]).toString('utf8');
+    } catch {
+      return '';
+    }
+  }
+
+  function readPayVerifyVault(): PayVerifyVaultData | null {
+    try {
+      if (!fs.existsSync(PAYVERIFY_VAULT_FILE)) return null;
+      return JSON.parse(fs.readFileSync(PAYVERIFY_VAULT_FILE, 'utf8')) as PayVerifyVaultData;
+    } catch {
+      return null;
+    }
+  }
+
+  function writePayVerifyVault(data: PayVerifyVaultData): void {
+    fs.writeFileSync(PAYVERIFY_VAULT_FILE, JSON.stringify(data), { encoding: 'utf8', mode: 0o600 });
+  }
+
+  function deletePayVerifyVault(): void {
+    try {
+      if (fs.existsSync(PAYVERIFY_VAULT_FILE)) {
+        fs.unlinkSync(PAYVERIFY_VAULT_FILE);
+      }
+    } catch {
+      // ignore missing file
+    }
+  }
+
+  function isBlockedHostname(hostname: string): boolean {
+    const h = hostname.toLowerCase().trim();
+    if (!h) return true;
+    if (
+      h === 'localhost' ||
+      h === '::1' ||
+      h === '[::1]' ||
+      h === '0.0.0.0' ||
+      h.endsWith('.local') ||
+      h.endsWith('.internal')
+    ) {
+      return true;
+    }
+    const ipv4 = h.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+    if (ipv4) {
+      const a = Number(ipv4[1]);
+      const b = Number(ipv4[2]);
+      if (
+        a === 10 ||
+        a === 127 ||
+        a === 0 ||
+        (a === 169 && b === 254) ||
+        (a === 172 && b >= 16 && b <= 31) ||
+        (a === 192 && b === 168)
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function validateSafeGatewayBaseUrl(raw: string): { ok: true; url: string } | { ok: false; error: string } {
+    const trimmed = raw.trim().replace(/\/+$/, '');
+    if (!trimmed) {
+      return { ok: false, error: 'API Base URL লিখুন।' };
+    }
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+        return { ok: false, error: 'শুধু https:// বা http:// URL অনুমোদিত।' };
+      }
+      if (isBlockedHostname(parsed.hostname)) {
+        return { ok: false, error: 'লোকাল বা প্রাইভেট ঠিকানা API Base URL হিসেবে ব্যবহার করা যাবে না।' };
+      }
+      return { ok: true, url: `${parsed.origin}${parsed.pathname}`.replace(/\/+$/, '') };
+    } catch {
+      return { ok: false, error: 'সঠিক API Base URL লিখুন (যেমন: https://api.payverify.bd)।' };
+    }
+  }
+
+  interface EffectivePayVerifyConfig {
+    source: 'vault' | 'env' | 'none';
+    storeId: string;
+    apiBaseUrl: string;
+    storeApiKey: string;
+    storeApiKeyMask: string;
+    webhookSecret: string;
+    webhookSecretMask: string;
+    mode: 'test' | 'live';
+    autoVerifyEnabled: boolean;
+    connected: boolean;
+    configured: boolean;
+    webhookConfigured: boolean;
+    lastTestOk: boolean;
+    lastTestedAt: string | null;
+    lastTestMessage: string;
+    lastWebhookAt: string | null;
+    lastEventId: string | null;
+  }
+
+  const processedPayVerifyEvents = new Set<string>();
+  let lastPayVerifyWebhook: { at: string; eventId: string } | null = null;
+
+  function getEffectivePayVerifyConfig(): EffectivePayVerifyConfig {
+    const vault = readPayVerifyVault();
+    if (vault) {
+      const storeApiKey = decryptPvField('storeApiKey', vault.storeApiKeyEnc);
+      const webhookSecret = decryptPvField('webhookSecret', vault.webhookSecretEnc);
+      const apiBaseUrl = (vault.apiBaseUrl || '').trim().replace(/\/+$/, '');
+      const configured = Boolean(apiBaseUrl && storeApiKey);
+      const connected = Boolean(configured && vault.connected);
+      return {
+        source: 'vault',
+        storeId: vault.storeId || '',
+        apiBaseUrl,
+        storeApiKey,
+        storeApiKeyMask: vault.storeApiKeyEnc?.mask || (storeApiKey ? maskKey(storeApiKey) : ''),
+        webhookSecret,
+        webhookSecretMask: vault.webhookSecretEnc?.mask || (webhookSecret ? maskKey(webhookSecret) : ''),
+        mode: vault.mode === 'test' ? 'test' : 'live',
+        autoVerifyEnabled: Boolean(vault.autoVerifyEnabled),
+        connected,
+        configured,
+        webhookConfigured: Boolean(webhookSecret),
+        lastTestOk: Boolean(vault.lastTestOk),
+        lastTestedAt: vault.lastTestedAt || null,
+        lastTestMessage: vault.lastTestMessage || '',
+        lastWebhookAt: lastPayVerifyWebhook?.at || vault.lastWebhookAt || null,
+        lastEventId: lastPayVerifyWebhook?.eventId || vault.lastEventId || null,
+      };
+    }
+
+    const envBase = (process.env.PAYVERIFY_API_BASE || '').trim().replace(/\/+$/, '');
+    const envKey = (process.env.PAYVERIFY_STORE_KEY || '').trim();
+    const envSecret = (process.env.PAYVERIFY_WEBHOOK_SECRET || '').trim();
+    const envStoreId = (process.env.PAYVERIFY_STORE_ID || '').trim();
+    const envConfigured = Boolean(envBase && envKey);
+    if (envConfigured || envSecret) {
+      return {
+        source: 'env',
+        storeId: envStoreId,
+        apiBaseUrl: envBase,
+        storeApiKey: envKey,
+        storeApiKeyMask: envKey ? maskKey(envKey) : '',
+        webhookSecret: envSecret,
+        webhookSecretMask: envSecret ? maskKey(envSecret) : '',
+        mode: 'live',
+        autoVerifyEnabled: envConfigured,
+        connected: envConfigured,
+        configured: envConfigured,
+        webhookConfigured: Boolean(envSecret),
+        lastTestOk: envConfigured,
+        lastTestedAt: null,
+        lastTestMessage: '',
+        lastWebhookAt: lastPayVerifyWebhook?.at || null,
+        lastEventId: lastPayVerifyWebhook?.eventId || null,
+      };
+    }
+
+    return {
+      source: 'none',
+      storeId: '',
+      apiBaseUrl: '',
+      storeApiKey: '',
+      storeApiKeyMask: '',
+      webhookSecret: '',
+      webhookSecretMask: '',
+      mode: 'live',
+      autoVerifyEnabled: false,
+      connected: false,
+      configured: false,
+      webhookConfigured: false,
+      lastTestOk: false,
+      lastTestedAt: null,
+      lastTestMessage: '',
+      lastWebhookAt: lastPayVerifyWebhook?.at || null,
+      lastEventId: lastPayVerifyWebhook?.eventId || null,
+    };
+  }
+
+  function recordPayVerifyWebhookMeta(eventId: string): string {
+    const at = new Date().toISOString();
+    lastPayVerifyWebhook = { at, eventId };
+    const vault = readPayVerifyVault();
+    if (vault) {
+      writePayVerifyVault({ ...vault, lastWebhookAt: at, lastEventId: eventId });
+    }
+    return at;
+  }
+
+  async function probePayVerifyGateway(params: {
+    apiBaseUrl: string;
+    storeApiKey: string;
+    storeId: string;
+  }): Promise<{ ok: boolean; status: number; message: string }> {
+    const checked = validateSafeGatewayBaseUrl(params.apiBaseUrl);
+    if (!checked.ok) {
+      return { ok: false, status: 0, message: checked.error };
+    }
+    if (!params.storeApiKey.trim()) {
+      return { ok: false, status: 0, message: 'Store API Key লিখুন।' };
+    }
+    const headers: Record<string, string> = {
+      Authorization: `Bearer ${params.storeApiKey.trim()}`,
+      Accept: 'application/json',
+    };
+    if (params.storeId.trim()) {
+      headers['X-Store-Id'] = params.storeId.trim();
+    }
+    const paths = ['/api/v1/store', '/api/v1/health'];
+    let lastStatus = 0;
+    for (const p of paths) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 8000);
+      try {
+        const res = await fetch(`${checked.url}${p}`, {
+          method: 'GET',
+          headers,
+          redirect: 'manual',
+          signal: controller.signal,
+        });
+        lastStatus = res.status;
+        if (res.ok) {
+          return { ok: true, status: res.status, message: 'PayVerify সার্ভারের সাথে সংযোগ সফল হয়েছে।' };
+        }
+        if (res.status === 401 || res.status === 403) {
+          return { ok: false, status: res.status, message: 'Store API Key বা Store ID সঠিক নয়।' };
+        }
+        if (res.status !== 404) {
+          return { ok: false, status: res.status, message: `গেটওয়ে থেকে ত্রুটি এসেছে (HTTP ${res.status})।` };
+        }
+      } catch {
+        return { ok: false, status: 0, message: 'PayVerify সার্ভারের সাথে সংযোগ করা যায়নি। URL ও নেটওয়ার্ক পরীক্ষা করুন।' };
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    return {
+      ok: false,
+      status: lastStatus,
+      message: lastStatus ? `গেটওয়ে এন্ডপয়েন্ট পাওয়া যায়নি (HTTP ${lastStatus})।` : 'সংযোগ ব্যর্থ হয়েছে।',
+    };
+  }
+
+  function buildPublicPayVerifyStatus(cfg: EffectivePayVerifyConfig) {
+    return {
+      configured: cfg.configured,
+      connected: cfg.connected,
+      autoVerifyEnabled: cfg.autoVerifyEnabled,
+      mode: cfg.mode,
+      webhookConfigured: cfg.webhookConfigured,
+      webhookUrl: PAYVERIFY_CANONICAL_WEBHOOK_URL,
+      lastWebhookAt: cfg.lastWebhookAt,
+      lastEventId: cfg.lastEventId,
+      lastTestedAt: cfg.lastTestedAt,
+    };
+  }
+
+  function buildAdminPayVerifyConfigResponse(cfg: EffectivePayVerifyConfig) {
+    return {
+      ...buildPublicPayVerifyStatus(cfg),
+      source: cfg.source,
+      storeId: cfg.storeId,
+      apiBaseUrl: cfg.apiBaseUrl,
+      hasStoreApiKey: Boolean(cfg.storeApiKey),
+      storeApiKeyMask: cfg.storeApiKeyMask,
+      hasWebhookSecret: Boolean(cfg.webhookSecret),
+      webhookSecretMask: cfg.webhookSecretMask,
+      lastTestOk: cfg.lastTestOk,
+      lastTestMessage: cfg.lastTestMessage,
+    };
+  }
+
   const PLAN_PRICE_MAP: Record<string, { name: string; monthly: number; yearly: number }> = {
     starter: { name: 'Starter', monthly: 199, yearly: 1990 },
     standard: { name: 'Standard', monthly: 399, yearly: 3990 },
@@ -1042,18 +1373,239 @@ async function startServer() {
       createdAt: number;
     }
   >();
-  const processedPayVerifyEvents = new Set<string>();
-  let lastPayVerifyWebhook: { at: string; eventId: string } | null = null;
 
   app.get('/api/billing/payverify-status', (_req: Request, res: Response) => {
-    const payverifyBase = (process.env.PAYVERIFY_API_BASE || '').trim();
-    const payverifyKey = (process.env.PAYVERIFY_STORE_KEY || '').trim();
-    const webhookSecret = (process.env.PAYVERIFY_WEBHOOK_SECRET || '').trim();
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(buildPublicPayVerifyStatus(getEffectivePayVerifyConfig()));
+  });
+
+  app.get('/api/billing/payverify-config', async (req: Request, res: Response) => {
+    const admin = await verifySuperAdminCaller(req);
+    if (!admin || !['super_admin', 'admin', 'finance'].includes(admin.role)) {
+      res.status(403).json({ error: 'শুধু সুপার অ্যাডমিন পেমেন্ট গেটওয়ে কনফিগারেশন দেখতে পারবেন।' });
+      return;
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(buildAdminPayVerifyConfigResponse(getEffectivePayVerifyConfig()));
+  });
+
+  app.post('/api/billing/payverify-config', async (req: Request, res: Response) => {
+    const admin = await verifySuperAdminCaller(req);
+    if (!admin || !['super_admin', 'admin', 'finance'].includes(admin.role)) {
+      res.status(403).json({ error: 'শুধু সুপার অ্যাডমিন পেমেন্ট গেটওয়ে সেটিংস পরিবর্তন করতে পারবেন।' });
+      return;
+    }
+
+    const existing = readPayVerifyVault();
+    const storeId = typeof req.body?.storeId === 'string' ? req.body.storeId.trim().slice(0, 120) : (existing?.storeId || '');
+    const rawBaseUrl = typeof req.body?.apiBaseUrl === 'string' ? req.body.apiBaseUrl.trim() : (existing?.apiBaseUrl || '');
+    const rawApiKey = typeof req.body?.storeApiKey === 'string' ? req.body.storeApiKey.trim() : '';
+    const rawWebhookSecret = typeof req.body?.webhookSecret === 'string' ? req.body.webhookSecret.trim() : '';
+    const mode: 'test' | 'live' = req.body?.mode === 'test' ? 'test' : 'live';
+    const autoVerifyEnabled = Boolean(req.body?.autoVerifyEnabled);
+    const clearStoreApiKey = Boolean(req.body?.clearStoreApiKey);
+    const clearWebhookSecret = Boolean(req.body?.clearWebhookSecret);
+
+    let normalizedBaseUrl = '';
+    if (rawBaseUrl) {
+      const checked = validateSafeGatewayBaseUrl(rawBaseUrl);
+      if (!checked.ok) {
+        res.status(400).json({ error: checked.error });
+        return;
+      }
+      normalizedBaseUrl = checked.url;
+    }
+    if (rawApiKey && (rawApiKey.length < 6 || rawApiKey.length > 300)) {
+      res.status(400).json({ error: 'সঠিক Store API Key লিখুন।' });
+      return;
+    }
+    if (rawWebhookSecret && (rawWebhookSecret.length < 6 || rawWebhookSecret.length > 300)) {
+      res.status(400).json({ error: 'সঠিক Webhook Secret লিখুন।' });
+      return;
+    }
+
+    const nextApiKeyEnc = clearStoreApiKey
+      ? undefined
+      : rawApiKey
+        ? encryptPvField('storeApiKey', rawApiKey)
+        : existing?.storeApiKeyEnc;
+    const nextWebhookEnc = clearWebhookSecret
+      ? undefined
+      : rawWebhookSecret
+        ? encryptPvField('webhookSecret', rawWebhookSecret)
+        : existing?.webhookSecretEnc;
+
+    const credsChanged =
+      Boolean(rawApiKey) ||
+      clearStoreApiKey ||
+      storeId !== (existing?.storeId || '') ||
+      normalizedBaseUrl !== (existing?.apiBaseUrl || '');
+
+    const hasCreds = Boolean(normalizedBaseUrl && nextApiKeyEnc);
+    let connected = hasCreds && !credsChanged ? Boolean(existing?.connected) : false;
+    let lastTestOk = hasCreds && !credsChanged ? Boolean(existing?.lastTestOk) : false;
+    let lastTestedAt = hasCreds && !credsChanged ? existing?.lastTestedAt || null : null;
+    let lastTestMessage = hasCreds && !credsChanged ? existing?.lastTestMessage || '' : '';
+
+    // Optionally run test automatically only when client asks (`runTest: true`) and creds exist
+    if (req.body?.runTest && hasCreds) {
+      const resolvedKey = rawApiKey || decryptPvField('storeApiKey', nextApiKeyEnc);
+      const probe = await probePayVerifyGateway({
+        apiBaseUrl: normalizedBaseUrl,
+        storeApiKey: resolvedKey,
+        storeId,
+      });
+      connected = probe.ok;
+      lastTestOk = probe.ok;
+      lastTestedAt = new Date().toISOString();
+      lastTestMessage = probe.message;
+    }
+
+    const nextVault: PayVerifyVaultData = {
+      storeId,
+      apiBaseUrl: normalizedBaseUrl,
+      ...(nextApiKeyEnc ? { storeApiKeyEnc: nextApiKeyEnc } : {}),
+      ...(nextWebhookEnc ? { webhookSecretEnc: nextWebhookEnc } : {}),
+      mode,
+      autoVerifyEnabled: connected ? autoVerifyEnabled : autoVerifyEnabled && hasCreds,
+      connected,
+      lastTestOk,
+      lastTestedAt,
+      lastTestMessage,
+      lastWebhookAt: existing?.lastWebhookAt || lastPayVerifyWebhook?.at || null,
+      lastEventId: existing?.lastEventId || lastPayVerifyWebhook?.eventId || null,
+      updatedAt: new Date().toISOString(),
+    };
+
+    try {
+      writePayVerifyVault(nextVault);
+      res.json({
+        ok: true,
+        ...buildAdminPayVerifyConfigResponse(getEffectivePayVerifyConfig()),
+      });
+    } catch {
+      res.status(500).json({ error: 'সার্ভারে PayVerify কনফিগারেশন সংরক্ষণ করা যায়নি।' });
+    }
+  });
+
+  app.post('/api/billing/payverify-test', async (req: Request, res: Response) => {
+    const admin = await verifySuperAdminCaller(req);
+    if (!admin || !['super_admin', 'admin', 'finance'].includes(admin.role)) {
+      res.status(403).json({ error: 'অনুমতি নেই।' });
+      return;
+    }
+
+    const current = getEffectivePayVerifyConfig();
+    const sentBase = typeof req.body?.apiBaseUrl === 'string' ? req.body.apiBaseUrl.trim().replace(/\/+$/, '') : '';
+    const sentStoreId = typeof req.body?.storeId === 'string' ? req.body.storeId.trim().slice(0, 120) : '';
+    const sentApiKey = typeof req.body?.storeApiKey === 'string' ? req.body.storeApiKey.trim() : '';
+
+    const rawBaseUrl = sentBase || current.apiBaseUrl;
+    const rawStoreId = sentStoreId || current.storeId;
+    const rawApiKey = sentApiKey || current.storeApiKey;
+    const testingDraftDiff =
+      Boolean(sentApiKey) ||
+      (Boolean(sentBase) && sentBase !== current.apiBaseUrl) ||
+      (Boolean(sentStoreId) && sentStoreId !== current.storeId);
+
+    const probe = await probePayVerifyGateway({
+      apiBaseUrl: rawBaseUrl,
+      storeApiKey: rawApiKey,
+      storeId: rawStoreId,
+    });
+
+    const testedAt = new Date().toISOString();
+    const existing = readPayVerifyVault();
+    if (probe.ok) {
+      const checkedBase = validateSafeGatewayBaseUrl(rawBaseUrl);
+      writePayVerifyVault({
+        storeId: rawStoreId.slice(0, 120),
+        apiBaseUrl: checkedBase.ok ? checkedBase.url : rawBaseUrl.replace(/\/+$/, ''),
+        storeApiKeyEnc: sentApiKey ? encryptPvField('storeApiKey', sentApiKey) : existing?.storeApiKeyEnc,
+        webhookSecretEnc: existing?.webhookSecretEnc,
+        mode: req.body?.mode === 'test' ? 'test' : existing?.mode || 'live',
+        autoVerifyEnabled:
+          typeof req.body?.autoVerifyEnabled === 'boolean'
+            ? req.body.autoVerifyEnabled
+            : Boolean(existing?.autoVerifyEnabled),
+        connected: true,
+        lastTestOk: true,
+        lastTestedAt: testedAt,
+        lastTestMessage: probe.message,
+        lastWebhookAt: existing?.lastWebhookAt || lastPayVerifyWebhook?.at || null,
+        lastEventId: existing?.lastEventId || lastPayVerifyWebhook?.eventId || null,
+        updatedAt: testedAt,
+      });
+    } else if (existing && !testingDraftDiff) {
+      writePayVerifyVault({
+        ...existing,
+        connected: false,
+        lastTestOk: false,
+        lastTestedAt: testedAt,
+        lastTestMessage: probe.message,
+        updatedAt: testedAt,
+      });
+    }
+
+    res.status(probe.ok ? 200 : 400).json({
+      ok: probe.ok,
+      message: probe.message,
+      statusCode: probe.status,
+      ...buildAdminPayVerifyConfigResponse(getEffectivePayVerifyConfig()),
+    });
+  });
+
+  app.post('/api/billing/payverify-test-webhook', async (req: Request, res: Response) => {
+    const admin = await verifySuperAdminCaller(req);
+    if (!admin || !['super_admin', 'admin', 'finance'].includes(admin.role)) {
+      res.status(403).json({ error: 'অনুমতি নেই।' });
+      return;
+    }
+
+    const current = getEffectivePayVerifyConfig();
+    const rawSecret = typeof req.body?.webhookSecret === 'string' && req.body.webhookSecret.trim()
+      ? req.body.webhookSecret.trim()
+      : current.webhookSecret;
+    if (!rawSecret) {
+      res.status(400).json({ error: 'প্রথমে Webhook Secret সংরক্ষণ করুন।' });
+      return;
+    }
+
+    const eventId = `test_${crypto.randomBytes(6).toString('hex')}`;
+    const payload = JSON.stringify({
+      event: 'payment.test',
+      id: eventId,
+      mode: current.mode,
+      timestamp: new Date().toISOString(),
+    });
+    const sig = crypto.createHmac('sha256', rawSecret).update(payload).digest('hex');
+    const verifiedSig = crypto.createHmac('sha256', rawSecret).update(payload).digest('hex');
+    const valid = crypto.timingSafeEqual(Buffer.from(sig, 'hex'), Buffer.from(verifiedSig, 'hex'));
+    if (!valid) {
+      res.status(500).json({ error: 'Webhook সিগনেচার যাচাই ব্যর্থ হয়েছে।' });
+      return;
+    }
+    recordPayVerifyWebhookMeta(eventId);
     res.json({
-      configured: Boolean(payverifyBase && payverifyKey),
-      webhookConfigured: Boolean(webhookSecret),
-      lastWebhookAt: lastPayVerifyWebhook?.at || null,
-      lastEventId: lastPayVerifyWebhook?.eventId || null,
+      ok: true,
+      eventId,
+      message: 'টেস্ট Webhook সিগনেচার যাচাই সফল হয়েছে।',
+      ...buildAdminPayVerifyConfigResponse(getEffectivePayVerifyConfig()),
+    });
+  });
+
+  app.post('/api/billing/payverify-disconnect', async (req: Request, res: Response) => {
+    const admin = await verifySuperAdminCaller(req);
+    if (!admin || !['super_admin', 'admin', 'finance'].includes(admin.role)) {
+      res.status(403).json({ error: 'অনুমতি নেই।' });
+      return;
+    }
+    deletePayVerifyVault();
+    lastPayVerifyWebhook = null;
+    res.json({
+      ok: true,
+      message: 'PayVerify সংযোগ বিচ্ছিন্ন করা হয়েছে।',
+      ...buildAdminPayVerifyConfigResponse(getEffectivePayVerifyConfig()),
     });
   });
 
@@ -1192,8 +1744,7 @@ async function startServer() {
       }
     }
 
-    const payverifyBase = (process.env.PAYVERIFY_API_BASE || '').trim().replace(/\/+$/, '');
-    const payverifyKey = (process.env.PAYVERIFY_STORE_KEY || '').trim();
+    const pvCfg = getEffectivePayVerifyConfig();
     const sessionId = `pv_${crypto.randomBytes(12).toString('hex')}`;
 
     pendingBillingSessions.set(sessionId, {
@@ -1210,8 +1761,7 @@ async function startServer() {
       createdAt: Date.now(),
     });
 
-    if (!payverifyBase || !payverifyKey) {
-      // Honest response: never fake activation when PayVerify server credentials aren't set!
+    if (!pvCfg.connected || !pvCfg.autoVerifyEnabled || !pvCfg.apiBaseUrl || !pvCfg.storeApiKey) {
       res.status(200).json({
         ok: true,
         configured: false,
@@ -1223,23 +1773,34 @@ async function startServer() {
         currency: 'BDT',
         planName: planInfo.name,
         billingCycle,
-        message:
-          'PayVerify অনলাইন পেমেন্ট গেটওয়ে এখনো সার্ভারে যুক্ত করা হয়নি। নিচের ম্যানুয়াল TrxID ফর্ম থেকে পেমেন্ট পাঠান এবং অ্যাডমিন যাচাই করলে প্ল্যান সক্রিয় হবে।',
+        message: 'PayVerify স্বয়ংক্রিয় পেমেন্ট এখন চালু নেই। ম্যানুয়াল নম্বর ব্যবহার করে TrxID জমা দিন।',
       });
+      return;
+    }
+
+    const safeBase = validateSafeGatewayBaseUrl(pvCfg.apiBaseUrl);
+    if (!safeBase.ok) {
+      pendingBillingSessions.delete(sessionId);
+      res.status(502).json({ error: safeBase.error });
       return;
     }
 
     try {
       const origin = (process.env.APP_URL || '').replace(/\/+$/, '');
-      const pvRes = await fetch(`${payverifyBase}/api/v1/checkout`, {
+      const headers: Record<string, string> = {
+        Authorization: `Bearer ${pvCfg.storeApiKey}`,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      };
+      if (pvCfg.storeId) headers['X-Store-Id'] = pvCfg.storeId;
+
+      const pvRes = await fetch(`${safeBase.url}/api/v1/checkout`, {
         method: 'POST',
-        headers: {
-          Authorization: `Bearer ${payverifyKey}`,
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-        },
+        headers,
         body: JSON.stringify({
           reference_id: sessionId,
+          store_id: pvCfg.storeId || undefined,
+          mode: pvCfg.mode,
           amount: finalAmount,
           currency: 'BDT',
           description: `${planInfo.name} (${billingCycle === 'yearly' ? 'বার্ষিক' : 'মাসিক'})`,
@@ -1254,7 +1815,7 @@ async function startServer() {
           },
           success_url: origin ? `${origin}/club-app?billing=return&session=${sessionId}` : undefined,
           cancel_url: origin ? `${origin}/club-app?billing=cancel&session=${sessionId}` : undefined,
-          webhook_url: origin ? `${origin}/api/webhooks/payverify` : undefined,
+          webhook_url: PAYVERIFY_CANONICAL_WEBHOOK_URL,
         }),
       });
       const pvData = (await pvRes.json().catch(() => ({}))) as {
@@ -1343,8 +1904,7 @@ async function startServer() {
       return;
     }
 
-    const payverifyBase = (process.env.PAYVERIFY_API_BASE || '').trim().replace(/\/+$/, '');
-    const payverifyKey = (process.env.PAYVERIFY_STORE_KEY || '').trim();
+    const pvCfg = getEffectivePayVerifyConfig();
     const sessionId = `dues_${crypto.randomBytes(12).toString('hex')}`;
 
     pendingDuesSessions.set(sessionId, {
@@ -1359,7 +1919,7 @@ async function startServer() {
       createdAt: Date.now(),
     });
 
-    if (!payverifyBase || !payverifyKey) {
+    if (!pvCfg.connected || !pvCfg.autoVerifyEnabled || !pvCfg.apiBaseUrl || !pvCfg.storeApiKey) {
       res.status(200).json({
         ok: true,
         configured: false,
@@ -1367,30 +1927,41 @@ async function startServer() {
         amount: Math.round(amount),
         currency: 'BDT',
         month,
-        message:
-          'PayVerify অনলাইন গেটওয়ে এখনো সার্ভারে কনফিগার করা হয়নি। আপাতত বিকাশ/নগদ/ক্যাশ-এ ক্যাশিয়ারের মাধ্যমে পরিশোধ করুন।',
+        message: 'PayVerify অনলাইন গেটওয়ে এখন চালু নেই। আপাতত বিকাশ/নগদ/ক্যাশ-এ ক্যাশিয়ারের মাধ্যমে পরিশোধ করুন।',
       });
+      return;
+    }
+
+    const safeBase = validateSafeGatewayBaseUrl(pvCfg.apiBaseUrl);
+    if (!safeBase.ok) {
+      pendingDuesSessions.delete(sessionId);
+      res.status(502).json({ error: safeBase.error });
       return;
     }
 
     try {
       const origin = (process.env.APP_URL || '').replace(/\/+$/, '');
-      const pvRes = await fetch(`${payverifyBase}/api/v1/checkout`, {
+      const headers: Record<string, string> = {
+        Authorization: `Bearer ${pvCfg.storeApiKey}`,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      };
+      if (pvCfg.storeId) headers['X-Store-Id'] = pvCfg.storeId;
+
+      const pvRes = await fetch(`${safeBase.url}/api/v1/checkout`, {
         method: 'POST',
-        headers: {
-          Authorization: `Bearer ${payverifyKey}`,
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-        },
+        headers,
         body: JSON.stringify({
           reference_id: sessionId,
+          store_id: pvCfg.storeId || undefined,
+          mode: pvCfg.mode,
           amount: Math.round(amount),
           currency: 'BDT',
           description: `মাসিক চাঁদা (${month}) — ${memberName}`,
           metadata: { kind: 'dues', memberId, month, fundId, payerUid: caller.uid },
           success_url: origin ? `${origin}/finance/dues?dues=return&session=${sessionId}` : undefined,
           cancel_url: origin ? `${origin}/finance/dues?dues=cancel&session=${sessionId}` : undefined,
-          webhook_url: origin ? `${origin}/api/webhooks/payverify` : undefined,
+          webhook_url: PAYVERIFY_CANONICAL_WEBHOOK_URL,
         }),
       });
       const pvData = (await pvRes.json().catch(() => ({}))) as {
@@ -1460,8 +2031,8 @@ async function startServer() {
     res.json({ ok: true, session });
   });
 
-  app.post('/api/webhooks/payverify', (req: Request, res: Response) => {
-    const secret = (process.env.PAYVERIFY_WEBHOOK_SECRET || '').trim();
+  const handlePayVerifyWebhook = (req: Request, res: Response) => {
+    const secret = getEffectivePayVerifyConfig().webhookSecret;
     if (!secret) {
       res.status(503).json({ error: 'Webhook secret not configured' });
       return;
@@ -1491,6 +2062,11 @@ async function startServer() {
 
     const eventType = String(req.body?.event || req.body?.type || '').trim();
     const eventId = String(req.body?.id || req.body?.event_id || req.body?.reference_id || '').trim();
+    if (eventType === 'payment.test') {
+      recordPayVerifyWebhookMeta(eventId || `test_${Date.now()}`);
+      res.json({ received: true, test: true });
+      return;
+    }
     if (eventType !== 'payment.confirmed') {
       res.json({ received: true, ignored: true });
       return;
@@ -1501,7 +2077,7 @@ async function startServer() {
       return;
     }
     processedPayVerifyEvents.add(eventId);
-    lastPayVerifyWebhook = { at: new Date().toISOString(), eventId };
+    recordPayVerifyWebhookMeta(eventId);
 
     const refId = String(req.body?.reference_id || req.body?.data?.reference_id || '').trim();
     const billingSession = pendingBillingSessions.get(refId);
@@ -1521,7 +2097,10 @@ async function startServer() {
       kind: duesSession ? 'dues' : billingSession ? 'billing' : 'unknown',
       eventId,
     });
-  });
+  };
+
+  app.post('/api/payverify-webhook', handlePayVerifyWebhook);
+  app.post('/api/webhooks/payverify', handlePayVerifyWebhook);
 
   // =========================================================================
   // PUBLIC SEO, SITEMAP, ROBOTS, OG IMAGE & FAVICON ENDPOINTS

@@ -239,9 +239,6 @@ export function AdminRefusalScreen({
   loginTo?: string;
   onLogout?: () => void;
 }) {
-  const masked = email ? maskEmail(email) : '';
-  const displayName = (name || '').trim() || masked || 'ব্যবহারকারী';
-  const roleText = (roleLabel || '').trim();
   const returnHref = backTo || (signedIn ? '/home' : '/');
 
   return (
@@ -263,17 +260,6 @@ export function AdminRefusalScreen({
         <h1 className="mt-5 text-xl font-bold tracking-tight text-white">
           {signedIn ? 'এই অ্যাকাউন্টটি সুপার অ্যাডমিন নয়' : 'সুপার অ্যাডমিন লগইন প্রয়োজন'}
         </h1>
-        <p className="mt-2 text-sm leading-relaxed text-slate-300/90">
-          {signedIn
-            ? `আপনি এখন ${displayName}${roleText ? ` (${roleText})` : ''} হিসেবে লগইন আছেন। এই অ্যাকাউন্টটি সুপার অ্যাডমিন নয়।`
-            : 'এগিয়ে যেতে অনুমোদিত সুপার অ্যাডমিন অ্যাকাউন্ট দিয়ে লগইন করুন।'}
-        </p>
-
-        {signedIn && masked && (
-          <p className="mt-3 truncate rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-xs font-medium text-slate-200/85">
-            {masked}
-          </p>
-        )}
 
         <div className="mt-6 flex flex-col gap-2.5">
           <Link

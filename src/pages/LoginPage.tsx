@@ -13,7 +13,6 @@ import {
   IconInputField,
   PasswordField,
 } from '../components/AuthDesktopShell';
-import { ActiveSessionSwitchBanner } from '../components/ActiveSessionSwitchBanner';
 import { BrandMark } from '../components/BrandMark';
 import { PendingGoogleLinkPrompt } from '../components/PendingGoogleLinkPrompt';
 import { isCleanLogoutActive, useAuth } from '../context/AuthContext';
@@ -23,7 +22,6 @@ import { getAuthErrorMessage, getFacebookAuthErrorMessage } from '../lib/errors'
 import { db } from '../lib/firebase';
 import { isValidBdMobile, normalizeMobile } from '../lib/members';
 import { deriveClubMonogram } from '../lib/clubBranding';
-import { getSavedAccounts } from '../lib/tabSession';
 
 export function LoginPage() {
   const { slug } = useParams<{ slug?: string }>();
@@ -66,7 +64,6 @@ export function LoginPage() {
   const prefillEmail = (searchParams.get('email') || '').trim();
   const [identifier, setIdentifier] = useState(prefillEmail);
   const [password, setPassword] = useState('');
-  const savedAccounts = getSavedAccounts();
   const [fieldErrors, setFieldErrors] = useState<{ identifier?: string; password?: string }>({});
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -198,53 +195,6 @@ export function LoginPage() {
           activeTab="login"
           basePrefix={basePrefix}
           querySuffix={tabQuerySuffix}
-        />
-
-        {savedAccounts.length > 0 && (
-          <div className="mb-4 rounded-2xl border border-[#065F46]/12 bg-emerald-50/50 p-3 text-left dark:border-emerald-900/40 dark:bg-emerald-950/30">
-            <p className="text-[11px] font-bold text-[#065F46] dark:text-emerald-300">
-              সাম্প্রতিক অ্যাকাউন্ট
-            </p>
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {savedAccounts.map((acc) => (
-                <button
-                  key={acc.uid}
-                  type="button"
-                  onClick={() => {
-                    if (acc.email) setIdentifier(acc.email);
-                    setError(null);
-                  }}
-                  className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border px-2.5 text-[11px] font-semibold transition ${
-                    identifier.trim().toLowerCase() === acc.email
-                      ? 'border-[#059669] bg-[#059669] text-white'
-                      : 'border-[#065F46]/15 bg-white text-[#10231C] hover:bg-emerald-50'
-                  }`}
-                >
-                  <span>{acc.name}</span>
-                  {acc.roleLabel && (
-                    <span
-                      className={`text-[10px] ${
-                        identifier.trim().toLowerCase() === acc.email
-                          ? 'text-emerald-100'
-                          : 'text-[#47635A]'
-                      }`}
-                    >
-                      ({acc.roleLabel})
-                    </span>
-                  )}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
-        <ActiveSessionSwitchBanner
-          variant="member"
-          onSwitchedOut={() => {
-            setError(null);
-            setLoginSuccess(false);
-            setFieldErrors({});
-          }}
         />
 
         {noticeMessage && (

@@ -38,6 +38,7 @@ import {
   getPlanNameBn,
   toBanglaDigits,
 } from '../../lib/format';
+import { resolveActivePaymentMode } from '../../lib/paymentMethodRule';
 import {
   getEffectiveClubStatus,
   type ClubRecord,
@@ -60,10 +61,15 @@ interface Props {
   clubs: ClubRecord[];
   plans: SubscriptionPlan[];
   paymentMethods?: PlatformPaymentMethod[];
+  payverifyConnected?: boolean;
+  payverifyAutoVerify?: boolean;
+  payverifyMode?: 'test' | 'live';
+  payverifyLastWebhookAt?: string | null;
   sellModeEnabled: boolean;
   adminUid: string;
   adminEmail: string;
   onOpenSettings: () => void;
+  onOpenManualSettings?: () => void;
   onLogAudit: (
     action: string,
     targetType: 'payment' | 'club',
@@ -133,10 +139,15 @@ export function AdminPaymentsSection({
   clubs,
   plans,
   paymentMethods,
+  payverifyConnected,
+  payverifyAutoVerify,
+  payverifyMode,
+  payverifyLastWebhookAt,
   sellModeEnabled,
   adminUid,
   adminEmail,
   onOpenSettings,
+  onOpenManualSettings,
   onLogAudit,
   onRefresh,
   onToast,
@@ -179,15 +190,15 @@ export function AdminPaymentsSection({
   const loadPayVerifyStatus = useCallback(async () => {
     setPvLoading(true);
     try {
-      const res = await fetch('/api/billing/payverify-status');
+      const res = await fetch('/api/billing/payverify-status', { cache: 'no-store' });
       if (res.ok) {
         const data = (await res.json()) as PayVerifyGatewayStatus;
         setPvStatus(data);
       } else {
-        setPvStatus({ configured: false, webhookConfigured: false, lastWebhookAt: null, lastEventId: null });
+        setPvStatus(null);
       }
     } catch {
-      setPvStatus({ configured: false, webhookConfigured: false, lastWebhookAt: null, lastEventId: null });
+      setPvStatus(null);
     } finally {
       setPvLoading(false);
     }
@@ -197,9 +208,19 @@ export function AdminPaymentsSection({
     void loadPayVerifyStatus();
   }, [loadPayVerifyStatus]);
 
-  const configuredMethods = (paymentMethods || []).filter(
-    (m) => m.enabled && m.number.trim().length > 0,
+  const activePaymentState = useMemo(
+    () =>
+      resolveActivePaymentMode({
+        gatewayStatus: pvStatus,
+        platformSettings: {
+          paymentMethods,
+          payverifyConnected,
+          payverifyAutoVerify,
+        },
+      }),
+    [pvStatus, paymentMethods, payverifyConnected, payverifyAutoVerify],
   );
+  const configuredMethods = activePaymentState.manualMethods;
 
   const summary = useMemo(() => {
     const todayIso = getLocalTodayIso();
@@ -613,6 +634,26 @@ export function AdminPaymentsSection({
         </div>
       )}
 
+      {/* Active Buyer Checkout Method Rule Badge */}
+      <div className={`${ADMIN_CARD_CLS} flex flex-wrap items-center justify-between gap-2 px-4 py-3`}>
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="font-semibold text-[#47635A] dark:text-slate-400">
+            বর্তমানে সক্রিয় পেমেন্ট মাধ্যম:
+          </span>
+          <span className={`rounded-md px-2.5 py-1 text-xs font-bold ${activePaymentState.badgeCls}`}>
+            {activePaymentState.label}
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={onOpenSettings}
+          className="inline-flex items-center gap-1 text-xs font-bold text-[#059669] hover:underline dark:text-emerald-300"
+        >
+          <Settings className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>সেটিংসে যান</span>
+        </button>
+      </div>
+
       {/* Real Revenue Summary Strip (No fake zero cards) */}
       {payments.length > 0 || sellModeEnabled ? (
         <section className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
@@ -680,7 +721,7 @@ export function AdminPaymentsSection({
             <h3 className="text-sm font-bold text-[#072B22] dark:text-white">গ্রহণের নম্বর ও মাধ্যম</h3>
             <button
               type="button"
-              onClick={onOpenSettings}
+              onClick={onOpenManualSettings || onOpenSettings}
               className="inline-flex items-center gap-1 text-xs font-bold text-[#059669] hover:underline dark:text-emerald-300"
             >
               <Settings className="h-3.5 w-3.5" aria-hidden="true" />
@@ -712,34 +753,49 @@ export function AdminPaymentsSection({
         </div>
 
         <div className={`${ADMIN_CARD_CLS} space-y-3 p-4`}>
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              {pvStatus?.configured ? (
+              {activePaymentState.payverifyConnected ? (
                 <Wifi className="h-4 w-4 text-[#059669] dark:text-emerald-400" />
               ) : (
                 <WifiOff className="h-4 w-4 text-amber-600 dark:text-amber-300" />
               )}
-              <h3 className="text-sm font-bold text-[#072B22] dark:text-white">PayVerify গেটওয়ে অবস্থা</h3>
+              <h3 className="text-sm font-bold text-[#072B22] dark:text-white">
+                PayVerify (অটো গেটওয়ে)
+              </h3>
             </div>
-            <button
-              type="button"
-              disabled={pvLoading}
-              onClick={() => void loadPayVerifyStatus()}
-              className="inline-flex items-center gap-1 rounded-lg border border-[#10231C]/12 px-2.5 py-1 text-[11px] font-bold text-[#47635A] hover:text-[#10231C] dark:border-white/12 dark:text-slate-300"
-            >
-              <RefreshCw className={`h-3 w-3 ${pvLoading ? 'animate-spin' : ''}`} />
-              <span>পরীক্ষা</span>
-            </button>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={onOpenSettings}
+                className="inline-flex items-center gap-1 rounded-lg border border-[#059669]/30 bg-emerald-50/70 px-2.5 py-1 text-[11px] font-bold text-[#065F46] hover:bg-emerald-100/70 dark:border-emerald-400/30 dark:bg-emerald-500/15 dark:text-emerald-300"
+              >
+                <Settings className="h-3 w-3" />
+                <span>সেটিংসে যান</span>
+              </button>
+              <button
+                type="button"
+                disabled={pvLoading}
+                onClick={() => void loadPayVerifyStatus()}
+                className="inline-flex items-center gap-1 rounded-lg border border-[#10231C]/12 px-2.5 py-1 text-[11px] font-bold text-[#47635A] hover:text-[#10231C] dark:border-white/12 dark:text-slate-300"
+              >
+                <RefreshCw className={`h-3 w-3 ${pvLoading ? 'animate-spin' : ''}`} />
+                <span>সংযোগ পরীক্ষা</span>
+              </button>
+            </div>
           </div>
           <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
             <div className="rounded-xl border border-[#10231C]/10 bg-[#F6FAF8] px-3 py-2 dark:border-white/10 dark:bg-white/[0.03]">
-              <p className="text-[11px] text-[#47635A] dark:text-slate-400">API সংযোগ</p>
+              <p className="text-[11px] text-[#47635A] dark:text-slate-400">API সংযোগ ও অটো-যাচাই</p>
               <p
                 className={`mt-0.5 font-bold ${
-                  pvStatus?.configured ? 'text-[#065F46] dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'
+                  activePaymentState.payverifyConnected ? 'text-[#065F46] dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'
                 }`}
               >
-                {pvLoading ? 'যাচাই চলছে…' : pvStatus?.configured ? 'সংযুক্ত' : 'সংযুক্ত নয়'}
+                {pvLoading ? 'যাচাই চলছে…' : activePaymentState.payverifyConnected ? 'সংযুক্ত' : 'সংযুক্ত নয়'}
+                {' · '}
+                {activePaymentState.payverifyAutoVerify ? 'অটো চালু' : 'অটো বন্ধ'}
+                {payverifyMode ? ` (${payverifyMode === 'test' ? 'Test' : 'Live'})` : ''}
               </p>
             </div>
             <div className="rounded-xl border border-[#10231C]/10 bg-[#F6FAF8] px-3 py-2 dark:border-white/10 dark:bg-white/[0.03]">
@@ -747,12 +803,14 @@ export function AdminPaymentsSection({
               <p className="mt-0.5 font-bold text-[#10231C] dark:text-slate-200">
                 {pvStatus?.webhookConfigured ? 'সুরক্ষিত' : 'সেট করা নেই'}
               </p>
-              {(pvStatus?.lastWebhookAt || summary.latestWebhookPaymentAt) && (
+              {(pvStatus?.lastWebhookAt || payverifyLastWebhookAt || summary.latestWebhookPaymentAt) && (
                 <p className="mt-0.5 text-[10px] text-[#47635A] dark:text-slate-400">
                   সর্বশেষ:{' '}
                   {pvStatus?.lastWebhookAt
                     ? formatDateTimeUnified(new Date(pvStatus.lastWebhookAt), 'bn')
-                    : summary.latestWebhookPaymentAt}
+                    : payverifyLastWebhookAt
+                      ? formatDateTimeUnified(new Date(payverifyLastWebhookAt), 'bn')
+                      : summary.latestWebhookPaymentAt}
                 </p>
               )}
             </div>

@@ -7,6 +7,7 @@ import {
   EyeOff,
   FileText,
   Headphones,
+  Plug,
   RotateCcw,
   Sliders,
   Upload,
@@ -29,8 +30,9 @@ import {
   AdminStickySaveBar,
   AdminToggleSwitch,
 } from './AdminUI';
+import { PayVerifyGatewayCard } from './PayVerifyGatewayCard';
 
-export type SettingsSectionId = 'switches' | 'payments' | 'support' | 'identity' | 'counters' | 'legal';
+export type SettingsSectionId = 'switches' | 'payments' | 'gateway' | 'support' | 'identity' | 'counters' | 'legal';
 
 interface SwitchPendingChange {
   key: 'sellModeEnabled' | 'demoEnabled' | 'facebookLoginEnabled' | 'maintenanceMode' | 'newClubsEnabled';
@@ -366,6 +368,7 @@ export function AdminSettingsTab({
   const sections: Array<{ id: SettingsSectionId; label: string; icon: typeof Sliders }> = [
     { id: 'switches', label: 'মূল সুইচ', icon: Sliders },
     { id: 'payments', label: 'পেমেন্ট মাধ্যম', icon: CreditCard },
+    { id: 'gateway', label: 'পেমেন্ট গেটওয়ে', icon: Plug },
     { id: 'support', label: 'সাপোর্ট ও লিংক', icon: Headphones },
     { id: 'identity', label: 'পরিচিতি ও লোগো', icon: Building2 },
     { id: 'counters', label: 'কাউন্টার', icon: CheckCircle2 },
@@ -460,28 +463,30 @@ export function AdminSettingsTab({
           })}
         </div>
 
-        <div className="flex shrink-0 items-center gap-2 text-xs">
-          {isDirty ? (
-            <>
-              <span className="font-semibold text-amber-700 dark:text-amber-300">
-                অসংরক্ষিত পরিবর্তন আছে
+        {section !== 'gateway' && (
+          <div className="flex shrink-0 items-center gap-2 text-xs">
+            {isDirty ? (
+              <>
+                <span className="font-semibold text-amber-700 dark:text-amber-300">
+                  অসংরক্ষিত পরিবর্তন আছে
+                </span>
+                <button
+                  type="button"
+                  onClick={handleDiscard}
+                  className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-[#10231C]/12 bg-white px-2.5 font-semibold text-[#47635A] hover:bg-slate-50 dark:border-white/12 dark:bg-white/[0.06] dark:text-slate-200"
+                >
+                  <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                  পূর্বাবস্থায়
+                </button>
+              </>
+            ) : lastSavedAt ? (
+              <span className="inline-flex items-center gap-1 font-semibold text-[#059669] dark:text-emerald-300">
+                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                সংরক্ষিত ({lastSavedAt})
               </span>
-              <button
-                type="button"
-                onClick={handleDiscard}
-                className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-[#10231C]/12 bg-white px-2.5 font-semibold text-[#47635A] hover:bg-slate-50 dark:border-white/12 dark:bg-white/[0.06] dark:text-slate-200"
-              >
-                <RotateCcw className="h-3 w-3" aria-hidden="true" />
-                পূর্বাবস্থায়
-              </button>
-            </>
-          ) : lastSavedAt ? (
-            <span className="inline-flex items-center gap-1 font-semibold text-[#059669] dark:text-emerald-300">
-              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-              সংরক্ষিত ({lastSavedAt})
-            </span>
-          ) : null}
-        </div>
+            ) : null}
+          </div>
+        )}
       </div>
 
       {/* 1. Master Switches */}
@@ -681,6 +686,16 @@ export function AdminSettingsTab({
             );
           })}
         </div>
+      )}
+
+      {/* 2b. Dedicated Payment Gateway Tab (PayVerify) */}
+      {section === 'gateway' && (
+        <PayVerifyGatewayCard
+          platformSettings={platformSettings}
+          adminUid={adminUid}
+          onWriteAudit={onWriteAudit}
+          onToast={onToast}
+        />
       )}
 
       {/* 3. Support & Social Links */}
@@ -921,8 +936,8 @@ export function AdminSettingsTab({
         </div>
       )}
 
-      {/* Sticky Save Bar (shown whenever editable sections are active and dirty, or on save-eligible sections) */}
-      {(isDirty || section !== 'switches') && (
+      {/* Sticky Save Bar (hidden on gateway tab which has its own save action) */}
+      {section !== 'gateway' && (isDirty || section !== 'switches') && (
         <AdminStickySaveBar
           label={isDirty ? 'অসংরক্ষিত পরিবর্তন সংরক্ষণে প্রস্তুত' : 'সব পরিবর্তন সংরক্ষিত আছে'}
           busy={saving}

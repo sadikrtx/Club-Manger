@@ -465,11 +465,30 @@ export interface CouponUsageRecord {
   usedAt?: Timestamp;
 }
 
+export const PAYVERIFY_WEBHOOK_URL = 'https://clubmanager-bd.web.app/api/payverify-webhook';
+
 export interface PayVerifyGatewayStatus {
   configured: boolean;
+  connected?: boolean;
+  autoVerifyEnabled?: boolean;
+  mode?: 'test' | 'live';
   webhookConfigured: boolean;
+  webhookUrl?: string;
   lastWebhookAt: string | null;
   lastEventId: string | null;
+  lastTestedAt?: string | null;
+}
+
+export interface PayVerifyAdminConfig extends PayVerifyGatewayStatus {
+  source: 'vault' | 'env' | 'none';
+  storeId: string;
+  apiBaseUrl: string;
+  hasStoreApiKey: boolean;
+  storeApiKeyMask: string;
+  hasWebhookSecret: boolean;
+  webhookSecretMask: string;
+  lastTestOk: boolean;
+  lastTestMessage: string;
 }
 
 export interface PlatformPaymentMethod {
@@ -555,6 +574,10 @@ export interface PlatformSettings {
   supportEmail?: string;
   supportFacebook: string;
   paymentMethods?: PlatformPaymentMethod[];
+  payverifyConnected?: boolean;
+  payverifyAutoVerify?: boolean;
+  payverifyMode?: 'test' | 'live';
+  payverifyLastWebhookAt?: string | null;
   privacyText?: string;
   termsText?: string;
   legalUpdatedAt?: string;
@@ -698,6 +721,10 @@ export const DEFAULT_PLATFORM_SETTINGS: PlatformSettings = {
   supportEmail: '',
   supportFacebook: '',
   paymentMethods: DEFAULT_PAYMENT_METHODS,
+  payverifyConnected: false,
+  payverifyAutoVerify: false,
+  payverifyMode: 'live',
+  payverifyLastWebhookAt: null,
   privacyText: '',
   termsText: '',
   legalUpdatedAt: '',

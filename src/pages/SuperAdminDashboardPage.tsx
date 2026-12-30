@@ -92,7 +92,6 @@ import {
   AdminEmptyState,
   AdminKpiCard,
   AdminPortalSkeleton,
-  AdminRefusalScreen,
   AdminTabErrorBoundary,
 } from '../components/superadmin/AdminUI';
 import { useAuth } from '../context/AuthContext';
@@ -119,7 +118,6 @@ import {
   compressImageToDataUrl,
   generateFaviconFromLogo,
 } from '../lib/image';
-import { ROLE_META, isClubRole } from '../lib/roles';
 import { computeActiveMemberCount, resolvePublicPageLogo } from '../lib/publicClubSync';
 import {
   type ClubMembership,
@@ -140,7 +138,7 @@ import {
   maskEmail,
 } from '../types/platform';
 import type { SupportTicket } from '../types/features2';
-import { AccountStatus, ClubRole, type UserProfile } from '../types/club';
+import { ClubRole, type UserProfile } from '../types/club';
 import {
   buildAdminLoginUrl,
   rememberSuperAdminAccount,
@@ -240,7 +238,6 @@ export function SuperAdminDashboardPage() {
     plans,
     plansReady,
     refetchPlans,
-    memberships: userMemberships,
     isSuperAdmin,
     adminRole,
     superAdminBootstrap,
@@ -1585,36 +1582,7 @@ export function SuperAdminDashboardPage() {
   }
 
   if (!isSuperAdmin) {
-    const isApprovedOwnerClub =
-      profile?.status === AccountStatus.APPROVED && Boolean(profile?.role);
-    const activeMembership = userMemberships.find((m) => m.status === 'active');
-    const roleText =
-      profile?.role && isClubRole(profile.role)
-        ? ROLE_META[profile.role]?.label || 'সদস্য'
-        : activeMembership?.role && isClubRole(activeMembership.role)
-          ? ROLE_META[activeMembership.role]?.label || 'সদস্য'
-          : '';
-    const displayName =
-      (profile?.name || firebaseUser.displayName || '').trim();
-    const backTo = isApprovedOwnerClub
-      ? '/home'
-      : userMemberships.length > 0
-        ? '/club-app'
-        : '/portal';
-    return (
-      <AdminRefusalScreen
-        signedIn
-        name={displayName}
-        email={firebaseUser.email}
-        roleLabel={roleText}
-        backTo={backTo}
-        loginTo={buildAdminLoginUrl(intendedAdminPath)}
-        onLogout={() => {
-          navigate(buildAdminLoginUrl(intendedAdminPath), { replace: true });
-          void logout();
-        }}
-      />
-    );
+    return <Navigate to={buildAdminLoginUrl(intendedAdminPath)} replace />;
   }
 
   if (securityLoading) {
@@ -3020,10 +2988,15 @@ export function SuperAdminDashboardPage() {
             clubs={enrichedClubs}
             plans={plans}
             paymentMethods={platformSettings.paymentMethods}
+            payverifyConnected={Boolean(platformSettings.payverifyConnected)}
+            payverifyAutoVerify={Boolean(platformSettings.payverifyAutoVerify)}
+            payverifyMode={platformSettings.payverifyMode}
+            payverifyLastWebhookAt={platformSettings.payverifyLastWebhookAt}
             sellModeEnabled={Boolean(platformSettings.sellModeEnabled)}
             adminUid={firebaseUser?.uid || ''}
             adminEmail={firebaseUser?.email || ''}
-            onOpenSettings={() => openSettingsSection('payments')}
+            onOpenSettings={() => openSettingsSection('gateway')}
+            onOpenManualSettings={() => openSettingsSection('payments')}
             onLogAudit={(action, targetType, targetId, targetName, reason) =>
               writeAudit(action, targetType, targetId, targetName, reason)
             }

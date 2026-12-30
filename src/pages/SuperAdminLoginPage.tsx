@@ -1,7 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import {
-  AlertCircle,
   CheckCircle2,
   LogIn,
   LogOut,
@@ -28,10 +27,8 @@ import { PendingGoogleLinkPrompt } from '../components/PendingGoogleLinkPrompt';
 import { useAuth } from '../context/AuthContext';
 import { usePlatform } from '../context/PlatformContext';
 import { getAuthErrorMessage, getSaveErrorMessage, isValidEmail } from '../lib/errors';
-import { ROLE_META, isClubRole } from '../lib/roles';
 import { db } from '../lib/firebase';
 import { isValidBdMobile, normalizeMobile } from '../lib/members';
-import { maskEmail } from '../types/platform';
 import {
   clearSuperAdminNextPath,
   readSuperAdminNextPath,
@@ -55,8 +52,6 @@ export function SuperAdminLoginPage() {
     loginWithGoogle,
     signupAdminWithEmail,
     pendingGoogleLink,
-    sendVerificationEmail,
-    reloadAuthUser,
     logout,
   } = useAuth();
   const {
@@ -81,7 +76,6 @@ export function SuperAdminLoginPage() {
   const [submitting, setSubmitting] = useState(false);
   const [loginSuccess, setLoginSuccess] = useState(false);
   const [googleSubmitting, setGoogleSubmitting] = useState(false);
-  const [verifyBusy, setVerifyBusy] = useState(false);
   const [secOverview, setSecOverview] = useState<AdminSecurityOverview | null>(null);
   const [secChecking, setSecChecking] = useState(false);
   const [twoFactorCode, setTwoFactorCode] = useState('');
@@ -294,20 +288,6 @@ export function SuperAdminLoginPage() {
       setError(err instanceof Error && !('code' in err) ? err.message : getSaveErrorMessage(err));
     } finally {
       setSubmitting(false);
-    }
-  };
-
-  const handleSendVerify = async () => {
-    setVerifyBusy(true);
-    setInfoMsg(null);
-    setError(null);
-    try {
-      await sendVerificationEmail();
-      setInfoMsg('যাচাই লিংক ইমেইলে পাঠানো হয়েছে।');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'যাচাই লিংক পাঠানো যায়নি।');
-    } finally {
-      setVerifyBusy(false);
     }
   };
 
@@ -619,74 +599,6 @@ export function SuperAdminLoginPage() {
               </div>
             ) : (
               <div className="mt-5 space-y-4">
-                {refusedNonAdmin && (
-                  <div className="space-y-3 rounded-2xl border border-amber-300 bg-amber-50/95 p-3.5 text-sm text-amber-950 dark:border-amber-500/35 dark:bg-amber-950/45 dark:text-amber-100">
-                    <div className="flex items-start gap-2.5">
-                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" />
-                      <div className="min-w-0 flex-1">
-                        <p className="text-xs font-bold">এই অ্যাকাউন্টটি সুপার অ্যাডমিন নয়</p>
-                        <p className="mt-0.5 break-all text-xs opacity-90">
-                          আপনি এখন{' '}
-                          <span className="font-semibold">
-                            {(profile?.name || firebaseUser?.displayName || '').trim() ||
-                              maskEmail(firebaseUser?.email || '')}
-                          </span>
-                          {profile?.role && isClubRole(profile.role)
-                            ? ` (${ROLE_META[profile.role]?.label || 'সদস্য'})`
-                            : ''}{' '}
-                          হিসেবে লগইন আছেন ({maskEmail(firebaseUser?.email || '')})। এই অ্যাকাউন্টটি সুপার অ্যাডমিন তালিকায় নেই।
-                        </p>
-                      </div>
-                    </div>
-
-                    {!firebaseUser?.emailVerified && (
-                      <div className="space-y-2 rounded-xl border border-amber-300/70 bg-white/75 p-2.5 text-xs dark:border-amber-400/25 dark:bg-black/20">
-                        <p className="font-semibold">ইমেইল যাচাই বাকি রয়েছে।</p>
-                        {infoMsg && <p className="font-semibold text-[#065F46] dark:text-emerald-300">{infoMsg}</p>}
-                        <div className="grid grid-cols-2 gap-2">
-                          <button
-                            type="button"
-                            disabled={verifyBusy}
-                            onClick={() => void handleSendVerify()}
-                            className="min-h-[38px] rounded-lg bg-amber-600 px-2.5 text-xs font-semibold text-white"
-                          >
-                            {verifyBusy ? 'পাঠানো হচ্ছে…' : 'লিংক পাঠান'}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void reloadAuthUser()}
-                            className="min-h-[38px] rounded-lg border border-amber-300 bg-white px-2.5 text-xs font-semibold text-amber-950 dark:border-amber-400/40 dark:bg-white/10 dark:text-amber-100"
-                          >
-                            অবস্থা যাচাই
-                          </button>
-                        </div>
-                      </div>
-                    )}
-
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setError(null);
-                          setInfoMsg(null);
-                          setLoginSuccess(false);
-                          void logout();
-                        }}
-                        className="tap-scale inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-current/20 bg-white px-3 text-xs font-bold text-rose-700 hover:bg-rose-50 dark:bg-white/10 dark:text-rose-200"
-                      >
-                        <LogOut className="h-3.5 w-3.5" />
-                        <span>লগআউট ও অন্য অ্যাকাউন্ট</span>
-                      </button>
-                      <Link
-                        to="/home"
-                        className="tap-scale inline-flex min-h-[38px] items-center justify-center rounded-xl bg-[#059669] px-3 text-xs font-bold text-white hover:bg-[#047857]"
-                      >
-                        ক্লাবে ফিরুন
-                      </Link>
-                    </div>
-                  </div>
-                )}
-
                 <PendingGoogleLinkPrompt />
                 <form onSubmit={handleLoginSubmit} className="space-y-4" noValidate>
                   {error && !pendingGoogleLink && <AuthErrorAlert message={error} />}
@@ -735,6 +647,26 @@ export function SuperAdminLoginPage() {
                     loadingLabel="যাচাই হচ্ছে…"
                   />
                 </form>
+
+                {refusedNonAdmin && (
+                  <div className="space-y-1 text-center" role="alert">
+                    <p className="text-xs font-semibold text-rose-600 dark:text-rose-400">
+                      এই অ্যাকাউন্টটি সুপার অ্যাডমিন নয়
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setError(null);
+                        setInfoMsg(null);
+                        setLoginSuccess(false);
+                        void logout();
+                      }}
+                      className="text-xs font-medium text-[#47635A] underline underline-offset-2 transition hover:text-[#10231C] dark:text-slate-300 dark:hover:text-white"
+                    >
+                      সাইন আউট করুন
+                    </button>
+                  </div>
+                )}
 
                 <AuthDivider />
 
