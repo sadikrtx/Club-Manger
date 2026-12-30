@@ -18,6 +18,7 @@ import { formatDateTimeUnified } from '../../lib/format';
 import { resolveActivePaymentMode } from '../../lib/paymentMethodRule';
 import {
   PAYVERIFY_WEBHOOK_URL,
+  PAYVERIFY_WORKER_BASE_URL,
   type PayVerifyAdminConfig,
   type PlatformSettings,
 } from '../../types/platform';
@@ -55,6 +56,56 @@ const EMPTY_CONFIG: PayVerifyAdminConfig = {
   lastWebhookAt: null,
   lastEventId: null,
 };
+
+function normalizeWorkerConfig(raw: Record<string, unknown> | null | undefined, prev: PayVerifyAdminConfig): PayVerifyAdminConfig {
+  const d = raw && typeof raw === 'object' ? raw : {};
+  const nested = d.config && typeof d.config === 'object' ? (d.config as Record<string, unknown>) : d;
+  const storeApiKeyMask = String(nested.storeApiKeyMask ?? nested.apiKeyMask ?? prev.storeApiKeyMask ?? '').trim();
+  const webhookSecretMask = String(nested.webhookSecretMask ?? prev.webhookSecretMask ?? '').trim();
+  const hasStoreApiKey = Boolean(nested.hasStoreApiKey ?? (storeApiKeyMask ? true : prev.hasStoreApiKey));
+  const hasWebhookSecret = Boolean(nested.hasWebhookSecret ?? (webhookSecretMask ? true : prev.hasWebhookSecret));
+  const storeId = typeof nested.storeId === 'string' ? nested.storeId : prev.storeId;
+  const apiBaseUrl = typeof nested.apiBaseUrl === 'string' ? nested.apiBaseUrl : prev.apiBaseUrl;
+  const modeVal = nested.mode === 'test' || nested.mode === 'live' ? nested.mode : prev.mode;
+  const autoVerifyVal =
+    typeof nested.autoVerifyEnabled === 'boolean'
+      ? nested.autoVerifyEnabled
+      : typeof nested.autoVerify === 'boolean'
+        ? nested.autoVerify
+        : prev.autoVerifyEnabled;
+  const connected = typeof nested.connected === 'boolean' ? nested.connected : prev.connected;
+  const configured = Boolean(nested.configured ?? (Boolean(storeId) && Boolean(apiBaseUrl) && hasStoreApiKey));
+  const webhookUrl =
+    typeof nested.webhookUrl === 'string' && nested.webhookUrl.trim()
+      ? nested.webhookUrl.trim()
+      : PAYVERIFY_WEBHOOK_URL;
+  const sourceVal =
+    nested.source === 'vault' || nested.source === 'env' || nested.source === 'none'
+      ? nested.source
+      : configured || hasStoreApiKey || hasWebhookSecret
+        ? 'vault'
+        : 'none';
+  return {
+    source: sourceVal,
+    storeId,
+    apiBaseUrl,
+    hasStoreApiKey,
+    storeApiKeyMask,
+    hasWebhookSecret,
+    webhookSecretMask,
+    configured,
+    connected,
+    autoVerifyEnabled: Boolean(autoVerifyVal),
+    mode: modeVal === 'test' ? 'test' : 'live',
+    webhookConfigured: Boolean(nested.webhookConfigured ?? hasWebhookSecret),
+    webhookUrl,
+    lastTestOk: typeof nested.lastTestOk === 'boolean' ? nested.lastTestOk : prev.lastTestOk,
+    lastTestedAt: typeof nested.lastTestedAt === 'string' ? nested.lastTestedAt : prev.lastTestedAt,
+    lastTestMessage: typeof nested.lastTestMessage === 'string' ? nested.lastTestMessage : prev.lastTestMessage,
+    lastWebhookAt: typeof nested.lastWebhookAt === 'string' ? nested.lastWebhookAt : prev.lastWebhookAt,
+    lastEventId: typeof nested.lastEventId === 'string' ? nested.lastEventId : prev.lastEventId,
+  };
+}
 
 export function PayVerifyGatewayCard({
   platformSettings,
@@ -116,26 +167,58 @@ export function PayVerifyGatewayCard({
   }, []);
 
   const loadConfig = useCallback(async () => {
+    setLoading(true);
+    setApiUnavailable(false);
+    setStatusFeedback(null);
+
+    let healthy = false;
+    try {
+      const healthRes = await fetch(`${PAYVERIFY_WORKER_BASE_URL}/health`, { cache: 'no-store' });
+      if (healthRes.ok) {
+        const healthData = (await healthRes.json().catch(() => ({}))) as { ok?: boolean };
+        healthy = healthData.ok !== false;
+      }
+    } catch {
+      healthy = false;
+    }
+
+    if (!healthy) {
+      setApiUnavailable(true);
+      setLoading(false);
+      return;
+    }
+
+    setApiUnavailable(false);
+
     if (!firebaseUser) {
       setLoading(false);
       return;
     }
-    setLoading(true);
-    setApiUnavailable(false);
+
     try {
       const token = await firebaseUser.getIdToken();
-      const res = await fetch('/api/billing/payverify-config', {
+      const res = await fetch(`${PAYVERIFY_WORKER_BASE_URL}/config`, {
         headers: { Authorization: `Bearer ${token}` },
         cache: 'no-store',
       });
-      if (!res.ok) {
-        setApiUnavailable(true);
+      if (res.status === 404) {
+        // Worker is healthy; no config saved yet
+        applyServerConfig(EMPTY_CONFIG);
         return;
       }
-      const data = (await res.json()) as PayVerifyAdminConfig;
-      applyServerConfig(data);
+      if (res.status === 401 || res.status === 403) {
+        setStatusFeedback({ ok: false, text: 'সুপার অ্যাডমিন অনুমোদন যাচাই হয়নি। আবার লগইন করে চেষ্টা করুন।' });
+        return;
+      }
+      if (!res.ok) {
+        setStatusFeedback({ ok: false, text: 'সংরক্ষিত গেটওয়ে কনফিগ লোড করা যায়নি। নতুন তথ্য দিয়ে সংরক্ষণ করতে পারেন।' });
+        return;
+      }
+      const raw = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      const normalized = normalizeWorkerConfig(raw, EMPTY_CONFIG);
+      applyServerConfig(normalized);
     } catch {
-      setApiUnavailable(true);
+      setStatusFeedback({ ok: false, text: 'সংরক্ষিত কনফিগ পড়া যায়নি। আবার চেষ্টা করুন।' });
     } finally {
       setLoading(false);
     }
@@ -150,9 +233,11 @@ export function PayVerifyGatewayCard({
     platformSettings,
   });
 
+  const displayWebhookUrl = serverConfig.webhookUrl || PAYVERIFY_WEBHOOK_URL;
+
   const handleCopyWebhook = async () => {
     try {
-      await navigator.clipboard.writeText(PAYVERIFY_WEBHOOK_URL);
+      await navigator.clipboard.writeText(displayWebhookUrl);
       setCopiedWebhook(true);
       onToast('success', 'Webhook URL কপি হয়েছে।');
       window.setTimeout(() => setCopiedWebhook(false), 2000);
@@ -167,10 +252,7 @@ export function PayVerifyGatewayCard({
     setStatusFeedback(null);
     try {
       const token = await firebaseUser.getIdToken();
-      const shouldRunTest = Boolean(
-        (apiBaseUrl.trim() && (storeApiKey.trim() || serverConfig.hasStoreApiKey)),
-      );
-      const res = await fetch('/api/billing/payverify-config', {
+      const res = await fetch(`${PAYVERIFY_WORKER_BASE_URL}/config`, {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${token}`,
@@ -183,39 +265,52 @@ export function PayVerifyGatewayCard({
           ...(webhookSecret.trim() ? { webhookSecret: webhookSecret.trim() } : {}),
           mode,
           autoVerifyEnabled,
-          runTest: shouldRunTest,
         }),
       });
-      const data = (await res.json().catch(() => ({}))) as PayVerifyAdminConfig & {
+      const raw = (await res.json().catch(() => ({}))) as Record<string, unknown> & {
         error?: string;
+        message?: string;
         ok?: boolean;
       };
       if (!res.ok) {
-        setStatusFeedback({ ok: false, text: data.error || 'সংরক্ষণ করা যায়নি।' });
-        onToast('error', data.error || 'সংরক্ষণ করা যায়নি।');
+        const msg = raw.error || raw.message || (res.status === 401 || res.status === 403 ? 'সুপার অ্যাডমিন অনুমোদন যাচাই হয়নি।' : 'সংরক্ষণ করা যায়নি।');
+        setStatusFeedback({ ok: false, text: msg });
+        onToast('error', msg);
         return;
       }
+      const next = normalizeWorkerConfig(raw, {
+        ...serverConfig,
+        storeId: storeId.trim(),
+        apiBaseUrl: apiBaseUrl.trim(),
+        mode,
+        autoVerifyEnabled,
+        hasStoreApiKey: serverConfig.hasStoreApiKey || Boolean(storeApiKey.trim()),
+        hasWebhookSecret: serverConfig.hasWebhookSecret || Boolean(webhookSecret.trim()),
+        configured: Boolean(storeId.trim() && apiBaseUrl.trim() && (serverConfig.hasStoreApiKey || storeApiKey.trim())),
+        webhookConfigured: serverConfig.webhookConfigured || Boolean(webhookSecret.trim()),
+      });
       setStoreApiKey('');
       setWebhookSecret('');
-      applyServerConfig(data);
-      await syncPublicGatewayFlags(data);
+      applyServerConfig(next);
+      await syncPublicGatewayFlags(next);
       await onWriteAudit(
         'PayVerify গেটওয়ে সংরক্ষণ',
         'payverify',
         'PayVerify',
-        `মোড: ${data.mode === 'test' ? 'Test' : 'Live'} · সংযোগ: ${data.connected ? 'সংযুক্ত' : 'সংযুক্ত নয়'} · অটো-যাচাই: ${data.autoVerifyEnabled ? 'চালু' : 'বন্ধ'}`,
+        `মোড: ${next.mode === 'test' ? 'Test' : 'Live'} · সংযোগ: ${next.connected ? 'সংযুক্ত' : 'সংযুক্ত নয়'} · অটো-যাচাই: ${next.autoVerifyEnabled ? 'চালু' : 'বন্ধ'}`,
       );
-      if (data.connected) {
-        setStatusFeedback({ ok: true, text: 'সংরক্ষিত হয়েছে এবং PayVerify সংযুক্ত আছে।' });
+      if (next.connected) {
+        setStatusFeedback({ ok: true, text: raw.message || 'সংরক্ষিত হয়েছে এবং PayVerify সংযুক্ত আছে।' });
         onToast('success', 'PayVerify সংরক্ষিত ও সংযুক্ত হয়েছে।');
-      } else if (data.lastTestMessage) {
-        setStatusFeedback({ ok: false, text: `সংরক্ষিত হয়েছে — ${data.lastTestMessage}` });
-        onToast('error', data.lastTestMessage);
+      } else if (next.lastTestMessage) {
+        setStatusFeedback({ ok: false, text: `সংরক্ষিত হয়েছে — ${next.lastTestMessage}` });
+        onToast('error', next.lastTestMessage);
       } else {
-        setStatusFeedback({ ok: true, text: 'PayVerify সেটিংস সংরক্ষিত হয়েছে।' });
+        setStatusFeedback({ ok: true, text: raw.message || 'PayVerify সেটিংস সংরক্ষিত হয়েছে। সংযোগ যাচাই করতে "সংযোগ পরীক্ষা" চাপুন।' });
         onToast('success', 'PayVerify সেটিংস সংরক্ষিত হয়েছে।');
       }
     } catch {
+      setStatusFeedback({ ok: false, text: 'সার্ভারের সাথে সংযোগ করা যায়নি।' });
       onToast('error', 'সার্ভারের সাথে সংযোগ করা যায়নি।');
     } finally {
       setSaving(false);
@@ -228,7 +323,7 @@ export function PayVerifyGatewayCard({
     setStatusFeedback(null);
     try {
       const token = await firebaseUser.getIdToken();
-      const res = await fetch('/api/billing/payverify-test', {
+      const res = await fetch(`${PAYVERIFY_WORKER_BASE_URL}/test-connection`, {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${token}`,
@@ -242,19 +337,39 @@ export function PayVerifyGatewayCard({
           autoVerifyEnabled,
         }),
       });
-      const data = (await res.json().catch(() => ({}))) as PayVerifyAdminConfig & {
+      const raw = (await res.json().catch(() => ({}))) as Record<string, unknown> & {
         ok?: boolean;
         message?: string;
         error?: string;
       };
-      if (data.source) {
-        applyServerConfig(data);
-        await syncPublicGatewayFlags(data);
-      }
-      const msg = data.message || data.error || (res.ok ? 'সংযোগ সফল হয়েছে।' : 'সংযোগ ব্যর্থ হয়েছে।');
-      setStatusFeedback({ ok: Boolean(res.ok && data.ok), text: msg });
-      onToast(res.ok && data.ok ? 'success' : 'error', msg);
+      const testOk = Boolean(res.ok && raw.ok === true);
+      const msg =
+        raw.message ||
+        raw.error ||
+        (testOk
+          ? 'PayVerify সংযোগ সফল হয়েছে।'
+          : res.status === 401 || res.status === 403
+            ? 'সুপার অ্যাডমিন অনুমোদন যাচাই হয়নি।'
+            : 'সংযোগ পরীক্ষা ব্যর্থ হয়েছে। তথ্য যাচাই করে আবার চেষ্টা করুন।');
+
+      const next = normalizeWorkerConfig(
+        {
+          ...raw,
+          connected: testOk,
+          lastTestOk: testOk,
+          lastTestMessage: msg,
+          lastTestedAt: typeof raw.lastTestedAt === 'string' ? raw.lastTestedAt : new Date().toISOString(),
+        },
+        serverConfig,
+      );
+      applyServerConfig(next);
+      await syncPublicGatewayFlags(next);
+      setStatusFeedback({ ok: testOk, text: msg });
+      onToast(testOk ? 'success' : 'error', msg);
     } catch {
+      const next = { ...serverConfig, connected: false, lastTestOk: false };
+      setServerConfig(next);
+      await syncPublicGatewayFlags(next);
       setStatusFeedback({ ok: false, text: 'সার্ভারের সাথে সংযোগ করা যায়নি।' });
       onToast('error', 'সার্ভারের সাথে সংযোগ করা যায়নি।');
     } finally {
@@ -268,7 +383,7 @@ export function PayVerifyGatewayCard({
     setStatusFeedback(null);
     try {
       const token = await firebaseUser.getIdToken();
-      const res = await fetch('/api/billing/payverify-test-webhook', {
+      const res = await fetch(`${PAYVERIFY_WORKER_BASE_URL}/test-webhook`, {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${token}`,
@@ -278,24 +393,32 @@ export function PayVerifyGatewayCard({
           ...(webhookSecret.trim() ? { webhookSecret: webhookSecret.trim() } : {}),
         }),
       });
-      const data = (await res.json().catch(() => ({}))) as PayVerifyAdminConfig & {
+      const raw = (await res.json().catch(() => ({}))) as Record<string, unknown> & {
         ok?: boolean;
         message?: string;
         error?: string;
+        lastWebhookAt?: string;
       };
-      if (!res.ok || !data.ok) {
-        const msg = data.error || data.message || 'টেস্ট Webhook পাঠানো যায়নি।';
+      if (!res.ok || raw.ok === false) {
+        const msg = raw.error || raw.message || 'টেস্ট Webhook পাঠানো যায়নি।';
         setStatusFeedback({ ok: false, text: msg });
         onToast('error', msg);
         return;
       }
-      if (data.source) {
-        applyServerConfig(data);
-        await syncPublicGatewayFlags(data);
-      }
-      setStatusFeedback({ ok: true, text: data.message || 'টেস্ট Webhook সফল হয়েছে।' });
-      onToast('success', data.message || 'টেস্ট Webhook সফল হয়েছে।');
+      const next = normalizeWorkerConfig(
+        {
+          ...raw,
+          lastWebhookAt: typeof raw.lastWebhookAt === 'string' ? raw.lastWebhookAt : new Date().toISOString(),
+        },
+        serverConfig,
+      );
+      applyServerConfig(next);
+      await syncPublicGatewayFlags(next);
+      const okMsg = raw.message || 'টেস্ট Webhook সফল হয়েছে।';
+      setStatusFeedback({ ok: true, text: okMsg });
+      onToast('success', okMsg);
     } catch {
+      setStatusFeedback({ ok: false, text: 'টেস্ট Webhook পাঠানো যায়নি।' });
       onToast('error', 'টেস্ট Webhook পাঠানো যায়নি।');
     } finally {
       setTestingWebhook(false);
@@ -307,22 +430,45 @@ export function PayVerifyGatewayCard({
     setDisconnecting(true);
     try {
       const token = await firebaseUser.getIdToken();
-      const res = await fetch('/api/billing/payverify-disconnect', {
+      let res = await fetch(`${PAYVERIFY_WORKER_BASE_URL}/disconnect`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
       });
-      const data = (await res.json().catch(() => ({}))) as PayVerifyAdminConfig & {
+      if (res.status === 404 || res.status === 405) {
+        res = await fetch(`${PAYVERIFY_WORKER_BASE_URL}/config`, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            storeId: '',
+            apiBaseUrl: '',
+            storeApiKey: '',
+            webhookSecret: '',
+            mode: 'live',
+            autoVerifyEnabled: false,
+            connected: false,
+            disconnect: true,
+          }),
+        });
+      }
+      const raw = (await res.json().catch(() => ({}))) as Record<string, unknown> & {
         ok?: boolean;
         error?: string;
       };
       if (!res.ok) {
-        onToast('error', data.error || 'সংযোগ বিচ্ছিন্ন করা যায়নি।');
+        onToast('error', raw.error || 'সংযোগ বিচ্ছিন্ন করা যায়নি।');
         return;
       }
+      const cleared: PayVerifyAdminConfig = {
+        ...EMPTY_CONFIG,
+        lastWebhookAt: serverConfig.lastWebhookAt,
+      };
       setStoreApiKey('');
       setWebhookSecret('');
-      applyServerConfig(data);
-      await syncPublicGatewayFlags(data);
+      applyServerConfig(cleared);
+      await syncPublicGatewayFlags(cleared);
       await onWriteAudit('PayVerify সংযোগ বিচ্ছিন্ন', 'payverify', 'PayVerify', 'গেটওয়ে সংযোগ বিচ্ছিন্ন');
       setStatusFeedback({ ok: true, text: 'PayVerify সংযোগ বিচ্ছিন্ন করা হয়েছে।' });
       onToast('success', 'PayVerify সংযোগ বিচ্ছিন্ন হয়েছে।');
@@ -392,8 +538,16 @@ export function PayVerifyGatewayCard({
         </div>
 
         {apiUnavailable && (
-          <div className="rounded-xl border border-amber-300/70 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-950 dark:border-amber-400/30 dark:bg-amber-500/10 dark:text-amber-200">
-            পেমেন্ট গেটওয়ে সার্ভার API এখন সাড়া দিচ্ছে না। সার্ভার চালু হলে এখান থেকে সংরক্ষণ ও সংযোগ পরীক্ষা করা যাবে।
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300/70 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-950 dark:border-amber-400/30 dark:bg-amber-500/10 dark:text-amber-200">
+            <span>পেমেন্ট গেটওয়ে Worker API এখন সাড়া দিচ্ছে না। আপনি তথ্য লিখে রাখতে পারেন; সংযোগ ফিরলে সংরক্ষণ ও পরীক্ষা করা যাবে।</span>
+            <button
+              type="button"
+              onClick={() => void loadConfig()}
+              className="inline-flex min-h-[28px] shrink-0 items-center gap-1 rounded-lg border border-amber-400/60 bg-white px-2.5 text-[11px] font-bold text-amber-900 hover:bg-amber-100/70 dark:border-amber-400/30 dark:bg-white/10 dark:text-amber-100"
+            >
+              <RefreshCw className="h-3 w-3" />
+              <span>পুনরায় চেষ্টা</span>
+            </button>
           </div>
         )}
 
@@ -525,7 +679,7 @@ export function PayVerifyGatewayCard({
               <input
                 type="text"
                 readOnly
-                value={PAYVERIFY_WEBHOOK_URL}
+                value={displayWebhookUrl}
                 className={`${ADMIN_INPUT_CLS} flex-1 select-all bg-[#F6FAF8] font-mono !text-xs text-[#072B22] dark:bg-white/[0.04] dark:text-slate-200`}
               />
               <button

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowUpDown,
   CheckCircle2,
@@ -39,8 +39,10 @@ import {
   toBanglaDigits,
 } from '../../lib/format';
 import { resolveActivePaymentMode } from '../../lib/paymentMethodRule';
+import { reconcilePayVerifyWebhooks } from '../../lib/payverifyReconcile';
 import {
   getEffectiveClubStatus,
+  PAYVERIFY_WORKER_BASE_URL,
   type ClubRecord,
   type PaymentStatus,
   type PayVerifyGatewayStatus,
@@ -183,14 +185,40 @@ export function AdminPaymentsSection({
   const [manualReason, setManualReason] = useState('');
   const [manualBusy, setManualBusy] = useState(false);
 
-  // PayVerify Gateway Status
+  // PayVerify Gateway Status (Cloudflare Worker /status with graceful fallback to Firestore flags)
   const [pvStatus, setPvStatus] = useState<PayVerifyGatewayStatus | null>(null);
   const [pvLoading, setPvLoading] = useState(false);
+  const reconcilingRef = useRef(false);
+
+  const runWebhookReconcile = useCallback(async () => {
+    if (reconcilingRef.current) return;
+    if (paymentsLoading || !payments.some((p) => p.status === 'pending')) return;
+    reconcilingRef.current = true;
+    try {
+      const result = await reconcilePayVerifyWebhooks({
+        payments,
+        clubs,
+        plans,
+        adminUid,
+        adminName: adminEmail || 'PayVerify স্বয়ংক্রিয় যাচাই',
+        onLogAudit,
+      });
+      if (result.activatedCount > 0) {
+        onToast(
+          'success',
+          `PayVerify Webhook থেকে ${toBanglaDigits(result.activatedCount)}টি পেমেন্ট স্বয়ংক্রিয়ভাবে নিশ্চিত ও সক্রিয় হয়েছে।`,
+        );
+        onRefresh();
+      }
+    } finally {
+      reconcilingRef.current = false;
+    }
+  }, [paymentsLoading, payments, clubs, plans, adminUid, adminEmail, onLogAudit, onToast, onRefresh]);
 
   const loadPayVerifyStatus = useCallback(async () => {
     setPvLoading(true);
     try {
-      const res = await fetch('/api/billing/payverify-status', { cache: 'no-store' });
+      const res = await fetch(`${PAYVERIFY_WORKER_BASE_URL}/status`, { cache: 'no-store' });
       if (res.ok) {
         const data = (await res.json()) as PayVerifyGatewayStatus;
         setPvStatus(data);
@@ -207,6 +235,10 @@ export function AdminPaymentsSection({
   useEffect(() => {
     void loadPayVerifyStatus();
   }, [loadPayVerifyStatus]);
+
+  useEffect(() => {
+    void runWebhookReconcile();
+  }, [runWebhookReconcile]);
 
   const activePaymentState = useMemo(
     () =>

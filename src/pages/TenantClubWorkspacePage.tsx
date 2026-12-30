@@ -60,6 +60,7 @@ import {
 import {
   collection,
   doc,
+  getDocs,
   limit,
   onSnapshot,
   orderBy,
@@ -96,7 +97,7 @@ import { XadikFooter } from '../components/XadikFooter';
 import { TenantDashboardHomeExtras } from '../components/tenant/TenantDashboardHomeExtras';
 import { usePresence } from '../context/PresenceContext';
 import { resolveActivePaymentMode } from '../lib/paymentMethodRule';
-import type { PayVerifyGatewayStatus } from '../types/platform';
+import { PAYVERIFY_WORKER_BASE_URL, type PayVerifyGatewayStatus } from '../types/platform';
 
 // Lazy-loaded heavy workspace tabs (split off initial mobile dashboard bundle)
 const ClubFeedView = lazy(() =>
@@ -370,7 +371,7 @@ export function TenantClubWorkspacePage() {
       return;
     }
     let active = true;
-    void fetch('/api/billing/payverify-status', { cache: 'no-store' })
+    void fetch(`${PAYVERIFY_WORKER_BASE_URL}/status`, { cache: 'no-store' })
       .then((res) => (res.ok ? (res.json() as Promise<PayVerifyGatewayStatus>) : null))
       .then((data) => {
         if (active && data) setPlatformPvStatus(data);
@@ -1935,14 +1936,44 @@ export function TenantClubWorkspacePage() {
       showNotice('error', 'সঠিক প্ল্যান নির্বাচন করুন।');
       return;
     }
-    const cleanTrx = manualTrxId.trim();
+    const rawTrx = manualTrxId.trim();
+    const cleanTrx = rawTrx.toUpperCase();
     if (cleanTrx.length < 4) {
       showNotice('error', 'সঠিক TrxID বা লেনদেন রেফারেন্স লিখুন।');
       return;
     }
+
+    const hasLocalDuplicate = clubPayments.some((p) => {
+      if (p.status === 'failed' || p.status === 'cancelled') return false;
+      const existing = String(p.trxId || p.providerRef || '').trim().toUpperCase();
+      return Boolean(existing && existing === cleanTrx);
+    });
+    if (hasLocalDuplicate) {
+      showNotice('error', 'এই TrxID ইতিমধ্যে ব্যবহৃত হয়েছে। নতুন লেনদেন নম্বর দিন।');
+      return;
+    }
+
     const pricing = computePlanBillingPrice(plan.id);
     setManualSubmitBusy(true);
     try {
+      const trxCandidates = rawTrx === cleanTrx ? [cleanTrx] : [cleanTrx, rawTrx];
+      const dupSnap = await getDocs(
+        query(
+          collection(db, 'subscriptionPayments'),
+          where('clubId', '==', activeClub.id),
+          where('trxId', 'in', trxCandidates),
+          limit(5),
+        ),
+      ).catch(() => null);
+      if (dupSnap && dupSnap.docs.some((d) => {
+        const st = String(d.data()?.status || '');
+        return st !== 'failed' && st !== 'cancelled';
+      })) {
+        showNotice('error', 'এই TrxID ইতিমধ্যে ব্যবহৃত হয়েছে। নতুন লেনদেন নম্বর দিন।');
+        setManualSubmitBusy(false);
+        return;
+      }
+
       const payRef = doc(collection(db, 'subscriptionPayments'));
       await setDoc(payRef, {
         id: payRef.id,

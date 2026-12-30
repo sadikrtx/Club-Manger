@@ -465,7 +465,8 @@ export interface CouponUsageRecord {
   usedAt?: Timestamp;
 }
 
-export const PAYVERIFY_WEBHOOK_URL = 'https://clubmanager-bd.web.app/api/payverify-webhook';
+export const PAYVERIFY_WORKER_BASE_URL = 'https://club-manager.muktakhatun1285.workers.dev';
+export const PAYVERIFY_WEBHOOK_URL = `${PAYVERIFY_WORKER_BASE_URL}/webhook`;
 
 export interface PayVerifyGatewayStatus {
   configured: boolean;
