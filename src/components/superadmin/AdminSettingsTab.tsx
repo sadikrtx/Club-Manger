@@ -88,7 +88,7 @@ function buildSnapshot(s: PlatformSettings) {
     appName: (s.appName || '').trim(),
     tagline: (s.tagline || '').trim(),
     sellModeEnabled: Boolean(s.sellModeEnabled),
-    pricingVisible: Boolean(s.sellModeEnabled && s.pricingVisible),
+    pricingVisible: Boolean(s.sellModeEnabled),
     demoEnabled: s.demoEnabled !== false,
     facebookLoginEnabled: Boolean(s.facebookLoginEnabled),
     maintenanceMode: Boolean(s.maintenanceMode),
@@ -210,14 +210,14 @@ export function AdminSettingsTab({
         updatedBy: adminUid,
         updatedAt: serverTimestamp(),
       };
-      if (key === 'sellModeEnabled' && !nextValue) {
-        patch.pricingVisible = false;
+      if (key === 'sellModeEnabled') {
+        patch.pricingVisible = nextValue;
       }
       await setDoc(doc(db, 'platformSettings', 'public'), patch, { merge: true });
       setDraft((prev) => ({
         ...prev,
         [key]: nextValue,
-        ...(key === 'sellModeEnabled' && !nextValue ? { pricingVisible: false } : {}),
+        ...(key === 'sellModeEnabled' ? { pricingVisible: nextValue } : {}),
       }));
       await onWriteAudit(
         'মূল সুইচ পরিবর্তন',

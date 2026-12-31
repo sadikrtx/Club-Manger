@@ -35,6 +35,7 @@ import {
   rememberSuperAdminAccount,
   resolveSafeAdminNextPath,
 } from '../lib/tabSession';
+import { hasSessionExpiredNotice } from '../lib/sessionLifecycle';
 import {
   fetchAdminSecurityOverview,
   reportAdminFailedLogin,
@@ -83,6 +84,7 @@ export function SuperAdminLoginPage() {
 
   const [searchParams] = useSearchParams();
   const nextFromQuery = searchParams.get('next');
+  const sessionExpired = searchParams.get('reason') === 'expired' || hasSessionExpiredNotice();
   const safeNextPath = nextFromQuery
     ? resolveSafeAdminNextPath(nextFromQuery)
     : readSuperAdminNextPath();
@@ -599,6 +601,11 @@ export function SuperAdminLoginPage() {
               </div>
             ) : (
               <div className="mt-5 space-y-4">
+                {sessionExpired && !firebaseUser && (
+                  <p className="text-center text-xs font-medium text-amber-700 dark:text-amber-300" role="status">
+                    সেশনের মেয়াদ শেষ হয়েছে। অনুগ্রহ করে আবার লগইন করুন।
+                  </p>
+                )}
                 <PendingGoogleLinkPrompt />
                 <form onSubmit={handleLoginSubmit} className="space-y-4" noValidate>
                   {error && !pendingGoogleLink && <AuthErrorAlert message={error} />}

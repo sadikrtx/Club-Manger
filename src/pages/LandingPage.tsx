@@ -297,7 +297,7 @@ interface LandingPageProps {
 }
 
 export function LandingPage({ initialSection }: LandingPageProps) {
-  const { platformSettings, platformLogoUrl, plans } = usePlatform();
+  const { platformSettings, platformLogoUrl, plans, plansReady } = usePlatform();
   const [activeFeatureTab, setActiveFeatureTab] = useState<FeatureTabId>('members');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'yearly'>('monthly');
@@ -305,7 +305,7 @@ export function LandingPage({ initialSection }: LandingPageProps) {
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
 
   const sellModeEnabled = Boolean(platformSettings.sellModeEnabled);
-  const showPricing = Boolean(sellModeEnabled && platformSettings.pricingVisible);
+  const showPricing = sellModeEnabled;
   const demoEnabled = platformSettings.demoEnabled !== false;
   const appName = platformSettings.appName || DEFAULT_PLATFORM_SETTINGS.appName;
 
@@ -446,7 +446,10 @@ export function LandingPage({ initialSection }: LandingPageProps) {
     ...DEFAULT_LANDING_SECTIONS,
     ...(platformSettings.landingSections || {}),
   };
-  const showPricingEffective = Boolean(showPricing && sections.pricing !== false);
+  const showPricingEffective =
+    initialSection === 'pricing'
+      ? sellModeEnabled
+      : Boolean(showPricing && sections.pricing !== false);
 
   useEffect(() => {
     if (initialSection === 'pricing' && showPricingEffective) {
@@ -1085,6 +1088,25 @@ export function LandingPage({ initialSection }: LandingPageProps) {
             </div>
           </div>
 
+          {!plansReady ? (
+            <div className="mt-7 grid grid-cols-1 gap-4 md:grid-cols-3">
+              {[0, 1, 2].map((i) => (
+                <div
+                  key={i}
+                  className="h-72 animate-pulse rounded-2xl border border-[#10231C]/8 bg-white/70 dark:border-white/10 dark:bg-[#0D1E18]/70"
+                />
+              ))}
+            </div>
+          ) : activePlans.length === 0 ? (
+            <div className="mt-7 rounded-2xl border border-dashed border-[#10231C]/15 bg-white px-6 py-10 text-center dark:border-white/15 dark:bg-[#0D1E18]">
+              <p className="text-sm font-semibold text-[#10231C] dark:text-white">
+                এখনো কোনো প্যাকেজ চালু করা হয়নি।
+              </p>
+              <p className="mt-1 text-xs text-[#47635A] dark:text-emerald-100/70">
+                অ্যাডমিন প্যানেল থেকে প্যাকেজ যুক্ত ও চালু করলে এখানে সাথে সাথে দেখা যাবে।
+              </p>
+            </div>
+          ) : (
           <div className="mt-7 grid grid-cols-1 gap-4 md:grid-cols-3">
             {activePlans.map((plan, idx) => {
               const isPopular = plan.popular ?? (plan.id === 'standard' || (activePlans.length === 3 && idx === 1));
@@ -1168,12 +1190,13 @@ export function LandingPage({ initialSection }: LandingPageProps) {
                         : 'border border-[#10231C]/15 bg-white text-[#10231C] hover:bg-[#F3F6F5] dark:border-white/15 dark:bg-white/5 dark:text-white dark:hover:bg-white/10'
                     }`}
                   >
-                    {getPlanNameBn(plan.name)} দিয়ে ক্লাব খুলুন
+                    কিনুন
                   </Link>
                 </article>
               );
             })}
           </div>
+          )}
         </section>
       )}
 

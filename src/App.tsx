@@ -8,6 +8,7 @@ import { GlobalReportPrintPortal } from './components/ReportPrintPortal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { Toast, type ToastMessage } from './components/Toast';
 import { AuthProvider, isCleanLogoutActive, useAuth } from './context/AuthContext';
+import { hasSessionExpiredNotice, touchAccountSession } from './lib/sessionLifecycle';
 import { PlatformProvider, usePlatform } from './context/PlatformContext';
 import { PresenceProvider } from './context/PresenceContext';
 import { SettingsProvider } from './context/SettingsContext';
@@ -194,7 +195,8 @@ function AuthGateFallback() {
 
   if (isProtected) {
     const encoded = encodeURIComponent(`${location.pathname}${location.search}`);
-    return <Navigate to={`/login?next=${encoded}&reason=auth`} replace />;
+    const reason = hasSessionExpiredNotice() ? 'expired' : 'auth';
+    return <Navigate to={`/login?next=${encoded}&reason=${reason}`} replace />;
   }
   return <NotFoundPage />;
 }
@@ -288,6 +290,14 @@ function AppRoutes() {
   }, []);
 
   const path = location.pathname;
+
+  // Slide active user's 3-day session forward on route navigation (throttled to 60s)
+  useEffect(() => {
+    if (firebaseUser?.uid) {
+      touchAccountSession(firebaseUser.uid);
+    }
+  }, [firebaseUser?.uid, path]);
+
   const isPortalBrowse =
     path === '/portal' && new URLSearchParams(location.search).get('browse') === '1';
   const allowInstantPublicRender =

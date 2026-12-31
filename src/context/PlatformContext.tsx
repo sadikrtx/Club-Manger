@@ -112,10 +112,6 @@ export interface PlatformContextValue {
 
 export const PlatformContext = createContext<PlatformContextValue | null>(null);
 
-function makeFallbackPlans(): SubscriptionPlan[] {
-  return DEFAULT_PLANS.map((p) => ({ ...p }));
-}
-
 function makeFallbackOwnerClub(presidentEmail = '', presidentName = ''): ClubRecord {
   return {
     id: OWNER_CLUB_ID,
@@ -210,7 +206,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
   const [platformOgImageUrl, setPlatformOgImageUrl] = useState<string | null>(null);
   const [platformFaviconUrl, setPlatformFaviconUrl] = useState<string | null>(null);
   const [plans, setPlans] = useState<SubscriptionPlan[]>(
-    () => readSwrCache<SubscriptionPlan[]>(PLANS_CACHE_KEY) || makeFallbackPlans(),
+    () => readSwrCache<SubscriptionPlan[]>(PLANS_CACHE_KEY) || [],
   );
   const [plansReady, setPlansReady] = useState<boolean>(
     () => Boolean(readSwrCache<SubscriptionPlan[]>(PLANS_CACHE_KEY)),
@@ -422,7 +418,8 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       query(collection(db, 'plans'), limit(20)),
       (snap) => {
         if (snap.empty) {
-          setPlans(makeFallbackPlans());
+          setPlans([]);
+          writeSwrCache(PLANS_CACHE_KEY, []);
         } else {
           const list = snap.docs
             .map((d) => ({
@@ -436,7 +433,6 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
         setPlansReady(true);
       },
       () => {
-        setPlans((prev) => (prev.length > 0 ? prev : makeFallbackPlans()));
         setPlansReady(true);
       },
     );
@@ -447,7 +443,8 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
     try {
       const snap = await getDocs(query(collection(db, 'plans'), limit(20)));
       if (snap.empty) {
-        setPlans(makeFallbackPlans());
+        setPlans([]);
+        writeSwrCache(PLANS_CACHE_KEY, []);
       } else {
         const list = snap.docs
           .map((d) => ({

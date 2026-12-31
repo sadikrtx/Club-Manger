@@ -1,5 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import QRCode from 'qrcode';
 import {
   AlertCircle,
@@ -240,6 +240,7 @@ export function TenantClubWorkspacePage() {
   const {
     platformSettings,
     plans,
+    plansReady,
     activeClub,
     activeClubId,
     activeClubLoading,
@@ -258,6 +259,7 @@ export function TenantClubWorkspacePage() {
     getMemberPresence,
   } = usePresence();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
 
   const sellModeEnabled = Boolean(platformSettings.sellModeEnabled);
 
@@ -400,6 +402,42 @@ export function TenantClubWorkspacePage() {
       setManualMethod(activePaymentRule.manualMethods[0].id);
     }
   }, [activePaymentRule.manualMethods, manualMethod]);
+
+  useEffect(() => {
+    const tabParam = searchParams.get('tab');
+    const planParam = searchParams.get('plan');
+    const billingParam = searchParams.get('billing');
+    const paymentParam = searchParams.get('payment');
+    if (tabParam === 'settings') {
+      setTab('settings');
+    }
+    if (billingParam === 'yearly' || billingParam === 'monthly') {
+      setBillingCycle(billingParam);
+    }
+    if (planParam && plans.some((p) => p.id === planParam && p.isActive && !p.archived && p.sellEnabled !== false)) {
+      setManualPlanId(planParam);
+    }
+    if (paymentParam === 'cancel') {
+      setBillingMessage('পেমেন্ট বাতিল করা হয়েছে। চাইলে আবার চেষ্টা করতে পারেন।');
+    } else if (paymentParam === 'return') {
+      setBillingMessage('পেমেন্ট যাচাই চলছে — নিশ্চিত হলে প্ল্যান স্বয়ংক্রিয়ভাবে সক্রিয় হবে।');
+    }
+  }, [searchParams, plans]);
+
+  useEffect(() => {
+    const activeSellPlans = plans.filter((p) => p.isActive && !p.archived && p.sellEnabled !== false);
+    if (activeSellPlans.length === 0) return;
+    if (!activeSellPlans.some((p) => p.id === manualPlanId)) {
+      setManualPlanId(activeSellPlans[0].id);
+    }
+  }, [plans, manualPlanId]);
+
+  useEffect(() => {
+    if (!sellModeEnabled && lastSessionId) {
+      setLastSessionId('');
+      setBillingMessage('বিক্রি মোড বন্ধ হয়েছে — চলমান পেমেন্ট সেশন বাতিল হয়েছে।');
+    }
+  }, [sellModeEnabled, lastSessionId]);
 
   const showNotice = (type: 'success' | 'error', text: string) => {
     setNoticeBanner({ type, text });
@@ -1881,13 +1919,29 @@ export function TenantClubWorkspacePage() {
   };
 
   const handleStartCheckout = async (planId: string) => {
-    if (!sellModeEnabled) return;
+    if (!sellModeEnabled || activeClub.lifetimeFree) return;
+    if (activePaymentRule.mode !== 'payverify') {
+      setManualPlanId(planId);
+      setBillingMessage(
+        activePaymentRule.mode === 'manual'
+          ? 'বর্তমানে ম্যানুয়াল পেমেন্ট চালু আছে। নিচের নম্বরগুলোতে পেমেন্ট করে TrxID জমা দিন।'
+          : 'বর্তমানে কোনো পেমেন্ট মাধ্যম চালু নেই।',
+      );
+      return;
+    }
+    const plan = plans.find((p) => p.id === planId && p.isActive && !p.archived && p.sellEnabled !== false);
+    if (!plan) {
+      showNotice('error', 'সঠিক প্যাকেজ পাওয়া যায়নি।');
+      return;
+    }
     setBillingBusy(true);
     setBillingMessage(null);
     try {
       const token = await firebaseUser.getIdToken();
       const pricing = computePlanBillingPrice(planId);
-      const res = await fetch('/api/billing/checkout', {
+      const returnUrl = `${window.location.origin}/club-app?tab=settings&payment=return`;
+      const cancelUrl = `${window.location.origin}/club-app?tab=settings&payment=cancel`;
+      const res = await fetch(`${PAYVERIFY_WORKER_BASE_URL}/create-session`, {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${token}`,
@@ -1895,34 +1949,59 @@ export function TenantClubWorkspacePage() {
         },
         body: JSON.stringify({
           clubId: activeClub.id,
+          clubNameBn: activeClub.nameBn,
           planId,
+          planName: plan.name || planId,
           billingCycle,
+          amount: pricing.finalAmount,
+          originalAmount: pricing.baseAmount,
+          discountAmount: pricing.discountAmount,
+          currency: 'BDT',
           couponCode: pricing.couponValid ? appliedCoupon?.code : undefined,
+          returnUrl,
+          cancelUrl,
         }),
       });
-      const data = (await res.json()) as {
+      const rawText = await res.text();
+      let data: {
         error?: string;
-        configured?: boolean;
-        checkoutUrl?: string;
-        sessionId?: string;
         message?: string;
-      };
+        checkoutUrl?: string;
+        paymentUrl?: string;
+        url?: string;
+        sessionId?: string;
+        id?: string;
+      } = {};
+      try {
+        data = rawText ? (JSON.parse(rawText) as typeof data) : {};
+      } catch {
+        data = {};
+      }
       if (!res.ok) {
-        showNotice('error', data.error || 'পেমেন্ট শুরু করা যায়নি।');
+        const errMsg =
+          data.error ||
+          data.message ||
+          `PayVerify পেমেন্ট সেশন তৈরি করা যায়নি (${res.status})। ওয়ার্কার /create-session এন্ডপয়েন্ট যাচাই করুন।`;
+        setBillingMessage(errMsg);
+        showNotice('error', errMsg);
         return;
       }
-      if (data.sessionId) setLastSessionId(data.sessionId);
-      if (data.configured && data.checkoutUrl) {
-        window.location.href = data.checkoutUrl;
+      const nextSessionId = String(data.sessionId || data.id || '').trim();
+      if (nextSessionId) setLastSessionId(nextSessionId);
+      const targetUrl = String(data.checkoutUrl || data.paymentUrl || data.url || '').trim();
+      if (targetUrl) {
+        window.location.href = targetUrl;
         return;
       }
-      setManualPlanId(planId);
-      setBillingMessage(
+      const noUrlMsg =
         data.message ||
-          'অনলাইন পেমেন্ট গেটওয়ে এখনো কনফিগার করা হয়নি। নিচের ম্যানুয়াল TrxID ফর্ম থেকে পেমেন্ট পাঠান এবং অ্যাডমিন যাচাই করলে প্ল্যান সক্রিয় হবে।',
-      );
+        'PayVerify সার্ভার থেকে চেকআউট লিংক পাওয়া যায়নি। অনুগ্রহ করে পরে চেষ্টা করুন।';
+      setBillingMessage(noUrlMsg);
+      showNotice('error', noUrlMsg);
     } catch {
-      showNotice('error', 'পেমেন্ট সার্ভারের সাথে সংযোগ করা যায়নি।');
+      const connErr = 'PayVerify সার্ভারের সাথে সংযোগ করা যায়নি। অনুগ্রহ করে পরে চেষ্টা করুন।';
+      setBillingMessage(connErr);
+      showNotice('error', connErr);
     } finally {
       setBillingBusy(false);
     }
@@ -2016,7 +2095,7 @@ export function TenantClubWorkspacePage() {
     if (!lastSessionId) return;
     try {
       const token = await firebaseUser.getIdToken();
-      await fetch('/api/billing/cancel', {
+      const res = await fetch(`${PAYVERIFY_WORKER_BASE_URL}/cancel-session`, {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${token}`,
@@ -2024,6 +2103,10 @@ export function TenantClubWorkspacePage() {
         },
         body: JSON.stringify({ sessionId: lastSessionId }),
       });
+      if (!res.ok && res.status !== 404) {
+        showNotice('error', 'সেশন বাতিল করা যায়নি।');
+        return;
+      }
       setLastSessionId('');
       setBillingMessage('আগের পেমেন্ট সেশন বাতিল হয়েছে।');
     } catch {
@@ -4305,83 +4388,107 @@ export function TenantClubWorkspacePage() {
                   </div>
                 )}
 
-                <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-                  {plans
-                    .filter((p) => p.isActive && !p.archived && p.sellEnabled !== false)
-                    .map((plan) => {
-                      const pricing = computePlanBillingPrice(plan.id);
-                      const isCurrent = activeClub.planId === plan.id;
-                      const isPop = Boolean(plan.popular ?? plan.id === 'standard');
-                      return (
-                        <article
-                          key={plan.id}
-                          className={`rounded-2xl border p-4 ${
-                            isCurrent
-                              ? 'border-[#059669] bg-emerald-50/70'
-                              : isPop
-                                ? 'border-amber-300 bg-white shadow-xs'
-                                : 'border-[#065F46]/12 bg-white'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <h3 className="text-base font-bold text-[#10231C]">{getPlanNameBn(plan.name)}</h3>
-                            <div className="flex items-center gap-1">
-                              {isPop && (
-                                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
-                                  জনপ্রিয়
-                                </span>
-                              )}
-                              {isCurrent && (
-                                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-[#065F46]">
-                                  <Check className="h-3 w-3" /> বর্তমান
-                                </span>
-                              )}
+                {(() => {
+                  const activeSellPlans = plans.filter(
+                    (p) => p.isActive && !p.archived && p.sellEnabled !== false,
+                  );
+                  if (!plansReady) {
+                    return (
+                      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+                        {[0, 1, 2].map((idx) => (
+                          <div
+                            key={idx}
+                            className="h-44 animate-pulse rounded-2xl border border-[#065F46]/10 bg-white/70"
+                          />
+                        ))}
+                      </div>
+                    );
+                  }
+                  if (activeSellPlans.length === 0) {
+                    return (
+                      <div className="rounded-2xl border border-[#065F46]/12 bg-white p-6 text-center text-sm font-medium text-[#47635A]">
+                        এখনো কোনো প্যাকেজ চালু করা হয়নি।
+                      </div>
+                    );
+                  }
+                  return (
+                    <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+                      {activeSellPlans.map((plan) => {
+                        const pricing = computePlanBillingPrice(plan.id);
+                        const isCurrent = activeClub.planId === plan.id;
+                        const isPop = Boolean(plan.popular ?? plan.id === 'standard');
+                        return (
+                          <article
+                            key={plan.id}
+                            className={`rounded-2xl border p-4 ${
+                              isCurrent
+                                ? 'border-[#059669] bg-emerald-50/70'
+                                : isPop
+                                  ? 'border-amber-300 bg-white shadow-xs'
+                                  : 'border-[#065F46]/12 bg-white'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <h3 className="text-base font-bold text-[#10231C]">{getPlanNameBn(plan.name)}</h3>
+                              <div className="flex items-center gap-1">
+                                {isPop && (
+                                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
+                                    জনপ্রিয়
+                                  </span>
+                                )}
+                                {isCurrent && (
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-[#065F46]">
+                                    <Check className="h-3 w-3" /> বর্তমান
+                                  </span>
+                                )}
+                              </div>
                             </div>
-                          </div>
-                          <div className="mt-2 tabular-nums">
-                            {pricing.discountAmount > 0 && (
-                              <p className="text-xs text-[#47635A] line-through">
-                                {formatMoneyBn(pricing.baseAmount)}
+                            <div className="mt-2 tabular-nums">
+                              {pricing.discountAmount > 0 && (
+                                <p className="text-xs text-[#47635A] line-through">
+                                  {formatMoneyBn(pricing.baseAmount)}
+                                </p>
+                              )}
+                              <p className="text-2xl font-extrabold text-[#064E3B]">
+                                {formatMoneyBn(pricing.finalAmount)}
+                                <span className="ml-1 text-xs font-medium text-[#47635A]">
+                                  /{billingCycle === 'yearly' ? 'বছর' : 'মাস'}
+                                </span>
                               </p>
-                            )}
-                            <p className="text-2xl font-extrabold text-[#064E3B]">
-                              {formatMoneyBn(pricing.finalAmount)}
-                              <span className="ml-1 text-xs font-medium text-[#47635A]">
-                                /{billingCycle === 'yearly' ? 'বছর' : 'মাস'}
-                              </span>
+                            </div>
+                            <p className="mt-1 text-xs text-[#47635A] tabular-nums">
+                              সর্বোচ্চ {toBanglaDigits(plan.memberLimit)} সদস্য · {toBanglaDigits(plan.adminLimit ?? 2)} অ্যাডমিন
                             </p>
-                          </div>
-                          <p className="mt-1 text-xs text-[#47635A] tabular-nums">
-                            সর্বোচ্চ {toBanglaDigits(plan.memberLimit)} সদস্য · {toBanglaDigits(plan.adminLimit ?? 2)} অ্যাডমিন
-                          </p>
-                          {!activeClub.lifetimeFree && activePaymentRule.mode === 'payverify' && (
-                            <button
-                              type="button"
-                              disabled={billingBusy}
-                              onClick={() => void handleStartCheckout(plan.id)}
-                              className="tap-scale mt-3 flex min-h-[42px] w-full items-center justify-center rounded-xl bg-[#059669] text-xs font-bold text-white hover:bg-[#065F46] disabled:opacity-50"
-                            >
-                              <Sparkles className="mr-1.5 h-3.5 w-3.5" />
-                              <span>PayVerify দিয়ে পরিশোধ</span>
-                            </button>
-                          )}
-                          {!activeClub.lifetimeFree && activePaymentRule.mode === 'manual' && (
-                            <button
-                              type="button"
-                              onClick={() => setManualPlanId(plan.id)}
-                              className={`tap-scale mt-3 flex min-h-[42px] w-full items-center justify-center rounded-xl text-xs font-bold transition ${
-                                manualPlanId === plan.id
-                                  ? 'bg-[#064E3B] text-white'
-                                  : 'border border-[#065F46]/20 bg-emerald-50/70 text-[#065F46] hover:bg-emerald-100/70'
-                              }`}
-                            >
-                              <span>{manualPlanId === plan.id ? 'নির্বাচিত প্ল্যান' : 'এই প্ল্যান নির্বাচন করুন'}</span>
-                            </button>
-                          )}
-                        </article>
-                      );
-                    })}
-                </div>
+                            {!activeClub.lifetimeFree && activePaymentRule.mode === 'payverify' && (
+                              <button
+                                type="button"
+                                disabled={billingBusy}
+                                onClick={() => void handleStartCheckout(plan.id)}
+                                className="tap-scale mt-3 flex min-h-[42px] w-full items-center justify-center rounded-xl bg-[#059669] text-xs font-bold text-white hover:bg-[#065F46] disabled:opacity-50"
+                              >
+                                <Sparkles className="mr-1.5 h-3.5 w-3.5" />
+                                <span>{billingBusy ? 'সেশন তৈরি হচ্ছে…' : 'PayVerify দিয়ে পরিশোধ'}</span>
+                              </button>
+                            )}
+                            {!activeClub.lifetimeFree && activePaymentRule.mode === 'manual' && (
+                              <button
+                                type="button"
+                                onClick={() => setManualPlanId(plan.id)}
+                                className={`tap-scale mt-3 flex min-h-[42px] w-full items-center justify-center rounded-xl text-xs font-bold transition ${
+                                  manualPlanId === plan.id
+                                    ? 'bg-[#064E3B] text-white'
+                                    : 'border border-[#065F46]/20 bg-emerald-50/70 text-[#065F46] hover:bg-emerald-100/70'
+                                }`}
+                              >
+                                <span>{manualPlanId === plan.id ? 'নির্বাচিত প্ল্যান' : 'এই প্ল্যান নির্বাচন করুন'}</span>
+                              </button>
+                            )}
+                          </article>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
 
                 {/* State 3: Neither gateway nor manual numbers configured */}
                 {!activeClub.lifetimeFree && activePaymentRule.mode === 'none' && (

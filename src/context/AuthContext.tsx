@@ -66,7 +66,16 @@ import {
 } from '../lib/tabSession';
 import { runPresenceOfflineBeforeLogout } from '../lib/presence';
 import {
+  clearAccountSession,
+  clearSessionExpiredNotice,
+  isAccountSessionExpired,
+  setSessionExpiredNotice,
+  touchAccountSession,
+  writeAccountSession,
+} from '../lib/sessionLifecycle';
+import {
   readSwrCache,
+  removeSwrKey,
   removeSwrKeysByPrefix,
   setAuthSessionHint,
   writeSwrCache,
@@ -431,7 +440,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [ensurePostBootstrapUserDoc],
   );
 
-  // Subscribe to Firebase auth state only after per-tab session persistence is configured
+  const expiringUidRef = useRef<string | null>(null);
+
+  const expireAndSignOutAccount = useCallback(
+    async (uid: string) => {
+      if (expiringUidRef.current === uid) return;
+      expiringUidRef.current = uid;
+      clearAccountSession(uid);
+      removeSwrKey(`cm_swr_profile_v1_${uid}`);
+      setAuthSessionHint(null);
+      setSessionExpiredNotice();
+      setProfile(null);
+      setAvatarUrl(null);
+      setBootstrapState(null);
+      setNeedsFirstSetup(false);
+      setPendingTransfer(null);
+      clearClubAndAdminState();
+      setFirebaseUser(null);
+      setAuthReady(true);
+      await signOut(auth).catch(() => {});
+      expiringUidRef.current = null;
+    },
+    [clearClubAndAdminState],
+  );
+
+  // Subscribe to Firebase auth state only after LOCAL persistence is configured
   useEffect(() => {
     let active = true;
     let unsub: (() => void) | null = null;
@@ -439,10 +472,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void authPersistenceReady.then(() => {
       if (!active) return;
       unsub = onAuthStateChanged(auth, (user) => {
-        setFirebaseUser(user);
-        setAuthVersion((v) => v + 1);
-        setAuthSessionHint(user ? user.uid : null);
         if (!user) {
+          setFirebaseUser(null);
+          setAuthVersion((v) => v + 1);
+          setAuthSessionHint(null);
           setProfile(null);
           setAvatarUrl(null);
           setBootstrapState(null);
@@ -453,16 +486,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           syncingEmailKeyRef.current = null;
           clearClubAndAdminState();
           setAuthReady(true);
+          return;
+        }
+
+        // Sliding 3-day rule: if existing session record expired, sign out cleanly once.
+        if (isAccountSessionExpired(user.uid)) {
+          void expireAndSignOutAccount(user.uid);
+          return;
+        }
+
+        // Valid or newly upgraded session: immediately slide expiry forward to now + 3 days.
+        clearSessionExpiredNotice();
+        touchAccountSession(user.uid, { force: true });
+
+        setFirebaseUser(user);
+        setAuthVersion((v) => v + 1);
+        setAuthSessionHint(user.uid);
+        setProfile((prev) => (prev?.uid === user.uid ? prev : null));
+        const cachedProfile = readSwrCache<UserProfile>(
+          `cm_swr_profile_v1_${user.uid}`,
+          3 * 24 * 60 * 60 * 1000,
+        );
+        if (cachedProfile && cachedProfile.uid === user.uid) {
+          setProfile(cachedProfile);
+          setNeedsFirstSetup(false);
+          setAuthReady(true);
         } else {
-          setProfile((prev) => (prev?.uid === user.uid ? prev : null));
-          const cachedProfile = readSwrCache<UserProfile>(`cm_swr_profile_v1_${user.uid}`);
-          if (cachedProfile && cachedProfile.uid === user.uid) {
-            setProfile(cachedProfile);
-            setNeedsFirstSetup(false);
-            setAuthReady(true);
-          } else {
-            setAuthReady(false);
-          }
+          setAuthReady(false);
         }
       });
     });
@@ -471,7 +521,83 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       active = false;
       if (unsub) unsub();
     };
-  }, [clearClubAndAdminState]);
+  }, [clearClubAndAdminState, expireAndSignOutAccount]);
+
+  // Keep active session sliding on user activity/focus and enforce real 3-day inactivity expiry
+  useEffect(() => {
+    if (!firebaseUser) return;
+    const uid = firebaseUser.uid;
+
+    const handleActivity = () => {
+      if (isAccountSessionExpired(uid)) {
+        void expireAndSignOutAccount(uid);
+        return;
+      }
+      touchAccountSession(uid);
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        handleActivity();
+      }
+    };
+
+    window.addEventListener('focus', handleActivity);
+    window.addEventListener('pointerdown', handleActivity, { passive: true });
+    window.addEventListener('keydown', handleActivity, { passive: true });
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      window.removeEventListener('focus', handleActivity);
+      window.removeEventListener('pointerdown', handleActivity);
+      window.removeEventListener('keydown', handleActivity);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [firebaseUser, expireAndSignOutAccount]);
+
+  // Silent token refresh retry on reconnect/transient errors — NEVER logs out on network failure
+  useEffect(() => {
+    if (!firebaseUser) return;
+    let cancelled = false;
+    let retryTimer: number | null = null;
+    let attempt = 0;
+
+    const attemptSilentRefresh = async () => {
+      if (cancelled || !auth.currentUser) return;
+      if (isAccountSessionExpired(auth.currentUser.uid)) {
+        void expireAndSignOutAccount(auth.currentUser.uid);
+        return;
+      }
+      try {
+        await auth.currentUser.getIdToken(false);
+        attempt = 0;
+      } catch {
+        if (cancelled) return;
+        attempt = Math.min(attempt + 1, 5);
+        const delayMs = Math.min(60_000, 3_000 * 2 ** (attempt - 1));
+        retryTimer = window.setTimeout(() => {
+          void attemptSilentRefresh();
+        }, delayMs);
+      }
+    };
+
+    const onOnline = () => {
+      attempt = 0;
+      void attemptSilentRefresh();
+    };
+
+    window.addEventListener('online', onOnline);
+    const intervalId = window.setInterval(() => {
+      void attemptSilentRefresh();
+    }, 30 * 60 * 1000);
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener('online', onOnline);
+      window.clearInterval(intervalId);
+      if (retryTimer !== null) window.clearTimeout(retryTimer);
+    };
+  }, [firebaseUser, expireAndSignOutAccount]);
 
   // Subscribe to signed-in user's own profile document
   useEffect(() => {
@@ -499,6 +625,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       },
       (error) => {
+        const msg = `${(error as { code?: string })?.code || ''} ${error?.message || ''}`.toLowerCase();
+        if (msg.includes('unavailable') || msg.includes('deadline-exceeded') || msg.includes('network') || msg.includes('offline')) {
+          // Keep cached user profile intact during transient network/token errors
+          setAuthReady(true);
+          return;
+        }
         handleFirestoreError(error, OperationType.GET, userPath);
       },
     );
@@ -677,6 +809,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       },
       (error) => {
+        const msg = `${(error as { code?: string })?.code || ''} ${error?.message || ''}`.toLowerCase();
+        if (msg.includes('unavailable') || msg.includes('deadline-exceeded') || msg.includes('network') || msg.includes('offline')) {
+          return;
+        }
         handleFirestoreError(error, OperationType.GET, clubPath);
       },
     );
@@ -797,11 +933,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const loginWithEmail = useCallback(
     async (email: string, password: string, gate: LoginGate = 'member') => {
       clearCleanLogout();
+      clearSessionExpiredNotice();
       await authPersistenceReady;
       setLoginGate(gate);
       setGateNotice(null);
       setPendingGoogleLink(null);
-      await signInWithEmailAndPassword(auth, normalizeEmail(email), password);
+      const cred = await signInWithEmailAndPassword(auth, normalizeEmail(email), password);
+      writeAccountSession(cred.user.uid);
     },
     [setLoginGate, setGateNotice],
   );
@@ -809,12 +947,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const loginWithGoogle = useCallback(
     async (gate: LoginGate = 'member') => {
       clearCleanLogout();
+      clearSessionExpiredNotice();
       await authPersistenceReady;
       setLoginGate(gate);
       setGateNotice(null);
       setPendingGoogleLink(null);
       try {
-        await signInWithPopup(auth, googleProvider);
+        const cred = await signInWithPopup(auth, googleProvider);
+        writeAccountSession(cred.user.uid);
       } catch (err) {
         const code =
           typeof err === 'object' && err !== null && 'code' in err
@@ -849,12 +989,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const loginWithFacebook = useCallback(
     async (gate: LoginGate = 'member') => {
       clearCleanLogout();
+      clearSessionExpiredNotice();
       await authPersistenceReady;
       setLoginGate(gate);
       setGateNotice(null);
       setPendingGoogleLink(null);
       try {
-        await signInWithPopup(auth, facebookProvider);
+        const cred = await signInWithPopup(auth, facebookProvider);
+        writeAccountSession(cred.user.uid);
       } catch (err) {
         const code =
           typeof err === 'object' && err !== null && 'code' in err
@@ -947,7 +1089,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSetupDraft({ name: cleanName, phone: cleanPhone, requestedRole });
 
       try {
+        clearSessionExpiredNotice();
         const credential = await createUserWithEmailAndPassword(auth, cleanEmail, password);
+        writeAccountSession(credential.user.uid);
         if (cleanName) {
           await updateProfile(credential.user, { displayName: cleanName }).catch(() => {});
         }
@@ -970,7 +1114,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       isManualRegisteringRef.current = true;
       try {
+        clearSessionExpiredNotice();
         const credential = await createUserWithEmailAndPassword(auth, cleanEmail, password);
+        writeAccountSession(credential.user.uid);
         if (cleanName) {
           await updateProfile(credential.user, { displayName: cleanName }).catch(() => {});
         }
@@ -1388,18 +1534,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [firebaseUser, profile?.name, profile?.email, profile?.role, clubProfile?.nameBn]);
 
   const logout = useCallback(async () => {
+    const currentUid = auth.currentUser?.uid || firebaseUser?.uid || null;
     await runPresenceOfflineBeforeLogout();
     markCleanLogout();
+    clearSessionExpiredNotice();
+    clearAccountSession(currentUid);
     setAuthSessionHint(null);
-    removeSwrKeysByPrefix('cm_swr_profile_');
+    if (currentUid) {
+      removeSwrKey(`cm_swr_profile_v1_${currentUid}`);
+    } else {
+      removeSwrKeysByPrefix('cm_swr_profile_');
+    }
     removeSwrKeysByPrefix('cm_swr_club_');
     removeSwrKeysByPrefix('cm_swr_members_');
     setGateNoticeState(null);
     setLoginGateState('member');
     setPendingGoogleLink(null);
-    // Firebase uses browserSessionPersistence, so signOut ends ONLY this tab's session.
     await signOut(auth);
-  }, []);
+  }, [firebaseUser?.uid]);
 
   const refreshUserBootstrap = useCallback(async () => {
     if (!firebaseUser) return;

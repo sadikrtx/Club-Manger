@@ -67,13 +67,19 @@ function normalizeWorkerConfig(raw: Record<string, unknown> | null | undefined, 
   const storeId = typeof nested.storeId === 'string' ? nested.storeId : prev.storeId;
   const apiBaseUrl = typeof nested.apiBaseUrl === 'string' ? nested.apiBaseUrl : prev.apiBaseUrl;
   const modeVal = nested.mode === 'test' || nested.mode === 'live' ? nested.mode : prev.mode;
+  const autoVerifyCandidate =
+    nested.autoVerifyEnabled ??
+    nested.autoVerify ??
+    nested.auto_verify ??
+    nested.auto_verify_enabled;
   const autoVerifyVal =
-    typeof nested.autoVerifyEnabled === 'boolean'
-      ? nested.autoVerifyEnabled
-      : typeof nested.autoVerify === 'boolean'
-        ? nested.autoVerify
-        : prev.autoVerifyEnabled;
-  const connected = typeof nested.connected === 'boolean' ? nested.connected : prev.connected;
+    typeof autoVerifyCandidate === 'boolean'
+      ? autoVerifyCandidate
+      : prev.autoVerifyEnabled;
+  const connectedCandidate =
+    nested.connected ?? nested.isConnected ?? nested.connectionOk;
+  const connected =
+    typeof connectedCandidate === 'boolean' ? connectedCandidate : prev.connected;
   const configured = Boolean(nested.configured ?? (Boolean(storeId) && Boolean(apiBaseUrl) && hasStoreApiKey));
   const webhookUrl =
     typeof nested.webhookUrl === 'string' && nested.webhookUrl.trim()
@@ -158,6 +164,17 @@ export function PayVerifyGatewayCard({
     [adminUid],
   );
 
+  const fetchServerConfig = useCallback(async (token: string): Promise<PayVerifyAdminConfig | null> => {
+    const res = await fetch(`${PAYVERIFY_WORKER_BASE_URL}/config`, {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: 'no-store',
+    });
+    if (res.status === 404) return EMPTY_CONFIG;
+    if (!res.ok) return null;
+    const raw = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    return normalizeWorkerConfig(raw, EMPTY_CONFIG);
+  }, []);
+
   const applyServerConfig = useCallback((cfg: PayVerifyAdminConfig) => {
     setServerConfig(cfg);
     setStoreId(cfg.storeId || '');
@@ -217,12 +234,27 @@ export function PayVerifyGatewayCard({
       const raw = (await res.json().catch(() => ({}))) as Record<string, unknown>;
       const normalized = normalizeWorkerConfig(raw, EMPTY_CONFIG);
       applyServerConfig(normalized);
+      // Keep public Firestore non-secret flags synced with authoritative Worker state
+      if (
+        Boolean(platformSettings.payverifyConnected) !== Boolean(normalized.connected) ||
+        Boolean(platformSettings.payverifyAutoVerify) !== Boolean(normalized.autoVerifyEnabled) ||
+        (platformSettings.payverifyMode || 'live') !== normalized.mode
+      ) {
+        await syncPublicGatewayFlags(normalized);
+      }
     } catch {
       setStatusFeedback({ ok: false, text: 'সংরক্ষিত কনফিগ পড়া যায়নি। আবার চেষ্টা করুন।' });
     } finally {
       setLoading(false);
     }
-  }, [firebaseUser, applyServerConfig]);
+  }, [
+    firebaseUser,
+    applyServerConfig,
+    platformSettings.payverifyConnected,
+    platformSettings.payverifyAutoVerify,
+    platformSettings.payverifyMode,
+    syncPublicGatewayFlags,
+  ]);
 
   useEffect(() => {
     void loadConfig();
@@ -251,6 +283,7 @@ export function PayVerifyGatewayCard({
     setSaving(true);
     setStatusFeedback(null);
     try {
+      const requestedAutoVerify = Boolean(autoVerifyEnabled);
       const token = await firebaseUser.getIdToken();
       const res = await fetch(`${PAYVERIFY_WORKER_BASE_URL}/config`, {
         method: 'POST',
@@ -264,7 +297,8 @@ export function PayVerifyGatewayCard({
           ...(storeApiKey.trim() ? { storeApiKey: storeApiKey.trim() } : {}),
           ...(webhookSecret.trim() ? { webhookSecret: webhookSecret.trim() } : {}),
           mode,
-          autoVerifyEnabled,
+          autoVerifyEnabled: requestedAutoVerify,
+          autoVerify: requestedAutoVerify,
         }),
       });
       const raw = (await res.json().catch(() => ({}))) as Record<string, unknown> & {
@@ -278,17 +312,13 @@ export function PayVerifyGatewayCard({
         onToast('error', msg);
         return;
       }
-      const next = normalizeWorkerConfig(raw, {
-        ...serverConfig,
-        storeId: storeId.trim(),
-        apiBaseUrl: apiBaseUrl.trim(),
-        mode,
-        autoVerifyEnabled,
-        hasStoreApiKey: serverConfig.hasStoreApiKey || Boolean(storeApiKey.trim()),
-        hasWebhookSecret: serverConfig.hasWebhookSecret || Boolean(webhookSecret.trim()),
-        configured: Boolean(storeId.trim() && apiBaseUrl.trim() && (serverConfig.hasStoreApiKey || storeApiKey.trim())),
-        webhookConfigured: serverConfig.webhookConfigured || Boolean(webhookSecret.trim()),
-      });
+
+      // Always re-read authoritative persisted config from Worker (no local guess)
+      const persisted = await fetchServerConfig(token).catch(() => null);
+      const next = persisted
+        ? persisted
+        : normalizeWorkerConfig(raw, EMPTY_CONFIG);
+
       setStoreApiKey('');
       setWebhookSecret('');
       applyServerConfig(next);
@@ -299,7 +329,12 @@ export function PayVerifyGatewayCard({
         'PayVerify',
         `মোড: ${next.mode === 'test' ? 'Test' : 'Live'} · সংযোগ: ${next.connected ? 'সংযুক্ত' : 'সংযুক্ত নয়'} · অটো-যাচাই: ${next.autoVerifyEnabled ? 'চালু' : 'বন্ধ'}`,
       );
-      if (next.connected) {
+      if (Boolean(next.autoVerifyEnabled) !== requestedAutoVerify) {
+        const warnMsg =
+          'তথ্য সংরক্ষিত হয়েছে, তবে Worker এখনো স্বয়ংক্রিয় যাচাই মান সংরক্ষণ করেনি। পুনরায় পরীক্ষা করুন।';
+        setStatusFeedback({ ok: false, text: warnMsg });
+        onToast('error', warnMsg);
+      } else if (next.connected) {
         setStatusFeedback({ ok: true, text: raw.message || 'সংরক্ষিত হয়েছে এবং PayVerify সংযুক্ত আছে।' });
         onToast('success', 'PayVerify সংরক্ষিত ও সংযুক্ত হয়েছে।');
       } else if (next.lastTestMessage) {
@@ -352,10 +387,11 @@ export function PayVerifyGatewayCard({
             ? 'সুপার অ্যাডমিন অনুমোদন যাচাই হয়নি।'
             : 'সংযোগ পরীক্ষা ব্যর্থ হয়েছে। তথ্য যাচাই করে আবার চেষ্টা করুন।');
 
+      const persisted = await fetchServerConfig(token).catch(() => null);
       const next = normalizeWorkerConfig(
         {
-          ...raw,
-          connected: testOk,
+          ...(persisted || raw),
+          connected: persisted ? Boolean(persisted.connected) : testOk,
           lastTestOk: testOk,
           lastTestMessage: msg,
           lastTestedAt: typeof raw.lastTestedAt === 'string' ? raw.lastTestedAt : new Date().toISOString(),

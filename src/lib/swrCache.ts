@@ -106,8 +106,10 @@ export function setAuthSessionHint(uid: string | null): void {
   try {
     if (uid) {
       window.sessionStorage.setItem(AUTH_HINT_KEY, uid);
+      window.localStorage.setItem(AUTH_HINT_KEY, uid);
     } else {
       window.sessionStorage.removeItem(AUTH_HINT_KEY);
+      window.localStorage.removeItem(AUTH_HINT_KEY);
     }
   } catch {
     // ignore
@@ -117,8 +119,20 @@ export function setAuthSessionHint(uid: string | null): void {
 export function hasAuthSessionHint(): boolean {
   if (typeof window === 'undefined') return false;
   try {
-    if (window.sessionStorage.getItem(AUTH_HINT_KEY)) return true;
-    // Also check if Firebase persisted a sessionStorage user entry for this tab
+    if (
+      window.localStorage.getItem(AUTH_HINT_KEY) ||
+      window.sessionStorage.getItem(AUTH_HINT_KEY)
+    ) {
+      return true;
+    }
+    // Check if Firebase persisted a user entry in localStorage or sessionStorage
+    for (let i = 0; i < window.localStorage.length; i += 1) {
+      const k = window.localStorage.key(i);
+      if (k && k.startsWith('firebase:authUser:')) {
+        const val = window.localStorage.getItem(k);
+        if (val && val !== 'null') return true;
+      }
+    }
     for (let i = 0; i < window.sessionStorage.length; i += 1) {
       const k = window.sessionStorage.key(i);
       if (k && k.startsWith('firebase:authUser:')) {

@@ -595,13 +595,22 @@ export function SettingsPage({ onToast }: SettingsPageProps) {
               </p>
             </div>
           </div>
-          <span className="rounded-lg bg-[#ECFDF5] px-2.5 py-1 text-xs font-bold tabular-nums text-[#065F46] dark:bg-emerald-500/15 dark:text-emerald-200">
-            {daysLeft === null
-              ? t('আজীবন ফ্রি', 'Lifetime Free')
-              : daysLeft > 0
-                ? t(`${toBanglaDigits(daysLeft)} দিন বাকি`, `${daysLeft}d left`)
-                : t('মেয়াদ শেষ', 'Expired')}
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded-lg bg-[#ECFDF5] px-2.5 py-1 text-xs font-bold tabular-nums text-[#065F46] dark:bg-emerald-500/15 dark:text-emerald-200">
+              {daysLeft === null
+                ? t('আজীবন ফ্রি', 'Lifetime Free')
+                : daysLeft > 0
+                  ? t(`${toBanglaDigits(daysLeft)} দিন বাকি`, `${daysLeft}d left`)
+                  : t('মেয়াদ শেষ', 'Expired')}
+            </span>
+            <Link
+              to="/pricing"
+              className="tap-scale inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-[#065F46]/15 bg-white px-3 text-xs font-bold text-[#065F46] hover:bg-[#ECFDF5] dark:border-emerald-200/15 dark:bg-white/5 dark:text-emerald-200"
+            >
+              <span>{t('প্যাকেজ দেখুন', 'View Plans')}</span>
+              <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
+          </div>
         </section>
       )}
 

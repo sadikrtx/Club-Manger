@@ -144,6 +144,7 @@ import {
   rememberSuperAdminAccount,
   saveSuperAdminNextPath,
 } from '../lib/tabSession';
+import { hasSessionExpiredNotice } from '../lib/sessionLifecycle';
 
 type AdminTab =
   | 'dashboard'
@@ -1578,7 +1579,12 @@ export function SuperAdminDashboardPage() {
   }
 
   if (!firebaseUser) {
-    return <Navigate to={buildAdminLoginUrl(intendedAdminPath)} replace />;
+    return (
+      <Navigate
+        to={buildAdminLoginUrl(intendedAdminPath, hasSessionExpiredNotice() ? 'expired' : undefined)}
+        replace
+      />
+    );
   }
 
   if (!isSuperAdmin) {

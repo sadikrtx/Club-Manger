@@ -25,7 +25,7 @@ import {
   compressImageToDataUrl,
   getClubThemePreset,
 } from '../lib/clubTheme';
-import { toBanglaDigits } from '../lib/format';
+import { formatMoneyBn, toBanglaDigits } from '../lib/format';
 import { isValidBdMobile } from '../lib/members';
 import { BD_DIVISIONS_DISTRICTS } from '../types/features2';
 import { CLUB_TYPE_LABELS, OWNER_CLUB_ID, type ClubType, slugifyClubName } from '../types/platform';
@@ -136,7 +136,14 @@ export function CreateClubPage() {
         logoDataUrl: logoDataUrl || undefined,
         themeColor,
       });
-      navigate('/club-app', { replace: true, state: { justCreatedClubId: created.id } });
+      if (platformSettings.sellModeEnabled && selectedPlan) {
+        navigate(
+          `/club-app?tab=settings&plan=${encodeURIComponent(selectedPlan.id)}&billing=${billingParam}`,
+          { replace: true, state: { justCreatedClubId: created.id } },
+        );
+      } else {
+        navigate('/club-app', { replace: true, state: { justCreatedClubId: created.id } });
+      }
     } catch (err) {
       setError(
         err instanceof Error
@@ -217,7 +224,12 @@ export function CreateClubPage() {
           {[
             ['পদ', 'সভাপতি'],
             ['স্ট্যাটাস', 'সক্রিয়'],
-            ['ফি', 'ফ্রি'],
+            [
+              'প্যাকেজ',
+              platformSettings.sellModeEnabled && selectedPlan
+                ? selectedPlan.name
+                : 'ফ্রি',
+            ],
           ].map(([label, val]) => (
             <div key={label} className="rounded-xl bg-[#F7FAF8] px-2 py-2 dark:bg-white/[0.04]">
               <p className="text-[10px] font-medium text-[#47635A] dark:text-emerald-100/60">
@@ -374,6 +386,27 @@ export function CreateClubPage() {
                 noValidate
                 className="rounded-[26px] border border-[#10231C]/10 bg-white p-5 shadow-sm sm:p-7 dark:border-emerald-200/12 dark:bg-[#0B1F17]"
               >
+                {platformSettings.sellModeEnabled && selectedPlan && (
+                  <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 text-xs dark:border-emerald-500/25 dark:bg-emerald-500/10">
+                    <div>
+                      <p className="font-bold text-[#064E3B] dark:text-emerald-200">
+                        নির্বাচিত প্যাকেজ: {selectedPlan.name}
+                      </p>
+                      <p className="mt-0.5 text-[#47635A] dark:text-emerald-100/75">
+                        ক্লাব চালুর পর পেমেন্ট ধাপে গিয়ে সক্রিয় করতে পারবেন।
+                      </p>
+                    </div>
+                    <span className="rounded-xl bg-white px-3 py-1.5 font-extrabold tabular-nums text-[#064E3B] shadow-xs dark:bg-[#0B1F17] dark:text-emerald-200">
+                      {formatMoneyBn(
+                        billingParam === 'yearly'
+                          ? selectedPlan.yearlyPrice
+                          : selectedPlan.monthlyPrice,
+                      )}
+                      /{billingParam === 'yearly' ? 'বছর' : 'মাস'}
+                    </span>
+                  </div>
+                )}
+
                 {error && (
                   <div className="mb-4">
                     <AuthErrorAlert message={error} />

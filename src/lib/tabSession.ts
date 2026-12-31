@@ -3,8 +3,8 @@
  * for safe multi-account use across separate browser tabs.
  *
  * SECURITY: Never store passwords, ID tokens, or refresh tokens here.
- * Firebase Auth keeps each tab's actual credentials inside `sessionStorage`
- * via `browserSessionPersistence`.
+ * Firebase Auth persists credentials via `browserLocalPersistence`, while per-uid
+ * sliding session timestamps live under isolated keys (`cm_session_v1_<uid>`).
  */
 
 const TAB_ID_KEY = 'cm_tab_session_id';
@@ -178,11 +178,13 @@ export function clearSuperAdminNextPath(): void {
   }
 }
 
-export function buildAdminLoginUrl(intendedPath?: string | null): string {
+export function buildAdminLoginUrl(intendedPath?: string | null, reason?: 'expired'): string {
   const safe = resolveSafeAdminNextPath(intendedPath);
-  if (safe === '/admin') return '/admin-login';
-  const params = new URLSearchParams({ next: safe });
-  return `/admin-login?${params.toString()}`;
+  const params = new URLSearchParams();
+  if (safe !== '/admin') params.set('next', safe);
+  if (reason) params.set('reason', reason);
+  const qs = params.toString();
+  return qs ? `/admin-login?${qs}` : '/admin-login';
 }
 
 export function getSavedSuperAdminAccounts(): SavedAccountSummary[] {

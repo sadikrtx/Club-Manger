@@ -1,6 +1,6 @@
 import { getApps, initializeApp } from 'firebase/app';
 import {
-  browserSessionPersistence,
+  browserLocalPersistence,
   createUserWithEmailAndPassword,
   FacebookAuthProvider,
   getAuth,
@@ -48,11 +48,11 @@ function createFirestoreInstance(): Firestore {
 export const firebaseProjectId = firebaseConfig.projectId || '';
 export const db = createFirestoreInstance();
 export const auth = getAuth(app);
-// Session persistence isolates each browser tab's Firebase Auth session inside sessionStorage
-// so logging in/out in one tab never logs out or overwrites another tab.
-export const authPersistenceReady = setPersistence(auth, browserSessionPersistence).catch(
+// Local persistence keeps the user signed in across tab closes, reloads, and multi-day visits
+// so the sliding 3-day session rule works reliably.
+export const authPersistenceReady = setPersistence(auth, browserLocalPersistence).catch(
   (error) => {
-    console.warn('Session persistence setup failed:', error);
+    console.warn('Local persistence setup failed:', error);
   },
 );
 export const googleProvider = new GoogleAuthProvider();

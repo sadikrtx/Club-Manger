@@ -22,6 +22,7 @@ import { getAuthErrorMessage, getFacebookAuthErrorMessage } from '../lib/errors'
 import { db } from '../lib/firebase';
 import { isValidBdMobile, normalizeMobile } from '../lib/members';
 import { deriveClubMonogram } from '../lib/clubBranding';
+import { hasSessionExpiredNotice } from '../lib/sessionLifecycle';
 
 export function LoginPage() {
   const { slug } = useParams<{ slug?: string }>();
@@ -53,10 +54,11 @@ export function LoginPage() {
     }
   }, [cleanLogout, hasRawParams, navigate, basePrefix]);
 
+  const expiredFlag = !cleanLogout && (reason === 'expired' || hasSessionExpiredNotice());
   const noticeMessage = cleanLogout
     ? null
-    : reason === 'expired'
-      ? 'সেশন শেষ হয়েছে। আবার লগইন করুন।'
+    : expiredFlag
+      ? 'সেশনের মেয়াদ শেষ হয়েছে। অনুগ্রহ করে আবার লগইন করুন।'
       : reason === 'auth' || nextPath
         ? 'প্রবেশের আগে লগইন করুন।'
         : null;
@@ -198,7 +200,7 @@ export function LoginPage() {
         />
 
         {noticeMessage && (
-          <p className="mt-4 rounded-xl border border-amber-200 bg-amber-50/90 px-3.5 py-2.5 text-center text-xs font-semibold text-amber-900 dark:border-amber-500/30 dark:bg-amber-950/50 dark:text-amber-200">
+          <p className="mt-4 text-center text-xs font-medium text-amber-700 dark:text-amber-300" role="status">
             {noticeMessage}
           </p>
         )}
