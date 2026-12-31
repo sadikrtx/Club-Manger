@@ -351,6 +351,7 @@ export function TenantClubWorkspacePage() {
   // Billing (only shown if sellModeEnabled)
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'yearly'>('monthly');
   const [billingBusy, setBillingBusy] = useState(false);
+  const checkoutInFlightRef = useRef(false);
   const [lastSessionId, setLastSessionId] = useState('');
   const [billingMessage, setBillingMessage] = useState<string | null>(null);
   const [billingCoupons, setBillingCoupons] = useState<CouponRecord[]>([]);
@@ -1920,6 +1921,7 @@ export function TenantClubWorkspacePage() {
 
   const handleStartCheckout = async (planId: string) => {
     if (!sellModeEnabled || activeClub.lifetimeFree) return;
+    if (checkoutInFlightRef.current || billingBusy) return;
     if (activePaymentRule.mode !== 'payverify') {
       setManualPlanId(planId);
       setBillingMessage(
@@ -1934,8 +1936,10 @@ export function TenantClubWorkspacePage() {
       showNotice('error', 'সঠিক প্যাকেজ পাওয়া যায়নি।');
       return;
     }
+    checkoutInFlightRef.current = true;
     setBillingBusy(true);
     setBillingMessage(null);
+    let redirecting = false;
     try {
       const token = await firebaseUser.getIdToken();
       const pricing = computePlanBillingPrice(planId);
@@ -1962,40 +1966,107 @@ export function TenantClubWorkspacePage() {
           cancelUrl,
         }),
       });
-      const rawText = await res.text();
-      let data: {
+      const rawText = (await res.text()).replace(/^\uFEFF/, '').trim();
+      type CheckoutNested = {
+        ok?: boolean;
         error?: string;
         message?: string;
-        checkoutUrl?: string;
         paymentUrl?: string;
+        checkoutUrl?: string;
         url?: string;
         sessionId?: string;
         id?: string;
-      } = {};
+      };
+      type CheckoutResponse = CheckoutNested & {
+        session?: CheckoutNested;
+        data?: CheckoutNested;
+        payablePaisa?: number;
+        number?: string;
+        expiresAt?: string | number;
+        orderId?: string;
+      };
+      let payload: CheckoutResponse = {};
+      let parsedJson = false;
       try {
-        data = rawText ? (JSON.parse(rawText) as typeof data) : {};
+        if (rawText) {
+          const parsed: unknown = JSON.parse(rawText);
+          if (parsed && typeof parsed === 'object') {
+            payload = parsed as CheckoutResponse;
+            parsedJson = true;
+          }
+        }
       } catch {
-        data = {};
+        payload = {};
       }
-      if (!res.ok) {
-        const errMsg =
-          data.error ||
-          data.message ||
-          `PayVerify পেমেন্ট সেশন তৈরি করা যায়নি (${res.status})। ওয়ার্কার /create-session এন্ডপয়েন্ট যাচাই করুন।`;
+
+      const pickSafeHttpUrl = (...candidates: Array<unknown>): string => {
+        for (const c of candidates) {
+          if (typeof c !== 'string') continue;
+          const trimmed = c.trim();
+          if (!trimmed) continue;
+          try {
+            const parsedUrl = new URL(trimmed);
+            if (parsedUrl.protocol === 'https:' || parsedUrl.protocol === 'http:') {
+              return parsedUrl.toString();
+            }
+          } catch {
+            // Skip invalid URL candidates
+          }
+        }
+        return '';
+      };
+
+      const nextSessionId = String(
+        payload.sessionId ||
+          payload.id ||
+          payload.session?.sessionId ||
+          payload.session?.id ||
+          payload.data?.sessionId ||
+          payload.data?.id ||
+          '',
+      ).trim();
+      if (nextSessionId) setLastSessionId(nextSessionId);
+
+      const targetUrl = pickSafeHttpUrl(
+        payload.paymentUrl,
+        payload.checkoutUrl,
+        payload.url,
+        payload.session?.paymentUrl,
+        payload.session?.checkoutUrl,
+        payload.session?.url,
+        payload.data?.paymentUrl,
+        payload.data?.checkoutUrl,
+        payload.data?.url,
+      );
+
+      const serverErrorText = String(
+        payload.error ||
+          payload.message ||
+          payload.data?.error ||
+          payload.data?.message ||
+          payload.session?.error ||
+          payload.session?.message ||
+          (!parsedJson && rawText ? rawText.slice(0, 200) : ''),
+      ).trim();
+
+      if (payload.ok === false) {
+        const errMsg = serverErrorText || 'PayVerify পেমেন্ট সেশন তৈরি করা যায়নি।';
         setBillingMessage(errMsg);
         showNotice('error', errMsg);
         return;
       }
-      const nextSessionId = String(data.sessionId || data.id || '').trim();
-      if (nextSessionId) setLastSessionId(nextSessionId);
-      const targetUrl = String(data.checkoutUrl || data.paymentUrl || data.url || '').trim();
+
       if (targetUrl) {
-        window.location.href = targetUrl;
+        redirecting = true;
+        window.location.assign(targetUrl);
         return;
       }
+
       const noUrlMsg =
-        data.message ||
-        'PayVerify সার্ভার থেকে চেকআউট লিংক পাওয়া যায়নি। অনুগ্রহ করে পরে চেষ্টা করুন।';
+        serverErrorText ||
+        (!res.ok
+          ? 'PayVerify পেমেন্ট সেশন তৈরি করা যায়নি। অনুগ্রহ করে পরে চেষ্টা করুন।'
+          : 'PayVerify সার্ভার থেকে পেমেন্ট লিংক পাওয়া যায়নি। অনুগ্রহ করে পরে চেষ্টা করুন।');
       setBillingMessage(noUrlMsg);
       showNotice('error', noUrlMsg);
     } catch {
@@ -2003,7 +2074,10 @@ export function TenantClubWorkspacePage() {
       setBillingMessage(connErr);
       showNotice('error', connErr);
     } finally {
-      setBillingBusy(false);
+      if (!redirecting) {
+        checkoutInFlightRef.current = false;
+        setBillingBusy(false);
+      }
     }
   };
 
