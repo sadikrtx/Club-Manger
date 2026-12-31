@@ -15,6 +15,7 @@ import {
 } from '../components/AuthDesktopShell';
 import { BrandMark } from '../components/BrandMark';
 import { PendingGoogleLinkPrompt } from '../components/PendingGoogleLinkPrompt';
+import { PWAInstallBanner } from '../components/PWAInstallBanner';
 import { isCleanLogoutActive, useAuth } from '../context/AuthContext';
 import { usePlatform } from '../context/PlatformContext';
 import { usePublicClubBrand } from '../hooks/usePublicClubBrand';
@@ -294,6 +295,7 @@ export function LoginPage() {
           </div>
         )}
       </div>
+      <PWAInstallBanner />
     </AuthDesktopShell>
   );
 }

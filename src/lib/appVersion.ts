@@ -8,6 +8,42 @@ let initialized = false;
 let checkingVersion = false;
 let lastCheckedAt = 0;
 let swRegistration: ServiceWorkerRegistration | undefined;
+let updateSWFn: ((reloadPage?: boolean) => Promise<void>) | undefined;
+let updateAvailable = false;
+let versionMismatch = false;
+let updateDismissed = false;
+
+const updateListeners = new Set<() => void>();
+
+function notifyUpdateListeners(): void {
+  for (const listener of updateListeners) {
+    listener();
+  }
+}
+
+function markUpdateAvailable(fromVersionCheck = false): void {
+  if (fromVersionCheck) versionMismatch = true;
+  if (updateAvailable) return;
+  updateAvailable = true;
+  updateDismissed = false;
+  notifyUpdateListeners();
+}
+
+export function subscribeAppUpdate(listener: () => void): () => void {
+  updateListeners.add(listener);
+  return () => {
+    updateListeners.delete(listener);
+  };
+}
+
+export function getAppUpdateSnapshot(): {available: boolean; dismissed: boolean} {
+  return {available: updateAvailable, dismissed: updateDismissed};
+}
+
+export function dismissAppUpdate(): void {
+  updateDismissed = true;
+  notifyUpdateListeners();
+}
 
 async function clearRuntimeCaches(): Promise<void> {
   try {
@@ -18,6 +54,22 @@ async function clearRuntimeCaches(): Promise<void> {
   } catch {
     // ignore cache clear errors
   }
+}
+
+export async function applyAppUpdate(): Promise<void> {
+  try {
+    if (updateSWFn && !versionMismatch) {
+      await updateSWFn(true);
+      return;
+    }
+    if (updateSWFn) {
+      await updateSWFn(false);
+    }
+    await clearRuntimeCaches();
+  } catch {
+    // fall through to reload
+  }
+  window.location.reload();
 }
 
 async function checkServerVersion(force = false): Promise<void> {
@@ -42,8 +94,7 @@ async function checkServerVersion(force = false): Promise<void> {
     const payload = (await res.json()) as {buildId?: unknown};
     if (typeof payload?.buildId !== 'string' || !payload.buildId) return;
     if (payload.buildId !== CURRENT_BUILD_ID) {
-      await clearRuntimeCaches();
-      // Leave current session uninterrupted; new version applies on next open/refresh
+      markUpdateAvailable(true);
     }
   } catch {
     // ignore transient offline/network errors
@@ -58,7 +109,6 @@ export function initAutoUpdateAndVersionCheck(): void {
 
   if ('serviceWorker' in navigator) {
     if (!import.meta.env.PROD) {
-      // Remove any previously registered dev-mode SW that could serve stale routes
       void navigator.serviceWorker
         .getRegistrations()
         .then((regs) => Promise.all(regs.map((r) => r.unregister())))
@@ -67,10 +117,10 @@ export function initAutoUpdateAndVersionCheck(): void {
       return;
     }
     try {
-      registerSW({
+      updateSWFn = registerSW({
         immediate: true,
         onNeedRefresh() {
-          // Quiet background update — applies cleanly on next navigation/open
+          markUpdateAvailable(false);
         },
         onRegisteredSW(_swUrl, registration) {
           swRegistration = registration;

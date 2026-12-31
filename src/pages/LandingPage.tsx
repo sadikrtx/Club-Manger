@@ -42,6 +42,7 @@ import {
   type FeatureTabId,
   HeroProductShowcase,
 } from '../components/LandingProductMockups';
+import { PWAInstallBanner } from '../components/PWAInstallBanner';
 import { XadikFooter } from '../components/XadikFooter';
 import { usePlatform } from '../context/PlatformContext';
 import { formatMemberLimitBn, getPlanNameBn, toBanglaDigits } from '../lib/format';
@@ -1464,6 +1465,7 @@ export function LandingPage({ initialSection }: LandingPageProps) {
           <XadikFooter className="py-0" />
         </div>
       )}
+      <PWAInstallBanner />
     </div>
   );
 }

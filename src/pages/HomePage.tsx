@@ -1,6 +1,7 @@
 import { Suspense, lazy } from 'react';
 import { TabSkeleton } from '../components/AppLoading';
 import { ClubQuickLinksRow } from '../components/ClubQuickLinks';
+import { PWAInstallBanner } from '../components/PWAInstallBanner';
 import { useAuth } from '../context/AuthContext';
 import { useRoleView } from '../context/RoleViewContext';
 import { OWNER_CLUB_ID } from '../types/platform';
@@ -87,6 +88,7 @@ export function HomePage() {
     <div className="space-y-4">
       <ClubQuickLinksRow clubId={OWNER_CLUB_ID} />
       <Suspense fallback={<TabSkeleton />}>{renderDashboard()}</Suspense>
+      <PWAInstallBanner offsetBottomNav />
     </div>
   );
 }

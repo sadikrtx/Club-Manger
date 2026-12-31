@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { collection, getDocs } from 'firebase/firestore';
+import { PWAInstallButton } from '../components/PWAInstallButton';
 import { db } from '../lib/firebase';
 import { useSettings, type NotificationPrefs } from '../context/SettingsContext';
 import { useAuth } from '../context/AuthContext';
@@ -613,6 +614,26 @@ export function SettingsPage({ onToast }: SettingsPageProps) {
           </div>
         </section>
       )}
+
+      {/* App Install — always available when not installed/standalone */}
+      <section className="list-card flex flex-wrap items-center justify-between gap-3 rounded-[20px] px-4 py-3.5 sm:px-5">
+        <div className="flex min-w-0 items-center gap-3">
+          <img
+            src="/pwa-192x192.png"
+            alt="Club Manager"
+            className="h-10 w-10 shrink-0 rounded-xl shadow-xs"
+          />
+          <div className="min-w-0">
+            <p className="text-sm font-bold text-[#10231C] dark:text-white">
+              {t('Club Manager install করুন', 'Install Club Manager')}
+            </p>
+            <p className="text-xs text-[#47635A] dark:text-emerald-100/70">
+              {t('ফোন বা কম্পিউটারের হোম স্ক্রিন থেকে এক ট্যাপে খুলুন', 'Open quickly from your home screen or desktop')}
+            </p>
+          </div>
+        </div>
+        <PWAInstallButton compact alwaysShow />
+      </section>
 
       {nothingMatched && (
         <div className="list-card rounded-[16px] px-4 py-6 text-center text-sm font-medium text-[#47635A]">

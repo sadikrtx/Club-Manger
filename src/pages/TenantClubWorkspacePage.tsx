@@ -75,6 +75,8 @@ import { TabSkeleton } from '../components/AppLoading';
 import { BottomSheet } from '../components/BottomSheet';
 import { BrandMark } from '../components/BrandMark';
 import { ClubInviteTools } from '../components/ClubInviteTools';
+import { PWAInstallBanner } from '../components/PWAInstallBanner';
+import { PWAInstallButton } from '../components/PWAInstallButton';
 import { SearchHighlightText } from '../components/SearchHighlightText';
 import {
   formatCanonicalMemberId,
@@ -1945,7 +1947,8 @@ export function TenantClubWorkspacePage() {
       const pricing = computePlanBillingPrice(planId);
       const returnUrl = `${window.location.origin}/club-app?tab=settings&payment=return`;
       const cancelUrl = `${window.location.origin}/club-app?tab=settings&payment=cancel`;
-      const res = await fetch(`${PAYVERIFY_WORKER_BASE_URL}/create-session`, {
+      const endpoint = `${PAYVERIFY_WORKER_BASE_URL}/create-session`;
+      const res = await fetch(endpoint, {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${token}`,
@@ -1967,31 +1970,20 @@ export function TenantClubWorkspacePage() {
         }),
       });
       const rawText = (await res.text()).replace(/^\uFEFF/, '').trim();
-      type CheckoutNested = {
-        ok?: boolean;
-        error?: string;
-        message?: string;
-        paymentUrl?: string;
-        checkoutUrl?: string;
-        url?: string;
-        sessionId?: string;
-        id?: string;
-      };
-      type CheckoutResponse = CheckoutNested & {
-        session?: CheckoutNested;
-        data?: CheckoutNested;
-        payablePaisa?: number;
-        number?: string;
-        expiresAt?: string | number;
-        orderId?: string;
-      };
-      let payload: CheckoutResponse = {};
+      let payload: Record<string, unknown> = {};
       let parsedJson = false;
       try {
         if (rawText) {
-          const parsed: unknown = JSON.parse(rawText);
-          if (parsed && typeof parsed === 'object') {
-            payload = parsed as CheckoutResponse;
+          let parsed: unknown = JSON.parse(rawText);
+          if (typeof parsed === 'string') {
+            try {
+              parsed = JSON.parse(parsed);
+            } catch {
+              // keep string as-is
+            }
+          }
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+            payload = parsed as Record<string, unknown>;
             parsedJson = true;
           }
         }
@@ -1999,76 +1991,133 @@ export function TenantClubWorkspacePage() {
         payload = {};
       }
 
-      const pickSafeHttpUrl = (...candidates: Array<unknown>): string => {
-        for (const c of candidates) {
-          if (typeof c !== 'string') continue;
-          const trimmed = c.trim();
-          if (!trimmed) continue;
-          try {
-            const parsedUrl = new URL(trimmed);
-            if (parsedUrl.protocol === 'https:' || parsedUrl.protocol === 'http:') {
-              return parsedUrl.toString();
-            }
-          } catch {
-            // Skip invalid URL candidates
+      const toSafeHttpUrl = (value: unknown): string => {
+        if (typeof value !== 'string') return '';
+        const trimmed = value.trim();
+        if (!trimmed) return '';
+        try {
+          const parsedUrl = new URL(trimmed);
+          if (parsedUrl.protocol === 'https:' || parsedUrl.protocol === 'http:') {
+            return parsedUrl.toString();
+          }
+        } catch {
+          // ignore non-URL string
+        }
+        return '';
+      };
+
+      const isRecord = (v: unknown): v is Record<string, unknown> =>
+        Boolean(v && typeof v === 'object' && !Array.isArray(v));
+
+      const URL_KEYS = [
+        'paymentUrl',
+        'checkoutUrl',
+        'redirectUrl',
+        'url',
+        'payment_url',
+        'checkout_url',
+        'redirect_url',
+        'payUrl',
+        'pay_url',
+        'link',
+      ] as const;
+
+      const extractUrlFromObject = (obj: unknown): string => {
+        if (!isRecord(obj)) return '';
+        for (const key of URL_KEYS) {
+          const hit = toSafeHttpUrl(obj[key]);
+          if (hit) return hit;
+        }
+        return '';
+      };
+
+      const findUrlRecursive = (obj: unknown, depth = 0): string => {
+        if (depth > 3 || !isRecord(obj)) return '';
+        for (const [k, v] of Object.entries(obj)) {
+          if (/^(return|cancel|webhook|callback|icon|logo|avatar|image)_?url$/i.test(k)) continue;
+          if (/^(payment|checkout|redirect|pay)_?url$/i.test(k) || k === 'url') {
+            const hit = toSafeHttpUrl(v);
+            if (hit) return hit;
+          }
+        }
+        for (const v of Object.values(obj)) {
+          if (isRecord(v)) {
+            const nested = findUrlRecursive(v, depth + 1);
+            if (nested) return nested;
           }
         }
         return '';
       };
 
+      const dataObj = isRecord(payload.data) ? payload.data : null;
+      const sessionObj = isRecord(payload.session) ? payload.session : null;
+      const resultObj = isRecord(payload.result) ? payload.result : null;
+
+      const targetUrl =
+        extractUrlFromObject(payload) ||
+        extractUrlFromObject(dataObj) ||
+        extractUrlFromObject(sessionObj) ||
+        extractUrlFromObject(resultObj) ||
+        extractUrlFromObject(dataObj?.session) ||
+        extractUrlFromObject(sessionObj?.data) ||
+        findUrlRecursive(payload);
+
       const nextSessionId = String(
         payload.sessionId ||
           payload.id ||
-          payload.session?.sessionId ||
-          payload.session?.id ||
-          payload.data?.sessionId ||
-          payload.data?.id ||
+          dataObj?.sessionId ||
+          dataObj?.id ||
+          sessionObj?.sessionId ||
+          sessionObj?.id ||
+          resultObj?.sessionId ||
+          resultObj?.id ||
           '',
       ).trim();
       if (nextSessionId) setLastSessionId(nextSessionId);
 
-      const targetUrl = pickSafeHttpUrl(
-        payload.paymentUrl,
-        payload.checkoutUrl,
-        payload.url,
-        payload.session?.paymentUrl,
-        payload.session?.checkoutUrl,
-        payload.session?.url,
-        payload.data?.paymentUrl,
-        payload.data?.checkoutUrl,
-        payload.data?.url,
-      );
+      // Safe non-secret diagnostic log to inspect exact Worker response in DevTools
+      console.info('[PayVerify checkout]', {
+        endpoint,
+        status: res.status,
+        ok: res.ok,
+        parsedJson,
+        hasPaymentUrl: Boolean(targetUrl),
+        sessionId: nextSessionId || undefined,
+        keys: Object.keys(payload),
+        response: parsedJson ? payload : rawText.slice(0, 300),
+      });
 
-      const serverErrorText = String(
-        payload.error ||
-          payload.message ||
-          payload.data?.error ||
-          payload.data?.message ||
-          payload.session?.error ||
-          payload.session?.message ||
-          (!parsedJson && rawText ? rawText.slice(0, 200) : ''),
-      ).trim();
-
-      if (payload.ok === false) {
-        const errMsg = serverErrorText || 'PayVerify পেমেন্ট সেশন তৈরি করা যায়নি।';
-        setBillingMessage(errMsg);
-        showNotice('error', errMsg);
-        return;
-      }
-
-      if (targetUrl) {
+      // Rule: HTTP 2xx + any valid payment URL field = success -> same-tab redirect.
+      if (res.ok && targetUrl) {
         redirecting = true;
         window.location.assign(targetUrl);
         return;
       }
 
-      const noUrlMsg =
-        serverErrorText ||
-        (!res.ok
-          ? 'PayVerify পেমেন্ট সেশন তৈরি করা যায়নি। অনুগ্রহ করে পরে চেষ্টা করুন।'
-          : 'PayVerify সার্ভার থেকে পেমেন্ট লিংক পাওয়া যায়নি। অনুগ্রহ করে পরে চেষ্টা করুন।');
-      setBillingMessage(noUrlMsg);
-      showNotice('error', noUrlMsg);
+      const pickErrorText = (...sources: Array<unknown>): string => {
+        for (const src of sources) {
+          if (typeof src === 'string' && src.trim()) return src.trim();
+        }
+        return '';
+      };
+
+      const serverErrorText = pickErrorText(
+        payload.error,
+        payload.message,
+        dataObj?.error,
+        dataObj?.message,
+        sessionObj?.error,
+        sessionObj?.message,
+        resultObj?.error,
+        resultObj?.message,
+        !parsedJson && rawText ? rawText.slice(0, 200) : '',
+      );
+
+      const errMsg = !res.ok
+        ? `HTTP ${res.status}: ${serverErrorText || 'PayVerify পেমেন্ট সেশন তৈরি করা যায়নি।'}`
+        : serverErrorText || 'PayVerify সার্ভার থেকে পেমেন্ট লিংক পাওয়া যায়নি। আবার চেষ্টা করুন।';
+      setBillingMessage(errMsg);
+      showNotice('error', errMsg);
     } catch {
       const connErr = 'PayVerify সার্ভারের সাথে সংযোগ করা যায়নি। অনুগ্রহ করে পরে চেষ্টা করুন।';
       setBillingMessage(connErr);
@@ -4881,6 +4930,24 @@ export function TenantClubWorkspacePage() {
               onNotice={showNotice}
             />
 
+            {/* App Install — always available when not installed/standalone */}
+            <div className="glass-surface flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4">
+              <div className="flex min-w-0 items-center gap-3">
+                <img
+                  src="/pwa-192x192.png"
+                  alt="Club Manager"
+                  className="h-10 w-10 shrink-0 rounded-xl shadow-xs"
+                />
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-[#10231C]">Club Manager install করুন</p>
+                  <p className="text-xs text-[#47635A]">
+                    ফোন বা কম্পিউটারের হোম স্ক্রিন থেকে দ্রুত খুলুন
+                  </p>
+                </div>
+              </div>
+              <PWAInstallButton compact alwaysShow />
+            </div>
+
             {/* Online Status Privacy Toggle */}
             <div className="glass-surface flex items-center justify-between gap-3 rounded-2xl p-4">
               <span className="text-sm font-bold text-[#10231C]">অনলাইন অবস্থা দেখান</span>
@@ -5124,6 +5191,7 @@ export function TenantClubWorkspacePage() {
           );
         })()}
       </BottomSheet>
+      {tab === 'home' && <PWAInstallBanner offsetBottomNav />}
     </div>
   );
 }

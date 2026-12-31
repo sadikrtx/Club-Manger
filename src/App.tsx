@@ -6,6 +6,7 @@ import { AuthGateSkeleton, type AuthShellVariant } from './components/AuthDeskto
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { GlobalReportPrintPortal } from './components/ReportPrintPortal';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { PWAUpdateBanner } from './components/PWAUpdateBanner';
 import { Toast, type ToastMessage } from './components/Toast';
 import { AuthProvider, isCleanLogoutActive, useAuth } from './context/AuthContext';
 import { hasSessionExpiredNotice, touchAccountSession } from './lib/sessionLifecycle';
@@ -742,6 +743,7 @@ export default function App() {
         <div className="bg-glow-emerald" aria-hidden="true" />
         <div className="bg-glow-sky" aria-hidden="true" />
         <OfflineIndicator />
+        <PWAUpdateBanner />
         <GlobalReportPrintPortal />
         <BrowserRouter basename="/demo">
           <ScrollToTop />
@@ -758,6 +760,7 @@ export default function App() {
       <div className="bg-glow-emerald" aria-hidden="true" />
       <div className="bg-glow-sky" aria-hidden="true" />
       <OfflineIndicator />
+      <PWAUpdateBanner />
       <GlobalReportPrintPortal />
       <BrowserRouter>
         <ScrollToTop />

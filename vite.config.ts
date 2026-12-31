@@ -17,12 +17,20 @@ export default defineConfig(() => {
       react(),
       tailwindcss(),
       VitePWA({
-        registerType: 'autoUpdate',
-        includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
+        registerType: 'prompt',
+        includeAssets: [
+          'icon.svg',
+          'apple-touch-icon.png',
+          'pwa-192x192.png',
+          'pwa-512x512.png',
+          'pwa-maskable-512x512.png',
+          'offline.html',
+        ],
         manifest: {
-          name: 'Club Manager — ক্লাব ব্যবস্থাপনা',
-          short_name: 'ক্লাব অ্যাপ',
-          description: 'বাংলাদেশের যেকোনো ক্লাব ও সংগঠনের সদস্য তালিকা, চাঁদা, তহবিল হিসাব, নোটিশ, খেলাধুলা ও সামাজিক কাজ পরিচালনা।',
+          id: '/',
+          name: 'Club Manager',
+          short_name: 'Club Manager',
+          description: 'বাংলাদেশের ক্লাব ও সংগঠনের সদস্য তালিকা, চাঁদা, হিসাব, নোটিশ, খেলাধুলা ও চ্যাট পরিচালনার নিরাপদ অ্যাপ।',
           start_url: '/',
           scope: '/',
           display: 'standalone',
@@ -31,9 +39,9 @@ export default defineConfig(() => {
           background_color: '#F6F9F7',
           lang: 'bn',
           icons: [
-            {src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png', purpose: 'any'},
-            {src: 'pwa-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'any'},
-            {src: 'pwa-maskable-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable'},
+            {src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png', purpose: 'any'},
+            {src: '/pwa-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'any'},
+            {src: '/pwa-maskable-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable'},
           ],
         },
         workbox: {
@@ -53,7 +61,6 @@ export default defineConfig(() => {
             '**/Tenant*.js',
           ],
           cleanupOutdatedCaches: true,
-          skipWaiting: true,
           clientsClaim: true,
           navigateFallback: null,
           maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
@@ -62,13 +69,22 @@ export default defineConfig(() => {
               urlPattern: ({request, url}) =>
                 request.mode === 'navigate' &&
                 !url.pathname.startsWith('/api/') &&
-                url.pathname !== '/version.json',
+                url.pathname !== '/version.json' &&
+                url.pathname !== '/offline.html',
               handler: 'NetworkFirst',
               options: {
                 cacheName: 'html-shell-cache',
-                networkTimeoutSeconds: 2,
+                networkTimeoutSeconds: 3,
                 expiration: {maxEntries: 8, maxAgeSeconds: 60 * 60 * 24 * 7},
                 cacheableResponse: {statuses: [0, 200]},
+                plugins: [
+                  {
+                    handlerDidError: async () => {
+                      const offline = await caches.match('/offline.html', {ignoreSearch: true});
+                      return offline || Response.error();
+                    },
+                  },
+                ],
               },
             },
             {

@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { doc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import { BrandMark } from '../components/BrandMark';
+import { PWAInstallBanner } from '../components/PWAInstallBanner';
 import { XadikFooter } from '../components/XadikFooter';
 import { JoinClubPage } from './JoinClubPage';
 import { markCleanLogout, useAuth } from '../context/AuthContext';
@@ -538,6 +539,7 @@ export function PortalHomePage() {
         </div>
         <XadikFooter className="mt-10" />
       </main>
+      <PWAInstallBanner />
     </div>
   );
 }

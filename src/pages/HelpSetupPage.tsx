@@ -26,6 +26,7 @@ import { db } from '../lib/firebase';
 import { toBanglaDigits } from '../lib/format';
 import { isCommitteeRole, isManagerRole } from '../lib/rolePermissions';
 import { HelpSupportTicketsSection } from '../components/HelpSupportTicketsSection';
+import { PWAInstallButton } from '../components/PWAInstallButton';
 import { matchesAllWords } from '../lib/search';
 import type { PlatformCmsItem } from '../types/features2';
 
@@ -449,6 +450,25 @@ export function HelpSetupPage() {
             })}
           </div>
         )}
+      </section>
+
+      <section className="list-card flex flex-wrap items-center justify-between gap-3 rounded-[20px] px-4 py-3.5 sm:px-5">
+        <div className="flex min-w-0 items-center gap-3">
+          <img
+            src="/pwa-192x192.png"
+            alt="Club Manager"
+            className="h-10 w-10 shrink-0 rounded-xl shadow-xs"
+          />
+          <div className="min-w-0">
+            <p className="text-sm font-bold text-[#10231C] dark:text-white">
+              Club Manager install করুন
+            </p>
+            <p className="text-xs text-[#47635A] dark:text-emerald-100/70">
+              হোম স্ক্রিন থেকে আলাদা অ্যাপ হিসেবে দ্রুত ব্যবহার করুন
+            </p>
+          </div>
+        </div>
+        <PWAInstallButton compact alwaysShow />
       </section>
 
       <HelpSupportTicketsSection />
